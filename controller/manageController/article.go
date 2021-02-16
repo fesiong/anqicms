@@ -3,6 +3,7 @@ package manageController
 import (
 	"github.com/kataras/iris/v12"
 	"irisweb/config"
+	"irisweb/model"
 	"irisweb/provider"
 	"irisweb/request"
 )
@@ -20,7 +21,7 @@ func ArticleList(ctx iris.Context) {
 		return
 	}
 	//读取列表的分类
-	categories, _ := provider.GetCategories()
+	categories, _ := provider.GetCategories(model.CategoryTypeArticle)
 	for i, v := range articles {
 		if v.CategoryId > 0 {
 			for _, c := range categories {
