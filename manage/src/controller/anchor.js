@@ -16,6 +16,7 @@ layui.define(['form', 'upload', 'table', 'element'], function (exports) {
         , admin = layui.admin
         , form = layui.form
         , element = layui.element
+        , upload = layui.upload
         , table = layui.table;
 
     //锚文本管理
@@ -31,8 +32,8 @@ layui.define(['form', 'upload', 'table', 'element'], function (exports) {
             , { field: 'replace_count', width: 100, title: '替换次数' }
             , { title: '操作', width: 220, align: 'center', fixed: 'right', toolbar: '#table-anchor-toolbar' }
         ]]
-        , page: false
-        , limit: 100
+        , page: true
+        , limit: 20
         , text: '对不起，加载出现异常！'
     });
     //修改
@@ -239,32 +240,37 @@ layui.define(['form', 'upload', 'table', 'element'], function (exports) {
                 , success: function (layero, index) {
                     view(this.id).render('plugin/anchor/import').done(function () {
                         form.render();
+                        //下载
+                        $('#download-anchor-template').off('click').on('click', function () {
+                            console.log(123);
+                            table.exportFile(['title', 'link', 'weight'], [['SEO','/a/123.html', 9]], 'csv');
+                        });
+                        //导入
+                        let uploadInst = upload.render({
+                            elem: '#upload-anchor' //绑定元素
+                            ,url: setter.baseApi + 'plugin/anchor/import' //上传接口
+                            ,accept: 'file'
+                            ,acceptMime: 'text/csv'
+                            ,exts: 'csv'
+                            ,done: function(res){
+                            if(res.code === 0) {
+                                anchorTable.reload();//重载表格
+                                layer.alert(res.msg, function() {
+                                    layer.closeAll();
+                                });
+                            } else {
+                                layer.msg(res.msg, {
+                                    offset: '15px'
+                                    , icon: 2
+                                });
+                            }
+                            }
+                            ,error: function(){
+                            //请求异常回调
+                            layer.msg("上传出错");
+                            }
+                        });
                     });
-                    //下载
-                    $('.download-anchor-template').off('click').on('click', function () {
-                        table.exportFile(['title', 'link', 'weight'], [['SEO','/a/123.html', 9]], 'csv');
-                    });
-                    //导入
-                    let uploadInst = upload.render({
-                        elem: '#upload-anchor' //绑定元素
-                        ,url: '/plugin/anchor/import' //上传接口
-                        ,done: function(res){
-                          if(res.code === 0) {
-                            layer.alert(res.msg, function() {
-                                layer.closeAll();
-                            });
-                          } else {
-                            layer.msg(res.msg, {
-                                offset: '15px'
-                                , icon: 2
-                            });
-                          }
-                        }
-                        ,error: function(){
-                          //请求异常回调
-                          layer.msg("上传出错");
-                        }
-                      });
                 }
             });
         },
