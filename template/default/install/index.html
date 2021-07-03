@@ -1,8 +1,14 @@
-{% include "partial/header.html" %}
+{% extends 'base.html' %}
+
+{% block title %}
+<title>{% system with name="SiteName" %}初始化</title>
+{% endblock %}
+
+{% block container %}
 <div class="layui-container">
     <div class="install">
         <div class="layui-card">
-            <div class="layui-card-header">{{settingSystem.SiteName}}初始化</div>
+            <div class="layui-card-header">{% system with name="SiteName" %}初始化</div>
             <div class="layui-card-body">
                 <form class="layui-form" onsubmit="return false;">
                     <div id="mysql-config" style="display: block;">
@@ -55,7 +61,7 @@
                     <div class="layui-form-item">
                         <label class="layui-form-label">网站地址</label>
                         <div class="layui-input-inline">
-                            <input type="text" name="base_url" value="{{ baseUrl }}" required  lay-verify="required" autocomplete="off" class="layui-input">
+                            <input type="text" name="base_url" value="{{baseUrl}}" required  lay-verify="required" autocomplete="off" class="layui-input">
                         </div>
                         <div class="layui-form-mid layui-aux-word">指该网站的网址，如：https://www.kandaoni.com，用来生成全站的绝对地址</div>
                     </div>
@@ -70,4 +76,4 @@
         </div>
     </div>
 </div>
-{% include "partial/footer.html" %}
+{% endblock %}
