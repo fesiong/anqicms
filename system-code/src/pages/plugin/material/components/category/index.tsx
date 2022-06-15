@@ -131,7 +131,7 @@ const MaterialCategory: React.FC<MaterialCategoryProps> = (props) => {
       >
         <div style={{ marginTop: '20px', marginBottom: '20px' }}>
           <ProTable<any>
-            headerTitle="内容素材管理"
+            headerTitle="内容素材类别管理"
             actionRef={actionRef}
             rowKey="id"
             search={false}
@@ -158,7 +158,7 @@ const MaterialCategory: React.FC<MaterialCategoryProps> = (props) => {
         }}
       >
         <div style={{ marginTop: '20px', marginBottom: '20px' }}>
-          <div>请填写板块名称: </div>
+          <p>请填写板块名称: </p>
           <Input
             size="large"
             value={editingInput}
