@@ -17,6 +17,16 @@ func (node *tagLinkListNode) Execute(ctx *pongo2.ExecutionContext, writer pongo2
 	if currentSite == nil || currentSite.DB == nil {
 		return nil
 	}
+	args, err := parseArgs(node.args, ctx)
+	if err != nil {
+		return err
+	}
+
+	if args["site_id"] != nil {
+		siteId := args["site_id"].Integer()
+		currentSite = provider.GetWebsite(uint(siteId))
+	}
+
 	linkList, _ := currentSite.GetLinkList()
 
 	ctx.Private[node.name] = linkList
