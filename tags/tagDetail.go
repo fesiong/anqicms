@@ -24,6 +24,10 @@ func (node *tagTagDetailNode) Execute(ctx *pongo2.ExecutionContext, writer pongo
 		return err
 	}
 	id := uint(0)
+	token := ""
+	if args["token"] != nil {
+		token = args["token"].String()
+	}
 
 	if args["site_id"] != nil {
 		args["siteId"] = args["site_id"]
@@ -36,7 +40,11 @@ func (node *tagTagDetailNode) Execute(ctx *pongo2.ExecutionContext, writer pongo
 	tagDetail, _ := ctx.Public["tag"].(*model.Tag)
 	if args["id"] != nil {
 		id = uint(args["id"].Integer())
+	}
+	if id > 0 {
 		tagDetail, _ = currentSite.GetTagById(id)
+	} else if token != "" {
+		tagDetail, _ = currentSite.GetTagByUrlToken(token)
 	}
 
 	fieldName := ""
