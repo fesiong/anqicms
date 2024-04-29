@@ -182,3 +182,16 @@ func PluginTitleImageUploadFile(ctx iris.Context) {
 		"data": fileName,
 	})
 }
+
+func PluginTitleImageGenerate(ctx iris.Context) {
+	currentSite := provider.CurrentSite(ctx)
+
+	currentSite.GenerateAllTitleImages()
+
+	currentSite.AddAdminLog(ctx, "批量生成水印图片")
+
+	ctx.JSON(iris.Map{
+		"code": config.StatusOK,
+		"msg":  "已提交后台处理，请稍后查看结果",
+	})
+}
