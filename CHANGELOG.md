@@ -1,5 +1,56 @@
 # 更新日志
 
+## v3.8.6 `AnQiCMS` `2026-11-27`
+
+### ⚠️ 破坏性变更
+
+- **视频自动转码默认开启，上传成功后附件地址会被转码产物替换**：内容设置新增 `Video` 配置，默认 `enabled=1`、MP4、`480p/720p/1080p/original` 四档、自动生成封面。转码成功后 `attachments.file_location` 改为 `video/<站点>/<附件>/<任务>/…`，`logo` 改为封面地址；**若从清晰度中去掉 `original`，原上传文件会在转码成功后被删除**（默认包含 `original`，不会删）。视频上传也不再同步抽第 1 秒封面，封面改由异步任务生成。需要保留原片或原播放地址的站点，请到「内容设置 → 视频处理」勾选「原始清晰度」或关闭自动转码。
+- **公开评论 / 评价接口不再返回 `email` 与 `ip`**：`/api/comment/list`、`/api/review/list`、两处点赞接口以及 GraphQL 的 `comments` / `reviews` 统一清空 `email` / `ip`，被回复的父评论也一并清空。后台管理接口仍保留这两个字段；依赖公开接口返回这两个字段做展示或拉黑的脚本会读到空串。
+- **GraphQL 查询增加硬上限**：`/api/graphql` 仍然是公开无认证端点，但语句超过 64KB、请求体超过 256KB、深度 >5、根级字段 >50、单个 selection set 展开片段后 >50、全文展开后 >500 字段，或片段存在循环引用，都会被直接拒绝。依赖超大查询的客户端需要拆分请求或改用片段复用。
+
+### ⚠️ 升级与使用须知
+
+- **视频转码依赖 `ffmpeg` + `ffprobe`，两者都探测到才算就绪**：Linux 服务器可在「内容设置 → 视频处理 → ffmpeg」点「安装 ffmpeg」，通过 SSE 实时看安装日志；自动安装需要 root 或免密 sudo，且只有站点超管（`adminId=1`）能调用安装端点。macOS / Windows 需自行安装后点「重新检测」。未就绪时新上传的视频仍可入库，但任务重试耗尽后会进入失败状态、没有封面；不打算转码的站点请先关闭自动转码。
+- **`video_tasks` 表由启动迁移自动补齐，无需手工建表**：新表含任务状态、进度、重试次数、错误、播放列表、制品清单、租约等字段；`MigrateSiteSchema` 即使在版本号未变化的路径也会调用 `ensureVideoTaskTable`，老库已有的 `DATETIME` 时间列会分批回填后转成 bigint 秒级时间戳，并补齐三个索引。迁移失败会阻止该站点被标记为可用。
+- **新增两个复合索引，随版本升级由 AutoMigrate 创建**：`archives` / `archive_drafts` 增加 `idx_module_category_created_time(module_id, category_id, created_time)`，列表分页不再回表过滤 `module_id`；`archives` 的 `idx_category_id_id(category_id, id)` 是上一篇 / 下一篇 `MAX(id)` / `MIN(id)` 优化的前提。索引只在版本号变化触发的 `AutoMigrateDB` 中创建，**代码中没有同版本幂等兜底**：若站点已带上新版本号但库里缺索引，需手工执行 `ALTER TABLE archives ADD INDEX idx_module_category_created_time (module_id, category_id, created_time);`（草稿表同理）与 `ALTER TABLE archives ADD INDEX idx_category_id_id (category_id, id);`。
+- **`/setting/video/*` 的五个端点复用「内容设置」菜单权限**：非超管管理员需要拥有 `/setting/content` 权限才能查看任务、重试、批量处理历史视频；安装 ffmpeg 额外限定超管。权限映射来自代码常量，无需重新同步数据库里的管理员分组。
+
+### ✨ 新增功能
+
+- **视频编码 / 转码管线**：新增 `video_tasks` 状态机与后台 Worker，支持 MP4 / HLS、480p / 720p / 1080p / 原画多档输出、封面截取、失败退避重试（指数退避，上限 5 分钟）、租约抢占与过期任务回收、单站点并发与全局 ffmpeg 槽位限制。转码制品统一落在 `video/<站点>/<附件>/<任务>/`，成功后回写附件的播放地址、封面与宽高；可识别 `.mp4 .webm .mov .avi .mkv .flv .wmv .m4v`。
+- **ffmpeg 安装与任务中心**：新增五个后台端点——ffmpeg 探测 / 安装、任务列表（`status` + 分页）、单任务重试、批量处理历史视频（`created/retried/skipped` 汇总）。后台「视频处理」tab 展示参数配置、任务进度与错误，支持在线预览、单任务重试和历史视频批量补转；安装过程以 SSE 逐条推送阶段、命令与输出。编码器 / 格式 / 画质 / 并发 / 超时等参数均有白名单归一，编码器名只允许安全字符以防命令注入。
+- **编辑器与附件集成**：新增通用 `VideoPlayer`（`.m3u8` 动态加载 hls.js，失败回退原生 `<video>`）；附件选择器按图片 / 视频分类过滤，视频缩略图用播放地址与封面展示；aieditor、markdown、简易编辑器与商品详情插入视频统一走 `<video src="…" controls controlslist="nodownload" poster="…">`，`src` 优先取转码后的 `play_url`。前端新增依赖 `hls.js ^1.6.13`。
+- **后台地区级联路由与发货地必填校验**：补上 `/system/api/plugin/place/countries`、`/country/states`、`/country/cities` 三条后台路由（此前 `PlaceCascader` 在后台选择器里直接 404），并生成端点参数说明；`PlaceCascader` 的必填判定改为按 `country_code`，清空选择时不再被 antd 当成有值；自定义运费保存时强制要求发货地，包邮时可为空，三语文案同步补齐。
+
+### ⚡ 功能优化
+
+- **API 目录生成器同时扫描前台与后台 handler**：`apicatalog` 过去只解析 `manageController`，同名 handler 取不到前台实现、未被后台路由引用的结构体也会混进 schema；现在先扫 `controller` 再扫 `manageController`（同名以后者为准），且只解析真正被路由引用的结构体。地区级联端点的 URLParam 注释因此能正确生成参数说明。
+- **后台空列表统一返回 `[]`**：文档列表空结果不再序列化成 `data:null`，前端响应拦截器对「带数字 `total` 的列表信封」统一兜底成空数组；此前 ProTable 会读 `null.length` 抛错，`total` 停留在上一次的值不刷新。
+- **订单详情展示快递公司与运单号**：后台订单表单补上 `express_company` / `tracking_number` 两个只读字段，缺失时显示 `-`；修复「更改余额」弹窗缺少 `BalanceForm` 导入导致的 `ReferenceError`。
+- **升级等待页刷新间隔从 10 秒调整为 5 秒**，迁移进度更及时。
+
+### 🔒 安全修复
+
+- **GraphQL 公开端点的未授权 DoS**：原守卫只统计最后一个 operation 的根级字段且不展开片段，攻击者可用未被引用的大型 fragment 撑大 `OverlappingFieldsCanBeMergedRule` 的同名 field 两两比较（O(k²)），在解析器执行前吃满 CPU。新守卫 `controller/graphql/query_guard.go` 覆盖**整篇文档**，片段完全展开后统计深度 / 根级字段 / 单 set 字段 / 全文总字段，片段统计做记忆化，循环引用与解析失败一律拒绝；handler 另加 256KB 请求体上限。同机前后对照：64KB fragment 查询从 **38.24s** 降到 **0.006s**（直接拒绝）。注意公开访问的设计不变，只是查询规模被限制。
+- **公开评价 / 评论泄露邮箱与 IP**：全链路收口到 `provider.SanitizePublicReview(s)` / `SanitizePublicComment(s)`，父评论一并清洗；后台管理路径不受影响。
+
+### 🐛 问题修复
+
+- **详情页上一篇 / 下一篇慢查询引发磁盘读风暴、整机被硬复位**：旧写法 `WHERE category_id=? AND id<? ORDER BY id DESC LIMIT 1` 在 MySQL 5.7 上无法反向索引扫描，单次扫描 17 万行完整行、约 100MB 磁盘读，几十个并发即可打满 2 核 1.6G 机器。现合并为一条标量子查询 `WHERE id = (SELECT MAX/MIN(id) …)`，依赖 `(category_id, id)` 复合索引，实测从 0.5s / 17 万行降到 0.2ms / 1 行；详情页 SQL 由 7 条降到 5 条。配套 SQL 形状与调用链护栏测试均带反向对照。
+- **唯一索引已存在时 1061 中断站点迁移**：gorm mysql 驱动 v1.6.0 在 `COLUMN_KEY != UNI` 时跳过 `HasConstraint` 直接 `ADD CONSTRAINT`，并发迁移或元数据滞后会撞 `1061 Duplicate key name`。现在仅当报错索引名等于某模型 unique 字段的 `uni_<表>_<列>`、且库中该索引确实唯一且单列同列时视为目标已达成并记日志，其它 1061 照常失败。
+- **支付成功通知发送两封**：`SuccessPaidOrder` 尾部重复调用了一次 `SendPayOrderEmail`，现在只保留支付成功时的那一处，发货 / 完成路径仍按原逻辑发信。
+- **邮箱大小写与空格可绕过查重、造成重复账号**：`normalizeEmail`（去首尾空格 + 转小写）统一用于注册查重与落库、资料修改、Google 登录、订阅者与批量发信、匿名下单建号。此前 ` A@x.com ` 与 `a@x.com` 会落成两个账号，同一邮箱的不同写法也会绕过唯一性判断。
+- **注册验证邮件误发给管理员**：`ApiRegister` 在用户未验证时又渲染一次注册模板并 `SendMail(..., nil)`，注册记录里多出一封与用户无关的邮件；现在该分支只返回「请验证邮箱」，发信统一由 `RegisterUser` 完成。
+- **未开启短信的站点注册被手机号验证码卡死**：v3.8.5 起带 `phone` 注册会强制校验 `register` 场景短信码，但后台未配置短信渠道时根本发不出码。现在归一化照常执行，仅在渠道已配置时校验验证码；不传手机号的行为不变。
+
+### 已知限制
+
+- **HLS（`.m3u8`）在正文里仍用原生 `<video src>`**，Chrome / Firefox 无法直接播放（Safari 可以）；后台任务预览与附件缩略图走 hls.js，正文播放未改造。需要跨浏览器播放请选 MP4。
+- **源视频分辨率低于所选的所有清晰度且未勾选 `original` 时任务会失败**，并提示改选原画；封面连续两次生成失败后会放弃封面但继续转码，任务仍记为成功（只是没有封面）。
+- **ffmpeg 自动安装仅支持 Linux + root / 免密 sudo**，依赖系统包管理器（apt-get / dnf / yum / apk / pacman / zypper）与软件源可用；安装中断时前端会停止等待，需重新检测。Worker 只在正常服务启动流程（`Serve()`）里运行，离线 CLI / 迁移工具不会处理积压任务。
+- **两个新索引没有同版本幂等补建**，见「升级与使用须知」；MySQL 5.7 对列表页 `ORDER BY created_time DESC` 仍会 filesort，新索引解决的是扫描行数与回表，深分页本身仍需游标分页或边缘限流才能根治。
+- **GraphQL 上限是硬编码常量**，不提供按站点配置；超出限制的合法查询需要拆成多次请求。
+
 ## v3.8.5 `AnQiCMS` `2026-11-19`
 
 ### ⚠️ 破坏性变更
