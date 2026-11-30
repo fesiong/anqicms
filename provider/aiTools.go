@@ -151,7 +151,7 @@ func (svc *AiChatService) getEinoTools() ([]*schema.ToolInfo, map[string]toolHan
 			"strategy":   {Type: schema.String, Desc: "执行策略。描述每次执行时需要做什么，包括步骤、标准、输出要求。如 '每天搜索互联网热词，据此写3篇文章并发布'", Required: true},
 			"cron":       {Type: schema.String, Desc: "Cron 表达式，如 '0 8 * * *' 表示每天8点执行。留空表示仅手动触发"},
 			"max_runs":   {Type: schema.Integer, Desc: "最大执行次数，0=不限（默认0）"},
-			"max_rounds": {Type: schema.Integer, Desc: "单次执行最大轮数，0=用默认20（默认0）"},
+			"max_rounds": {Type: schema.Integer, Desc: fmt.Sprintf("单次执行最大轮数，0=用默认%d（默认0）", DefaultMaxRounds)},
 		}),
 	}, func(ctx context.Context, argsJSON string) (string, error) {
 		var args struct {
@@ -229,7 +229,7 @@ func (svc *AiChatService) getEinoTools() ([]*schema.ToolInfo, map[string]toolHan
 			"strategy":   {Type: schema.String, Desc: "执行策略描述"},
 			"cron":       {Type: schema.String, Desc: "Cron 表达式，传空字符串可清空（仅手动触发）"},
 			"max_runs":   {Type: schema.Integer, Desc: "最大执行次数，0=不限"},
-			"max_rounds": {Type: schema.Integer, Desc: "单次执行最大轮数，0=用默认20"},
+			"max_rounds": {Type: schema.Integer, Desc: fmt.Sprintf("单次执行最大轮数，0=用默认%d", DefaultMaxRounds)},
 			"enabled":    {Type: schema.Integer, Desc: "1=启用 0=暂停"},
 		}),
 	}, func(ctx context.Context, argsJSON string) (string, error) {
@@ -312,7 +312,7 @@ func (svc *AiChatService) getEinoTools() ([]*schema.ToolInfo, map[string]toolHan
 		if agent.Enabled == 0 {
 			enabledStr = "⏸ 已暂停"
 		}
-		roundsStr := "默认(20)"
+		roundsStr := fmt.Sprintf("默认(%d)", DefaultMaxRounds)
 		if agent.MaxRounds > 0 {
 			roundsStr = fmt.Sprintf("%d", agent.MaxRounds)
 		}

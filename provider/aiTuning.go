@@ -37,9 +37,11 @@ type ChatTuning struct {
 	SubagentDistillMaxRunes int
 }
 
-// 默认值常量 —— 与改造前的硬编码值逐项一致。
+// 默认值常量。
+// MaxRounds 已从 20 上调到 60（长任务常在半途撞上限，见 2026-11-30 调整）；
+// 其余项保持与改造前一致。
 const (
-	DefaultMaxRounds                          = 20
+	DefaultMaxRounds                          = 60
 	DefaultStagnationReadRounds               = 4
 	DefaultCompactMinMessages                 = 12
 	DefaultCompactEveryNRounds                = 3

@@ -223,3 +223,21 @@ func TestChatTuningNormalizedDefaults(t *testing.T) {
 		t.Fatalf("未配置字段应回落默认: %+v", custom)
 	}
 }
+
+// 轮次预算与工具调用预算必须匹配：只把轮次调高、不同步调工具上限，
+// 会在远未到轮次上限时先撞上工具调用熔断（改造前的 20 轮 / 50 次就是这种形态）。
+// 反向对照用 20/50：检查器必须判为不达标，否则说明这条护栏不会变红。
+func TestChatBudgetsStayAligned(t *testing.T) {
+	if !toolBudgetCovers(DefaultMaxRounds, maxTotalToolCalls) {
+		t.Fatalf("工具调用上限 %d 不足以覆盖 %d 轮（按每轮 3 个工具计）",
+			maxTotalToolCalls, DefaultMaxRounds)
+	}
+	if toolBudgetCovers(20, 50) {
+		t.Fatal("反向对照失败：20 轮 / 50 次工具本应判为不达标，检查器没抓住")
+	}
+}
+
+// toolBudgetCovers 判断工具调用预算能否覆盖轮次预算（每轮按 3 个工具估算）。
+func toolBudgetCovers(rounds, calls int) bool {
+	return rounds > 0 && calls >= rounds*3
+}

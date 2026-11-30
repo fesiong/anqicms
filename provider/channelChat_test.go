@@ -1244,6 +1244,8 @@ func TestChannelTurnTruncationIsSignalled(t *testing.T) {
 	w := channelChatTestSite(t)
 	withTestAiSetting(t, w, []string{"seo_keyword"})
 	env := newChannelTurnTestEnv(t, w, channelTurnTestConfig{})
+	// 渠道轮次只看 ChatTuning；夹具里的 agent.MaxRounds=4 不再参与。
+	env.svc.Tuning.MaxRounds = 4
 	for name := range env.svc.capHandlers {
 		env.svc.capHandlers[name] = func(ctx context.Context, args string) (string, error) {
 			return "ok", nil
@@ -1253,7 +1255,7 @@ func TestChannelTurnTruncationIsSignalled(t *testing.T) {
 	chatId := "truncate-chat-" + channelPermSuffix()
 	env.cleanupSession(t, env.binding, chatId)
 
-	// 模型永远要工具 → 必然撞上 maxRounds（夹具里 agent.MaxRounds = 4）。
+	// 模型永远要工具 → 必然撞上 maxRounds（ChatTuning.MaxRounds = 4）。
 	m := &scriptedChannelModel{script: func(round int, in []*schema.Message) *schema.Message {
 		return schema.AssistantMessage("", []schema.ToolCall{{
 			ID: fmt.Sprintf("tr-%d", round), Type: "function",
@@ -1271,7 +1273,57 @@ func TestChannelTurnTruncationIsSignalled(t *testing.T) {
 		t.Fatalf("截断回复必须明确说明未完成，实际：%q", res.Reply)
 	}
 	if m.calls() != 4 {
-		t.Fatalf("应按 agent.MaxRounds=4 截断，实际调用 %d 次", m.calls())
+		t.Fatalf("应按 ChatTuning.MaxRounds=4 截断，实际调用 %d 次", m.calls())
+	}
+}
+
+// IM 渠道的轮次预算只由 ChatTuning 决定：零值/负数回落到 DefaultMaxRounds，
+// 显式值原样生效。绑定 Agent 的 max_rounds 不参与（见
+// TestChannelTurnUsesChatTuningInsteadOfAgentRounds 的行为验证）。
+func TestChannelTurnMaxRoundsFollowsChatTuning(t *testing.T) {
+	if got := channelTurnMaxRounds(ChatTuning{}); got != DefaultMaxRounds {
+		t.Fatalf("零值应回落到 DefaultMaxRounds=%d，实际 %d", DefaultMaxRounds, got)
+	}
+	if got := channelTurnMaxRounds(ChatTuning{MaxRounds: 6}); got != 6 {
+		t.Fatalf("显式设置的轮数应原样生效，实际 %d", got)
+	}
+	if got := channelTurnMaxRounds(ChatTuning{MaxRounds: -1}); got != DefaultMaxRounds {
+		t.Fatalf("负数应回落到 DefaultMaxRounds=%d，实际 %d", DefaultMaxRounds, got)
+	}
+}
+
+// 2026-11-30：IM 渠道与主对话共用 ChatTuning.MaxRounds，不再被绑定 Agent 的
+// max_rounds 压低。夹具里 agent.MaxRounds=4，这里把 ChatTuning 设为 6，
+// 模型永远要工具 → 必须在第 6 轮才截断。
+func TestChannelTurnUsesChatTuningInsteadOfAgentRounds(t *testing.T) {
+	w := channelChatTestSite(t)
+	withTestAiSetting(t, w, []string{"seo_keyword"})
+	env := newChannelTurnTestEnv(t, w, channelTurnTestConfig{})
+	env.svc.Tuning.MaxRounds = 6
+	for name := range env.svc.capHandlers {
+		env.svc.capHandlers[name] = func(ctx context.Context, args string) (string, error) {
+			return "ok", nil
+		}
+	}
+	ctx := context.Background()
+	chatId := "channel-tuning-chat-" + channelPermSuffix()
+	env.cleanupSession(t, env.binding, chatId)
+
+	m := &scriptedChannelModel{script: func(round int, in []*schema.Message) *schema.Message {
+		return schema.AssistantMessage("", []schema.ToolCall{{
+			ID: fmt.Sprintf("tuning-tr-%d", round), Type: "function",
+			Function: schema.FunctionCall{Name: "seo_keyword", Arguments: `{"action":"list"}`},
+		}})
+	}}
+	res, err := env.svc.runChannelTurn(ctx, env.request(chatId, "一直查", 1, false), scriptedChannelFactory(m))
+	if !errors.Is(err, ErrChannelTurnTruncated) {
+		t.Fatalf("达到最大轮次必须返回 ErrChannelTurnTruncated，实际：%v", err)
+	}
+	if !res.Truncated {
+		t.Fatalf("结果必须标记 Truncated，实际：%+v", res)
+	}
+	if m.calls() != 6 {
+		t.Fatalf("IM 渠道应使用 ChatTuning.MaxRounds=6（agent.MaxRounds=4 不应再压低），实际调用 %d 次", m.calls())
 	}
 }
 
