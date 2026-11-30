@@ -795,14 +795,7 @@ func (st *channelTurnState) run(ctx context.Context, factory channelModelFactory
 	})
 	messages := channelBuildModelMessages(st.systemPrompt(), channelHistoryMessages(st.sessionHash))
 
-	tuning := st.svc.Tuning.Normalized()
-	maxRounds := tuning.MaxRounds
-	if st.agent != nil && st.agent.MaxRounds > 0 && st.agent.MaxRounds < maxRounds {
-		maxRounds = st.agent.MaxRounds
-	}
-	if maxRounds <= 0 {
-		maxRounds = DefaultMaxRounds
-	}
+	maxRounds := channelTurnMaxRounds(st.svc.Tuning)
 
 	for round := 0; round < maxRounds; round++ {
 		select {
@@ -865,6 +858,14 @@ func (st *channelTurnState) run(ctx context.Context, factory channelModelFactory
 	out.Truncated = true
 	out.Reply = fmt.Sprintf("已达到本轮最大执行轮次（%d），任务可能未完成，请缩小范围后重试。", maxRounds)
 	return out, fmt.Errorf("%w：上限 %d", ErrChannelTurnTruncated, maxRounds)
+}
+
+// channelTurnMaxRounds 返回 IM 渠道单次执行的最大轮数。
+// 与主对话共用 ChatTuning.MaxRounds（零值/负数回落到 DefaultMaxRounds）。
+// 绑定 Agent 的 MaxRounds 只约束定时/手动 Agent，不再压低渠道对话
+// （2026-11-30 用户要求 IM 与主对话同值）。
+func channelTurnMaxRounds(tuning ChatTuning) int {
+	return tuning.Normalized().MaxRounds
 }
 
 func (st *channelTurnState) currentText() string {

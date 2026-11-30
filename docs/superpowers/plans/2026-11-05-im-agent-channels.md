@@ -547,6 +547,7 @@ git commit -m "test(渠道): 飞书钉钉联调清单与平台核验记录"
 ## 已知风险与前置条件
 
 - 智能体当前无独立模型／技能字段；首版沿用站点模型与所选 AiAgent 的 Strategy、MaxRounds，接待能力白名单落到新表，不声称已有字段可用。
+  - 2026-11-30 变更：渠道轮次改用 `ChatTuning.MaxRounds`（默认 60），不再采用 `AiAgent.MaxRounds`。
 - 飞书、钉钉 SDK 确切 API 未实测；任务 3 以官方文档与真实编译为准，禁止凭记忆写接口。
 - 现有 `AdminPermission` 对未知菜单默认放行；`/channels` 必须在 handler 层补显式拒绝，测试锁死。
 - 迁移受版本变化或 force 控制；同版本开发环境需在后台执行“修复数据库”，渠道缺表时保持停用。

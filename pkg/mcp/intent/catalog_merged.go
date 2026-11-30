@@ -183,7 +183,7 @@ var mergedIntentCatalog = []*IntentSpec{
 			"strategy":   {Type: "string", Desc: "执行策略（create 必填；edit 传了才改）。描述每次执行要做什么：步骤、标准、输出要求。传了 strategy 则优先于 prompt"},
 			"cron":       {Type: "string", Desc: "Cron 表达式，如 '0 8 * * *' 每天8点。留空表示仅手动触发（create）；edit 传空字符串可清空"},
 			"max_runs":   {Type: "integer", Desc: "最大执行次数，0=不限（create/edit）"},
-			"max_rounds": {Type: "integer", Desc: "单次执行最大轮数，0=用默认20（create/edit）"},
+			"max_rounds": {Type: "integer", Desc: "单次执行最大轮数，0=用默认60（create/edit）"},
 			"message":    {Type: "string", Desc: "发送给 Agent 的消息（manage_chat），等价于 prompt"},
 			"enabled":    {Type: "integer", Desc: "1=启用(定时执行) 0=暂停（manage_toggle），等价于 status"},
 			"status":     {Type: "integer", Desc: "状态 1/0（toggle），等价于 enabled"},

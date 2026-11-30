@@ -843,8 +843,10 @@ const (
 	RepeatNudgeAt = 3
 	// MAX_REPEAT_ROUNDS: 同一 round_tool_signature 重复达到此次数时终止
 	MaxRepeatRounds = 6
-	// maxTotalToolCalls 单轮会话工具调用总上限，防止无限循环
-	maxTotalToolCalls = 50
+	// maxTotalToolCalls 单次请求工具调用总上限，防止无限循环。
+	// 按 DefaultMaxRounds（60）× 每轮约 3 个工具估算；只调轮次不调它，
+	// 多工具任务会先撞这里（护栏 TestChatBudgetsStayAligned）。
+	maxTotalToolCalls = 180
 )
 
 // CircuitBreakerMiddleware 记录每个会话的整轮工具调用签名，检测死循环。
@@ -855,7 +857,7 @@ type CircuitBreakerMiddleware struct {
 }
 
 type circuitBreakerState struct {
-	// totalCalls 该会话工具调用总数
+	// totalCalls 本次请求的工具调用总数（middleware 每次请求新建，不跨请求累计）
 	totalCalls int
 	// roundSignatures 记录每轮的 round_tool_signature 及其出现次数
 	roundSignatures map[string]int
@@ -937,7 +939,7 @@ func (m *CircuitBreakerMiddleware) Before(ctx context.Context, call *schema.Tool
 	// 检查总调用上限
 	if state.totalCalls >= maxTotalToolCalls {
 		exec.DeniedReason = fmt.Sprintf(
-			"熔断: 本会话工具调用总数已达上限 %d 次，疑似陷入死循环。"+
+			"熔断: 本次请求工具调用总数已达上限 %d 次，疑似陷入死循环。"+
 				"请停止调用工具，基于已有信息给出最终结论或换一种思路。",
 			maxTotalToolCalls,
 		)

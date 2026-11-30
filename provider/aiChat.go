@@ -836,7 +836,8 @@ func (svc *AiChatService) ExecuteAgent(agent *model.AiAgent) (finalResponse stri
 
 	maxRounds := agent.MaxRounds
 	if maxRounds <= 0 {
-		maxRounds = 20 // 未配置时默认 20 轮
+		// 未配置时与主对话共用同一个默认值，避免两处硬编码再次漂移。
+		maxRounds = DefaultMaxRounds
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
