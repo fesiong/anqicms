@@ -491,8 +491,14 @@ func InitWebsite(mw *model.Website) {
 			mu:        sync.Mutex{},
 		},
 		cachedTodayArticleCount: &response.CacheArticleCount{},
-		// 零值占位：本函数是「先 websites.Set(&w)、再 w.InitSetting()」，
-		// 中间那段窗口里别的 goroutine（crond / 请求）能拿到这个站点。
+		// 零值占位：本函数是「先 websites.Set(&w)、再 w.InitSetting()」，中间那段
+		// 窗口里别的 goroutine（crond / 请求）能拿到这个站点。
+		//
+		// Cache 同理：它原本要等末尾 w.InitCache() 才有值，而 Initialed=false 的分支
+		// （库连不上 / 迁移失败 / 站点停用 / 路径异常）永远走不到那一步 —— Cache 是
+		// library.Cache 接口，nil 接口调 Get/Set 直接 panic。占位用不启 GC 的实例：
+		// 一是这里高频，二是 Initialed 时 InitCache() 会整体替换掉。
+		Cache: library.InitTransientCache(),
 		// AiGenerateConfig 原本要等 InitSetting → LoadAiGenerateSetting 才有值，
 		// 提前读就是 nil 解引用。给个零值（Open=false）让半初始化站点安全地什么都不做。
 		AiGenerateConfig: &config.AiGenerateConfig{},
@@ -665,6 +671,12 @@ func createDefaultWebsite(ctx iris.Context) *Website {
 			Templates: make(map[string]int64),
 			mu:        sync.Mutex{},
 		},
+		// 兜底站点同样要能安全读写缓存：它出现的时候（注册表为空、站点 1 还没注册/
+		// 被停用）正是站点最不完整的时刻，而下游 GetCacheModules / GetCacheNavs /
+		// GetCacheCategories 都是直接 w.Cache.Xxx，nil 接口调用直接 panic。
+		// 用不启 GC 的实例：这个站点可能每次请求都新建，而 InitMemoryCache 会留下
+		// 一个永不退出的 GC goroutine。
+		Cache: library.InitTransientCache(),
 		// 同上：尚未初始化的站点也要有非 nil 的 AI 写作配置。
 		AiGenerateConfig: &config.AiGenerateConfig{},
 	}

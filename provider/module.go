@@ -336,16 +336,21 @@ func (w *Website) GetCacheModules() []model.Module {
 	}
 	var modules []model.Module
 
-	err := w.Cache.Get("modules", &modules)
-	if err == nil && len(modules) > 0 {
-		return modules
+	// 构造点（InitWebsite / createDefaultWebsite）已经给了非 nil 占位，但这里仍然判空：
+	// 测试和其它代码直接 `&Website{...}` 拼出来的站点没经过构造点，Cache 就是 nil；
+	// Cache 是接口，nil 接口调方法直接 panic。nil 当"缓存未命中"处理，照常查库——
+	// 与 GetModuleKind / DeleteCacheModules 的判空保持一致。
+	if w.Cache != nil {
+		if err := w.Cache.Get("modules", &modules); err == nil && len(modules) > 0 {
+			return modules
+		}
 	}
 
-	err = w.DB.Model(model.Module{}).Where("`status` = ?", config.ContentStatusOK).Find(&modules).Error
+	err := w.DB.Model(model.Module{}).Where("`status` = ?", config.ContentStatusOK).Find(&modules).Error
 	if err != nil {
 		return nil
 	}
-	if len(modules) > 0 {
+	if w.Cache != nil && len(modules) > 0 {
 		_ = w.Cache.Set("modules", modules, 0)
 	}
 

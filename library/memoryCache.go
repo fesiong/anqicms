@@ -254,3 +254,22 @@ func InitMemoryCache() Cache {
 
 	return cache
 }
+
+// InitTransientCache 建一个「不启动后台 GC」的内存缓存，专给占位/临时用途。
+//
+// 为什么不能直接复用 InitMemoryCache：它的 GC 是 `for { ...; time.Sleep(30s) }`
+// 死循环，goroutine 永不退出，且闭包持有 cache 实例（实例也就永不回收）。
+// 站点构造中途和「注册表为空时兜底的空站点」都是高频路径（后者每次请求都建），
+// 用 InitMemoryCache 会持续累积空转 goroutine。
+//
+// 读写语义与 InitMemoryCache 完全一致（Get 自己就判过期并异步删除），差别只在
+// 没有后台清理，因此只适合写入极少、生命周期短的场景。站点初始化完成后
+// InitCache() 会换成带 GC 的正式实例，占位实例被丢弃。
+func InitTransientCache() Cache {
+	return &MemoryCache{
+		list:        make(map[string]*cacheData),
+		lastCleanup: time.Now(),
+		lastGC:      time.Now(),
+		pending:     make(map[string]*sync.WaitGroup),
+	}
+}
