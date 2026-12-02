@@ -570,6 +570,18 @@ func (w *Website) AnqiSendFeedback(req *request.AnqiFeedbackRequest) error {
 	return nil
 }
 
+// replaceFileExt 把文件名后缀替换为实际编码类型，name 无后缀时直接追加。
+// realType 来自 encodeImage 的返回值，webp 成功为 "webp"，cwebp 不可用时为 "png"/"jpg"。
+func replaceFileExt(name, realType string) string {
+	if realType == "" {
+		return name
+	}
+	if ext := filepath.Ext(name); ext != "" {
+		name = strings.TrimSuffix(name, ext)
+	}
+	return name + "." + realType
+}
+
 func (w *Website) AnqiUploadAttachment(data []byte, name string) (*AnqiAttachment, error) {
 	if config.AnqiUser.AuthId == 0 {
 		return nil, errors.New(w.Tr("PleaseLogInToAnqicmsAccountFirst"))
@@ -579,9 +591,12 @@ func (w *Website) AnqiUploadAttachment(data []byte, name string) (*AnqiAttachmen
 	img, _, err := image.Decode(bytes.NewReader(data))
 	if err == nil {
 		// 处理成 webp
-		buf, _, err := encodeImage(img, "webp", 85)
+		buf, realType, err := encodeImage(img, "webp", 85)
 		if err == nil {
 			data = buf
+			// multipart 的 filename 必须与实际编码一致：cwebp 不可用时
+			// encodeImage 会静默退化成 png，云端按错误后缀生成缩略图会得到灰底。
+			name = replaceFileExt(name, realType)
 		}
 	}
 
