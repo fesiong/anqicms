@@ -28,6 +28,7 @@
 - **后台空列表统一返回 `[]`**：文档列表空结果不再序列化成 `data:null`，前端响应拦截器对「带数字 `total` 的列表信封」统一兜底成空数组；此前 ProTable 会读 `null.length` 抛错，`total` 停留在上一次的值不刷新。
 - **订单详情展示快递公司与运单号**：后台订单表单补上 `express_company` / `tracking_number` 两个只读字段，缺失时显示 `-`；修复「更改余额」弹窗缺少 `BalanceForm` 导入导致的 `ReferenceError`。
 - **升级等待页刷新间隔从 10 秒调整为 5 秒**，迁移进度更及时。
+- **AI 助手单次对话轮次上限 20 → 60，IM 渠道与主对话同值**：`DefaultMaxRounds` 提到 60，工具调用总上限同步 50 → 180（按每轮约 3 个工具对齐）；IM 渠道（飞书 / 钉钉等）改为只读 `ChatTuning.MaxRounds`，不再被绑定 Agent 更小的 `max_rounds` 二次压低；定时 Agent 未配置时回落到同一默认值，并删除从未引用的 `defaultChatMaxRounds`。重复调用熔断、空转提示与上下文压缩保持不变。**已有 Agent 的 `max_rounds` 是显式值，不会自动变成 60**；需要统一时改库或把该字段置 0 走默认值。
 
 ### 🔒 安全修复
 
@@ -42,6 +43,7 @@
 - **邮箱大小写与空格可绕过查重、造成重复账号**：`normalizeEmail`（去首尾空格 + 转小写）统一用于注册查重与落库、资料修改、Google 登录、订阅者与批量发信、匿名下单建号。此前 ` A@x.com ` 与 `a@x.com` 会落成两个账号，同一邮箱的不同写法也会绕过唯一性判断。
 - **注册验证邮件误发给管理员**：`ApiRegister` 在用户未验证时又渲染一次注册模板并 `SendMail(..., nil)`，注册记录里多出一封与用户无关的邮件；现在该分支只返回「请验证邮箱」，发信统一由 `RegisterUser` 完成。
 - **未开启短信的站点注册被手机号验证码卡死**：v3.8.5 起带 `phone` 注册会强制校验 `register` 场景短信码，但后台未配置短信渠道时根本发不出码。现在归一化照常执行，仅在渠道已配置时校验验证码；不传手机号的行为不变。
+- **半初始化站点与兜底站点的缓存为 nil，调用即 panic**：`Website.Cache` 是 `library.Cache` 接口，原先只有 `InitWebsite` 末尾的 `InitCache()` 才赋值，于是两类站点在运行期必然拿到 nil——① `Initialed=false` 分支（库连不上 / 迁移失败 / 站点停用 / 路径异常）走不到 `InitCache()`；② `CurrentSite` 在注册表为空时兜底的 `createDefaultWebsite`。下游「只判 `w.DB == nil` 就调 `w.Cache.Xxx`」共 54 处，`GetCacheModules` / `GetCacheNavs` / `GetCacheCategories` / `ResolveTemplateFromURL` / `LoadCachedHtml` 等都会直接 panic。现在两个构造点统一用新增的 `library.InitTransientCache()` 填非 nil 占位：它不启动后台 GC（避免兜底站点每次请求新建时累积永不退出的 goroutine），读写语义与内存缓存一致，初始化完成后由 `InitCache()` 整体替换；`GetCacheModules` 仍保留 nil 判空，防御直接 `&Website{}` 拼出的站点。配套 4 条护栏与 3 条反向对照。
 
 ### 已知限制
 
