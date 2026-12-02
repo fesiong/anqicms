@@ -23,6 +23,10 @@ import {
 } from './utils/store';
 import { normalizeListData } from './utils/listData';
 import {
+  applyMenuPermission,
+  type PermissionMenuNode,
+} from './utils/menuPermission';
+import {
   isShopMenuPath,
   isShopMode,
   setRuntimeShopMode,
@@ -146,15 +150,14 @@ export const layout: RunTimeLayoutConfig = ({ initialState }) => {
       ) {
         for (let i in menuData) {
           if (menuData[i].access) {
-            // 需要处理
+            // 权限项存的是叶子 path（如 /plugin/seo/rewrite），而菜单可能是
+            // 多层树（/plugin → /plugin/seo → /plugin/seo/rewrite）。
+            // 递归判定：分组本身没被授权，但只要有一个后代叶子被授权就可见。
             let hasChildren = false;
             let tmpMenus = menuData[i];
             for (let j in tmpMenus.children) {
-              if (
-                permissions.indexOf(tmpMenus.children[Number(j)].path) === -1
-              ) {
-                tmpMenus.children[Number(j)].unaccessible = true;
-              } else {
+              const child = tmpMenus.children[Number(j)] as PermissionMenuNode;
+              if (applyMenuPermission(child, permissions)) {
                 hasChildren = true;
               }
             }
