@@ -4,6 +4,7 @@ import (
 	"math/rand"
 
 	"kandaoni.com/anqicms/config"
+	"kandaoni.com/anqicms/library"
 )
 
 type Coupon struct {
@@ -60,8 +61,14 @@ type CouponCode struct {
 func (c *Coupon) GetMoney() int64 {
 	money := c.Money
 	if c.MoneyType == config.CouponMoneyTypeRandom && c.MaxMoney > c.Money {
-		// 随机金额, 去掉分
-		money = (rand.Int63n(c.MaxMoney-c.Money) + c.Money) / 10 * 10
+		// 随机金额, 去掉分。面额直接决定用户能抵扣多少，走 crypto/rand；
+		// 熵源异常时退回包级 math/rand，避免把券面额算成 0 元。
+		span := c.MaxMoney - c.Money
+		r, err := library.CryptoRandInt64n(span)
+		if err != nil {
+			r = rand.Int63n(span)
+		}
+		money = (r + c.Money) / 10 * 10
 	}
 
 	return money

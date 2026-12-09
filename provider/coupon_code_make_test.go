@@ -5,10 +5,12 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"regexp"
 	"strings"
 	"testing"
 
 	"kandaoni.com/anqicms/config"
+	"kandaoni.com/anqicms/library"
 	"kandaoni.com/anqicms/model"
 )
 
@@ -96,6 +98,62 @@ func TestCreateCouponCodesFillsEachRow(t *testing.T) {
 	}
 	if len(codes) != len(got) {
 		t.Errorf("同一批里出现了重复券码：%v", codes)
+	}
+}
+
+// TestCreateCouponCodesAbortsWhenRandomFails 券码随机源失败必须中止整批：
+// 降级成时间戳 md5 会让券码可预测，静默退化比报错危险得多。
+func TestCreateCouponCodesAbortsWhenRandomFails(t *testing.T) {
+	orig := couponCodeRand
+	defer func() { couponCodeRand = orig }()
+
+	boom := errors.New("熵源不可用")
+	couponCodeRand = func() (string, error) { return "", boom }
+
+	coupon := &model.Coupon{Id: 3, Money: 100, MoneyType: config.CouponMoneyTypeFixed, Expire: 1}
+	base := model.CouponCode{CouponId: coupon.Id}
+	created := 0
+	err := createCouponCodes(base, coupon, 3, func(code *model.CouponCode) error {
+		created++
+		return nil
+	})
+
+	if !errors.Is(err, boom) {
+		t.Fatalf("随机源失败必须原样上报，实际 %v", err)
+	}
+	if !strings.Contains(err.Error(), "第 1/3 张") {
+		t.Errorf("错误里要说明是第几张，实际：%v", err)
+	}
+	if created != 0 {
+		t.Errorf("生成失败时不应落库，实际落库 %d 张", created)
+	}
+}
+
+// TestCreateCouponCodesAreCryptoHex 券码是 16 位十六进制随机串（64 位熵）。
+func TestCreateCouponCodesAreCryptoHex(t *testing.T) {
+	orig := couponCodeRand
+	defer func() { couponCodeRand = orig }()
+	couponCodeRand = func() (string, error) { return library.CryptoRandHex(16) }
+
+	coupon := &model.Coupon{Id: 5, Money: 100, MoneyType: config.CouponMoneyTypeFixed, Expire: 1}
+	base := model.CouponCode{CouponId: coupon.Id}
+	hexRe := regexp.MustCompile(`^[0-9a-f]{16}$`)
+	var got []string
+	if err := createCouponCodes(base, coupon, 100, func(code *model.CouponCode) error {
+		got = append(got, code.Code)
+		return nil
+	}); err != nil {
+		t.Fatalf("不应失败：%v", err)
+	}
+	seen := map[string]bool{}
+	for i, code := range got {
+		if !hexRe.MatchString(code) {
+			t.Fatalf("第 %d 张券码不是 16 位十六进制：%q", i+1, code)
+		}
+		if seen[code] {
+			t.Fatalf("批量发码出现重复券码：%s", code)
+		}
+		seen[code] = true
 	}
 }
 

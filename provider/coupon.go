@@ -3,7 +3,6 @@ package provider
 import (
 	"errors"
 	"fmt"
-	"strconv"
 	"time"
 
 	"gorm.io/gorm"
@@ -193,6 +192,12 @@ func (w *Website) GetCouponCodes(ops func(tx *gorm.DB) *gorm.DB, order string, p
 	return couponCodes, total
 }
 
+// couponCodeRand 生成券码。券码被猜中就能白拿钱，必须走 crypto/rand；
+// 抽成变量是为了能在测试里注入熵源失败，验证失败会中止整批而不是降级。
+var couponCodeRand = func() (string, error) {
+	return library.CryptoRandHex(16)
+}
+
 // createCouponCodes 逐张生成券码并交给 create 落库，共 count 张。
 // base 是模板（券 ID、状态、有效期等），每张单独生成 Code。
 //
@@ -204,7 +209,11 @@ func createCouponCodes(base model.CouponCode, coupon *model.Coupon, count int, c
 		item := base
 		item.Id = 0
 		item.Money = coupon.GetMoney()
-		item.Code = library.Md5(strconv.FormatInt(time.Now().UnixNano(), 10))[i%16 : i%16+16]
+		code, err := couponCodeRand()
+		if err != nil {
+			return fmt.Errorf("生成第 %d/%d 张券码失败：%w", i+1, count, err)
+		}
+		item.Code = code
 		if err := create(&item); err != nil {
 			return fmt.Errorf("生成第 %d/%d 张券码失败：%w", i+1, count, err)
 		}
@@ -265,10 +274,14 @@ func (w *Website) MakeCouponCode(couponId, userId int64, count int) (*model.Coup
 		if couponCode.Id > 0 {
 			return nil, errors.New("您已经领取过该优惠券了。")
 		}
+		code, err := couponCodeRand()
+		if err != nil {
+			return nil, fmt.Errorf("生成券码失败：%w", err)
+		}
 		// 开始生成优惠券
 		couponCode = model.CouponCode{
 			CouponId:  coupon.Id,
-			Code:      library.Md5(strconv.FormatInt(time.Now().UnixNano(), 10))[8:24],
+			Code:      code,
 			StartTime: time.Now().Unix(),
 			EndTime:   time.Now().AddDate(0, 0, int(coupon.Expire)).Unix(),
 			UserId:    userId,
@@ -298,10 +311,14 @@ func (w *Website) MakeCouponCode(couponId, userId int64, count int) (*model.Coup
 		if couponCode.Id > 0 {
 			return &couponCode, errors.New("已领取优惠券")
 		}
+		code, err := couponCodeRand()
+		if err != nil {
+			return nil, fmt.Errorf("生成券码失败：%w", err)
+		}
 		// 开始生成优惠券
 		couponCode = model.CouponCode{
 			CouponId:  coupon.Id,
-			Code:      library.Md5(strconv.FormatInt(time.Now().UnixNano(), 10))[8:24],
+			Code:      code,
 			StartTime: time.Now().Unix(),
 			EndTime:   time.Now().AddDate(0, 0, int(coupon.Expire)).Unix(),
 			UserId:    userId,
@@ -325,9 +342,13 @@ func (w *Website) MakeCouponCode(couponId, userId int64, count int) (*model.Coup
 		return &couponCode, nil
 	} else if coupon.Type == config.CouponTypeActivity {
 		// 活动
+		code, err := couponCodeRand()
+		if err != nil {
+			return nil, fmt.Errorf("生成券码失败：%w", err)
+		}
 		couponCode := model.CouponCode{
 			CouponId:  coupon.Id,
-			Code:      library.Md5(strconv.FormatInt(time.Now().UnixNano(), 10))[8:24],
+			Code:      code,
 			StartTime: time.Now().Unix(),
 			EndTime:   time.Now().AddDate(0, 0, int(coupon.Expire)).Unix(),
 			UserId:    userId,
