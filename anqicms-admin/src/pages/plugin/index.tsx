@@ -226,7 +226,11 @@ const PluginIndex: React.FC = () => {
                   (!type || type === inner.type)
                 ) {
                   return inner.routes.map((inner2: any, i: number) => {
-                    if (inner2.name && !inner2.unaccessible) {
+                    if (
+                      inner2.name &&
+                      !inner2.hideInMenu &&
+                      !inner2.unaccessible
+                    ) {
                       return (
                         <Col key={i} sm={6} xs={12}>
                           <div

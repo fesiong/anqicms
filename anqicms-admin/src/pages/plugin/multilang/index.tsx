@@ -694,6 +694,15 @@ const PluginMultiLang: React.FC<any> = () => {
                 id: 'plugin.multilang.auto_translate.description',
               })}
             />
+            <div
+              className="link"
+              style={{ marginTop: 8 }}
+              onClick={() => {
+                history.push('/setting/ai?tab=translate');
+              }}
+            >
+              <FormattedMessage id="plugin.multilang.go-translate-config" />
+            </div>
           </ProForm>
           </div>
         )}

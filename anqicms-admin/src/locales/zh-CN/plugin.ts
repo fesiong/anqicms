@@ -1524,6 +1524,7 @@ export default {
   'plugin.limiter.mem_percent.placeholder': '如：90%',
   'plugin.limiter.mem_percent.description': '服务器内存限制百分比，默认：90%',
   'plugin.multilang.setting': '多语言设置',
+  'plugin.multilang.go-translate-config': '前往翻译配置（AI统一配置）',
   'plugin.multilang.remove.confirm': '确定要移除这个多语言站点吗？',
   'plugin.multilang.sync.confirm': '确定要同步站点内容吗？',
   'plugin.multilang.name': '名称',

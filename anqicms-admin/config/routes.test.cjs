@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const test = require('node:test');
 const Module = require('node:module');
 const path = require('node:path');
@@ -46,6 +47,31 @@ test('Google and LLMs remain available through grouped plugin routes', () => {
   for (const routePath of ['/plugin/google', '/plugin/llms']) {
     assert.ok(!plugins.routes.some((route) => route.path === routePath));
   }
+});
+
+test('translation config is hidden from plugin menu but keeps its legacy route', () => {
+  const system = plugins.routes.find(
+    (route) => route.path === '/plugin/system',
+  );
+  const entry = system?.routes?.find(
+    (route) => route.path === '/plugin/system/translate',
+  );
+  assert.ok(entry, 'legacy translate route must stay for bookmarks and permissions');
+  assert.equal(entry.component, '@/pages/plugin/translate/index');
+  assert.equal(entry.hideInMenu, true, 'translate must not appear under 功能');
+});
+
+test('multilingual settings deep-links to the AI config translation tab', () => {
+  const srcDir = path.join(__dirname, '..', 'src', 'pages');
+  const multilang = fs.readFileSync(
+    path.join(srcDir, 'plugin', 'multilang', 'index.tsx'),
+    'utf8',
+  );
+  const ai = fs.readFileSync(path.join(srcDir, 'setting', 'ai.tsx'), 'utf8');
+  assert.match(multilang, /\/setting\/ai\?tab=translate/);
+  assert.match(ai, /searchParams\.get\('tab'\)/);
+  assert.match(ai, /key:\s*'translate'/);
+  assert.match(ai, /<TranslateSetting\s+embedded\s*\/>/);
 });
 
 // 菜单标题按完整层级取 i18n（见 HeaderSearch.resolveTitle: 'menu.' + names.join('.')）。

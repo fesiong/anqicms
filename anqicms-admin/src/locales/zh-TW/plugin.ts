@@ -868,6 +868,7 @@ export default {
   'plugin.material.category-filter': '分類篩選',
   'plugin.material.all': '全部資源',
   'plugin.multilang.setting': '多語系設定',
+  'plugin.multilang.go-translate-config': '前往翻譯設定（AI統一配置）',
   'plugin.multilang.remove.confirm': '確定要移除這個多語系站點嗎？',
   'plugin.multilang.sync.confirm': '確定要同步站點內容嗎？',
   'plugin.multilang.name': '名稱',

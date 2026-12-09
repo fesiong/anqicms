@@ -694,6 +694,9 @@ export default [
             icon: 'watermark',
           },
           {
+            // 主入口已移到「设置 → AI统一配置 → 翻译配置」tab；
+            // 保留路由只为旧书签和 /plugin/system/translate 权限 key 继续可用。
+            hideInMenu: true,
             path: '/plugin/system/translate',
             name: 'translate',
             type: 'content',

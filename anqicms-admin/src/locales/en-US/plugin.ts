@@ -1645,6 +1645,7 @@ export default {
   'plugin.limiter.mem_percent.description':
     'Server memory limit percentage, default: 90%',
   'plugin.multilang.setting': 'Setting',
+  'plugin.multilang.go-translate-config': 'Go to translation settings (AI config)',
   'plugin.multilang.remove.confirm':
     'Are you sure you want to remove this multilingual site?',
   'plugin.multilang.sync.confirm':

@@ -1,5 +1,6 @@
 import NewContainer from '@/components/NewContainer';
 import { useVipModal } from '@/components/vipModal';
+import TranslateSetting from '@/pages/plugin/translate/components/setting';
 import {
   checkOpenAIApi,
   getAdminList,
@@ -505,11 +506,23 @@ const SettingAiFrom: React.FC<any> = () => {
             key: 'mcp',
             label: intl.formatMessage({ id: 'setting.tab.mcp' }),
           },
+          ...(canTranslate
+            ? [
+                {
+                  key: 'translate',
+                  label: intl.formatMessage({ id: 'menu.plugin.translate' }),
+                },
+              ]
+            : []),
         ]}
       >
         {fetched && visitedTabs.includes('write') && (
           <div style={{ display: activeTabKey === 'write' ? 'block' : 'none' }}>
-          <ProForm initialValues={writeSetting} onFinish={onSubmitWrite}>
+          <ProForm
+            formRef={writeFormRef}
+            initialValues={writeSetting}
+            onFinish={onSubmitWrite}
+          >
               <ProFormRadio.Group
                 name="ai_engine"
                 label={intl.formatMessage({
@@ -1125,6 +1138,15 @@ const SettingAiFrom: React.FC<any> = () => {
                 </div>
               )}
             </ProForm>
+          </div>
+        )}
+        {fetched && canTranslate && visitedTabs.includes('translate') && (
+          <div
+            style={{
+              display: activeTabKey === 'translate' ? 'block' : 'none',
+            }}
+          >
+            <TranslateSetting embedded />
           </div>
         )}
       </Card>
