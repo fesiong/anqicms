@@ -352,3 +352,71 @@ func PluginRemoveTranslateHtmlCache(ctx iris.Context) {
 		"msg":  ctx.Tr("DeleteSuccessful"),
 	})
 }
+
+// PluginPrewarmMultiLangTranslateCache 在后台异步提前翻译并缓存当前语言的所有页面。
+// 仅「仅主站点」模式可用；接口立即返回，进度通过 /site/html/cache/prewarm/status 查询。
+func PluginPrewarmMultiLangTranslateCache(ctx iris.Context) {
+	currentSite := provider.CurrentSite(ctx)
+	var req request.PluginMultiLangCachePrewarmRequest
+	if !readJSONPayload(ctx, &req) {
+		return
+	}
+
+	task, err := currentSite.NewMultiLangCachePrewarm(req.Language, req.Force)
+	if err != nil {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  err.Error(),
+		})
+		return
+	}
+	// CurrentSite 是请求副本，后台任务必须拿长生命周期的主站对象。
+	mainSite := currentSite.GetMainWebsite()
+	if mainSite == nil {
+		// 子站点的父站未注册（升级中/已被删除）时 GetMainWebsite 返回 nil，
+		// 这里必须给出明确错误，不能对 nil 调 Async 直接 panic。
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  ctx.Tr("OtherErrors"),
+		})
+		return
+	}
+	taskSite := mainSite.Async()
+	go task.Run(taskSite, req.Force)
+
+	ctx.JSON(iris.Map{
+		"code": config.StatusOK,
+		"msg":  ctx.Tr("OperationSuccessful"),
+	})
+}
+
+// GetMultiLangCachePrewarmStatus 获取翻译预缓存任务进度。
+func GetMultiLangCachePrewarmStatus(ctx iris.Context) {
+	currentSite := provider.CurrentSite(ctx)
+	mainSite := currentSite.GetMainWebsite()
+	if mainSite == nil {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  ctx.Tr("OtherErrors"),
+			"data": nil,
+		})
+		return
+	}
+	status := provider.GetMultiLangCachePrewarmStatus(mainSite.Id)
+	if status == nil {
+		// 与多语言同步状态端点保持一致：没有任务时复用同一条提示，
+		// 不要返回空 msg 让前端只能显示空白。
+		ctx.JSON(iris.Map{
+			"code": config.StatusOK,
+			"msg":  ctx.Tr("ThereAreNoActiveTask"),
+			"data": nil,
+		})
+		return
+	}
+
+	ctx.JSON(iris.Map{
+		"code": config.StatusOK,
+		"msg":  "",
+		"data": status,
+	})
+}

@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"log"
 	"os"
 	"path/filepath"
@@ -933,7 +934,82 @@ func (w *Website) GetTextLogs(toLanguage string) []*model.TranslateTextLog {
 	return textLogs
 }
 
-var uriLangLocks = sync.Map{}
+// multiLangLockStripeCount 是翻译锁的分片数量。
+//
+// 原来每个 (uri, lang) 在 sync.Map 里各保存一把 Mutex，且从不回收：
+// 任意 URL（含带随机 query 的 404 路径、爬虫探测路径）都会永久留下一个条目，
+// 长跑进程的内存随访问过的 URI 数量线性增长。分片锁把上限固定为常量，
+// 代价只是不同页面偶尔争用同一把锁（256 片对翻译这种低频写足够）。
+const multiLangLockStripeCount = 256
+
+var multiLangLockStripes [multiLangLockStripeCount]sync.Mutex
+
+// multiLangLockFor 返回某页面在固定分片里的锁。同一 (uri, lang) 永远命中同一片，
+// 从而保证同一页面不会被并发翻译两次；分片是常量数组，不会增长。
+func multiLangLockFor(uriHash, lang string) *sync.Mutex {
+	sum := fnv.New32a()
+	_, _ = sum.Write([]byte(uriHash))
+	_, _ = sum.Write([]byte{0})
+	_, _ = sum.Write([]byte(lang))
+	return &multiLangLockStripes[int(sum.Sum32())%multiLangLockStripeCount]
+}
+
+// multiLangFailCooldown 是翻译失败后的冷却时间。
+//
+// 翻译失败时原来既不写缓存也不留任何标记，于是下一次访问（包括爬虫抓取）
+// 会完整重跑一遍翻译链路 —— 对爬虫来说等价于"无限重试"，每个页面每抓一次
+// 就重打一次接口。冷却期内直接用原文返回，不再碰翻译接口。
+const multiLangFailCooldown = 5 * time.Minute
+
+// ErrTranslateCoolingDown 表示该页面最近翻译失败、仍在冷却期。
+// 调用方应把它当成"暂时回退到原文"，不要按翻译故障刷错误日志。
+var ErrTranslateCoolingDown = errors.New("翻译失败冷却中，暂用原文")
+
+// multiLangPrewarmBypassParam 是预缓存任务专用的内部参数：绕过失败冷却，
+// 但**不**像 Cache-Control: no-cache 那样把过期时间清零。
+// 冷却期是给爬虫/重复访问用的保护，预缓存是管理员显式发起的重试，
+// 必须真的再试一次，否则任务会对着上一次失败直接报错并显示“跑完”。
+const multiLangPrewarmBypassParam = "X-Prewarm-Bypass"
+
+// multiLangBypassCooldown 判断本次调用是否可以忽略失败冷却。
+// no-cache 是既有的后台强制刷新通道，预缓存另有内部参数（不走 no-cache，
+// 因为 no-cache 会把缓存过期时间清零）。
+func multiLangBypassCooldown(params map[string]string) bool {
+	if params == nil {
+		return false
+	}
+	return params["Cache-Control"] == "no-cache" || params[multiLangPrewarmBypassParam] == "1"
+}
+
+// multiLangFailMarkSuffix 是失败标记文件的后缀。标记与页面缓存放在同一目录，
+// 因此所有按目录列举缓存的地方都必须跳过它（见 isMultiLangFailMark）。
+const multiLangFailMarkSuffix = ".fail"
+
+func multiLangFailMarkPath(cachePath string) string { return cachePath + multiLangFailMarkSuffix }
+
+// isMultiLangFailMark 判断目录项是否是失败标记而非真正的页面缓存。
+func isMultiLangFailMark(name string) bool { return strings.HasSuffix(name, multiLangFailMarkSuffix) }
+
+func multiLangFailCoolingDown(markPath string) bool {
+	info, err := os.Stat(markPath)
+	if err != nil {
+		return false
+	}
+	return time.Since(info.ModTime()) < multiLangFailCooldown
+}
+
+func markMultiLangTranslateFailed(markPath string) {
+	if err := os.MkdirAll(filepath.Dir(markPath), 0755); err != nil {
+		return
+	}
+	// 写内容而不是 os.Create：对已经存在的空文件做 O_TRUNC 不一定刷新 mtime，
+	// 连续失败时冷却窗口就可能不重新计时。写时间戳保证每次失败都续期。
+	_ = os.WriteFile(markPath, []byte(time.Now().Format(time.RFC3339Nano)), 0644)
+}
+
+func clearMultiLangTranslateFailed(markPath string) {
+	_ = os.Remove(markPath)
+}
 
 // GetOrSetMultiLangCache siteType = single 模式下，翻译缓存的页面内容
 // 缓存路径规则： /cache/multiLang/{lang}/{uri_hash}
@@ -945,12 +1021,13 @@ var uriLangLocks = sync.Map{}
 func (w *Website) GetOrSetMultiLangCache(uri string, lang string, params map[string]string) (string, error) {
 	uriHash := library.Md5(uri)
 	cachePath := w.CachePath + "multiLang/" + lang + "/" + uriHash
-	lock, _ := uriLangLocks.LoadOrStore(uriHash, &sync.Mutex{})
-	mutex := lock.(*sync.Mutex)
-	// 加锁
+	failMarkPath := multiLangFailMarkPath(cachePath)
+
+	// 锁键带上语言：同一路径的 en/de/ja 尽量落在不同分片，可以并行翻译。
+	// 分片固定，不存在“删锁”的窗口，也不按 URI 累积内存。
+	mutex := multiLangLockFor(uriHash, lang)
 	mutex.Lock()
 	defer mutex.Unlock()
-	defer uriLangLocks.Delete(uriHash)
 
 	// 默认1小时
 	var expireTime int64 = 3600
@@ -989,6 +1066,14 @@ func (w *Website) GetOrSetMultiLangCache(uri string, lang string, params map[str
 	if !utf8.Valid(buf) {
 		return string(buf), nil
 	}
+	// 冷却期内不再调用翻译接口：上一次已经失败，重跑只会再烧一次额度。
+	// no-cache（后台强制刷新）与预缓存内部参数必须绕过冷却，否则永远刷不出来。
+	if !multiLangBypassCooldown(params) && multiLangFailCoolingDown(failMarkPath) {
+		if len(oldBuf) > 0 {
+			return string(oldBuf), ErrTranslateCoolingDown
+		}
+		return string(buf), ErrTranslateCoolingDown
+	}
 	req := &AnqiTranslateHtmlRequest{
 		Uri:         uri,
 		Html:        string(buf),
@@ -1004,6 +1089,9 @@ func (w *Website) GetOrSetMultiLangCache(uri string, lang string, params map[str
 		result, err = w.TranslateHtml(string(buf), w.System.Language, lang)
 	}
 	if err != nil {
+		// 记下失败时刻：冷却期内这个页面不再打翻译接口，避免每次访问/每次爬虫
+		// 抓取都完整重跑一轮（那才是真正把额度烧空的地方）。
+		markMultiLangTranslateFailed(failMarkPath)
 		// 如果翻译失败，则回退到原始内容
 		log.Println("translate html failed:", err)
 		if len(oldBuf) > 0 {
@@ -1011,6 +1099,8 @@ func (w *Website) GetOrSetMultiLangCache(uri string, lang string, params map[str
 		}
 		return string(buf), err
 	}
+	// 翻译成功：清掉失败标记，下次缓存过期时正常重翻。
+	clearMultiLangTranslateFailed(failMarkPath)
 
 	// 翻译完毕，修改lang
 	re, _ := regexp.Compile(`(?i)<html.*?>`)
@@ -1124,6 +1214,8 @@ func (w *Website) DeleteMultiLangCache(uris []string) {
 				cachePath := w.CachePath + "multiLang/" + lang + "/" + uriHash
 				// 删除缓存文件
 				_ = os.Remove(cachePath)
+				// 失败标记必须一起删，否则删了缓存仍卡在冷却期里刷不出来。
+				_ = os.Remove(multiLangFailMarkPath(cachePath))
 			}
 		}
 	}
@@ -1189,7 +1281,14 @@ func (w *Website) GetTranslateHtmlCaches(lang, uri string, page, pageSize int) (
 		if err != nil {
 			continue
 		}
-		total += int64(len(files))
+		for _, file := range files {
+			// 失败标记与页面缓存同目录，但不是缓存条目：计入 total 会让列表
+			// 出现 URI 为空的幽灵行，数量也和真实缓存对不上。
+			if file.IsDir() || isMultiLangFailMark(file.Name()) {
+				continue
+			}
+			total++
+		}
 	}
 	start := (page - 1) * pageSize
 	end := start + pageSize
@@ -1220,7 +1319,7 @@ outer:
 		}
 
 		for _, file := range files {
-			if file.IsDir() {
+			if file.IsDir() || isMultiLangFailMark(file.Name()) {
 				continue
 			}
 			// 如果当前文件不在需要的范围内，跳过

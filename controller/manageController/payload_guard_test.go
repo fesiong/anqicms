@@ -46,6 +46,7 @@ var payloadGuardHandlers = []string{
 	"PluginSaveMultiLangSite",
 	"PluginRemoveMultiLangSite",
 	"PluginRemoveTranslateHtmlCache",
+	"PluginPrewarmMultiLangTranslateCache",
 	"HandleAiGenerateSettingSave",
 	"AuthAiGenerateImageConfirm",
 	"HandleSaveCollectSetting",

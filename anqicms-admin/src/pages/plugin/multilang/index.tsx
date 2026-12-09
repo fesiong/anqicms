@@ -3,10 +3,12 @@ import { useVipModal } from '@/components/vipModal';
 import WebsiteForm from '@/pages/website/components/form';
 import {
   getSubsiteAdminLoginUrl,
+  pluginGetMultiLangCachePrewarmStatus,
   pluginGetMultiLangConfig,
   pluginGetMultiLangSites,
   pluginGetMultiLangSyncStatus,
   pluginGetMultiLangValidSites,
+  pluginPrewarmMultiLangTranslateCache,
   pluginRemoveMultiLangSite,
   pluginSaveMultiLangConfig,
   pluginSaveMultiLangSite,
@@ -26,11 +28,13 @@ import {
   ProFormText,
   ProTable,
 } from '@ant-design/pro-components';
-import { FormattedMessage, useIntl } from '@umijs/max';
+import { FormattedMessage, history, useIntl } from '@umijs/max';
 import {
+  Alert,
   Avatar,
   Button,
   Card,
+  Checkbox,
   Image,
   Modal,
   Progress,
@@ -67,37 +71,129 @@ const PluginMultiLang: React.FC<any> = () => {
   const [syncSite, setSyncSite] = useState<any>(null);
   const [syncConfirmVisible, setSyncConfirmVisible] = useState<boolean>(false);
   const [task, setTask] = useState<any>(null);
+  const [prewarmSite, setPrewarmSite] = useState<any>(null);
+  const [prewarmConfirmVisible, setPrewarmConfirmVisible] =
+    useState<boolean>(false);
+  const [prewarmVisible, setPrewarmVisible] = useState<boolean>(false);
+  const [prewarmTask, setPrewarmTask] = useState<any>(null);
+  const [prewarmForce, setPrewarmForce] = useState<boolean>(false);
+  const prewarmTimer = useRef<any>(null);
   const [activeTabKey, setActiveTabKey] = useState<string>('setting');
   // 已访问过的 tab 常驻挂载（仅切换显示），避免切换 tab 时表单被卸载丢失未保存输入
   const [visitedTabs, setVisitedTabs] = useState<string[]>(['setting']);
 
   const intl = useIntl();
 
-  const syncTask = async () => {
-    pluginGetMultiLangSyncStatus().then((res) => {
-      if (res.data) {
-        running = true;
-        setTask(res.data);
-      } else {
-        if (running) {
-          running = false;
-          actionRef.current?.reload();
+  // 统一的接口错误展示：umi 的 request 只在登录失效时 reject，
+  // 业务失败（code != 0）仍会走 then，因此两个分支都必须显式处理。
+  const showRequestError = (err: any) => {
+    message.error(err?.msg || err?.message || String(err));
+  };
+  const ensureSuccess = (res: any) => {
+    if (res?.code !== 0) {
+      message.error(res?.msg || String(res?.code ?? ''));
+      return false;
+    }
+    return true;
+  };
+
+  const stopPrewarmPolling = () => {
+    if (prewarmTimer.current) {
+      clearInterval(prewarmTimer.current);
+      prewarmTimer.current = null;
+    }
+  };
+
+  const pollPrewarmStatus = () => {
+    pluginGetMultiLangCachePrewarmStatus()
+      .then((res: any) => {
+        if (!res.data) {
+          stopPrewarmPolling();
+          return;
         }
-        clearInterval(intXhr);
-        setTask(null);
-      }
-    });
+        setPrewarmTask(res.data);
+        if (res.data.finished) {
+          stopPrewarmPolling();
+        }
+      })
+      .catch(() => {
+        stopPrewarmPolling();
+      });
+  };
+
+  useEffect(() => () => stopPrewarmPolling(), []);
+
+  const handlePrewarm = (record: any) => {
+    setPrewarmSite(record);
+    setPrewarmForce(false);
+    setPrewarmConfirmVisible(true);
+  };
+
+  const startPrewarm = () => {
+    if (!prewarmSite) {
+      return;
+    }
+    pluginPrewarmMultiLangTranslateCache({
+      language: prewarmSite.language,
+      force: prewarmForce,
+    })
+      .then((res: any) => {
+        if (res.code !== 0) {
+          message.error(res.msg);
+          return;
+        }
+        setPrewarmConfirmVisible(false);
+        setPrewarmVisible(true);
+        setPrewarmTask(null);
+        stopPrewarmPolling();
+        pollPrewarmStatus();
+        prewarmTimer.current = setInterval(pollPrewarmStatus, 1000);
+      })
+      .catch((err: any) => {
+        showRequestError(err);
+      });
+  };
+
+  const syncTask = async () => {
+    pluginGetMultiLangSyncStatus()
+      .then((res) => {
+        // 这是每秒一次的轮询，失败时静默等待下一轮，避免刷屏。
+        if (res.code !== 0) {
+          return;
+        }
+        if (res.data) {
+          running = true;
+          setTask(res.data);
+        } else {
+          if (running) {
+            running = false;
+            actionRef.current?.reload();
+          }
+          clearInterval(intXhr);
+          setTask(null);
+        }
+      })
+      .catch(() => {
+        // 轮询失败不打断页面使用：下一轮会重新拉取。
+      });
   };
 
   const getSetting = async () => {
-    const res = await pluginGetMultiLangConfig();
-    let setting = res.data || {};
-    // 需要转换数组成字符串
-    setting.site_type = setting.site_type || 'multi';
-    setSiteType(setting.site_type);
-    setShowType(setting.type);
-    setLimiterSetting(setting);
-    setFetched(true);
+    try {
+      const res = await pluginGetMultiLangConfig();
+      if (!ensureSuccess(res)) {
+        return;
+      }
+      let setting = res.data || {};
+      // 需要转换数组成字符串
+      setting.site_type = setting.site_type || 'multi';
+      setSiteType(setting.site_type);
+      setShowType(setting.type);
+      setLimiterSetting(setting);
+      setFetched(true);
+    } catch (err) {
+      showRequestError(err);
+    }
   };
 
   useEffect(() => {
@@ -112,6 +208,18 @@ const PluginMultiLang: React.FC<any> = () => {
     );
     // 进入页面的时候查询一次task
     syncTask();
+    // 如果之前有未完成的翻译预缓存任务，恢复进度弹窗
+    pluginGetMultiLangCachePrewarmStatus()
+      .then((res: any) => {
+        if (res.data && !res.data.finished) {
+          setPrewarmTask(res.data);
+          setPrewarmVisible(true);
+          prewarmTimer.current = setInterval(pollPrewarmStatus, 1000);
+        }
+      })
+      .catch(() => {
+        // 状态查询失败不影响页面其它功能。
+      });
     // 定时查询task
     intXhr = setInterval(() => {
       syncTask();
@@ -131,12 +239,15 @@ const PluginMultiLang: React.FC<any> = () => {
 
     pluginSaveMultiLangConfig(setting)
       .then((res) => {
+        if (!ensureSuccess(res)) {
+          return;
+        }
         message.success(res.msg);
         getSetting();
         actionRef.current?.reloadAndRest?.();
       })
       .catch((err) => {
-        console.log(err);
+        showRequestError(err);
       })
       .finally(() => {
         hide();
@@ -152,11 +263,14 @@ const PluginMultiLang: React.FC<any> = () => {
       onOk: () => {
         pluginRemoveMultiLangSite(record)
           .then((res) => {
+            if (!ensureSuccess(res)) {
+              return;
+            }
             message.success(res.msg);
             actionRef.current?.reloadAndRest?.();
           })
           .catch((err) => {
-            console.log(err);
+            showRequestError(err);
           });
       },
     });
@@ -171,12 +285,15 @@ const PluginMultiLang: React.FC<any> = () => {
     const postData = Object.assign(currentSite, values);
     pluginSaveMultiLangSite(postData)
       .then((res) => {
+        if (!ensureSuccess(res)) {
+          return;
+        }
         message.success(res.msg);
         setEditVisible(false);
         actionRef.current?.reloadAndRest?.();
       })
       .catch((err) => {
-        console.log(err);
+        showRequestError(err);
       })
       .finally(() => {
         hide();
@@ -193,6 +310,9 @@ const PluginMultiLang: React.FC<any> = () => {
     syncSite.focus = focus;
     pluginSyncMultiLangSiteContent(syncSite)
       .then((res) => {
+        if (!ensureSuccess(res)) {
+          return;
+        }
         message.success(res.msg);
         actionRef.current?.reloadAndRest?.();
         // 马上执行一遍
@@ -201,7 +321,7 @@ const PluginMultiLang: React.FC<any> = () => {
         }, 1000);
       })
       .catch((err) => {
-        console.log(err);
+        showRequestError(err);
       })
       .finally(() => {
         setSyncConfirmVisible(false);
@@ -360,6 +480,15 @@ const PluginMultiLang: React.FC<any> = () => {
                   </a>
                 </>
               )}
+              {siteType === 'single' && (
+                <a
+                  onClick={() => {
+                    handlePrewarm(record);
+                  }}
+                >
+                  <FormattedMessage id="plugin.multilang.prewarm.action" />
+                </a>
+              )}
               <a
                 className="text-red"
                 onClick={() => {
@@ -380,7 +509,19 @@ const PluginMultiLang: React.FC<any> = () => {
   ];
 
   return (
-    <PageContainer>
+    <PageContainer
+      extra={
+        prewarmTask ? (
+          <Button size="small" onClick={() => setPrewarmVisible(true)}>
+            {prewarmTask.finished
+              ? intl.formatMessage({ id: 'plugin.multilang.prewarm.done' })
+              : `${intl.formatMessage({
+                  id: 'plugin.multilang.prewarm.title',
+                })} ${prewarmTask.percent || 0}%`}
+          </Button>
+        ) : null
+      }
+    >
       <Card
         activeTabKey={activeTabKey}
         onTabChange={(tabKey) => {
@@ -790,6 +931,87 @@ const PluginMultiLang: React.FC<any> = () => {
       >
         <FormattedMessage id="plugin.multilang.sync.content" />
       </Modal>
+      <Modal
+        open={prewarmConfirmVisible}
+        title={intl.formatMessage({ id: 'plugin.multilang.prewarm.action' })}
+        onCancel={() => setPrewarmConfirmVisible(false)}
+        footer={[
+          <Button key="cancel" onClick={() => setPrewarmConfirmVisible(false)}>
+            <FormattedMessage id="plugin.multilang.sync.cancel" />
+          </Button>,
+          <Button key="start" type="primary" onClick={startPrewarm}>
+            <FormattedMessage id="plugin.multilang.prewarm.start" />
+          </Button>,
+        ]}
+      >
+        <div>
+          {intl.formatMessage(
+            { id: 'plugin.multilang.prewarm.confirm' },
+            { lang: prewarmSite?.language || '' },
+          )}
+        </div>
+        <div style={{ marginTop: 8 }}>
+          <FormattedMessage id="plugin.multilang.prewarm.tip" />
+        </div>
+        <Checkbox
+          checked={prewarmForce}
+          onChange={(e) => setPrewarmForce(e.target.checked)}
+          style={{ marginTop: 12 }}
+        >
+          <FormattedMessage id="plugin.multilang.prewarm.force" />
+        </Checkbox>
+      </Modal>
+      {prewarmVisible && (
+        <Modal
+          open={true}
+          title={intl.formatMessage({ id: 'plugin.multilang.prewarm.title' })}
+          maskClosable={false}
+          onCancel={() => {
+            // 任务在服务端继续跑，关闭只收起弹窗；轮询保留，
+            // 页面顶部的按钮可以随时重新打开查看进度。
+            setPrewarmVisible(false);
+          }}
+          footer={[
+            <Button
+              key="close"
+              type="primary"
+              onClick={() => {
+                setPrewarmVisible(false);
+              }}
+            >
+              <FormattedMessage id="plugin.multilang.prewarm.close" />
+            </Button>,
+          ]}
+        >
+          <Progress
+            percent={prewarmTask?.finished ? 100 : prewarmTask?.percent || 0}
+          />
+          <div className="task-message">{prewarmTask?.message || ''}</div>
+          {prewarmTask?.error_count > 0 && (
+            <Alert
+              style={{ marginTop: 12 }}
+              type="warning"
+              showIcon
+              message={intl.formatMessage(
+                { id: 'plugin.multilang.prewarm.errors' },
+                { count: prewarmTask.error_count },
+              )}
+              description={
+                <ul style={{ margin: 0, paddingLeft: 20 }}>
+                  {(prewarmTask.errors || []).map((item: string, i: number) => (
+                    <li key={i}>{item}</li>
+                  ))}
+                </ul>
+              }
+            />
+          )}
+          {prewarmTask?.finished && prewarmTask?.error_count === 0 && (
+            <div style={{ marginTop: 12 }}>
+              <FormattedMessage id="plugin.multilang.prewarm.done" />
+            </div>
+          )}
+        </Modal>
+      )}
       {textLogVisible && (
         <TranslateTextLog
           open={textLogVisible}

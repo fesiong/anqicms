@@ -120,3 +120,25 @@ export async function pluginMultiLangTranslateHtmlCacheRemove(
     options,
   });
 }
+
+export async function pluginPrewarmMultiLangTranslateCache(
+  body: any,
+  options?: { [key: string]: any },
+) {
+  return post({
+    url: '/plugin/multilang/site/html/cache/prewarm',
+    body,
+    options,
+  });
+}
+
+export async function pluginGetMultiLangCachePrewarmStatus(
+  params?: any,
+  options?: { [key: string]: any },
+) {
+  return get({
+    url: '/plugin/multilang/site/html/cache/prewarm/status',
+    params,
+    options,
+  });
+}

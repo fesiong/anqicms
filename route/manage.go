@@ -643,6 +643,8 @@ func manageRoute(app *iris.Application, systemFiles embed.FS) {
 				multiLang.Get("/site/html/logs", manageController.GetTranslateHtmlLogs)
 				multiLang.Get("/site/html/caches", manageController.GetTranslateHtmlCaches)
 				multiLang.Post("/site/html/cache/remove", manageController.PluginRemoveTranslateHtmlCache)
+				multiLang.Post("/site/html/cache/prewarm", manageController.PluginPrewarmMultiLangTranslateCache)
+				multiLang.Get("/site/html/cache/prewarm/status", manageController.GetMultiLangCachePrewarmStatus)
 			}
 			translate := plugin.Party("/translate")
 			{

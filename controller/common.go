@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"errors"
 	"log"
 	"net"
 	"net/http"
@@ -559,7 +560,11 @@ func ReRouteContext(ctx iris.Context) {
 					params["Cache-Control"] = ctx.GetHeader("Cache-Control")
 					content, err := mainSite.GetOrSetMultiLangCache(uri, langSite.Language, params)
 					if err != nil {
-						log.Println("translate err", err)
+						// 冷却期属于"暂时回退原文"，不是新故障：仍标 noindex，
+						// 但不刷错误日志（爬虫每抓一次都会进来一次）。
+						if !errors.Is(err, provider.ErrTranslateCoolingDown) {
+							log.Println("translate err", err)
+						}
 						// 翻译错误的时候，就设置 no-index
 						// x-robots-tag: noindex, follow
 						ctx.Header("X-Robots-Tag", "noindex, follow")

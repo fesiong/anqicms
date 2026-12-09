@@ -249,6 +249,11 @@ type PluginMultiLangCacheRemoveRequest struct {
 	All  bool     `json:"all"`  // 是否删除所有缓存
 }
 
+type PluginMultiLangCachePrewarmRequest struct {
+	Language string `json:"language"` // 目标语言
+	Force    bool   `json:"force"`    // true 表示清除已有缓存后全部重新翻译
+}
+
 type SubscriberRequest struct {
 	Id         int64  `json:"id"`          // 订阅用户ID，大于 0 时为更新。
 	Email      string `json:"email"`       // 订阅用户 Email 地址
