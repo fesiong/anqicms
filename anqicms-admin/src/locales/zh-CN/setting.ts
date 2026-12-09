@@ -221,6 +221,8 @@ export default {
   'setting.banner.link-name': '链接地址',
   'setting.banner.alt-name': 'ALT',
   'setting.banner.description-name': '介绍',
+  'setting.banner.move-up': '上移',
+  'setting.banner.move-down': '下移',
   'setting.nav.home': '首页',
   'setting.nav.confirm-delete': '确定要删除该导航吗',
   'setting.nav.types': '导航类别管理',

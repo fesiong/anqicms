@@ -232,6 +232,8 @@ export default {
   'setting.banner.link-name': 'Link URL',
   'setting.banner.alt-name': 'ALT',
   'setting.banner.description-name': 'Description',
+  'setting.banner.move-up': 'Move up',
+  'setting.banner.move-down': 'Move down',
   'setting.nav.home': 'Home',
   'setting.nav.confirm-delete':
     'Are you sure you want to delete this navigation item?',

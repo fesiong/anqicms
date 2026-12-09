@@ -400,6 +400,17 @@ export async function deleteSettingBanner(
   });
 }
 
+export async function sortSettingBanner(
+  body: any,
+  options?: { [key: string]: any },
+) {
+  return post({
+    url: '/setting/banner/sort',
+    body,
+    options,
+  });
+}
+
 export async function getSettingSensitiveWords(
   params?: any,
   options?: { [key: string]: any },

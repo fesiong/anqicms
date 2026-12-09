@@ -888,6 +888,84 @@ func SettingBannerForm(ctx iris.Context) {
 	})
 }
 
+// reorderBannerItems 按 ids 重排 Banner 列表；ids 必须恰好覆盖现有全部 id 且不重复。
+// 返回 false 表示请求不合法，调用方不能改动现有列表。
+func reorderBannerItems(list []config.BannerItem, ids []int) ([]config.BannerItem, bool) {
+	if len(ids) != len(list) {
+		return nil, false
+	}
+	byID := make(map[int]config.BannerItem, len(list))
+	for _, item := range list {
+		byID[item.Id] = item
+	}
+	sorted := make([]config.BannerItem, 0, len(ids))
+	seen := make(map[int]bool, len(ids))
+	for _, id := range ids {
+		item, ok := byID[id]
+		if !ok || seen[id] {
+			return nil, false
+		}
+		seen[id] = true
+		sorted = append(sorted, item)
+	}
+	return sorted, true
+}
+
+// SortSettingBanner 调整指定分组内 Banner 的显示顺序。
+//
+// 参数说明：
+//   - 请求体 "type": Banner 分组，空值按 default 处理。
+//   - 请求体 "ids": 按目标顺序排列的 Banner ID 列表，必须恰好包含该分组现有全部 ID。
+func SortSettingBanner(ctx iris.Context) {
+	currentSite := provider.CurrentSubSite(ctx)
+	var req config.BannerSortRequest
+	if !readJSONPayload(ctx, &req) {
+		return
+	}
+	if req.Type == "" {
+		req.Type = "default"
+	}
+	if !requireAnyID(ctx, 0, req.Ids) {
+		return
+	}
+
+	var group *config.Banner
+	found := false
+	for i := range currentSite.Banner.Banners {
+		if currentSite.Banner.Banners[i].Type == req.Type {
+			group = &currentSite.Banner.Banners[i]
+			found = true
+			break
+		}
+	}
+	if !requireFound(ctx, found) {
+		return
+	}
+	sorted, ok := reorderBannerItems(group.List, req.Ids)
+	if !ok {
+		requireFound(ctx, false)
+		return
+	}
+	group.List = sorted
+
+	err := currentSite.SaveSettingValue(provider.BannerSettingKey, currentSite.Banner)
+	if err != nil {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  err.Error(),
+		})
+		return
+	}
+	currentSite.DeleteCacheIndex()
+
+	currentSite.AddAdminLog(ctx, ctx.Tr("UpdateBanner"))
+
+	ctx.JSON(iris.Map{
+		"code": config.StatusOK,
+		"msg":  ctx.Tr("SortingUpdated"),
+	})
+}
+
 // SettingMigrateDB 对当前站点数据库执行自动迁移，更新数据表结构。
 func SettingMigrateDB(ctx iris.Context) {
 	currentSite := provider.CurrentSubSite(ctx)

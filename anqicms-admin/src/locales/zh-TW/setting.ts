@@ -221,6 +221,8 @@ export default {
   'setting.banner.link-name': '連結網址',
   'setting.banner.alt-name': 'ALT',
   'setting.banner.description-name': '介紹',
+  'setting.banner.move-up': '上移',
+  'setting.banner.move-down': '下移',
   'setting.nav.home': '首頁',
   'setting.nav.confirm-delete': '確定要刪除該導覽嗎',
   'setting.nav.types': '導覽類別管理',

@@ -4,6 +4,7 @@ import {
   deleteSettingBanner,
   getSettingBanners,
   saveSettingBanner,
+  sortSettingBanner,
 } from '@/services';
 import { PlusOutlined } from '@ant-design/icons';
 import {
@@ -97,6 +98,39 @@ const SettingBannerFrom: React.FC<any> = () => {
     });
   };
 
+  // 顺序就是后端列表的数组顺序：把当前分组的 id 按新顺序整份提交。
+  const moveBanner = (row: any, offset: number) => {
+    const group = banners.find((item: any) => item.type === currentType);
+    const list = group?.list || [];
+    const from = list.findIndex((item: any) => item.id === row.id);
+    const to = from + offset;
+    if (from < 0 || to < 0 || to >= list.length) {
+      return;
+    }
+    const ids = list.map((item: any) => item.id);
+    [ids[from], ids[to]] = [ids[to], ids[from]];
+
+    const hide = message.loading(
+      intl.formatMessage({ id: 'setting.system.submitting' }),
+      0,
+    );
+    sortSettingBanner({ type: currentType, ids })
+      .then((res) => {
+        if (res.code !== 0) {
+          message.error(res.msg);
+          return;
+        }
+        message.success(res.msg);
+        getBanners();
+      })
+      .catch((err) => {
+        console.log(err);
+      })
+      .finally(() => {
+        hide();
+      });
+  };
+
   const handleSelectLogo = (row: any) => {
     editingBanner.logo = row.file_path;
     setEditingBanner(Object.assign({}, editingBanner));
@@ -176,28 +210,54 @@ const SettingBannerFrom: React.FC<any> = () => {
       title: intl.formatMessage({ id: 'setting.action' }),
       dataIndex: 'option',
       valueType: 'option',
-      width: 180,
-      render: (_, record) => (
-        <Space size={20}>
-          <a
-            key="edit"
-            onClick={() => {
-              editBanner(record);
-            }}
-          >
-            <FormattedMessage id="setting.action.edit" />
-          </a>
-          <a
-            className="text-red"
-            key="delete"
-            onClick={async () => {
-              removeBanner(record);
-            }}
-          >
-            <FormattedMessage id="setting.system.delete" />
-          </a>
-        </Space>
-      ),
+      width: 260,
+      render: (_, record, index) => {
+        const group = banners.find((item: any) => item.type === currentType);
+        const total = group?.list?.length || 0;
+        const isFirst = index === 0;
+        const isLast = index === total - 1;
+        return (
+          <Space size={12}>
+            <a
+              key="up"
+              onClick={() => moveBanner(record, -1)}
+              style={{
+                opacity: isFirst ? 0.4 : 1,
+                pointerEvents: isFirst ? 'none' : 'auto',
+              }}
+            >
+              <FormattedMessage id="setting.banner.move-up" />
+            </a>
+            <a
+              key="down"
+              onClick={() => moveBanner(record, 1)}
+              style={{
+                opacity: isLast ? 0.4 : 1,
+                pointerEvents: isLast ? 'none' : 'auto',
+              }}
+            >
+              <FormattedMessage id="setting.banner.move-down" />
+            </a>
+            <a
+              key="edit"
+              onClick={() => {
+                editBanner(record);
+              }}
+            >
+              <FormattedMessage id="setting.action.edit" />
+            </a>
+            <a
+              className="text-red"
+              key="delete"
+              onClick={async () => {
+                removeBanner(record);
+              }}
+            >
+              <FormattedMessage id="setting.system.delete" />
+            </a>
+          </Space>
+        );
+      },
     },
   ];
 
@@ -223,7 +283,7 @@ const SettingBannerFrom: React.FC<any> = () => {
                   </Button>,
                 ];
               }}
-              rowKey="name"
+              rowKey="id"
               headerTitle={
                 currentType +
                 intl.formatMessage({ id: 'setting.banner.group-list' })

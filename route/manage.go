@@ -142,6 +142,7 @@ func manageRoute(app *iris.Application, systemFiles embed.FS) {
 			setting.Get("/banner", manageController.SettingBanner)
 			setting.Post("/banner", manageController.SettingBannerForm)
 			setting.Post("/banner/delete", manageController.DeleteSettingBanner)
+			setting.Post("/banner/sort", manageController.SortSettingBanner)
 			setting.Get("/sensitive/words", manageController.SettingSensitiveWords)
 			setting.Post("/sensitive/words", manageController.SettingSensitiveWordsForm)
 			setting.Post("/sensitive/check", manageController.SettingSensitiveWordsCheck)

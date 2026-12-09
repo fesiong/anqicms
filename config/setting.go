@@ -117,6 +117,12 @@ type BannerItemDeleteRequest struct {
 	Type string `json:"type"` // Banner 分组，默认 default
 }
 
+// BannerSortRequest 重排指定分组内的 Banner 顺序。
+type BannerSortRequest struct {
+	Type string `json:"type"` // Banner 分组，默认 default
+	Ids  []int  `json:"ids"`  // 按目标顺序排列的 Banner ID，必须恰好覆盖该分组现有全部项
+}
+
 type Banner struct {
 	Type string       `json:"type"` // Banner 分组，默认 default
 	List []BannerItem `json:"list"` // Banner 列表
