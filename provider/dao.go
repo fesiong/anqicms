@@ -442,6 +442,11 @@ func (w *Website) InitModelData() {
 	_ = w.ensureSmsSchema()
 	// 商品属性拆表（3.7.1 回填 + 3.8.0 删列），顺序与失败闸门见 initArchiveSchema。
 	w.initArchiveSchema()
+	// 翻译文本缓存的 md5 必须是唯一索引：AI 引擎下一个页面 90 个 goroutine
+	// 会并发 FirstOrCreate 同一段文本，没有唯一约束就会插入重复行。
+	if err := w.ensureTranslateTextUniqueIndex(); err != nil {
+		log.Printf("补建翻译缓存唯一索引失败（不影响启动）：%v", err)
+	}
 	// 检查默认模型，如果没有，则添加, 默认的模型：1 文章，2 产品
 	var modules = []model.Module{
 		{

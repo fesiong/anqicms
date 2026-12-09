@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/sashabaranov/go-openai"
@@ -23,27 +24,41 @@ type OpenAIResult struct {
 	Code    int    `json:"code"`
 }
 
+// translateTimeout 是单条翻译请求的超时。
+//
+// 原来翻译复用 GetOpenAIResponse（timeout=0，即无超时）——那是为长文生成留的，
+// 但翻译的每条只是短文本，上游卡住时页面请求会无限挂起，批量里几十个 goroutine
+// 全部泄漏。生成长文仍走无超时的 GetOpenAIResponse。
+const translateTimeout = 60 * time.Second
+
 func (w *Website) SelfAiTranslate(content string, toLanguage string) (string, error) {
 	langName := library.GetLanguageCnName(toLanguage) + "(" + library.GetLanguageName(toLanguage) + ")"
 	prompt := "请将下列文字翻译成" + langName + "，请直接返回翻译结果，不要返回任何其他额外的内容：\n" + content
-	if w.AiGenerateConfig.AiEngine == config.AiEngineOpenAI {
-		if !w.AiGenerateConfig.ApiValid {
-			return "", errors.New(w.Tr("InterfaceUnavailable"))
+	// DeepSeek 提供 OpenAI 兼容接口，翻译和文章生成共用同一个请求方法。
+	// 与 SelfAiGenerateResult 保持一致：ApiValid 只约束自定义 OpenAI，
+	// DeepSeek 的可用性由 SaveAiGenerateSetting 默认填入的接口地址/模型保证。
+	if w.AiGenerateConfig.AiEngine == config.AiEngineOpenAI || w.AiGenerateConfig.AiEngine == config.AiEngineDeepSeek {
+		if w.AiGenerateConfig.AiEngine == config.AiEngineOpenAI && !w.AiGenerateConfig.ApiValid {
+			return "", permanentTranslateError(errors.New(w.Tr("InterfaceUnavailable")))
 		}
 		key := w.GetOpenAIKey()
 		if key == "" {
-			return "", errors.New(w.Tr("NoAvailableKey"))
+			return "", permanentTranslateError(errors.New(w.Tr("NoAvailableKey")))
 		}
 
-		result, err := w.GetOpenAIResponse(key, prompt)
+		result, err := openAIChatCompletion(*w.AiGenerateConfig, key, prompt, translateTimeout)
 		if err != nil {
 			if result != nil && (result.Code == 401 || result.Code == 429) {
 				w.SetOpenAIKeyInvalid(key)
+				// 401 鉴权失败 / 429 配额耗尽：重试只会把同一份额度再花一遍。
+				return "", permanentTranslateError(err)
 			}
 			return "", err
 		}
 		if len(result.Content) == 0 {
-			return "", errors.New(w.Tr("InsufficientTextContent"))
+			// 空内容通常已在服务端计费（截断、审核拦截、prompt 超限），
+			// 原来被当成可重试错误，同一段文本会重复买 10 次空结果。
+			return "", permanentTranslateError(errors.New(w.Tr("InsufficientTextContent")))
 		}
 
 		return result.Content, nil
@@ -53,13 +68,13 @@ func (w *Website) SelfAiTranslate(content string, toLanguage string) (string, er
 			return "", err
 		}
 		if len(tmpContent) == 0 {
-			return "", errors.New(w.Tr("InsufficientTextContent"))
+			return "", permanentTranslateError(errors.New(w.Tr("InsufficientTextContent")))
 		}
 
 		return tmpContent, nil
 	}
 
-	return "", errors.New(w.Tr("NoAiGenerationSourceSelected"))
+	return "", permanentTranslateError(errors.New(w.Tr("NoAiGenerationSourceSelected")))
 }
 
 func (w *Website) SelfAiPseudoResult(req *AnqiAiRequest) (*AnqiAiRequest, error) {
@@ -412,10 +427,14 @@ func (w *Website) SelfAiGenerateResult(req *AnqiAiRequest) (*AnqiAiRequest, erro
 	return req, nil
 }
 
-func (w *Website) GetOpenAIResponse(apiKey, prompt string) (*OpenAIResult, error) {
-	cfg := openai.DefaultConfig(apiKey)
-	if w.AiGenerateConfig.OpenAiApi != "" {
-		cfg.BaseURL = w.AiGenerateConfig.OpenAiApi
+// openAIChatCompletion 用传入的配置发一次 OpenAI 兼容 chat 请求。
+// 不读取 Website 上的运行时状态，配置页的「测试连接」与正式调用共用这一份实现，
+// 避免测试通过但实际调用走另一条路径。
+// timeout <= 0 时沿用原来的无超时行为（正式调用可能生成长文）。
+func openAIChatCompletion(cfg config.AiGenerateConfig, apiKey, prompt string, timeout time.Duration) (*OpenAIResult, error) {
+	clientCfg := openai.DefaultConfig(apiKey)
+	if cfg.OpenAiApi != "" {
+		clientCfg.BaseURL = cfg.OpenAiApi
 	}
 	transport := &http.Transport{}
 	proxy := os.Getenv("HTTP_PROXY")
@@ -425,13 +444,14 @@ func (w *Website) GetOpenAIResponse(apiKey, prompt string) (*OpenAIResult, error
 			transport.Proxy = http.ProxyURL(proxyUrl)
 		}
 	}
-	cfg.HTTPClient = &http.Client{
+	clientCfg.HTTPClient = &http.Client{
 		Transport: transport,
+		Timeout:   timeout,
 	}
-	client := openai.NewClientWithConfig(cfg)
+	client := openai.NewClientWithConfig(clientCfg)
 	model := openai.GPT3Dot5Turbo
-	if w.AiGenerateConfig.OpenAIModel != "" {
-		model = w.AiGenerateConfig.OpenAIModel
+	if cfg.OpenAIModel != "" {
+		model = cfg.OpenAIModel
 	}
 	resp, err := client.CreateChatCompletion(
 		context.Background(),
@@ -461,6 +481,10 @@ func (w *Website) GetOpenAIResponse(apiKey, prompt string) (*OpenAIResult, error
 	result.Usage = resp.Usage.TotalTokens
 
 	return result, nil
+}
+
+func (w *Website) GetOpenAIResponse(apiKey, prompt string) (*OpenAIResult, error) {
+	return openAIChatCompletion(*w.AiGenerateConfig, apiKey, prompt, 0)
 }
 
 func (w *Website) GetOpenAIStreamResponse(apiKey, prompt string) (*openai.ChatCompletionStream, error) {

@@ -651,6 +651,43 @@ func (w *Website) AnqiDownloadTemplate(req *request.AnqiDownloadTemplateRequest)
 	return nil
 }
 
+// errOfficialTranslateDisabled 是"选了非官方引擎就不许回退官方"的统一错误。
+// 用同一个哨兵便于日志/测试识别，也避免各处临时拼接文案。
+var errOfficialTranslateDisabled = errors.New("已选择非官方翻译引擎，不回退到安企官方接口")
+
+// requireOfficialTranslate 守住官方翻译接口的最后一道门。
+// 只要当前站点选了非官方引擎（或站点还没加载完翻译配置），就不再调用
+// AnqiApi 的 /translate 与 /translate/text，直接把配置问题暴露出来。
+func (w *Website) requireOfficialTranslate() error {
+	if w.PluginTranslate == nil || w.PluginTranslate.Engine != config.TranslateEngineDefault {
+		return errOfficialTranslateDisabled
+	}
+	return nil
+}
+
+// nonOfficialEngineForTarget 判断目标语言站点是否明确选了非官方引擎。
+// 只负责"拒绝回退"，不接管子站配置：配置仍应放到真正执行翻译的站点上。
+// 这样即使主站还是默认值，也不会因为多语言同步而悄悄调用官方接口。
+func (w *Website) nonOfficialEngineForTarget(toLanguage string) bool {
+	if w == nil || toLanguage == "" {
+		return false
+	}
+	mainSite := w.GetMainWebsite()
+	if mainSite == nil || mainSite.MultiLanguage == nil || !mainSite.MultiLanguage.Open {
+		return false
+	}
+	for _, sub := range mainSite.MultiLanguage.SubSites {
+		if sub.Id == 0 || !strings.EqualFold(sub.Language, toLanguage) {
+			continue
+		}
+		subSite := GetWebsite(sub.Id)
+		if subSite != nil && subSite.PluginTranslate != nil && subSite.PluginTranslate.Engine != config.TranslateEngineDefault {
+			return true
+		}
+	}
+	return false
+}
+
 // AnqiTranslateString 翻译任意文本内容
 func (w *Website) AnqiTranslateString(req *AnqiTranslateTextRequest) (result *AnqiTranslateTextRequest, err error) {
 	if req.Language == "" {
@@ -679,8 +716,14 @@ func (w *Website) AnqiTranslateString(req *AnqiTranslateTextRequest) (result *An
 
 		return result, nil
 	} else {
+		if err := w.requireOfficialTranslate(); err != nil {
+			return nil, err
+		}
+		if w.nonOfficialEngineForTarget(req.ToLanguage) {
+			return nil, errOfficialTranslateDisabled
+		}
 		var res AnqiTranslateResponse
-		_, _, errs := w.NewAuthReq(gorequest.TypeJSON).Post(AnqiApi + "/translate").Send(req).EndStruct(&res)
+		_, _, errs := w.NewAuthReq(gorequest.TypeJSON).Timeout(60 * time.Second).Post(AnqiApi + "/translate").Send(req).EndStruct(&res)
 		if len(errs) > 0 {
 			return nil, errs[0]
 		}
@@ -1300,8 +1343,14 @@ func AddTranslateLog(result *AnqiTranslateTextRequest) {
 	if len(result.Text) == 0 {
 		return
 	}
+	// 直接用 defaultDB：GetDefaultDB() 在 defaultDB 为 nil 且配置里配了库时
+	// 会尝试连接、失败就 os.Exit(-1)。日志函数不该有能力把进程带走
+	// （半初始化站点、单元测试都会走到这里）。
+	if defaultDB == nil {
+		return
+	}
 	// translate log 只记录到主站点的库里
-	db := GetDefaultDB()
+	db := defaultDB
 	title := result.Text[0]
 	if utf8.RuneCountInString(title) > 190 {
 		title = string([]rune(title)[:190])
@@ -1322,8 +1371,12 @@ func AddTranslateLog(result *AnqiTranslateTextRequest) {
 }
 
 func AddTranslateHtmlLog(result *AnqiTranslateHtmlResult) {
+	// 同 AddTranslateLog：defaultDB 未就绪时直接跳过，不触发懒连接与 os.Exit。
+	if defaultDB == nil {
+		return
+	}
 	// translate log 只记录到主站点的库里
-	db := GetDefaultDB()
+	db := defaultDB
 	if len(result.Uri) > 190 {
 		result.Uri = result.Uri[:190]
 	}
@@ -1342,6 +1395,14 @@ func AddTranslateHtmlLog(result *AnqiTranslateHtmlResult) {
 
 // AnqiTranslateHtml 多语言html翻译，从原站语言翻译成目标语言
 func (w *Website) AnqiTranslateHtml(req *AnqiTranslateHtmlRequest) (content string, err error) {
+	// 这个入口历史上无条件打官方 /translate/text。调用方已经按引擎分过流，
+	// 这里再守一次：非官方引擎绝不能因为误调用而悄悄回退到官方接口。
+	if err := w.requireOfficialTranslate(); err != nil {
+		return "", err
+	}
+	if w.nonOfficialEngineForTarget(req.ToLanguage) {
+		return "", errOfficialTranslateDisabled
+	}
 	if req.Language == "" {
 		req.Language = w.System.Language
 	}
@@ -1390,15 +1451,19 @@ func (w *Website) AnqiTranslateHtml(req *AnqiTranslateHtmlRequest) (content stri
 
 	// 从缓存中批量获取已翻译的文本
 	var uncachedTexts = make([]string, 0, len(uniqueTexts))
-	for _, text := range uniqueTexts {
-		// 使用MD5哈希作为缓存键
-		textMd5 := library.Md5(req.Language + "-" + req.ToLanguage + "-" + text)
-		var textLog model.TranslateTextLog
-		if err := w.DB.Where("`md5` = ?", textMd5).First(&textLog).Error; err == nil {
-			textMap[text] = textLog.Translated
-		} else {
-			uncachedTexts = append(uncachedTexts, text)
+	if w.DB != nil {
+		for _, text := range uniqueTexts {
+			// 使用MD5哈希作为缓存键
+			textMd5 := library.Md5(req.Language + "-" + req.ToLanguage + "-" + text)
+			var textLog model.TranslateTextLog
+			if err := w.DB.Where("`md5` = ?", textMd5).First(&textLog).Error; err == nil {
+				textMap[text] = textLog.Translated
+			} else {
+				uncachedTexts = append(uncachedTexts, text)
+			}
 		}
+	} else {
+		uncachedTexts = append(uncachedTexts, uniqueTexts...)
 	}
 	//
 	uniqueTexts = uncachedTexts
@@ -1412,7 +1477,7 @@ func (w *Website) AnqiTranslateHtml(req *AnqiTranslateHtmlRequest) (content stri
 		}
 
 		var res AnqiTranslateTextResponse
-		_, _, errs := w.NewAuthReq(gorequest.TypeJSON).Post(AnqiApi + "/translate/text").Send(req2).EndStruct(&res)
+		_, _, errs := w.NewAuthReq(gorequest.TypeJSON).Timeout(60 * time.Second).Post(AnqiApi + "/translate/text").Send(req2).EndStruct(&res)
 		if len(errs) > 0 {
 			msg := errs[0].Error()
 			if utf8.RuneCountInString(msg) > 190 {
@@ -1441,6 +1506,22 @@ func (w *Website) AnqiTranslateHtml(req *AnqiTranslateHtmlRequest) (content stri
 			})
 			return "", errors.New(res.Msg)
 		}
+		// 条数校验必须放在"记成功日志"之前：接口少回条数时，原代码只跳过
+		// 超出部分，对应文本在 textMap 里留空 —— 替换回 HTML 就是把页面文字
+		// 清空，额度花了、页面还变空白。与 AnqiTranslateString 的 text num
+		// error 保持一致，整页判失败。
+		ln := len(res.Data.Text)
+		if len(uniqueTexts) > 0 && ln < len(uniqueTexts) {
+			msg := fmt.Sprintf("翻译接口返回条数不足：请求 %d 条，返回 %d 条", len(uniqueTexts), ln)
+			AddTranslateHtmlLog(&AnqiTranslateHtmlResult{
+				Uri:        req.Uri,
+				Html:       "",
+				Language:   req.Language,
+				ToLanguage: req.ToLanguage,
+				Remark:     msg,
+			})
+			return "", errors.New(msg)
+		}
 		// 是否需要记录翻译日志？要的
 		res.Data.Uri = req.Uri // 因为返回的没有这个，因此这里要补上
 		res.Data.Status = 1
@@ -1454,12 +1535,11 @@ func (w *Website) AnqiTranslateHtml(req *AnqiTranslateHtmlRequest) (content stri
 			Status:     res.Data.Status,
 		})
 
-		ln := len(res.Data.Text)
 		for i, text := range uniqueTexts {
 			if i < ln {
 				translated := res.Data.Text[i]
 				// 数据库存储内容
-				if translated != "" {
+				if translated != "" && w.DB != nil {
 					textMd5 := library.Md5(req.Language + "-" + req.ToLanguage + "-" + text)
 					textLog := model.TranslateTextLog{
 						Md5:        textMd5,
