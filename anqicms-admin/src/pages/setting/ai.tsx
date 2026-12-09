@@ -1189,7 +1189,7 @@ const SettingAiFrom: React.FC<any> = () => {
             <ProFormText
               name="base_url"
               label={intl.formatMessage({ id: 'setting.ai.api-url' })}
-              placeholder="https://api.openai.com/v1"
+              placeholder="https://api.example.com/v1"
               rules={[
                 {
                   required: true,
@@ -1215,7 +1215,7 @@ const SettingAiFrom: React.FC<any> = () => {
             <ProFormText
               name="model"
               label={intl.formatMessage({ id: 'setting.ai.model' })}
-              placeholder="deepseek-v4-flash"
+              placeholder="deepseek-flash"
               rules={[
                 {
                   required: true,

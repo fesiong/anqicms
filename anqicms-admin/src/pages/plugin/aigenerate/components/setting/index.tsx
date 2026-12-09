@@ -386,13 +386,15 @@ const CollectorSetting: React.FC<CollectorSettingProps> = (props) => {
                 <span>
                   <FormattedMessage id="plugin.aigenerate.source.description" />
                 </span>
-                <Tag
-                  style={{ marginLeft: 10 }}
-                  className="link"
-                  onClick={handleCheckOpenAIApi}
-                >
-                  <FormattedMessage id="plugin.aigenerate.source.check-openai" />
-                </Tag>
+                {(aiEngine === 'openai' || aiEngine === 'deepseek') && (
+                  <Tag
+                    style={{ marginLeft: 10 }}
+                    className="link"
+                    onClick={handleCheckOpenAIApi}
+                  >
+                    <FormattedMessage id="plugin.aigenerate.source.check-openai" />
+                  </Tag>
+                )}
               </div>
             }
             disabled={isVip === false}

@@ -48,9 +48,11 @@ var defaultPricings = map[string]modelPricing{
 	// Google
 	"gemini-1.5-pro":   {0.00125, 0.005},
 	"gemini-1.5-flash": {0.000075, 0.0003},
-	// DeepSeek
-	"deepseek-chat":     {0.00014, 0.00028},
-	"deepseek-reasoner": {0.00055, 0.00219},
+	// DeepSeek（官方现用名 deepseek-flash；高峰时段、缓存未命中的输入/输出价 $0.30/$1.20 每百万 token，错峰减半）
+	"deepseek-flash":    {0.0003, 0.0012},
+	"deepseek-v4-flash": {0.0003, 0.0012},   // 退役旧名，请求仍按 Flash 价计费
+	"deepseek-chat":     {0.00014, 0.00028}, // 退役别名，兼容历史配置
+	"deepseek-reasoner": {0.00055, 0.00219}, // 退役别名，兼容历史配置
 	// 通义千问
 	"qwen-max":   {0.0024, 0.0096},
 	"qwen-plus":  {0.0004, 0.0012},

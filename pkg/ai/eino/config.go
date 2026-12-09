@@ -178,7 +178,7 @@ func InitClient() error {
 		// deepseek-reasoner does not support Temperature
 		model := globalConfig.Model
 		if model == "" {
-			model = "deepseek-v4-flash"
+			model = "deepseek-flash"
 		}
 		baseURL := globalConfig.BaseURL
 		if baseURL == "" {
@@ -206,7 +206,7 @@ func InitClient() error {
 	}
 	model := globalConfig.Model
 	if model == "" {
-		model = "deepseek-v4-flash"
+		model = "deepseek-flash"
 	}
 	temperature := float32(globalConfig.Temperature)
 

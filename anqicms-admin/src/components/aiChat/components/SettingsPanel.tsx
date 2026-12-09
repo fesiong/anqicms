@@ -145,7 +145,7 @@ export const ProviderFormModal: React.FC<ProviderFormModalProps> = ({
           <ProFormText
             name="base_url"
             label={intl.formatMessage({ id: 'ai.settings.base-url' })}
-            placeholder="https://api.openai.com/v1"
+            placeholder="https://api.example.com/v1"
             rules={[
               {
                 required: true,
@@ -171,7 +171,7 @@ export const ProviderFormModal: React.FC<ProviderFormModalProps> = ({
           <ProFormText
             name="model"
             label={intl.formatMessage({ id: 'ai.settings.model' })}
-            placeholder="deepseek-v4-flash"
+            placeholder="deepseek-flash"
             rules={[
               {
                 required: true,

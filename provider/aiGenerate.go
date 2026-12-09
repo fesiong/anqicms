@@ -34,7 +34,7 @@ func (w *Website) SaveAiGenerateSetting(req config.AiGenerateConfig, focus bool)
 		if req.AiEngine == config.AiEngineDeepSeek && setting.OpenAiApi == "" {
 			// DeepSeek 接口地址使用默认的接口地址
 			setting.OpenAiApi = "https://api.deepseek.com"
-			setting.OpenAIModel = "deepseek-chat"
+			setting.OpenAIModel = "deepseek-flash"
 		}
 	} else {
 		if req.ContentReplace != nil {
