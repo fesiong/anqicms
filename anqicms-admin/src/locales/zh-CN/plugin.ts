@@ -20,24 +20,27 @@ export default {
     '可以定义所有AI写作文章的统一要求，不超过2000字符。 默认留空即可',
   'plugin.aigenerate.source': 'AI写作来源',
   'plugin.aigenerate.source.anqicms': '安企CMS官网',
-  'plugin.aigenerate.source.openai': 'OpenAI',
+  'plugin.aigenerate.source.openai': 'OpenAI 兼容接口',
   'plugin.aigenerate.source.deepseek': 'DeepSeek',
   'plugin.aigenerate.source.spark': '星火大模型',
   'plugin.aigenerate.source.description':
-    '声明：选择OpenAI接口时，请确保你的服务器能访问OpenAI接口服务',
-  'plugin.aigenerate.source.check-openai': '检查OpenAI接口',
-  'plugin.aigenerate.openai.base-url': '自定义API地址',
+    '「OpenAI 兼容接口」不是只能用 OpenAI 官方，任何兼容 OpenAI 协议的服务都可以：OpenAI 官方、第三方中转、自建网关、Ollama / vLLM 等。请确保服务器能访问你填写的接口地址',
+  'plugin.aigenerate.source.check-openai': '检查接口连通性',
+  'plugin.config-test.button': '测试配置',
+  'plugin.config-test.testing': '正在测试配置，请稍候...',
+  'plugin.config-test.success': '连接成功，接口返回：{result}',
+  'plugin.aigenerate.openai.base-url': '接口地址（Base URL）',
   'plugin.aigenerate.openai.base-url.openai':
-    'OpenAI API地址默认是："https://api.openai.com/v1"，也可以填写第三方兼容地址',
+    '留空时默认使用 "https://api.openai.com/v1"；填写兼容 OpenAI 协议的服务地址即可，例如第三方中转、自建网关或本地模型服务',
   'plugin.aigenerate.openai.base-url.deepseek':
-    'DeepSeek API地址默认是："https://api.deepseek.com"，也可以填写第三方兼容地址',
-  'plugin.aigenerate.openai.model': '自定义模型',
+    'DeepSeek API 地址默认是："https://api.deepseek.com"，也可以填写第三方兼容地址',
+  'plugin.aigenerate.openai.model': '模型名称',
   'plugin.aigenerate.openai.model.openai':
-    'OpenAI 默认模型是："gpt-3.5-turbo"，也可以填写其它正确的模型名称',
+    '留空时默认使用 "gpt-3.5-turbo"；建议填写该接口实际支持的模型，例如 gpt-4o-mini、qwen-plus、glm-4',
   'plugin.aigenerate.openai.model.deepseek':
-    'DeepSeek 默认模型是："deepseek-chat"，也可以填写其它正确的模型名称',
+    'DeepSeek 默认模型是："deepseek-flash"，也可以填写其它正确的模型名称',
   'plugin.aigenerate.openai.description':
-    'API Key 一般以 sk- 开头，可以添加多个key，程序会每次会随机选择一个key使用。',
+    '填写接口服务商提供的 API Key（多数以 sk- 开头），可以添加多个，程序每次会随机选择一个使用。',
   'plugin.aigenerate.openai.valid': '有效',
   'plugin.aigenerate.openai.invalid': '已失效',
   'plugin.aigenerate.enter-to-add': '按回车添加',

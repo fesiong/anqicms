@@ -20,24 +20,27 @@ export default {
     '可以定義所有 AI 寫作文章的統一要求，不超過 2000 個字元。 預設留空即可',
   'plugin.aigenerate.source': 'AI 寫作來源',
   'plugin.aigenerate.source.anqicms': '安企CMS官網',
-  'plugin.aigenerate.source.openai': 'OpenAI',
+  'plugin.aigenerate.source.openai': 'OpenAI 相容介面',
   'plugin.aigenerate.source.deepseek': 'DeepSeek',
   'plugin.aigenerate.source.spark': '星火大模型',
   'plugin.aigenerate.source.description':
-    '聲明：選擇 OpenAI 介面時，請確保你的伺服器能存取 OpenAI 介面服務',
-  'plugin.aigenerate.source.check-openai': '檢查 OpenAI 介面',
-  'plugin.aigenerate.openai.base-url': '自訂 API 網址',
+    '「OpenAI 相容介面」不是只能用 OpenAI 官方，任何相容 OpenAI 協定的服務都可以：OpenAI 官方、第三方中轉、自架閘道、Ollama / vLLM 等。請確保伺服器能存取你填寫的介面網址',
+  'plugin.aigenerate.source.check-openai': '檢查介面連線',
+  'plugin.config-test.button': '測試設定',
+  'plugin.config-test.testing': '正在測試設定，請稍候...',
+  'plugin.config-test.success': '連線成功，介面回應：{result}',
+  'plugin.aigenerate.openai.base-url': '介面網址（Base URL）',
   'plugin.aigenerate.openai.base-url.openai':
-    'OpenAI API 網址預設是："https://api.openai.com/v1"，也可以填寫第三方相容網址',
+    '留空時預設使用 "https://api.openai.com/v1"；填寫相容 OpenAI 協定的服務網址即可，例如第三方中轉、自架閘道或本機模型服務',
   'plugin.aigenerate.openai.base-url.deepseek':
     'DeepSeek API 網址預設是："https://api.deepseek.com"，也可以填寫第三方相容網址',
-  'plugin.aigenerate.openai.model': '自訂模型',
+  'plugin.aigenerate.openai.model': '模型名稱',
   'plugin.aigenerate.openai.model.openai':
-    'OpenAI 預設模型是："gpt-3.5-turbo"，也可以填寫其他正確的模型名稱',
+    '留空時預設使用 "gpt-3.5-turbo"；建議填寫該介面實際支援的模型，例如 gpt-4o-mini、qwen-plus、glm-4',
   'plugin.aigenerate.openai.model.deepseek':
-    'DeepSeek 預設模型是："deepseek-chat"，也可以填寫其他正確的模型名稱',
+    'DeepSeek 預設模型是："deepseek-flash"，也可以填寫其他正確的模型名稱',
   'plugin.aigenerate.openai.description':
-    'API Key 一般以 sk- 開頭，可以新增多個 key，程式每次會隨機選擇一個 key 使用。',
+    '填寫介面服務商提供的 API Key（多數以 sk- 開頭），可以新增多個，程式每次會隨機選擇一個使用。',
   'plugin.aigenerate.openai.valid': '有效',
   'plugin.aigenerate.openai.invalid': '已失效',
   'plugin.aigenerate.enter-to-add': '按 Enter 新增',

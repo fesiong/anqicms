@@ -21,24 +21,27 @@ export default {
     'Define unified requirements for all AI-written posts, up to 2000 characters. Leaving it blank is fine by default.',
   'plugin.aigenerate.source': 'AI writing source',
   'plugin.aigenerate.source.anqicms': 'AnQiCMS Official Site',
-  'plugin.aigenerate.source.openai': 'OpenAI',
+  'plugin.aigenerate.source.openai': 'OpenAI Compatible',
   'plugin.aigenerate.source.deepseek': 'DeepSeek',
   'plugin.aigenerate.source.spark': 'Spark LLM',
   'plugin.aigenerate.source.description':
-    'Note: When selecting the OpenAI interface, make sure your server can access the OpenAI API service.',
-  'plugin.aigenerate.source.check-openai': 'Check OpenAI interface',
-  'plugin.aigenerate.openai.base-url': 'Custom API address',
+    '"OpenAI Compatible" is not limited to the official OpenAI service. Any service that follows the OpenAI protocol works: official OpenAI, third-party relays, self-hosted gateways, Ollama / vLLM, and more. Make sure your server can reach the address you enter.',
+  'plugin.aigenerate.source.check-openai': 'Check connectivity',
+  'plugin.config-test.button': 'Test configuration',
+  'plugin.config-test.testing': 'Testing configuration, please wait...',
+  'plugin.config-test.success': 'Connection successful. Response: {result}',
+  'plugin.aigenerate.openai.base-url': 'API address (Base URL)',
   'plugin.aigenerate.openai.base-url.openai':
-    'The default OpenAI API address is "https://api.openai.com/v1". You can also enter a third-party compatible address.',
+    'Defaults to "https://api.openai.com/v1" when left empty. Enter any service address that follows the OpenAI protocol, such as a third-party relay, a self-hosted gateway, or a local model server.',
   'plugin.aigenerate.openai.base-url.deepseek':
     'The default DeepSeek API address is "https://api.deepseek.com". You can also enter a third-party compatible address.',
-  'plugin.aigenerate.openai.model': 'Custom model',
+  'plugin.aigenerate.openai.model': 'Model name',
   'plugin.aigenerate.openai.model.openai':
-    'The default OpenAI model is "gpt-3.5-turbo". You can also enter another valid model name.',
+    'Defaults to "gpt-3.5-turbo" when left empty. Enter a model the endpoint actually supports, such as gpt-4o-mini, qwen-plus, or glm-4.',
   'plugin.aigenerate.openai.model.deepseek':
-    'The default DeepSeek model is "deepseek-chat". You can also enter another valid model name.',
+    'The default DeepSeek model is "deepseek-flash". You can also enter another valid model name.',
   'plugin.aigenerate.openai.description':
-    'API keys usually start with sk-. You can add multiple keys, and the program randomly selects one to use each time.',
+    'Enter the API key issued by your provider (most start with sk-). You can add multiple keys, and the program randomly picks one each time.',
   'plugin.aigenerate.openai.valid': 'Valid',
   'plugin.aigenerate.openai.invalid': 'Invalid',
   'plugin.aigenerate.enter-to-add': 'Press Enter to add',

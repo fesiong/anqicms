@@ -499,6 +499,18 @@ export async function saveSettingAi(
   });
 }
 
+// 验证当前填写的 AI 接口配置，不落库。
+export async function testSettingAi(
+  body: any,
+  options?: { [key: string]: any },
+) {
+  return post({
+    url: '/setting/ai/test',
+    body,
+    options,
+  });
+}
+
 export async function saveSettingCurrency(
   body: any,
   options?: { [key: string]: any },

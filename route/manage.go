@@ -115,6 +115,7 @@ func manageRoute(app *iris.Application, systemFiles embed.FS) {
 			setting.Get("/ai", manageController.SettingAi)
 
 			setting.Post("/ai", manageController.SettingAiForm)
+			setting.Post("/ai/test", manageController.SettingAiTest)
 			setting.Post("/system", manageController.SettingSystemForm)
 			setting.Post("/content", manageController.SettingContentForm)
 			video := setting.Party("/video", middleware.AdminPermissionRequired)
@@ -652,6 +653,7 @@ func manageRoute(app *iris.Application, systemFiles embed.FS) {
 			{
 				translate.Get("/config", manageController.PluginGetTranslateConfig)
 				translate.Post("/config", manageController.PluginSaveTranslateConfig)
+				translate.Post("/config/test", manageController.PluginTestTranslateConfig)
 				translate.Get("/logs", manageController.PluginTranslateLogList)
 				translate.Get("/log/texts", manageController.PluginGetTranslateTextLog)
 				translate.Post("/log/text/remove", manageController.PluginRemoveTranslateTextLog)

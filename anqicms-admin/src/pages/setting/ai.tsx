@@ -5,7 +5,9 @@ import {
   getAdminList,
   getSettingAi,
   saveSettingAi,
+  testSettingAi,
 } from '@/services';
+import { permissionCoversPath } from '@/utils/menuPermission';
 import type { ProFormInstance } from '@ant-design/pro-components';
 import {
   ModalForm,
@@ -16,7 +18,12 @@ import {
   ProFormSwitch,
   ProFormText,
 } from '@ant-design/pro-components';
-import { FormattedMessage, useIntl, useModel } from '@umijs/max';
+import {
+  FormattedMessage,
+  useIntl,
+  useModel,
+  useSearchParams,
+} from '@umijs/max';
 import {
   Alert,
   Button,
@@ -25,6 +32,7 @@ import {
   Input,
   List,
   message,
+  Modal,
   Row,
   Space,
   Tag,
@@ -65,15 +73,34 @@ const SettingAiFrom: React.FC<any> = () => {
   });
   const [mcpTools, setMcpTools] = useState<any[]>([]);
   const mcpFormRef = useRef<ProFormInstance<any>>();
+  const writeFormRef = useRef<ProFormInstance<any>>();
   const [editChatIndex, setEditChatIndex] = useState<number>(-1);
   const [editChatSetting, setEditChatSetting] = useState<any>({});
   const [editChatOpen, setEditChatOpen] = useState<boolean>(false);
   const [aiEngine, setAiEngine] = useState<string>('');
   const [tmpInput, setTmpInput] = useState<any>({});
   const [newKey, setNewKey] = useState<string>('');
-  const [activeTabKey, setActiveTabKey] = useState<string>('mcp');
+  const [searchParams] = useSearchParams();
+  // 多语言设置等页面通过 /setting/ai?tab=translate 直接落到翻译配置 tab。
+  // tab 状态只在挂载时取一次 query，之后用户手动切换 tab 不受 URL 干扰。
+  const deepLinkTab =
+    searchParams.get('tab') === 'translate' ? 'translate' : 'mcp';
+  const [activeTabKey, setActiveTabKey] = useState<string>(deepLinkTab);
   // 已访问过的 tab 常驻挂载（仅切换显示），避免切换 tab 时表单被卸载丢失未保存输入
-  const [visitedTabs, setVisitedTabs] = useState<string[]>(['mcp']);
+  const [visitedTabs, setVisitedTabs] = useState<string[]>(
+    deepLinkTab === 'translate' ? ['mcp', 'translate'] : ['mcp'],
+  );
+  // 翻译配置沿用原功能菜单的权限点，避免放开 AI 设置页后绕过管理员分组限制。
+  const permissions =
+    initialState?.currentUser?.group?.setting?.permissions || [];
+  const isSuperAdmin =
+    initialState?.currentUser?.id === 1 ||
+    initialState?.currentUser?.group_id === 1;
+  const canTranslate =
+    isSuperAdmin ||
+    permissions.some((p: string) =>
+      permissionCoversPath(p, '/plugin/system/translate'),
+    );
   const intl = useIntl();
 
   const getSetting = async () => {
@@ -118,6 +145,43 @@ const SettingAiFrom: React.FC<any> = () => {
           writeSetting.api_valid = false;
         }
         setWriteSetting({ ...writeSetting });
+      })
+      .finally(() => {
+        hide();
+      });
+  };
+
+  // 用表单当前值试调，不落库、不把填写的 key 标记失效。
+  // API Keys 由 Input.Group 维护在 state 里，不在表单值中，需要显式合并。
+  const handleTestAiConfig = () => {
+    const values = writeFormRef.current?.getFieldsValue(true) || {};
+    const payload = {
+      write: {
+        ...writeSetting,
+        ...values,
+        open_ai_keys: writeSetting.open_ai_keys || [],
+      },
+    };
+    const hide = message.loading(
+      intl.formatMessage({ id: 'plugin.config-test.testing' }),
+      0,
+    );
+    testSettingAi(payload)
+      .then((res) => {
+        if (res.code === 0) {
+          Modal.success({
+            title: intl.formatMessage(
+              { id: 'plugin.config-test.success' },
+              { result: res.data?.result || '' },
+            ),
+          });
+        } else {
+          message.error(res.msg || '测试失败');
+        }
+      })
+      .catch((err) => {
+        console.log(err);
+        message.error('测试失败');
       })
       .finally(() => {
         hide();
@@ -487,13 +551,24 @@ const SettingAiFrom: React.FC<any> = () => {
                     <span>
                       <FormattedMessage id="plugin.aigenerate.source.description" />
                     </span>
-                    <Tag
-                      style={{ marginLeft: 10 }}
-                      className="link"
-                      onClick={handleCheckOpenAIApi}
+                    {(aiEngine === 'openai' || aiEngine === 'deepseek') && (
+                      <Tag
+                        style={{ marginLeft: 10 }}
+                        className="link"
+                        onClick={handleCheckOpenAIApi}
+                      >
+                        <FormattedMessage id="plugin.aigenerate.source.check-openai" />
+                      </Tag>
+                    )}
+                    <Button
+                      type="link"
+                      size="small"
+                      style={{ padding: 0, marginLeft: 10 }}
+                      onClick={handleTestAiConfig}
+                      disabled={!aiEngine || isVip === false}
                     >
-                      <FormattedMessage id="plugin.aigenerate.source.check-openai" />
-                    </Tag>
+                      {intl.formatMessage({ id: 'plugin.config-test.button' })}
+                    </Button>
                   </div>
                 }
                 disabled={isVip === false}
