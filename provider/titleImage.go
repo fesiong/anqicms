@@ -22,7 +22,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"github.com/flopp/go-findfont"
@@ -42,7 +41,6 @@ type TitleImage struct {
 }
 
 func (w *Website) NewTitleImage() *TitleImage {
-	rand.Seed(time.Now().UnixNano())
 	f := loadLocalFont(w.PublicPath + w.PluginTitleImage.FontPath)
 	fontSize := w.PluginTitleImage.FontSize
 	if fontSize < 16 {
@@ -194,8 +192,7 @@ func sumTitle(title string) string {
 func (t *TitleImage) makeBackground(title string) (newImg image.Image) {
 	titleSum := sumTitle(title)
 	if len(t.config.BgImages) > 0 {
-		rad := rand.New(rand.NewSource(time.Now().UnixNano()))
-		bgImage := t.config.BgImages[rad.Intn(len(t.config.BgImages))]
+		bgImage := t.config.BgImages[rand.Intn(len(t.config.BgImages))]
 		file, err := os.Open(t.PublicPath + bgImage)
 		if err == nil {
 			defer file.Close()

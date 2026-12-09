@@ -157,8 +157,7 @@ func (w *Website) CollectArticles() {
 
 		randId := minId
 		if maxId > minId {
-			rd := rand.New(rand.NewSource(time.Now().UnixNano()))
-			randId = rd.Int63n(maxId-minId) + minId
+			randId = rand.Int63n(maxId-minId) + minId
 		}
 		var keyword model.Keyword
 		err := w.DB.Where("id >= ? and last_time = 0", randId).Order("id asc").Take(&keyword).Error
@@ -235,7 +234,7 @@ func (w *Website) SaveCollectArticle(archive *request.Archive, keyword *model.Ke
 	categoryId := keyword.CategoryId
 	if categoryId == 0 {
 		if len(w.CollectorConfig.CategoryIds) > 0 {
-			categoryId = w.CollectorConfig.CategoryIds[rand.New(rand.NewSource(time.Now().UnixNano())).Intn(len(w.CollectorConfig.CategoryIds))]
+			categoryId = w.CollectorConfig.CategoryIds[rand.Intn(len(w.CollectorConfig.CategoryIds))]
 		} else if w.CollectorConfig.CategoryId > 0 {
 			categoryId = w.CollectorConfig.CategoryId
 		}
@@ -464,8 +463,7 @@ func (w *Website) CollectSingleArticle(link *response.WebLink, keyword *model.Ke
 		archive.Content = RemoveTags(re.ReplaceAllString(archive.Content, ""))
 	}
 	if w.CollectorConfig.InsertImage == config.CollectImageInsert && len(w.CollectorConfig.Images) > 0 {
-		rd := rand.New(rand.NewSource(time.Now().UnixNano()))
-		img := w.CollectorConfig.Images[rd.Intn(len(w.CollectorConfig.Images))]
+		img := w.CollectorConfig.Images[rand.Intn(len(w.CollectorConfig.Images))]
 		content := strings.SplitAfter(archive.Content, ">")
 
 		index := len(content) / 3

@@ -8,10 +8,8 @@ import (
 	"image/color"
 	"image/draw"
 	"log"
-	"math/rand"
 	"os"
 	"path/filepath"
-	"time"
 
 	"github.com/disintegration/imaging"
 	"github.com/golang/freetype"
@@ -38,7 +36,6 @@ func (w *Website) NewWatermark(cfg *config.PluginWatermark) *Watermark {
 		// 未开启，不做处理
 		return nil
 	}
-	rand.Seed(time.Now().UnixNano())
 	f := loadLocalFont(w.PublicPath + cfg.FontPath)
 	fontSize := cfg.Size
 	if fontSize == 0 {

@@ -76,8 +76,7 @@ func (w *Website) GenerateCombination(keyword *model.Keyword) (int, error) {
 
 	}
 	if w.CollectorConfig.InsertImage == config.CollectImageInsert && len(w.CollectorConfig.Images) > 0 {
-		rd := rand.New(rand.NewSource(time.Now().UnixNano()))
-		img := w.CollectorConfig.Images[rd.Intn(len(w.CollectorConfig.Images))]
+		img := w.CollectorConfig.Images[rand.Intn(len(w.CollectorConfig.Images))]
 		index := len(content) / 3
 		content = append(content, "")
 		copy(content[index+1:], content[index:])
@@ -96,7 +95,7 @@ func (w *Website) GenerateCombination(keyword *model.Keyword) (int, error) {
 	categoryId := keyword.CategoryId
 	if categoryId == 0 {
 		if len(w.CollectorConfig.CategoryIds) > 0 {
-			categoryId = w.CollectorConfig.CategoryIds[rand.New(rand.NewSource(time.Now().UnixNano())).Intn(len(w.CollectorConfig.CategoryIds))]
+			categoryId = w.CollectorConfig.CategoryIds[rand.Intn(len(w.CollectorConfig.CategoryIds))]
 		} else if w.CollectorConfig.CategoryId > 0 {
 			categoryId = w.CollectorConfig.CategoryId
 		}
@@ -214,8 +213,7 @@ func (w *Website) GetCombinationArticle(keyword *model.Keyword) (*request.Archiv
 		content = append(content, "<p>"+text+"</p>")
 	}
 	if w.CollectorConfig.InsertImage == config.CollectImageInsert && len(w.CollectorConfig.Images) > 0 {
-		randItem := rand.New(rand.NewSource(time.Now().UnixNano()))
-		img := w.CollectorConfig.Images[randItem.Intn(len(w.CollectorConfig.Images))]
+		img := w.CollectorConfig.Images[rand.Intn(len(w.CollectorConfig.Images))]
 		index := len(content) / 3
 		content = append(content, "")
 		copy(content[index+1:], content[index:])

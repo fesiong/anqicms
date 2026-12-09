@@ -229,8 +229,7 @@ func (w *Website) TimeReleaseArchives(setting *config.PluginTimeFactor) {
 		}
 		randId := bounds.MinId
 		if bounds.MaxId > bounds.MinId {
-			rd := rand.New(rand.NewSource(time.Now().UnixNano()))
-			randId = rd.Int63n(bounds.MaxId-bounds.MinId) + bounds.MinId
+			randId = rand.Int63n(bounds.MaxId-bounds.MinId) + bounds.MinId
 		}
 		err = db.Where("id >= ?", randId).Order("id asc").Limit(limit).Find(&drafts).Error
 		if err != nil {

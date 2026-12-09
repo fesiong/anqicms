@@ -2,7 +2,6 @@ package model
 
 import (
 	"math/rand"
-	"time"
 
 	"kandaoni.com/anqicms/config"
 )
@@ -62,8 +61,7 @@ func (c *Coupon) GetMoney() int64 {
 	money := c.Money
 	if c.MoneyType == config.CouponMoneyTypeRandom && c.MaxMoney > c.Money {
 		// 随机金额, 去掉分
-		rd := rand.New(rand.NewSource(time.Now().UnixNano()))
-		money = (rd.Int63n(c.MaxMoney-c.Money) + c.Money) / 10 * 10
+		money = (rand.Int63n(c.MaxMoney-c.Money) + c.Money) / 10 * 10
 	}
 
 	return money

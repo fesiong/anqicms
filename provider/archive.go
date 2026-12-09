@@ -404,11 +404,10 @@ func (w *Website) GetArchiveList(ops func(tx *gorm.DB) *gorm.DB, order string, c
 					return nil, 0, errors.New("empty archive")
 				}
 				var existIds []int64
-				randId := rand.New(rand.NewSource(time.Now().UnixNano()))
 				for i := 0; i < pageSize; i++ {
 					tmpId := minMax.MinId
 					if minMax.MaxId > minMax.MinId {
-						tmpId = randId.Intn(minMax.MaxId-minMax.MinId) + minMax.MinId
+						tmpId = rand.Intn(minMax.MaxId-minMax.MinId) + minMax.MinId
 					}
 					var findId int64
 					if err := builder.WithContext(context.Background()).Where("archives.id >= ?", tmpId).Select("archives.id").Limit(1).Pluck("id", &findId).Error; err != nil {

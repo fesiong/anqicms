@@ -10,7 +10,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"github.com/sashabaranov/go-openai"
@@ -334,7 +333,7 @@ func (w *Website) SelfAiGenerateResult(req *AnqiAiRequest) (*AnqiAiRequest, erro
 			splitType := w.AiGenerateConfig.DoubleSplit
 			if splitType == 5 {
 				// 随机 0-4
-				splitType = rand.New(rand.NewSource(time.Now().UnixNano())).Intn(5)
+				splitType = rand.Intn(5)
 			}
 			switch splitType {
 			case 0:

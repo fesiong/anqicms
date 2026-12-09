@@ -787,8 +787,7 @@ func (w *Website) AnqiAiGenerateArticle(keyword *model.Keyword) (int, error) {
 		}
 		var content = strings.Split(req.Content, "\n")
 		if w.AiGenerateConfig.InsertImage == config.CollectImageInsert && len(w.AiGenerateConfig.Images) > 0 {
-			rd := rand.New(rand.NewSource(time.Now().UnixNano()))
-			img := w.AiGenerateConfig.Images[rd.Intn(len(w.AiGenerateConfig.Images))]
+			img := w.AiGenerateConfig.Images[rand.Intn(len(w.AiGenerateConfig.Images))]
 			index := len(content) / 3
 			content = append(content, "")
 			copy(content[index+1:], content[index:])
@@ -818,7 +817,7 @@ func (w *Website) AnqiAiGenerateArticle(keyword *model.Keyword) (int, error) {
 		categoryId := keyword.CategoryId
 		if categoryId == 0 {
 			if len(w.AiGenerateConfig.CategoryIds) > 0 {
-				categoryId = w.AiGenerateConfig.CategoryIds[rand.New(rand.NewSource(time.Now().UnixNano())).Intn(len(w.AiGenerateConfig.CategoryIds))]
+				categoryId = w.AiGenerateConfig.CategoryIds[rand.Intn(len(w.AiGenerateConfig.CategoryIds))]
 			} else if w.AiGenerateConfig.CategoryId > 0 {
 				categoryId = w.AiGenerateConfig.CategoryId
 			}
@@ -963,8 +962,7 @@ func (w *Website) AnqiSyncAiPlanResult(plan *model.AiArticlePlan) error {
 			}
 			var content = strings.Split(req.Content, "\n")
 			if w.AiGenerateConfig.InsertImage == config.CollectImageInsert && len(w.AiGenerateConfig.Images) > 0 {
-				rd := rand.New(rand.NewSource(time.Now().UnixNano()))
-				img := w.AiGenerateConfig.Images[rd.Intn(len(w.AiGenerateConfig.Images))]
+				img := w.AiGenerateConfig.Images[rand.Intn(len(w.AiGenerateConfig.Images))]
 				index := len(content) / 3
 				content = append(content, "")
 				copy(content[index+1:], content[index:])
@@ -985,7 +983,7 @@ func (w *Website) AnqiSyncAiPlanResult(plan *model.AiArticlePlan) error {
 			var keyword *model.Keyword
 			categoryId := w.AiGenerateConfig.CategoryId
 			if len(w.AiGenerateConfig.CategoryIds) > 0 {
-				categoryId = w.AiGenerateConfig.CategoryIds[rand.New(rand.NewSource(time.Now().UnixNano())).Intn(len(w.AiGenerateConfig.CategoryIds))]
+				categoryId = w.AiGenerateConfig.CategoryIds[rand.Intn(len(w.AiGenerateConfig.CategoryIds))]
 			}
 			keyword, err = w.GetKeywordByTitle(plan.Keyword)
 			if err == nil {

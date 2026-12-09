@@ -127,8 +127,7 @@ func (w *Website) AiGenerateArticles() {
 
 		randId := minId
 		if maxId > minId {
-			rd := rand.New(rand.NewSource(time.Now().UnixNano()))
-			randId = rd.Int63n(maxId-minId) + minId
+			randId = rand.Int63n(maxId-minId) + minId
 		}
 		var keyword model.Keyword
 		err := w.DB.Where("id >= ? and last_time = 0", randId).Order("id asc").Take(&keyword).Error

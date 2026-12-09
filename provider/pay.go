@@ -426,9 +426,7 @@ func (w *Website) GetSingleValidPaymentAccount(payWay string, amount int64) *mod
 		return validAccounts[0]
 	}
 	// 随机返回其中一个
-	rd := rand.New(rand.NewSource(time.Now().UnixNano()))
-
-	return validAccounts[rd.Intn(len(validAccounts))]
+	return validAccounts[rand.Intn(len(validAccounts))]
 }
 
 func (w *Website) GetPaymentAccountById(id int64) (*model.PaymentAccount, error) {

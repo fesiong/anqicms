@@ -142,10 +142,9 @@ func GenerateRandString(length int) string {
 
 	buf := make([]byte, length)
 	if _, err := rand.Read(buf); err != nil {
-		// fallback: 用当前时间作为种子
-		rd := mrand.New(mrand.NewSource(time.Now().UnixNano()))
+		// fallback: 用包级随机源（Go 1.20 起自动随机种子）
 		for i := 0; i < length; i++ {
-			output.WriteByte(charSet[rd.Intn(len(charSet))])
+			output.WriteByte(charSet[mrand.Intn(len(charSet))])
 		}
 	} else {
 		for i := 0; i < length; i++ {
