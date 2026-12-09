@@ -880,6 +880,9 @@ export default {
   'plugin.order.setting.seller-percent': 'Seller sales earnings',
   'plugin.order.setting.seller-percent.description':
     'Seller sales earnings percentage',
+  'plugin.order.setting.express-companies': 'Express companies',
+  'plugin.order.setting.express-companies.description':
+    'Press Enter to add a carrier. Used in the shipping dialog (USPS/UPS/FedEx/DHL by default).',
   'plugin.order.loading': 'Loading',
   'plugin.order.finish.confirm':
     'Are you sure you want to complete the order manually?',

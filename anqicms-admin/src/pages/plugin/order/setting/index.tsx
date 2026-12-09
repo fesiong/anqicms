@@ -4,6 +4,7 @@ import {
   ProFormCheckbox,
   ProFormDigit,
   ProFormRadio,
+  ProFormSelect,
 } from '@ant-design/pro-components';
 import { useIntl } from '@umijs/max';
 import { message } from 'antd';
@@ -128,6 +129,19 @@ const OrderSetting: React.FC<OrderSettingProps> = (props) => {
             id: 'plugin.order.setting.seller-percent.description',
           })}
           fieldProps={{ precision: 0, addonAfter: '%' }}
+        />
+        <ProFormSelect
+          label={intl.formatMessage({
+            id: 'plugin.order.setting.express-companies',
+          })}
+          name="express_companies"
+          extra={intl.formatMessage({
+            id: 'plugin.order.setting.express-companies.description',
+          })}
+          fieldProps={{
+            mode: 'tags',
+            tokenSeparators: [',', '\n'],
+          }}
         />
       </ModalForm>
     </>

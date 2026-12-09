@@ -263,7 +263,8 @@ type SubscriberRequest struct {
 }
 
 type SubscriberDeleteRequest struct {
-	Id int64 `json:"id"` // 订阅用户ID
+	Id  int64  `json:"id"`  // 订阅用户ID（单个删除，兼容旧调用）
+	Ids []uint `json:"ids"` // 订阅用户ID列表（批量删除）
 }
 
 type SubscriberMailRequest struct {

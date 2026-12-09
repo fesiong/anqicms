@@ -543,6 +543,11 @@ func (w *Website) LoadOrderSetting(value string) {
 		// default auto finish day
 		w.PluginOrder.AutoFinishDay = 10
 	}
+	if w.PluginOrder.ExpressCompanies == nil {
+		// 老站点的 settings.order 里没有这个字段：补一份默认值，
+		// 否则发货下拉会是空的。显式存过空数组时不覆盖（允许管理员清空列表）。
+		w.PluginOrder.ExpressCompanies = append([]string(nil), config.DefaultExpressCompanies...)
+	}
 }
 
 func (w *Website) LoadFulltextSetting(value string) {

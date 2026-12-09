@@ -511,16 +511,17 @@ const OrderForm: React.FC<OrderFormProps> = (props) => {
                             </a>
                           ) : field.type === 'images' ? (
                             <div>
-                              {item.order_extra?.[field.field_name].map(
-                                (text: any, index: number) => (
-                                  <Image
-                                    key={index}
-                                    height={100}
-                                    preview={{ src: text }}
-                                    src={text}
-                                  />
-                                ),
-                              )}
+                              {(Array.isArray(item.order_extra?.[field.field_name])
+                                ? item.order_extra[field.field_name]
+                                : []
+                              ).map((text: any, index: number) => (
+                                <Image
+                                  key={index}
+                                  height={100}
+                                  preview={{ src: text }}
+                                  src={text}
+                                />
+                              ))}
                             </div>
                           ) : (
                             <div>{item.order_extra?.[field.field_name]}</div>

@@ -1,5 +1,6 @@
 import {
   pluginExportOrder,
+  pluginGetOrderSetting,
   pluginGetOrders,
   pluginOrderApplyRefund,
   pluginSetOrderDelivery,
@@ -22,7 +23,7 @@ import {
 import { FormattedMessage, useIntl } from '@umijs/max';
 import { AutoComplete, Button, Modal, Space, message } from 'antd';
 import dayjs from 'dayjs';
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import OrderForm from './components/orderForm';
 import OrderSetting from './setting';
 
@@ -35,7 +36,20 @@ const PluginOrder: React.FC = () => {
   const [exportVisible, setExportVisible] = useState<boolean>(false);
   const [payVisible, setPayVisible] = useState<boolean>(false);
   const [status, setStatus] = useState<string>('');
+  const [expressCompanies, setExpressCompanies] = useState<string[]>([]);
   const intl = useIntl();
+
+  // 快递公司由后台「订单设置」维护，发货时拉一次，别写死在代码里。
+  useEffect(() => {
+    if (!deliverVisible) return;
+    pluginGetOrderSetting()
+      .then((res) => {
+        setExpressCompanies(res.data?.express_companies || []);
+      })
+      .catch(() => {
+        setExpressCompanies([]);
+      });
+  }, [deliverVisible]);
 
   const exportOrder = async (values: any) => {
     const hide = message.loading(
@@ -241,8 +255,9 @@ const PluginOrder: React.FC = () => {
       title: intl.formatMessage({ id: 'setting.action' }),
       dataIndex: 'option',
       valueType: 'option',
+      width: 240,
       render: (_, record) => (
-        <Space size={20}>
+        <Space size={8} wrap>
           {record.status === 1 && (
             <a
               onClick={() => {
@@ -388,86 +403,13 @@ const PluginOrder: React.FC = () => {
             label={intl.formatMessage({ id: 'plugin.order.express-company' })}
           >
             <AutoComplete
-              options={[
-                {
-                  value: '',
-                  label: intl.formatMessage({
-                    id: 'plugin.order.express-company.empty',
-                  }),
-                },
-                {
-                  value: intl.formatMessage({
-                    id: 'plugin.order.express-company.sf',
-                  }),
-                  label: intl.formatMessage({
-                    id: 'plugin.order.express-company.sf',
-                  }),
-                },
-                {
-                  value: intl.formatMessage({
-                    id: 'plugin.order.express-company.ems',
-                  }),
-                  label: intl.formatMessage({
-                    id: 'plugin.order.express-company.ems',
-                  }),
-                },
-                {
-                  value: intl.formatMessage({
-                    id: 'plugin.order.express-company.jd',
-                  }),
-                  label: intl.formatMessage({
-                    id: 'plugin.order.express-company.jd',
-                  }),
-                },
-                {
-                  value: intl.formatMessage({
-                    id: 'plugin.order.express-company.sto',
-                  }),
-                  label: intl.formatMessage({
-                    id: 'plugin.order.express-company.sto',
-                  }),
-                },
-                {
-                  value: intl.formatMessage({
-                    id: 'plugin.order.express-company.yto',
-                  }),
-                  label: intl.formatMessage({
-                    id: 'plugin.order.express-company.yto',
-                  }),
-                },
-                {
-                  value: intl.formatMessage({
-                    id: 'plugin.order.express-company.zto',
-                  }),
-                  label: intl.formatMessage({
-                    id: 'plugin.order.express-company.zto',
-                  }),
-                },
-                {
-                  value: intl.formatMessage({
-                    id: 'plugin.order.express-company.yunda',
-                  }),
-                  label: intl.formatMessage({
-                    id: 'plugin.order.express-company.yunda',
-                  }),
-                },
-                {
-                  value: intl.formatMessage({
-                    id: 'plugin.order.express-company.jitu',
-                  }),
-                  label: intl.formatMessage({
-                    id: 'plugin.order.express-company.jitu',
-                  }),
-                },
-                {
-                  value: intl.formatMessage({
-                    id: 'plugin.order.express-company.baishi',
-                  }),
-                  label: intl.formatMessage({
-                    id: 'plugin.order.express-company.baishi',
-                  }),
-                },
-              ]}
+              options={expressCompanies.map((company) => ({
+                value: company,
+                label: company,
+              }))}
+              placeholder={intl.formatMessage({
+                id: 'plugin.order.express-company.empty',
+              })}
             />
           </ProFormText>
           <ProFormText

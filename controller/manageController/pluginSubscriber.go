@@ -100,7 +100,8 @@ func PluginSaveSubscriber(ctx iris.Context) {
 // PluginDeleteSubscriber 根据ID删除订阅用户。
 //
 // 参数说明：
-//   - 请求体 "id": 订阅用户ID。
+//   - 请求体 "id": 订阅用户ID（单个删除，兼容旧调用）。
+//   - 请求体 "ids": 订阅用户ID列表（批量删除，可与 id 同时传）。
 func PluginDeleteSubscriber(ctx iris.Context) {
 	currentSite := provider.CurrentSubSite(ctx)
 	var req request.SubscriberDeleteRequest
@@ -112,23 +113,66 @@ func PluginDeleteSubscriber(ctx iris.Context) {
 		return
 	}
 
-	subscriber, err := currentSite.GetSubscriber(req.Id)
-	if err != nil {
+	ids := subscriberDeleteIDs(req)
+	if len(ids) == 0 {
 		ctx.JSON(iris.Map{
 			"code": config.StatusFailed,
-			"msg":  err.Error(),
+			"msg":  ctx.Tr("RecordNotFound"),
 		})
 		return
 	}
-	// 后台，根据ID删除
-	currentSite.DeleteSubscriber(subscriber)
 
-	currentSite.AddAdminLog(ctx, ctx.Tr("DeleteSubscriber%s", subscriber.Email))
+	deleted := 0
+	for _, id := range ids {
+		subscriber, err := currentSite.GetSubscriber(id)
+		if err != nil {
+			// 单个不存在不该让整批失败，跳过即可。
+			continue
+		}
+		if err = currentSite.DeleteSubscriber(subscriber); err != nil {
+			ctx.JSON(iris.Map{
+				"code": config.StatusFailed,
+				"msg":  err.Error(),
+			})
+			return
+		}
+		currentSite.AddAdminLog(ctx, ctx.Tr("DeleteSubscriber%s", subscriber.Email))
+		deleted++
+	}
+	if deleted == 0 {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  ctx.Tr("RecordNotFound"),
+		})
+		return
+	}
 
 	ctx.JSON(iris.Map{
 		"code": config.StatusOK,
 		"msg":  ctx.Tr("OperationSuccessful"),
 	})
+}
+
+// subscriberDeleteIDs 把单个 id 与批量 ids 合成一份去重、去非正数的 ID 列表。
+// 批量删除时后台会整批提交，老的单删调用仍走同一个端点。
+func subscriberDeleteIDs(req request.SubscriberDeleteRequest) []int64 {
+	var ids []int64
+	seen := make(map[int64]struct{})
+	add := func(id int64) {
+		if id <= 0 {
+			return
+		}
+		if _, ok := seen[id]; ok {
+			return
+		}
+		seen[id] = struct{}{}
+		ids = append(ids, id)
+	}
+	add(req.Id)
+	for _, id := range req.Ids {
+		add(int64(id))
+	}
+	return ids
 }
 
 // SendSubscriberMail 向订阅用户异步发送邮件，返回 job_id 供查询进度。

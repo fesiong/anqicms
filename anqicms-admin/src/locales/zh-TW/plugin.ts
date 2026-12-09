@@ -1008,6 +1008,9 @@ export default {
   'plugin.order.setting.auto-close.suffix': '分鐘',
   'plugin.order.setting.seller-percent': '商家銷售收益',
   'plugin.order.setting.seller-percent.description': '商家銷售收益百分比',
+  'plugin.order.setting.express-companies': '快遞公司',
+  'plugin.order.setting.express-companies.description':
+    '可自訂，按 Enter 新增；發貨時從此列表下拉選擇（預設含 USPS/UPS/FedEx/DHL）',
   'plugin.order.loading': '正在載入',
   'plugin.order.finish.confirm': '確定要手動完成訂單嗎？',
   'plugin.order.finish.content': '該操作不可逆。',

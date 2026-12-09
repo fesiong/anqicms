@@ -425,6 +425,7 @@ func PluginOrderConfigForm(ctx iris.Context) {
 	currentSite.PluginOrder.AutoCloseMinute = req.AutoCloseMinute
 	currentSite.PluginOrder.SellerPercent = req.SellerPercent
 	currentSite.PluginOrder.NoNeedLogin = req.NoNeedLogin
+	currentSite.PluginOrder.ExpressCompanies = req.ExpressCompanies
 
 	err = currentSite.SaveSettingValue(provider.OrderSettingKey, currentSite.PluginOrder)
 	if err != nil {

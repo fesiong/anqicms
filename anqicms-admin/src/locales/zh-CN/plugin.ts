@@ -810,6 +810,9 @@ export default {
   'plugin.order.setting.auto-close.suffix': '分钟',
   'plugin.order.setting.seller-percent': '商家销售收益',
   'plugin.order.setting.seller-percent.description': '商家销售收益百分比',
+  'plugin.order.setting.express-companies': '快递公司',
+  'plugin.order.setting.express-companies.description':
+    '可自定义，回车新增；发货时从该列表下拉选择（默认含 USPS/UPS/FedEx/DHL）',
   'plugin.order.loading': '正在加载',
   'plugin.order.finish.confirm': '确定要手动完成订单吗？',
   'plugin.order.finish.content': '该操作不可逆。',

@@ -52,13 +52,16 @@ const PluginSubscription: React.FC = () => {
           0,
         );
         try {
-          for (let item of selectedRowKeys) {
-            await pluginDeleteSubscriber({
-              id: item,
-            });
-          }
+          // 后端 /plugin/subscriber/delete 支持 ids 批量删除，一次请求即可。
+          const res = await pluginDeleteSubscriber({
+            ids: selectedRowKeys,
+          });
           hide();
-          message.success(intl.formatMessage({ id: 'content.delete.success' }));
+          if (res.code === 0) {
+            message.success(intl.formatMessage({ id: 'content.delete.success' }));
+          } else {
+            message.error(res.msg || intl.formatMessage({ id: 'content.delete.failure' }));
+          }
           setSelectedRowKeys([]);
           actionRef.current?.reloadAndRest?.();
           return true;
@@ -188,7 +191,20 @@ const PluginSubscription: React.FC = () => {
           <Button key="send" onClick={() => handleSendVisible()}>
             <FormattedMessage id="plugin.subscription.send" />
           </Button>,
+          selectedRowKeys.length > 0 && (
+            <Button
+              key="batch-delete"
+              danger
+              onClick={() => handleDelete(selectedRowKeys)}
+            >
+              <FormattedMessage id="content.option.batch-delete" />
+            </Button>
+          ),
         ]}
+        rowSelection={{
+          selectedRowKeys,
+          onChange: (keys) => setSelectedRowKeys(keys),
+        }}
         request={(params) => {
           return pluginGetSubscribers(params);
         }}
