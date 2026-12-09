@@ -1,4 +1,5 @@
 import {
+  pluginDeleteOrder,
   pluginExportOrder,
   pluginGetOrderSetting,
   pluginGetOrders,
@@ -20,7 +21,7 @@ import {
   ProFormText,
   ProTable,
 } from '@ant-design/pro-components';
-import { FormattedMessage, useIntl } from '@umijs/max';
+import { FormattedMessage, history, useIntl } from '@umijs/max';
 import { AutoComplete, Button, Modal, Space, message } from 'antd';
 import dayjs from 'dayjs';
 import React, { useEffect, useRef, useState } from 'react';
@@ -79,6 +80,21 @@ const PluginOrder: React.FC = () => {
   const handleSetDelivery = (record: any) => {
     setcurrentOrder(record);
     setDeliverVisible(true);
+  };
+
+  const handleDeleteOrder = (record: any) => {
+    Modal.confirm({
+      title: intl.formatMessage({ id: 'plugin.recycle.delete.confirm' }),
+      onOk: async () => {
+        const res = await pluginDeleteOrder({ ids: [record.id] });
+        if (res.code === 0) {
+          message.success(res.msg);
+          actionRef.current?.reload();
+        } else {
+          message.error(res.msg);
+        }
+      },
+    });
   };
 
   const saveOrderDeliver = async (values: any) => {
@@ -312,6 +328,9 @@ const PluginOrder: React.FC = () => {
           >
             <FormattedMessage id="plugin.order.view" />
           </a>
+          <a onClick={() => handleDeleteOrder(record)}>
+            <FormattedMessage id="setting.system.delete" />
+          </a>
         </Space>
       ),
     },
@@ -359,6 +378,12 @@ const PluginOrder: React.FC = () => {
               <FormattedMessage id="plugin.order.setting" />
             </Button>
           </OrderSetting>,
+          <Button
+            key="recycle"
+            onClick={() => history.push('/order/recycle')}
+          >
+            <FormattedMessage id="plugin.recycle.title.order" />
+          </Button>,
         ]}
         tableAlertOptionRender={false}
         request={(params) => {

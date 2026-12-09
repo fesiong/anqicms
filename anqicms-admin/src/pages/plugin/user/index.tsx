@@ -11,7 +11,7 @@ import {
   ProFormSelect,
   ProTable,
 } from '@ant-design/pro-components';
-import { FormattedMessage, useIntl } from '@umijs/max';
+import { FormattedMessage, history, useIntl } from '@umijs/max';
 import { Button, Modal, Space, Tag, message } from 'antd';
 import dayjs from 'dayjs';
 import React, { useEffect, useRef, useState } from 'react';
@@ -282,6 +282,12 @@ const PluginUser: React.FC = () => {
               <FormattedMessage id="plugin.user.setting" />
             </Button>
           </UserFieldSetting>,
+          <Button
+            key="recycle"
+            onClick={() => history.push('/customer/recycle')}
+          >
+            <FormattedMessage id="plugin.recycle.title.user" />
+          </Button>,
         ]}
         tableAlertOptionRender={false}
         request={(params) => {

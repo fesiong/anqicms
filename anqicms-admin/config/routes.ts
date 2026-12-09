@@ -110,6 +110,11 @@ export default [
         component: '@/pages/plugin/order/recall',
       },
       {
+        path: '/order/recycle',
+        name: 'recycle',
+        component: '@/pages/plugin/order/recycle',
+      },
+      {
         path: '/order/waybill',
         name: 'waybill',
         component: '@/pages/plugin/order/waybill',
@@ -192,6 +197,11 @@ export default [
         path: '/customer/wishlist',
         name: 'wishlist',
         component: '@/pages/customer/wishlist',
+      },
+      {
+        path: '/customer/recycle',
+        name: 'recycle',
+        component: '@/pages/plugin/user/recycle',
       },
     ],
   },

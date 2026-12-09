@@ -428,6 +428,10 @@ func manageRoute(app *iris.Application, systemFiles embed.FS) {
 				user.Get("/group/detail", manageController.PluginUserGroupDetail)
 				user.Post("/group/detail", manageController.PluginUserGroupDetailForm)
 				user.Post("/group/delete", manageController.PluginUserGroupDelete)
+				// 客户回收站
+				user.Get("/recycle", manageController.PluginUserRecycleList)
+				user.Post("/restore", manageController.PluginUserRestore)
+				user.Post("/purge", manageController.PluginUserPurge)
 			}
 
 			weapp := plugin.Party("/weapp")
@@ -494,6 +498,11 @@ func manageRoute(app *iris.Application, systemFiles embed.FS) {
 				order.Get("/service", manageController.PluginGetOrderService)
 				order.Post("/service/save", manageController.PluginSaveOrderService)
 				order.Post("/service/delete", manageController.PluginDeleteOrderService)
+				// 订单回收站
+				order.Get("/recycle", manageController.PluginOrderRecycleList)
+				order.Post("/delete", manageController.PluginOrderDelete)
+				order.Post("/restore", manageController.PluginOrderRestore)
+				order.Post("/purge", manageController.PluginOrderPurge)
 			}
 			communication := plugin.Party("/communication")
 			{

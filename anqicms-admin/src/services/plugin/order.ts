@@ -164,3 +164,32 @@ export async function pluginDeleteOrderService(
     options,
   });
 }
+
+// 订单回收站：软删 → 恢复 / 彻底删除（保留财务流水）
+export async function pluginGetOrderRecycle(
+  params?: any,
+  options?: { [key: string]: any },
+) {
+  return get({ url: '/plugin/order/recycle', params, options });
+}
+
+export async function pluginDeleteOrder(
+  body: any,
+  options?: { [key: string]: any },
+) {
+  return post({ url: '/plugin/order/delete', body, options });
+}
+
+export async function pluginRestoreOrder(
+  body: any,
+  options?: { [key: string]: any },
+) {
+  return post({ url: '/plugin/order/restore', body, options });
+}
+
+export async function pluginPurgeOrder(
+  body: any,
+  options?: { [key: string]: any },
+) {
+  return post({ url: '/plugin/order/purge', body, options });
+}

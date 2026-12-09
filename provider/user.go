@@ -31,7 +31,7 @@ func (w *Website) GetUserList(ops func(tx *gorm.DB) *gorm.DB, page, pageSize int
 	var users []*model.User
 	var total int64
 	offset := (page - 1) * pageSize
-	tx := w.DB.Model(&model.User{})
+	tx := w.DB.Model(&model.User{}).Where("`deleted_at` = 0")
 	if ops != nil {
 		tx = ops(tx)
 	} else {
@@ -629,6 +629,10 @@ func (w *Website) RegisterUser(req *request.ApiRegisterRequest) (*model.User, er
 	template, tplExist := w.GetEmailTemplateInfo("register")
 	exist, err := w.GetUserInfoByUserName(req.UserName)
 	if err == nil {
+		// 回收站里的账号也占用用户名，禁止「删掉再注册」绕过唯一性。
+		if exist.DeletedAt > 0 {
+			return nil, errors.New(w.Tr("TheUsernameHasBeenRegistered"))
+		}
 		// 邮箱已存在，如果还没验证，则发送验证邮件
 		if !exist.EmailVerified && tplExist && template.Open {
 			_ = w.SendVerifyEmail(exist, "verify")
@@ -652,6 +656,10 @@ func (w *Website) RegisterUser(req *request.ApiRegisterRequest) (*model.User, er
 		}
 		exist, err := w.GetUserInfoByEmail(req.Email)
 		if err == nil {
+			// 回收站里的账号同样占用邮箱：不能注册，也不能给它补发验证邮件。
+			if exist.DeletedAt > 0 {
+				return nil, errors.New(w.Tr("TheEmailHasBeenRegistered"))
+			}
 			// 邮箱已存在，如果还没验证，则发送验证邮件
 			if !exist.EmailVerified && tplExist && template.Open {
 				_ = w.SendVerifyEmail(exist, "verify")

@@ -131,3 +131,25 @@ export async function pluginDeleteUserField(
     options,
   });
 }
+
+// 客户回收站：/plugin/user/delete 已改为软删，这里补恢复与彻底删除
+export async function pluginGetUserRecycle(
+  params?: any,
+  options?: { [key: string]: any },
+) {
+  return get({ url: '/plugin/user/recycle', params, options });
+}
+
+export async function pluginRestoreUser(
+  body: any,
+  options?: { [key: string]: any },
+) {
+  return post({ url: '/plugin/user/restore', body, options });
+}
+
+export async function pluginPurgeUser(
+  body: any,
+  options?: { [key: string]: any },
+) {
+  return post({ url: '/plugin/user/purge', body, options });
+}

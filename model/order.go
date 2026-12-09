@@ -47,6 +47,9 @@ type Order struct {
 	ExpressCompany    string  `json:"express_company" gorm:"column:express_company;type:varchar(100) not null;default:''"`                     // 快递公司
 	TrackingNumber    string  `json:"tracking_number" gorm:"column:tracking_number;type:varchar(100) not null;default:''"`                     // 快递单号
 	InvoicePath       string  `json:"invoice_path" gorm:"column:invoice_path;type:varchar(100) not null;default:''"`                           //
+	// DeletedAt 为回收站软删时间，0 表示未删除。不用 gorm.DeletedAt：
+	// 它会给所有查询自动加条件，导致登录/注册查重看不到软删账号，无法「禁重注册」。
+	DeletedAt int64 `json:"deleted_at" gorm:"column:deleted_at;type:bigint(20) not null;default:0;index:idx_deleted_at"`
 
 	OrderAddress  *OrderAddress        `json:"order_address,omitempty" gorm:"-"`
 	User          *User                `json:"user" gorm:"-"`

@@ -347,10 +347,14 @@ func PluginUserChangeBalance(ctx iris.Context) {
 	})
 }
 
-// PluginUserDelete 删除指定 ID 的用户。
+// PluginUserDelete 把客户移入回收站（软删除，不再硬删）。
+//
+// 参数说明：
+//   - 请求体 "id": 单个客户 ID（兼容旧调用）。
+//   - 请求体 "ids": 客户 ID 列表（批量删除）。
 func PluginUserDelete(ctx iris.Context) {
 	currentSite := provider.CurrentSite(ctx)
-	var req request.UserDeleteRequest
+	var req request.RecycleRequest
 	if err := ctx.ReadJSON(&req); err != nil {
 		ctx.JSON(iris.Map{
 			"code": config.StatusFailed,
@@ -358,8 +362,7 @@ func PluginUserDelete(ctx iris.Context) {
 		})
 		return
 	}
-
-	user, err := currentSite.GetUserInfoById(req.Id)
+	affected, err := currentSite.SoftDeleteUsers(recycleTargets(req))
 	if err != nil {
 		ctx.JSON(iris.Map{
 			"code": config.StatusFailed,
@@ -367,19 +370,12 @@ func PluginUserDelete(ctx iris.Context) {
 		})
 		return
 	}
-	err = currentSite.DeleteUserInfo(req.Id)
-	if err != nil {
-		ctx.JSON(iris.Map{
-			"code": config.StatusFailed,
-			"msg":  err.Error(),
-		})
-		return
-	}
-	currentSite.AddAdminLog(ctx, ctx.Tr("DeleteUserLog", req.Id, user.UserName))
+	currentSite.AddAdminLog(ctx, ctx.Tr("DeleteUserLog", req.Id, "recycle"))
 
 	ctx.JSON(iris.Map{
 		"code": config.StatusOK,
 		"msg":  ctx.Tr("DeleteSuccessful"),
+		"data": iris.Map{"affected": affected},
 	})
 }
 
