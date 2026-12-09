@@ -23,18 +23,19 @@ const BalanceForm: React.FC<BalanceFormProps> = (props) => {
   useEffect(() => {}, []);
 
   const onSubmit = async (values: any) => {
-    if (values.amount === 0) {
+    const amount = Number(values.amount);
+    if (!Number.isFinite(amount) || amount === 0) {
       message.error(intl.formatMessage({ id: 'plugin.user.balance.error' }));
       return;
     }
     const res = await pluginAddUserBalance({
       user_id: props.user.id,
-      amount: Number((values.amount * 100).toFixed(0)),
+      amount: Math.round(amount * 100),
       remark: values.remark,
     });
     message.info(res.msg);
 
-    props.onSubmit();
+    await props.onSubmit();
   };
 
   return (
@@ -88,12 +89,10 @@ const BalanceForm: React.FC<BalanceFormProps> = (props) => {
         fieldProps={{
           precision: 2,
         }}
-        readonly
       />
       <ProFormText
         name="remark"
         label={intl.formatMessage({ id: 'plugin.user.balance-remark' })}
-        readonly
       />
     </ModalForm>
   );

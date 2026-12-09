@@ -1451,6 +1451,8 @@ export default {
   'plugin.user.balance-add': 'Add balance',
   'plugin.user.balance-remark': 'Balance change note',
   'plugin.user.balance.error': 'Balance change failed',
+  'plugin.user.detail.load-failed':
+    'Failed to load user details, please try again',
   'plugin.user.real-name': 'Real name',
   'plugin.user.phone': 'Phone number',
   'plugin.user.email': 'Email address',

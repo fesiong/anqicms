@@ -864,11 +864,10 @@ func (w *Website) ApplyOrderRefund(order *model.Order) error {
 	order.RefundStatus = config.OrderStatusRefunding
 	w.DB.Save(order)
 
-	// 发送邮件
+	// 推送事件
 	if order.UserId > 0 {
 		user, err := w.GetUserInfoById(order.UserId)
 		if err == nil {
-			// 推送事件
 			w.CreateEvent(EventOrderRefund, map[string]interface{}{
 				"order_id":      order.OrderId,
 				"amount":        float64(order.Amount) / 100,
@@ -876,8 +875,8 @@ func (w *Website) ApplyOrderRefund(order *model.Order) error {
 				"refund_reason": refund.Remark,
 				"status":        "request",
 			}, user)
-
-			w.SendRefundOrderEmail(user, order)
+			// 退款状态邮件只在退款完成时发（SuccessRefundOrder）。
+			// 这里只是申请，不能再发一封，否则买家会在几秒内收到两封。
 		}
 	}
 
@@ -1179,11 +1178,11 @@ func (w *Website) SuccessRefundOrder(refund *model.OrderRefund, order *model.Ord
 
 	tx.Commit()
 
-	// 发送邮件
+	// 发送邮件（退款完成只发这一封）
 	if order.UserId > 0 {
 		user, err := w.GetUserInfoById(order.UserId)
 		if err == nil {
-			w.SendRefundOrderEmail(user, order)
+			w.SendRefundOrderEmail(user, order, refund)
 		}
 	}
 

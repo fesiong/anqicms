@@ -1349,7 +1349,7 @@ func (w *Website) SendCompletedOrderEmail(user *model.User, order *model.Order) 
 	return w.SendMail(template.Subject, template.Content, nil, user.Email)
 }
 
-func (w *Website) SendRefundOrderEmail(user *model.User, order *model.Order) error {
+func (w *Website) SendRefundOrderEmail(user *model.User, order *model.Order, refund *model.OrderRefund) error {
 	if user == nil || user.Email == "" || w.PluginSendmail.UseBrevo == true {
 		return errors.New("no user")
 	}
@@ -1357,11 +1357,17 @@ func (w *Website) SendRefundOrderEmail(user *model.User, order *model.Order) err
 	if !exist || !template.Open {
 		return errors.New("no template")
 	}
+	if refund == nil {
+		// 模板读的是 orderRefund.*：缺退款单时给一份按订单金额兜底的空记录，
+		// 否则 pongo2 取不到变量，邮件里所有退款字段都是空白。
+		refund = &model.OrderRefund{OrderId: order.OrderId, Amount: order.Amount}
+	}
 
 	data := map[string]interface{}{
-		"website": w,
-		"order":   order,
-		"user":    user,
+		"website":     w,
+		"order":       order,
+		"user":        user,
+		"orderRefund": refund,
 	}
 	var err error
 	template, err = w.RenderEmailTemplate(template, data)

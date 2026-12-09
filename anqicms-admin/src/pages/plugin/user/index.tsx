@@ -119,17 +119,6 @@ const PluginUser: React.FC = () => {
       },
     },
     {
-      title: intl.formatMessage({ id: 'plugin.user.balance' }),
-      dataIndex: 'balance',
-      render: (text, record) => {
-        return (
-          <div>
-            {record.balance > 0 ? (record.balance / 100).toFixed(2) : '-'}
-          </div>
-        );
-      },
-    },
-    {
       title: intl.formatMessage({ id: 'plugin.user.avatar_url' }),
       dataIndex: 'full_avatar_url',
       hideInSearch: true,
@@ -223,7 +212,7 @@ const PluginUser: React.FC = () => {
       render: (_, record) => (
         <Space size={20}>
           <a
-            key="edit"
+            key="balance"
             onClick={() => {
               handleChangeBalance(record);
             }}
@@ -239,6 +228,7 @@ const PluginUser: React.FC = () => {
             <FormattedMessage id="setting.action.edit" />
           </a>
           <a
+            key="delete"
             onClick={() => {
               handleDelete(record);
             }}

@@ -1345,6 +1345,7 @@ export default {
   'plugin.user.balance-add': '增加余额',
   'plugin.user.balance-remark': '余额变更说明',
   'plugin.user.balance.error': '余额变更失败',
+  'plugin.user.detail.load-failed': '加载用户详情失败，请重试',
   'plugin.user.real-name': '真实姓名',
   'plugin.user.phone': '手机号',
   'plugin.user.email': '邮箱地址',

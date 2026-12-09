@@ -197,7 +197,7 @@ func TestMailNotificationsUserErrors(t *testing.T) {
 				case "finish_order":
 					err = site.SendCompletedOrderEmail(user, order)
 				case "refund_order":
-					err = site.SendRefundOrderEmail(user, order)
+					err = site.SendRefundOrderEmail(user, order, &model.OrderRefund{})
 				}
 				if reject && (err == nil || !strings.Contains(err.Error(), "notification rejected")) {
 					t.Errorf("SMTP failure was discarded: %v", err)

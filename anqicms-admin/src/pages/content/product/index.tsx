@@ -53,8 +53,13 @@ import QuickEditForm from './quickEdit';
 let toLanguage = '';
 let updating = false;
 
+// 产品列表只展示产品模型。后端 archive/list 在 module_id=0 时会排除产品
+// （WHERE module_id != 2，见 controller/manageController/archive.go），
+// 所以查询、重置、翻页都必须显式带上这个值，不能依赖表单字段。
+const PRODUCT_MODULE_ID = 2;
+
 let lastParams: any = {
-  module_id: 0,
+  module_id: PRODUCT_MODULE_ID,
   category_id: 0,
   status: 'ok',
   flag: '',
@@ -132,13 +137,15 @@ const ProductList: React.FC = () => {
     if (!firstFetch) {
       setFirstFetch(true);
       const searchParams = new URLSearchParams(window.location.search);
-      lastParams.module_id = 2;
+      lastParams.module_id = PRODUCT_MODULE_ID;
       lastParams.category_id = Number(searchParams.get('category_id') || 0);
       lastParams.status = searchParams.get('status') || 'ok';
       formRef.current?.setFieldsValue(lastParams);
       params = lastParams;
     } else {
       lastParams = params;
+      // 重置会清空表单字段，这里补回产品模型，避免回退成文章列表。
+      lastParams.module_id = PRODUCT_MODULE_ID;
     }
 
     return params;
@@ -930,6 +937,8 @@ const ProductList: React.FC = () => {
             params.sort = i;
             params.order = sort[i] === 'ascend' ? 'asc' : 'desc';
           }
+          // 兜底：无论查询、重置还是翻页，产品列表都固定查 module_id=2。
+          params.module_id = PRODUCT_MODULE_ID;
           params.exact = lastParams.exact;
           lastParams = params;
           const res = await getArchives(params);

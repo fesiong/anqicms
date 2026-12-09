@@ -1611,6 +1611,7 @@ export default {
   'plugin.user.balance-add': '增加餘額',
   'plugin.user.balance-remark': '餘額變更說明',
   'plugin.user.balance.error': '餘額變更失敗',
+  'plugin.user.detail.load-failed': '載入使用者詳情失敗，請重試',
   'plugin.user.real-name': '真實姓名',
   'plugin.user.phone': '手機號碼',
   'plugin.user.email': '電子信箱地址',

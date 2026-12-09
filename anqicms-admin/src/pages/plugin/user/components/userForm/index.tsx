@@ -72,41 +72,54 @@ const UserForm: React.FC<UserFormProps> = (props) => {
   };
 
   const initData = async () => {
-    let res = await pluginGetUserFieldsSetting();
+    let res: any = { data: {} };
+    try {
+      res = await pluginGetUserFieldsSetting();
+    } catch (e) {
+      // 字段配置失败不应让弹窗永远不出现，继续用空字段渲染。
+    }
     let fields = res.data?.fields || [];
     setUserFields(fields);
-    pluginGetUserInfo({ id: props.user.id }).then((res) => {
-      let data = res.data || { extra: {}, status: 1 };
-      if (typeof data.extra === 'undefined' || data.extra === null) {
-        data.extra = {};
-      }
-      if (data.expire_time) {
-        data.expire_time = dayjs(data.expire_time * 1000);
-      }
-      if (data.birthday) {
-        data.birthday = dayjs(data.birthday * 1000);
-      }
-      if (data.avatar_url) {
-        data.avatar_url = data.full_avatar_url;
-      }
-      let arcIds = [];
-      // eslint-disable-next-line guard-for-in
-      for (let i in fields) {
-        let field = fields[i];
-        if (
-          field.type === 'archive' &&
-          data.extra?.[field.field_name]?.value?.length > 0
-        ) {
-          arcIds.push(...data.extra[field.field_name].value);
+    pluginGetUserInfo({ id: props.user.id })
+      .then((res) => {
+        let data = res.data || { extra: {}, status: 1 };
+        if (typeof data.extra === 'undefined' || data.extra === null) {
+          data.extra = {};
         }
-      }
-      getSelectedArchives(arcIds);
-      getCategories({ type: 1 }).then((res) => {
-        setCategories(res.data || []);
+        if (data.expire_time) {
+          data.expire_time = dayjs(data.expire_time * 1000);
+        }
+        if (data.birthday) {
+          data.birthday = dayjs(data.birthday * 1000);
+        }
+        if (data.avatar_url) {
+          data.avatar_url = data.full_avatar_url;
+        }
+        let arcIds = [];
+        // eslint-disable-next-line guard-for-in
+        for (let i in fields) {
+          let field = fields[i];
+          if (
+            field.type === 'archive' &&
+            data.extra?.[field.field_name]?.value?.length > 0
+          ) {
+            arcIds.push(...data.extra[field.field_name].value);
+          }
+        }
+        getSelectedArchives(arcIds);
+        getCategories({ type: 1 }).then((res) => {
+          setCategories(res.data || []);
+        });
+        setUser(data);
+        setFetched(true);
+      })
+      .catch(() => {
+        // 详情请求失败时也把弹窗放出来，避免点了「修改」毫无反应。
+        message.error(
+          intl.formatMessage({ id: 'plugin.user.detail.load-failed' }),
+        );
+        setFetched(true);
       });
-      setUser(data);
-      setFetched(true);
-    });
   };
 
   useEffect(() => {
