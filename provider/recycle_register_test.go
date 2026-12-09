@@ -27,7 +27,7 @@ func TestRegisterUserRejectsSoftDeletedAccount(t *testing.T) {
 		if !ok {
 			return true
 		}
-		if sel, ok := bin.X.(*ast.SelectorExpr); ok && sel.Sel.Name == "DeletedAt" {
+		if sel, ok := bin.X.(*ast.SelectorExpr); ok && sel.Sel.Name == "RecycledAt" {
 			deletedChecks++
 		}
 		return true

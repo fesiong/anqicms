@@ -14,13 +14,13 @@ func TestApiLoginRejectsSoftDeletedUser(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := string(src)
-	if !strings.Contains(text, "user.DeletedAt > 0") {
-		t.Fatal("ApiLogin 必须拦截 DeletedAt > 0 的用户")
+	if !strings.Contains(text, "user.RecycledAt > 0") {
+		t.Fatal("ApiLogin 必须拦截 RecycledAt > 0 的用户")
 	}
 	if !strings.Contains(text, "func ApiLogin(ctx iris.Context)") {
 		t.Fatal("断言空转：找不到 ApiLogin")
 	}
-	if strings.Index(text, "user.DeletedAt > 0") > strings.Index(text, "user.Status != config.UserStatusActive") {
+	if strings.Index(text, "user.RecycledAt > 0") > strings.Index(text, "user.Status != config.UserStatusActive") {
 		t.Fatal("软删拦截必须排在状态检查之前，否则分支永远走不到")
 	}
 }

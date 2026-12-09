@@ -48,9 +48,10 @@ type User struct {
 	// 是否订阅
 	Subscribed bool  `json:"subscribed" gorm:"column:subscribed;type:tinyint(1) not null;default:0"`
 	OrderCount int64 `json:"order_count" gorm:"column:order_count;type:bigint(20) not null;default:0"`
-	// DeletedAt 为回收站软删时间，0 表示未删除。不用 gorm.DeletedAt：
+	// RecycledAt 为回收站软删时间，0 表示未删除。不用 gorm.DeletedAt，
+	// 也不叫 deleted_at（迁移清领会删掉所有模型的 deleted_at 列）：
 	// 它会给所有查询自动加条件，导致登录/注册查重看不到软删账号，无法「禁重注册」。
-	DeletedAt int64 `json:"deleted_at" gorm:"column:deleted_at;type:bigint(20) not null;default:0;index:idx_deleted_at"`
+	RecycledAt int64 `json:"recycled_at" gorm:"column:recycled_at;type:bigint(20) not null;default:0;index:idx_recycled_at"`
 
 	Extra         map[string]*config.CustomField `json:"extra" gorm:"-"`
 	Token         string                         `json:"token" gorm:"-"`

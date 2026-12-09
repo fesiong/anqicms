@@ -249,7 +249,7 @@ func ApiLogin(ctx iris.Context) {
 	}
 	// 回收站里的客户禁止登录。放在所有平台汇合之后、状态检查之前，
 	// 一处覆盖密码/短信/微信/小程序/Google，不用在每个 LoginViaXxx 里各写一遍。
-	if user.DeletedAt > 0 {
+	if user.RecycledAt > 0 {
 		ctx.JSON(iris.Map{
 			"code": config.StatusFailed,
 			"msg":  currentSite.TplTr("UserNotActive"),

@@ -60,9 +60,9 @@ const OrderRecycle: React.FC = () => {
     },
     {
       title: intl.formatMessage({ id: 'plugin.recycle.deleted-at' }),
-      dataIndex: 'deleted_at',
+      dataIndex: 'recycled_at',
       render: (_, record) =>
-        dayjs(record.deleted_at * 1000).format('YYYY-MM-DD HH:mm'),
+        dayjs(record.recycled_at * 1000).format('YYYY-MM-DD HH:mm'),
     },
     {
       title: intl.formatMessage({ id: 'setting.action' }),

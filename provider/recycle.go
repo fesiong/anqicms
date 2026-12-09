@@ -33,8 +33,8 @@ func (w *Website) SoftDeleteOrders(ids []uint) (int64, error) {
 		return 0, errors.New("no ids")
 	}
 	res := w.DB.Model(&model.Order{}).
-		Where("`id` IN ? AND `deleted_at` = 0", ids).
-		UpdateColumn("deleted_at", time.Now().Unix())
+		Where("`id` IN ? AND `recycled_at` = 0", ids).
+		UpdateColumn("recycled_at", time.Now().Unix())
 	return res.RowsAffected, res.Error
 }
 
@@ -45,8 +45,8 @@ func (w *Website) RestoreOrders(ids []uint) (int64, error) {
 		return 0, errors.New("no ids")
 	}
 	res := w.DB.Model(&model.Order{}).
-		Where("`id` IN ? AND `deleted_at` > 0", ids).
-		UpdateColumn("deleted_at", 0)
+		Where("`id` IN ? AND `recycled_at` > 0", ids).
+		UpdateColumn("recycled_at", 0)
 	return res.RowsAffected, res.Error
 }
 
@@ -57,9 +57,9 @@ func (w *Website) GetRecycleOrderList(page, pageSize int) ([]*model.Order, int64
 	if page < 1 {
 		page = 1
 	}
-	tx := w.DB.Model(&model.Order{}).Where("`deleted_at` > 0")
+	tx := w.DB.Model(&model.Order{}).Where("`recycled_at` > 0")
 	tx.Count(&total)
-	tx.Order("deleted_at desc").Limit(pageSize).Offset((page - 1) * pageSize).Find(&orders)
+	tx.Order("recycled_at desc").Limit(pageSize).Offset((page - 1) * pageSize).Find(&orders)
 	for _, order := range orders {
 		order.User, _ = w.GetUserInfoById(order.UserId)
 	}
@@ -70,7 +70,7 @@ func (w *Website) GetRecycleOrderList(page, pageSize int) ([]*model.Order, int64
 //
 // 只删「业务明细」，财务流水一律保留：payments / finances / commissions 是对账依据，
 // 删掉就等于抹掉资金记录。order_addresses 属于用户地址簿，也不动。
-// 安全约束：只处理 deleted_at > 0 的记录，避免误删正常订单。
+// 安全约束：只处理 recycled_at > 0 的记录，避免误删正常订单。
 func (w *Website) PurgeOrders(ids []uint) (int64, error) {
 	ids = recycleIDs(ids)
 	if len(ids) == 0 {
@@ -81,7 +81,7 @@ func (w *Website) PurgeOrders(ids []uint) (int64, error) {
 		return 0, tx.Error
 	}
 	var orders []*model.Order
-	if err := tx.Where("`id` IN ? AND `deleted_at` > 0", ids).Find(&orders).Error; err != nil {
+	if err := tx.Where("`id` IN ? AND `recycled_at` > 0", ids).Find(&orders).Error; err != nil {
 		tx.Rollback()
 		return 0, err
 	}
@@ -111,7 +111,7 @@ func (w *Website) PurgeOrders(ids []uint) (int64, error) {
 			return 0, err
 		}
 	}
-	if err := tx.Where("`id` IN ? AND `deleted_at` > 0", ids).Delete(&model.Order{}).Error; err != nil {
+	if err := tx.Where("`id` IN ? AND `recycled_at` > 0", ids).Delete(&model.Order{}).Error; err != nil {
 		tx.Rollback()
 		return 0, err
 	}
@@ -130,8 +130,8 @@ func (w *Website) SoftDeleteUsers(ids []uint) (int64, error) {
 		return 0, errors.New("no ids")
 	}
 	res := w.DB.Model(&model.User{}).
-		Where("`id` IN ? AND `deleted_at` = 0", ids).
-		UpdateColumn("deleted_at", time.Now().Unix())
+		Where("`id` IN ? AND `recycled_at` = 0", ids).
+		UpdateColumn("recycled_at", time.Now().Unix())
 	return res.RowsAffected, res.Error
 }
 
@@ -142,8 +142,8 @@ func (w *Website) RestoreUsers(ids []uint) (int64, error) {
 		return 0, errors.New("no ids")
 	}
 	res := w.DB.Model(&model.User{}).
-		Where("`id` IN ? AND `deleted_at` > 0", ids).
-		UpdateColumn("deleted_at", 0)
+		Where("`id` IN ? AND `recycled_at` > 0", ids).
+		UpdateColumn("recycled_at", 0)
 	return res.RowsAffected, res.Error
 }
 
@@ -154,9 +154,9 @@ func (w *Website) GetRecycleUserList(page, pageSize int) ([]*model.User, int64) 
 	if page < 1 {
 		page = 1
 	}
-	tx := w.DB.Model(&model.User{}).Where("`deleted_at` > 0")
+	tx := w.DB.Model(&model.User{}).Where("`recycled_at` > 0")
 	tx.Count(&total)
-	tx.Order("deleted_at desc").Limit(pageSize).Offset((page - 1) * pageSize).Find(&users)
+	tx.Order("recycled_at desc").Limit(pageSize).Offset((page - 1) * pageSize).Find(&users)
 	for _, user := range users {
 		user.GetThumb(w.PluginStorage.StorageUrl)
 	}
@@ -174,7 +174,7 @@ func (w *Website) PurgeUsers(ids []uint) (int64, error) {
 		return 0, tx.Error
 	}
 	var users []*model.User
-	if err := tx.Where("`id` IN ? AND `deleted_at` > 0", ids).Find(&users).Error; err != nil {
+	if err := tx.Where("`id` IN ? AND `recycled_at` > 0", ids).Find(&users).Error; err != nil {
 		tx.Rollback()
 		return 0, err
 	}
@@ -188,7 +188,7 @@ func (w *Website) PurgeUsers(ids []uint) (int64, error) {
 			return 0, err
 		}
 	}
-	if err := tx.Where("`id` IN ? AND `deleted_at` > 0", ids).Delete(&model.User{}).Error; err != nil {
+	if err := tx.Where("`id` IN ? AND `recycled_at` > 0", ids).Delete(&model.User{}).Error; err != nil {
 		tx.Rollback()
 		return 0, err
 	}

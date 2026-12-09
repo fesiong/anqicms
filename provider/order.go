@@ -30,7 +30,7 @@ func (w *Website) GetOrderList(ops func(tx *gorm.DB) *gorm.DB, status string, pa
 	var orders []*model.Order
 	var total int64
 	offset := (page - 1) * pageSize
-	tx := w.DB.Model(&model.Order{}).Where("`deleted_at` = 0")
+	tx := w.DB.Model(&model.Order{}).Where("`recycled_at` = 0")
 	if ops != nil {
 		tx = ops(tx)
 	}
