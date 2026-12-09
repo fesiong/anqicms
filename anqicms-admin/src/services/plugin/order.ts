@@ -193,3 +193,25 @@ export async function pluginPurgeOrder(
 ) {
   return post({ url: '/plugin/order/purge', body, options });
 }
+
+// 退换货售后单
+export async function pluginGetAftersales(
+  params?: any,
+  options?: { [key: string]: any },
+) {
+  return get({ url: '/plugin/order/aftersales/list', params, options });
+}
+
+export async function pluginAuditAftersales(
+  body: any,
+  options?: { [key: string]: any },
+) {
+  return post({ url: '/plugin/order/aftersales/audit', body, options });
+}
+
+export async function pluginReceiveAftersales(
+  body: any,
+  options?: { [key: string]: any },
+) {
+  return post({ url: '/plugin/order/aftersales/receive', body, options });
+}

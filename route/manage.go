@@ -503,6 +503,10 @@ func manageRoute(app *iris.Application, systemFiles embed.FS) {
 				order.Post("/delete", manageController.PluginOrderDelete)
 				order.Post("/restore", manageController.PluginOrderRestore)
 				order.Post("/purge", manageController.PluginOrderPurge)
+				// 退换货售后
+				order.Get("/aftersales/list", manageController.PluginAftersalesList)
+				order.Post("/aftersales/audit", manageController.PluginAftersalesAudit)
+				order.Post("/aftersales/receive", manageController.PluginAftersalesReceive)
 			}
 			communication := plugin.Party("/communication")
 			{

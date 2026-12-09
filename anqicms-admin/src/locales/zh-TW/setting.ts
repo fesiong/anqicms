@@ -262,6 +262,10 @@ export default {
   'plugin.diyfield.setting': '欄位設定',
   'setting.diyfield.name-duplicate': '參數名不能重複',
   'setting.tab.base': '基本資訊',
+  'setting.tab.return': '退貨地址',
+  'setting.contact.return-address': '退換貨寄回地址',
+  'setting.contact.return-address.description':
+    '審核同意退換貨申請後展示給買家，用於填寫寄回快遞資訊',
   'setting.tab.address': '存取網址',
   'setting.tab.runtime': '運行與 SEO 狀態',
   'setting.tab.content-base': '基本設定',

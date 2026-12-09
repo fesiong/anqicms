@@ -473,6 +473,7 @@ func SettingContactForm(ctx iris.Context) {
 	currentSite.Contact.BusinessHours = req.BusinessHours
 	currentSite.Contact.ShippingTime = req.ShippingTime
 	currentSite.Contact.ShippingTimeRemark = req.ShippingTimeRemark
+	currentSite.Contact.ReturnAddress = req.ReturnAddress
 
 	err = currentSite.SaveSettingValue(provider.ContactSettingKey, currentSite.Contact)
 	if err != nil {

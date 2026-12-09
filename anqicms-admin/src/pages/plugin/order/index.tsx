@@ -384,6 +384,12 @@ const PluginOrder: React.FC = () => {
           >
             <FormattedMessage id="plugin.recycle.title.order" />
           </Button>,
+          <Button
+            key="aftersales"
+            onClick={() => history.push('/order/aftersales')}
+          >
+            <FormattedMessage id="plugin.aftersales.title" />
+          </Button>,
         ]}
         tableAlertOptionRender={false}
         request={(params) => {

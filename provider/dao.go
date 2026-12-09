@@ -199,6 +199,7 @@ func AutoMigrateDB(db *gorm.DB, force bool) error {
 			&model.OrderDetail{},
 			&model.OrderAddress{},
 			&model.OrderRefund{},
+			&model.OrderAftersales{},
 			&model.Payment{},
 			&model.Finance{},
 			&model.Commission{},

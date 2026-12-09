@@ -87,6 +87,7 @@ type ContactConfig struct {
 	BusinessHours      string        `json:"business_hours"`       // 营业时间，自由文本，如 9:00-18:00
 	ShippingTime       int           `json:"shipping_time"`        // 预计发货时间，单位：天
 	ShippingTimeRemark string        `json:"shipping_time_remark"` // 发货时间的补充说明文本，如 下单后48小时内发货
+	ReturnAddress      string        `json:"return_address"`       // 退换货寄回地址，审核同意后快照进售后单
 }
 
 type SafeConfig struct {

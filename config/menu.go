@@ -159,6 +159,12 @@ var DefaultMenuGroups = []*MenuGroup{
 			// 回收站页面单独作为权限 KEY：放在通用订单/用户菜单之前，
 			// 否则 AdminMenuPathForURI 会被 "/plugin/order" 前缀先匹配走。
 			{
+				Path:     "/order/aftersales",
+				GroupKey: "plugin",
+				Name:     "退换货审核",
+				Backend:  "/plugin/order/aftersales",
+			},
+			{
 				Path:     "/order/recycle",
 				GroupKey: "plugin",
 				Name:     "订单回收站",

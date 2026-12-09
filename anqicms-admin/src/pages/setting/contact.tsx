@@ -103,6 +103,18 @@ const SettingContactFrom: React.FC<any> = () => {
   };
 
   const tabContnet: Record<string, React.ReactNode> = {
+    return: (
+      <div>
+        <ProFormTextArea
+          name="return_address"
+          label={intl.formatMessage({ id: 'setting.contact.return-address' })}
+          width="lg"
+          extra={intl.formatMessage({
+            id: 'setting.contact.return-address.description',
+          })}
+        />
+      </div>
+    ),
     base: (
       <div>
         <ProFormText
@@ -398,6 +410,10 @@ const SettingContactFrom: React.FC<any> = () => {
             {
               key: 'shop',
               label: intl.formatMessage({ id: 'setting.shop.info' }),
+            },
+            {
+              key: 'return',
+              label: intl.formatMessage({ id: 'setting.tab.return' }),
             },
             {
               key: 'diy',

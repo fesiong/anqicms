@@ -112,6 +112,51 @@
               </div>
             </div>
           </div>
+
+          <!-- Returns & Exchanges -->
+          <div class="pt-3 border-top" id="aftersalesArea">
+            <div class="d-flex justify-content-center gap-2 d-none" id="aftersalesEntry">
+              <button type="button" class="btn btn-outline-dark btn-sm" data-aftersales-type="return">Return</button>
+              <button type="button" class="btn btn-outline-dark btn-sm" data-aftersales-type="exchange">Exchange</button>
+            </div>
+            <div class="small text-muted text-center" id="aftersalesStatus"></div>
+            <div class="d-none" id="aftersalesReturn">
+              <h6 class="fw-bold small text-uppercase mt-3">Return address</h6>
+              <div class="small text-muted" id="aftersalesReturnAddress"></div>
+              <div class="row g-2 mt-2">
+                <div class="col-md-6"><input class="form-control form-control-sm" id="aftersalesExpress" placeholder="Carrier"></div>
+                <div class="col-md-6"><input class="form-control form-control-sm" id="aftersalesTracking" placeholder="Tracking number"></div>
+              </div>
+              <button type="button" class="btn btn-dark btn-sm mt-2" id="aftersalesShipBtn">Submit return shipping</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Aftersales Apply Modal -->
+  <div class="modal fade" id="aftersalesModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content border-0 shadow-lg">
+        <div class="modal-header border-0 pb-0">
+          <h5 class="modal-title fw-bold" id="aftersalesModalTitle">Return / Exchange</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body px-4 pb-4">
+          <input type="hidden" id="aftersalesOrderId">
+          <input type="hidden" id="aftersalesType">
+          <div class="mb-3">
+            <label class="form-label small fw-bold">Reason (required)</label>
+            <textarea class="form-control form-control-sm" id="aftersalesReason" rows="3"></textarea>
+          </div>
+          <div class="mb-3">
+            <label class="form-label small fw-bold">Photos / videos (required)</label>
+            <input type="file" class="form-control form-control-sm" id="aftersalesFiles" accept="image/*,video/*" multiple>
+            <div class="small text-muted mt-1" id="aftersalesMediaHint">At least one photo or video is required.</div>
+          </div>
+          <div class="small text-danger d-none" id="aftersalesError"></div>
+          <button type="button" class="btn btn-dark w-100" id="aftersalesSubmit">Submit request</button>
         </div>
       </div>
     </div>
@@ -234,9 +279,105 @@
           )
           .join("");
         $("#modalOrderItems").html(itemsHtml);
+        loadAftersales(orderId, data.status);
       });
     });
   }
-  })
+
+  // --- Returns & Exchanges (需求 #30) ---
+  const aftersalesStatusText = {
+    0: 'Pending review', 1: 'Approved - please ship back',
+    2: 'Return shipment recorded', 3: 'Completed', '-1': 'Rejected'
+  };
+  let aftersalesCurrent = null;
+  const aftersalesModal = new bootstrap.Modal(document.getElementById('aftersalesModal'));
+
+  function loadAftersales(orderId, orderStatus) {
+    $.get('/api/order/aftersales/detail', { order_id: orderId }, function (res) {
+      aftersalesCurrent = res.data || null;
+      $('#aftersalesEntry').addClass('d-none');
+      $('#aftersalesReturn').addClass('d-none');
+      if (!aftersalesCurrent) {
+        $('#aftersalesStatus').text('');
+        // 只有已发货/已完成订单能申请，后端会再校验一遍。
+        if (orderStatus === 2 || orderStatus === 3) {
+          $('#aftersalesEntry').removeClass('d-none');
+        }
+        return;
+      }
+      const kind = aftersalesCurrent.type === 'exchange' ? 'Exchange' : 'Return';
+      $('#aftersalesStatus').text(kind + ': ' + (aftersalesStatusText[aftersalesCurrent.status] || aftersalesCurrent.status));
+      // 审核同意后才展示退货地址与寄回表单。
+      if (aftersalesCurrent.status === 1) {
+        $('#aftersalesReturnAddress').text(aftersalesCurrent.return_address || '');
+        $('#aftersalesReturn').removeClass('d-none');
+      }
+    });
+  }
+
+  $(document).on('click', '[data-aftersales-type]', function () {
+    $('#aftersalesType').val($(this).data('aftersales-type'));
+    $('#aftersalesOrderId').val($('#modalOrderId').text().replace('#', ''));
+    $('#aftersalesReason').val('');
+    $('#aftersalesFiles').val('');
+    $('#aftersalesError').addClass('d-none');
+    aftersalesModal.show();
+  });
+
+  $('#aftersalesSubmit').on('click', async function () {
+    const reason = ($('#aftersalesReason').val() || '').trim();
+    const files = Array.from(document.getElementById('aftersalesFiles').files || []);
+    if (!reason || files.length === 0) {
+      $('#aftersalesError').text('Both a written reason and at least one photo/video are required.')
+        .removeClass('d-none');
+      return;
+    }
+    const media = [];
+    try {
+      for (const file of files) {
+        const fd = new FormData();
+        fd.append('file', file);
+        const res = await $.ajax({
+          url: '/api/attachment/upload', type: 'POST', data: fd,
+          processData: false, contentType: false
+        });
+        if (res.code !== 0 || !res.data) throw new Error(res.msg || 'upload failed');
+        media.push(res.data.file_path || res.data.logo || res.data.file_location);
+      }
+      const res = await $.ajax({
+        url: '/api/order/aftersales/apply', type: 'POST',
+        contentType: 'application/json',
+        data: JSON.stringify({
+          order_id: $('#aftersalesOrderId').val(),
+          type: $('#aftersalesType').val(),
+          reason: reason, media: media.filter(Boolean)
+        })
+      });
+      if (res.code !== 0) throw new Error(res.msg);
+      aftersalesModal.hide();
+      loadAftersales($('#aftersalesOrderId').val(), 3);
+    } catch (err) {
+      $('#aftersalesError').text(err.msg || err.message || 'Request failed').removeClass('d-none');
+    }
+  });
+
+  $('#aftersalesShipBtn').on('click', function () {
+    if (!aftersalesCurrent) return;
+    const express_company = ($('#aftersalesExpress').val() || '').trim();
+    const tracking_number = ($('#aftersalesTracking').val() || '').trim();
+    if (!express_company || !tracking_number) {
+      alert('Carrier and tracking number are required.');
+      return;
+    }
+    $.ajax({
+      url: '/api/order/aftersales/ship', type: 'POST',
+      contentType: 'application/json',
+      data: JSON.stringify({ id: aftersalesCurrent.id, express_company, tracking_number }),
+      success: function (res) {
+        if (res.code !== 0) { alert(res.msg); return; }
+        loadAftersales($('#aftersalesOrderId').val(), 3);
+      }
+    });
+  });
 </script>
 {% endblock %}

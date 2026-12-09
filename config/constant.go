@@ -84,6 +84,16 @@ const (
 	OrderRefundStatusDone    = 1
 	OrderRefundStatusFailed  = -1 //退款失败
 
+	// 退换货售后单（需求 #30）
+	OrderAftersalesTypeReturn   = "return"
+	OrderAftersalesTypeExchange = "exchange"
+
+	OrderAftersalesStatusWaiting  = 0  // 待审核
+	OrderAftersalesStatusApproved = 1  // 审核同意，待买家寄回
+	OrderAftersalesStatusShipped  = 2  // 买家已填写寄回单号
+	OrderAftersalesStatusDone     = 3  // 后台确认收货，流程结束
+	OrderAftersalesStatusRejected = -1 // 驳回
+
 	CommissionStatusWait   = 0 //未提现
 	CommissionStatusPaid   = 1 //已提现
 	CommissionStatusCancel = -1

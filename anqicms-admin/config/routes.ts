@@ -115,6 +115,11 @@ export default [
         component: '@/pages/plugin/order/recycle',
       },
       {
+        path: '/order/aftersales',
+        name: 'aftersales',
+        component: '@/pages/plugin/order/aftersales',
+      },
+      {
         path: '/order/waybill',
         name: 'waybill',
         component: '@/pages/plugin/order/waybill',

@@ -275,6 +275,10 @@ export default {
   'plugin.diyfield.setting': 'Field settings',
   'setting.diyfield.name-duplicate': 'Parameter names must be unique',
   'setting.tab.base': 'Basic info',
+  'setting.tab.return': 'Return address',
+  'setting.contact.return-address': 'Return shipping address',
+  'setting.contact.return-address.description':
+    'Shown to the buyer after approval, together with the return shipping form',
   'setting.tab.address': 'Access URLs',
   'setting.tab.runtime': 'Runtime & SEO status',
   'setting.tab.content-base': 'Basic settings',
