@@ -129,6 +129,7 @@ func manageRoute(app *iris.Application, systemFiles embed.FS) {
 			setting.Post("/index", manageController.SettingIndexForm)
 			setting.Post("/nav", manageController.SettingNavForm)
 			setting.Post("/nav/delete", manageController.SettingNavDelete)
+			setting.Post("/nav/sort", manageController.SortSettingNav)
 			setting.Post("/nav/type", manageController.SettingNavTypeForm)
 			setting.Post("/nav/type/delete", manageController.SettingNavTypeDelete)
 			setting.Post("/contact", manageController.SettingContactForm)

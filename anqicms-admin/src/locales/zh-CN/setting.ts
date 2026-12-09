@@ -255,6 +255,8 @@ export default {
     '导航的样式，默认为默认样式，你需要使用自定义CSS来进行控制',
   'setting.nav.sort': '显示顺序',
   'setting.nav.sort.description': '值越小，排序越靠前，默认99',
+  'setting.nav.move-up': '上移',
+  'setting.nav.move-down': '下移',
   'plugin.diyfield.setting': '字段配置',
   'setting.diyfield.name-duplicate': '参数名不能重复',
   'setting.tab.base': '基础信息',

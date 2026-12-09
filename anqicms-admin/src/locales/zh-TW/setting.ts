@@ -255,6 +255,8 @@ export default {
     '導覽的樣式，預設為預設樣式，你需要使用自訂 CSS 來進行控制',
   'setting.nav.sort': '顯示順序',
   'setting.nav.sort.description': '數值越小，排序越靠前，預設 99',
+  'setting.nav.move-up': '上移',
+  'setting.nav.move-down': '下移',
   'plugin.diyfield.setting': '欄位設定',
   'setting.diyfield.name-duplicate': '參數名不能重複',
   'setting.tab.base': '基本資訊',

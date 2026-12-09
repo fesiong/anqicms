@@ -30,3 +30,15 @@ type NavTypeRequest struct {
 type DeleteNavRequest struct {
 	Id uint `json:"id"` // 导航 ID
 }
+
+// NavSortRequest 导航排序请求。
+//
+// 导航的显示顺序由 sort 决定，而 sort 是单值字段，无法表达"同级兄弟之间的相对顺序"，
+// 因此重排按"整组提交目标顺序"的语义设计：ids 必须恰好覆盖该分组、该父级下的全部导航，
+// 服务端据此重新分配 sort，而不是交换两个 sort 值——历史数据的 sort 大量是默认值 99，
+// 交换相同值等于没动。
+type NavSortRequest struct {
+	TypeId   uint   `json:"type_id"`   // 导航分组 ID
+	ParentId uint   `json:"parent_id"` // 父级导航 ID，0 表示顶级
+	Ids      []uint `json:"ids"`       // 按目标顺序排列的导航 ID 列表，必须恰好包含该层级现有全部 ID
+}

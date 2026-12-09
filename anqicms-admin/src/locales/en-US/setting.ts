@@ -268,6 +268,8 @@ export default {
     'The navigation style defaults to the default style; you need to control it with custom CSS',
   'setting.nav.sort': 'Display order',
   'setting.nav.sort.description': 'Smaller values appear first; default 99',
+  'setting.nav.move-up': 'Move up',
+  'setting.nav.move-down': 'Move down',
   'plugin.diyfield.setting': 'Field settings',
   'setting.diyfield.name-duplicate': 'Parameter names must be unique',
   'setting.tab.base': 'Basic info',

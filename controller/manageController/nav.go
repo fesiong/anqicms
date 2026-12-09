@@ -2,6 +2,7 @@ package manageController
 
 import (
 	"github.com/kataras/iris/v12"
+	"gorm.io/gorm"
 	"kandaoni.com/anqicms/config"
 	"kandaoni.com/anqicms/library"
 	"kandaoni.com/anqicms/model"
@@ -169,6 +170,111 @@ func SettingNavDelete(ctx iris.Context) {
 	ctx.JSON(iris.Map{
 		"code": config.StatusOK,
 		"msg":  ctx.Tr("NavigationDeleted"),
+	})
+}
+
+// navSortPlan 计算重排后每个导航的新 sort 值。
+//
+// ids 必须恰好覆盖 existing 的全部导航，不重不漏——重排不能顺手增删项或复制项。
+// 新 sort 以 10 为步长递增写入，而不是交换两条记录的 sort：历史数据的 sort 大量是
+// 默认值 99，相同 sort 的记录在 SQL 里的返回顺序不稳定，交换相同值等于没动。
+func navSortPlan(existing []*model.Nav, ids []uint) (map[uint]uint, bool) {
+	if len(ids) == 0 || len(ids) != len(existing) {
+		return nil, false
+	}
+	allowed := make(map[uint]bool, len(existing))
+	for _, nav := range existing {
+		allowed[nav.Id] = true
+	}
+	plan := make(map[uint]uint, len(ids))
+	for i, id := range ids {
+		if !allowed[id] {
+			return nil, false
+		}
+		if _, dup := plan[id]; dup {
+			return nil, false
+		}
+		plan[id] = uint((i + 1) * 10)
+	}
+
+	return plan, true
+}
+
+// SortSettingNav 调整指定分组、指定父级下导航项的显示顺序。
+//
+// 参数说明：
+//   - 请求体 "type_id": 导航分组 ID。
+//   - 请求体 "parent_id": 父级导航 ID，0 表示顶级。
+//   - 请求体 "ids": 按目标顺序排列的导航 ID 列表，必须恰好包含该层级现有全部 ID。
+func SortSettingNav(ctx iris.Context) {
+	currentSite := provider.CurrentSubSite(ctx)
+	var req request.NavSortRequest
+	if !readJSONPayload(ctx, &req) {
+		return
+	}
+	if !requirePositive(ctx, req.TypeId, "type_id") {
+		return
+	}
+	if !requireAnyID(ctx, 0, req.Ids) {
+		return
+	}
+
+	// 以"该分组该父级下的实际记录"为准，ids 只声明顺序。
+	var existing []*model.Nav
+	err := currentSite.DB.Where("`type_id` = ? AND `parent_id` = ?", req.TypeId, req.ParentId).Find(&existing).Error
+	if err != nil {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  err.Error(),
+		})
+		return
+	}
+	plan, ok := navSortPlan(existing, req.Ids)
+	if !requireFound(ctx, ok) {
+		return
+	}
+
+	// 同一批 sort 必须一起生效，部分成功会让层级顺序错乱。
+	err = currentSite.DB.Transaction(func(tx *gorm.DB) error {
+		for id, sort := range plan {
+			if err := tx.Model(&model.Nav{}).Where("`id` = ?", id).UpdateColumn("sort", sort).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  err.Error(),
+		})
+		return
+	}
+
+	// 如果开启了多语言，同步子站排序；子站 nav 与主站共用 id，缺失的项跳过。
+	if currentSite.MultiLanguage.Open {
+		for _, sub := range currentSite.MultiLanguage.SubSites {
+			if sub.Id == currentSite.Id || sub.Id == 0 {
+				continue
+			}
+			subSite := provider.GetWebsite(sub.Id)
+			if subSite == nil || !subSite.Initialed {
+				continue
+			}
+			for id, sort := range plan {
+				subSite.DB.Model(&model.Nav{}).Where("`id` = ?", id).UpdateColumn("sort", sort)
+			}
+		}
+	}
+
+	currentSite.AddAdminLog(ctx, ctx.Tr("SortingUpdated"))
+
+	currentSite.DeleteCacheNavs()
+	currentSite.DeleteCacheIndex()
+
+	ctx.JSON(iris.Map{
+		"code": config.StatusOK,
+		"msg":  ctx.Tr("SortingUpdated"),
 	})
 }
 

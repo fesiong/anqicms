@@ -8,6 +8,7 @@ import {
   getSettingNav,
   getSettingNavTypes,
   saveSettingNav,
+  sortSettingNav,
 } from '@/services';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import {
@@ -176,6 +177,61 @@ const SettingNavFrom: React.FC<any> = () => {
     );
   };
 
+  // 导航是树形结构，顺序只在同一父级下有意义：先在树里定位 record 所在的层级，
+  // 再把该层级的完整顺序提交给后端（后端按此顺序重排 sort，而不是交换两个 sort 值）。
+  const findNavNode = (list: any[], id: number): any => {
+    for (const item of list) {
+      if (item.id === id) {
+        return item;
+      }
+      const found = findNavNode(item.nav_list || [], id);
+      if (found) {
+        return found;
+      }
+    }
+    return null;
+  };
+
+  const getNavSiblings = (record: any): any[] => {
+    if (!record.parent_id) {
+      return navs;
+    }
+    const parent = findNavNode(navs, record.parent_id);
+    return parent?.nav_list || [];
+  };
+
+  const moveNav = (record: any, direction: number) => {
+    const siblings = getNavSiblings(record);
+    const index = siblings.findIndex((item: any) => item.id === record.id);
+    const target = index + direction;
+    if (index < 0 || target < 0 || target >= siblings.length) {
+      return;
+    }
+    const ids = siblings.map((item: any) => item.id);
+    ids[index] = siblings[target].id;
+    ids[target] = record.id;
+
+    const hide = message.loading(
+      intl.formatMessage({ id: 'setting.system.submitting' }),
+      0,
+    );
+    sortSettingNav({
+      type_id: typeId,
+      parent_id: record.parent_id || 0,
+      ids,
+    })
+      .then((res) => {
+        message.success(res.msg);
+        getNavList(typeId);
+      })
+      .catch((err) => {
+        console.log(err);
+      })
+      .finally(() => {
+        hide();
+      });
+  };
+
   const handleCleanLogo = (e: any) => {
     e.stopPropagation();
     setNavLogo('');
@@ -248,23 +304,49 @@ const SettingNavFrom: React.FC<any> = () => {
       title: intl.formatMessage({ id: 'setting.action' }),
       dataIndex: 'option',
       valueType: 'option',
-      render: (_, record) => (
-        <Space size={20}>
-          {(record.parent_id === 0 ||
-            record.level < 2 ||
-            record.nav_list?.length > 0) && (
-            <a onClick={() => editNav({ parent_id: record.id })} key="add">
-              <FormattedMessage id="setting.nav.children.add" />
+      render: (_, record) => {
+        const siblings = getNavSiblings(record);
+        const index = siblings.findIndex((item: any) => item.id === record.id);
+        const isFirst = index <= 0;
+        const isLast = index < 0 || index === siblings.length - 1;
+        return (
+          <Space size={16} wrap>
+            <a
+              key="up"
+              onClick={() => moveNav(record, -1)}
+              style={{
+                opacity: isFirst ? 0.4 : 1,
+                pointerEvents: isFirst ? 'none' : 'auto',
+              }}
+            >
+              <FormattedMessage id="setting.nav.move-up" />
             </a>
-          )}
-          <a onClick={() => editNav(record)} key="edit">
-            <FormattedMessage id="setting.action.edit" />
-          </a>
-          <a onClick={() => removeNav(record)} key="warning">
-            <FormattedMessage id="setting.system.delete" />
-          </a>
-        </Space>
-      ),
+            <a
+              key="down"
+              onClick={() => moveNav(record, 1)}
+              style={{
+                opacity: isLast ? 0.4 : 1,
+                pointerEvents: isLast ? 'none' : 'auto',
+              }}
+            >
+              <FormattedMessage id="setting.nav.move-down" />
+            </a>
+            {(record.parent_id === 0 ||
+              record.level < 2 ||
+              record.nav_list?.length > 0) && (
+              <a onClick={() => editNav({ parent_id: record.id })} key="add">
+                <FormattedMessage id="setting.nav.children.add" />
+              </a>
+            )}
+            <a onClick={() => editNav(record)} key="edit">
+              <FormattedMessage id="setting.action.edit" />
+            </a>
+            <a onClick={() => removeNav(record)} key="warning">
+              <FormattedMessage id="setting.system.delete" />
+            </a>
+          </Space>
+        );
+      },
     },
   ];
 

@@ -257,6 +257,17 @@ export async function deleteSettingNav(
   });
 }
 
+export async function sortSettingNav(
+  body: any,
+  options?: { [key: string]: any },
+) {
+  return post({
+    url: '/setting/nav/sort',
+    body,
+    options,
+  });
+}
+
 export async function saveSettingNavType(
   body: any,
   options?: { [key: string]: any },
