@@ -627,18 +627,25 @@ func (w *Website) RegisterUser(req *request.ApiRegisterRequest) (*model.User, er
 	// 邮箱查重与落库统一口径：去空格 + 小写，避免同一邮箱的不同写法绕过唯一性。
 	req.Email = normalizeEmail(req.Email)
 	template, tplExist := w.GetEmailTemplateInfo("register")
-	exist, err := w.GetUserInfoByUserName(req.UserName)
-	if err == nil {
-		// 回收站里的账号也占用用户名，禁止「删掉再注册」绕过唯一性。
-		if exist.RecycledAt > 0 {
+	// #11/#19：开启“邮箱唯一登录”时，允许用户名重复，邮箱作为唯一标识。
+	if w.PluginUser.EmailUniqueLogin {
+		if req.Email == "" || !w.VerifyEmailFormat(req.Email) {
+			return nil, errors.New(w.Tr("IncorrectEmail"))
+		}
+	} else {
+		exist, err := w.GetUserInfoByUserName(req.UserName)
+		if err == nil {
+			// 回收站里的账号也占用用户名，禁止「删掉再注册」绕过唯一性。
+			if exist.RecycledAt > 0 {
+				return nil, errors.New(w.Tr("TheUsernameHasBeenRegistered"))
+			}
+			// 邮箱已存在，如果还没验证，则发送验证邮件
+			if !exist.EmailVerified && tplExist && template.Open {
+				_ = w.SendVerifyEmail(exist, "verify")
+				return exist, nil
+			}
 			return nil, errors.New(w.Tr("TheUsernameHasBeenRegistered"))
 		}
-		// 邮箱已存在，如果还没验证，则发送验证邮件
-		if !exist.EmailVerified && tplExist && template.Open {
-			_ = w.SendVerifyEmail(exist, "verify")
-			return exist, nil
-		}
-		return nil, errors.New(w.Tr("TheUsernameHasBeenRegistered"))
 	}
 	// 老正则 VerifyCellphoneFormat 只服务于历史邮箱/密码注册路径（宽匹配中国号），
 	// 会误拒国际本地号。短信登录自动注册（LoginViaSms）已由 sms.NormalizePhone
@@ -777,6 +784,10 @@ func (w *Website) RegisterUser(req *request.ApiRegisterRequest) (*model.User, er
 
 	if tplExist && template.Open && user.Email != "" {
 		_ = w.SendVerifyEmail(&user, "verify")
+		return &user, nil
+	}
+	// #11/#19：开关开启时，未验证邮箱不自动登录。
+	if w.PluginUser.RequireEmailVerify && user.Email != "" && !user.EmailVerified {
 		return &user, nil
 	}
 
@@ -1116,7 +1127,7 @@ func (w *Website) UpdateUserInfo(userId uint, req *request.UserRequest) error {
 		return err
 	}
 
-	if req.UserName != "" {
+	if req.UserName != "" && !w.PluginUser.EmailUniqueLogin {
 		exist, err := w.GetUserInfoByUserName(req.UserName)
 		if err == nil && exist.Id != user.Id {
 			return errors.New(w.Tr("TheUsernameHasBeenRegistered"))

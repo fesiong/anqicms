@@ -728,6 +728,17 @@ func ApiCreateOrder(ctx iris.Context) {
 		})
 		return
 	}
+	// #11/#19：开关开启时，未验证邮箱的账号禁止下单（默认关闭）。
+	if userId > 0 && currentSite.PluginUser.RequireEmailVerify {
+		user, err := currentSite.GetUserInfoById(userId)
+		if err == nil && user.Email != "" && !user.EmailVerified {
+			ctx.JSON(iris.Map{
+				"code": config.StatusFailed,
+				"msg":  currentSite.TplTr("PleaseVerifyEmail"),
+			})
+			return
+		}
+	}
 
 	order, err := currentSite.CreateOrder(userId, &req)
 	if err != nil {

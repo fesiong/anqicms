@@ -1669,6 +1669,10 @@ export default {
   'plugin.user.pending': '待審核',
   'plugin.user.blocked': '已封鎖',
   'plugin.user.default_status': '預設狀態',
+  'plugin.user.require_email_verify': '未驗證信箱禁止登入/下單',
+  'plugin.user.require_email_verify.description': '開啟後，email_verified=0 的帳號將無法登入，也無法建立訂單；預設關閉。',
+  'plugin.user.email_unique_login': '信箱唯一登入（允許使用者名稱重複）',
+  'plugin.user.email_unique_login.description': '開啟後允許使用者名稱重複，按正規化信箱作為唯一識別並強制使用信箱登入；預設關閉。',
   'plugin.user.default_status.description':
     '新註冊的使用者預設狀態，選擇待審核的話，需要管理員手動審核後才能正常使用帳號',
   'plugin.user.default_group_id.description':

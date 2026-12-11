@@ -1519,6 +1519,36 @@ $(function () {
     }
     // continue
     // get address
+    function applyAddressSelects(addr) {
+      if (!addr) return;
+      if (addr.country) {
+        $("#country").val(addr.country);
+        let code = $("#country").find("option:selected").data("code") || addr.country_code || "";
+        $("#country_code").val(code);
+        if (code || addr.country) {
+          $.get("/api/place/country/states", { country_code: code, country: addr.country }, function (res) {
+            if (res.code === 0) {
+              let provinces = res.data || [];
+              $("#province").html('<option value="">State / Province</option>' + provinces.map((item) => `<option value="${item.name}" data-code="${item.iso2 || ''}">${item.name}</option>`).join(""));
+              if (addr.province) {
+                $("#province").val(addr.province);
+                let pcode = $("#province").find("option:selected").data("code") || addr.province_code || "";
+                $("#province_code").val(pcode);
+                if (pcode || addr.province) {
+                  $.get("/api/place/country/cities", { country_code: code, country: addr.country, state_code: pcode, state: addr.province }, function (res2) {
+                    if (res2.code === 0) {
+                      let cities = res2.data || [];
+                      $("#city").html('<option value="">Select City</option>' + cities.map((item) => `<option value="${item.name}">${item.name}</option>`).join(""));
+                      if (addr.city) $("#city").val(addr.city);
+                    }
+                  });
+                }
+              }
+            }
+          });
+        }
+      }
+    }
     function getAddress() {
       $.get(
         "/api/order/address",
@@ -1532,6 +1562,7 @@ $(function () {
               if (orderCheckoutInfo.address[name])
                 $(this).val(orderCheckoutInfo.address[name]);
             });
+            applyAddressSelects(orderCheckoutInfo.address);
             // 需要再次检查结算价格，因为地址可能会改变
             // 从而影响到结算价格
             if (orderCheckoutInfo.details.length > 0) {
@@ -1547,14 +1578,20 @@ $(function () {
     // 先加载国家，再加载省份
     // 先检查localStorage是否有缓存
     let countries = JSON.parse(localStorage.getItem("countries")) || [];
-    if (countries.length > 0) {
+    function renderCountries() {
       $("#country").html('<option value="">Select Country</option>' + countries.map((item) => `<option value="${item.name}" data-code="${item.iso2}">${item.name}</option>`).join(""));
+      if (orderCheckoutInfo.address && orderCheckoutInfo.address.country) {
+        applyAddressSelects(orderCheckoutInfo.address);
+      }
+    }
+    if (countries.length > 0) {
+      renderCountries();
     } else {
       $.get("/api/place/countries", function (res) {
         if (res.code === 0) {
           countries = res.data || [];
           localStorage.setItem("countries", JSON.stringify(countries));
-          $("#country").html('<option value="">Select Country</option>' + countries.map((item) => `<option value="${item.name}" data-code="${item.iso2}">${item.name}</option>`).join(""));
+          renderCountries();
         }
       });
     }
@@ -1562,28 +1599,49 @@ $(function () {
       let country = $(this).val();
       let code = $(this).find("option:selected").data("code");
       $('#country_code').val(code);
-      $.get("/api/place/country/states", { country_code: code, country: country }, function (res) {
-        if (res.code === 0) {
-          provinces = res.data || [];
-          $("#province").html('<option value="">State / Province</option>' + provinces.map((item) => `<option value="${item.name}" data-code="${item.iso2}">${item.name}</option>`).join(""));
-        }
-      });
+      $("#province").html('<option value="">State / Province</option>');
+      $("#city").html('<option value="">Select City</option>');
+      if (code || country) {
+        $.get("/api/place/country/states", { country_code: code, country: country }, function (res) {
+          if (res.code === 0) {
+            provinces = res.data || [];
+            $("#province").html('<option value="">State / Province</option>' + provinces.map((item) => `<option value="${item.name}" data-code="${item.iso2 || ''}">${item.name}</option>`).join(""));
+          }
+        });
+      }
       // 需要再次检查结算价格，因为国家和省份可能会改变
       // 从而影响到结算价格
-      orderCheckoutInfo.address.country_code = code;
-      orderCheckoutInfo.address.country = country;
+      orderCheckoutInfo.address.country_code = code || "";
+      orderCheckoutInfo.address.country = country || "";
       orderCheckoutInfo.address.province_code = "";
       orderCheckoutInfo.address.province = "";
+      orderCheckoutInfo.address.city = "";
       loadCheckoutInfo();
     });
     $(document).on("change", "#province", function () {
       let province = $(this).val();
       let code = $(this).find("option:selected").data("code");
-      $("#province_code").val(code);
-      // 需要再次检查结算价格，因为省份可能会改变
-      // 从而影响到结算价格
-      orderCheckoutInfo.address.province_code = code;
-      orderCheckoutInfo.address.province = province;
+      $("#province_code").val(code || "");
+      $("#city").html('<option value="">Select City</option>');
+      let country = $("#country").val();
+      let countryCode = $("#country_code").val() || $("#country").find("option:selected").data("code") || "";
+      if ((countryCode || country) && (code || province)) {
+        $.get("/api/place/country/cities", { country_code: countryCode, country: country, state_code: code || "", state: province }, function (res) {
+          if (res.code === 0) {
+            let cities = res.data || [];
+            $("#city").html('<option value="">Select City</option>' + cities.map((item) => `<option value="${item.name}">${item.name}</option>`).join(""));
+          }
+        });
+      }
+      // 需要再次检查结算价格，因为省份/城市可能会改变
+      orderCheckoutInfo.address.province_code = code || "";
+      orderCheckoutInfo.address.province = province || "";
+      orderCheckoutInfo.address.city = "";
+      loadCheckoutInfo();
+    });
+    $(document).on("change", "#city", function () {
+      orderCheckoutInfo.address.city = $(this).val() || "";
+      // 城市也可能影响运费地区规则匹配
       loadCheckoutInfo();
     });
     // 地址处理完毕

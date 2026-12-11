@@ -87,6 +87,8 @@ func PluginUserFieldsSettingForm(ctx iris.Context) {
 
 	currentSite.PluginUser.DefaultGroupId = req.DefaultGroupId
 	currentSite.PluginUser.DefaultStatus = req.DefaultStatus
+	currentSite.PluginUser.RequireEmailVerify = req.RequireEmailVerify
+	currentSite.PluginUser.EmailUniqueLogin = req.EmailUniqueLogin
 	currentSite.PluginUser.Fields = fields
 
 	err = currentSite.SaveSettingValue(provider.UserSettingKey, currentSite.PluginUser)

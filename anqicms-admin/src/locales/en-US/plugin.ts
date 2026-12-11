@@ -1512,6 +1512,10 @@ export default {
   'plugin.user.pending': 'Pending review',
   'plugin.user.blocked': 'Blocked',
   'plugin.user.default_status': 'Default status',
+  'plugin.user.require_email_verify': 'Require verified email to log in / order',
+  'plugin.user.require_email_verify.description': 'When enabled, accounts with email_verified=0 cannot log in or create orders. Default: off.',
+  'plugin.user.email_unique_login': 'Email-only login (allow duplicate usernames)',
+  'plugin.user.email_unique_login.description': 'When enabled, duplicate usernames are allowed, normalized email becomes the unique identifier, and login requires email. Default: off.',
   'plugin.user.default_status.description':
     'The default status for newly registered users. If Pending review is selected, an administrator must approve them before they can use the account.',
   'plugin.user.default_group_id.description':

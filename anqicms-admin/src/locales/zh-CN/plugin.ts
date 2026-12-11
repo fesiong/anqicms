@@ -1403,6 +1403,10 @@ export default {
   'plugin.user.pending': '待审核',
   'plugin.user.blocked': '已封禁',
   'plugin.user.default_status': '默认状态',
+  'plugin.user.require_email_verify': '未验证邮箱禁止登录/下单',
+  'plugin.user.require_email_verify.description': '开启后，email_verified=0 的账号将无法登录，也无法创建订单；默认关闭。',
+  'plugin.user.email_unique_login': '邮箱唯一登录（允许用户名重复）',
+  'plugin.user.email_unique_login.description': '开启后允许用户名重复，按归一化邮箱作为唯一标识并强制使用邮箱登录；默认关闭。',
   'plugin.user.default_status.description':
     '新注册的用户默认状态，选择待审核的话，需要管理员手动审核后才能正常使用账号',
   'plugin.user.default_group_id.description':

@@ -10,6 +10,7 @@ import {
   ProColumns,
   ProFormRadio,
   ProFormSelect,
+  ProFormSwitch,
   ProFormText,
   ProFormTextArea,
   ProTable,
@@ -121,6 +122,16 @@ const UserFieldSetting: React.FC<UserFieldSettingProps> = (props) => {
 
   const handleSetDefaultGroupId = (e: any) => {
     setting.default_group_id = e;
+    setSetting(setting);
+  };
+
+  const handleSetRequireEmailVerify = (checked: boolean) => {
+    setting.require_email_verify = checked;
+    setSetting(setting);
+  };
+
+  const handleSetEmailUniqueLogin = (checked: boolean) => {
+    setting.email_unique_login = checked;
     setSetting(setting);
   };
 
@@ -239,6 +250,26 @@ const UserFieldSetting: React.FC<UserFieldSettingProps> = (props) => {
           }}
           extra={intl.formatMessage({
             id: 'plugin.user.default_status.description',
+          })}
+        />
+        <ProFormSwitch
+          label={intl.formatMessage({ id: 'plugin.user.require_email_verify' })}
+          fieldProps={{
+            checked: setting.require_email_verify || false,
+            onChange: handleSetRequireEmailVerify,
+          }}
+          extra={intl.formatMessage({
+            id: 'plugin.user.require_email_verify.description',
+          })}
+        />
+        <ProFormSwitch
+          label={intl.formatMessage({ id: 'plugin.user.email_unique_login' })}
+          fieldProps={{
+            checked: setting.email_unique_login || false,
+            onChange: handleSetEmailUniqueLogin,
+          }}
+          extra={intl.formatMessage({
+            id: 'plugin.user.email_unique_login.description',
           })}
         />
         <ProTable<any>

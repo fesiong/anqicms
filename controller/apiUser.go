@@ -202,6 +202,17 @@ func ApiLogin(ctx iris.Context) {
 		}
 		req.UserName = strings.TrimSpace(req.UserName)
 		req.Password = strings.TrimSpace(req.Password)
+		// #11/#19：开启“邮箱唯一登录”时强制用邮箱登录。
+		if currentSite.PluginUser.EmailUniqueLogin {
+			req.UserName = strings.ToLower(strings.TrimSpace(req.UserName))
+			if !currentSite.VerifyEmailFormat(req.UserName) {
+				ctx.JSON(iris.Map{
+					"code": config.StatusFailed,
+					"msg":  currentSite.TplTr("IncorrectEmail"),
+				})
+				return
+			}
+		}
 
 		if req.UserName == "" {
 			ctx.JSON(iris.Map{
@@ -253,6 +264,14 @@ func ApiLogin(ctx iris.Context) {
 		ctx.JSON(iris.Map{
 			"code": config.StatusFailed,
 			"msg":  currentSite.TplTr("UserNotActive"),
+		})
+		return
+	}
+	// #11/#19：开关开启时，未验证邮箱的账号禁止登录（默认关闭，不影响存量）。
+	if currentSite.PluginUser.RequireEmailVerify && user.Email != "" && !user.EmailVerified {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  currentSite.TplTr("PleaseVerifyEmail"),
 		})
 		return
 	}
