@@ -17,5 +17,16 @@ type ChangeAttachmentCategory struct {
 
 type AttachmentAddRemoteUrl struct {
 	CategoryId uint     `json:"category_id"` // 分类 ID
+	FolderId   uint     `json:"folder_id"`   // 文件夹 ID
 	Urls       []string `json:"urls"`        // 附件 URL
+}
+
+type AttachmentFolderRequest struct {
+	Id    uint   `json:"id"`
+	Title string `json:"title"`
+}
+
+type ChangeAttachmentFolder struct {
+	FolderId uint   `json:"folder_id"`
+	Ids      []uint `json:"ids"`
 }

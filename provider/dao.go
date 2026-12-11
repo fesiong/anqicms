@@ -153,6 +153,7 @@ func AutoMigrateDB(db *gorm.DB, force bool) error {
 			&model.AdminLoginLog{},
 			&model.AdminLog{},
 			&model.Attachment{},
+			&model.AttachmentFolder{},
 			&model.VideoTask{},
 			&model.Category{},
 			&model.Nav{},

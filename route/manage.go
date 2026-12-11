@@ -176,6 +176,10 @@ func manageRoute(app *iris.Application, systemFiles embed.FS) {
 			attachment.Post("/edit", manageController.AttachmentEdit)
 			attachment.Post("/scan", manageController.AttachmentScanUploads)
 			attachment.Post("/category", manageController.AttachmentChangeCategory)
+			attachment.Get("/folders", manageController.AttachmentFolderList)
+			attachment.Post("/folder/detail", manageController.AttachmentFolderDetail)
+			attachment.Post("/folder/delete", manageController.AttachmentFolderDelete)
+			attachment.Post("/folder/change", manageController.AttachmentChangeFolder)
 		}
 
 		module := manage.Party("/module", middleware.ParseAdminToken, middleware.AdminPermission)

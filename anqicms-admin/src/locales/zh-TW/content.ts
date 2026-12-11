@@ -293,6 +293,13 @@ export default {
   'content.attachment.delete.content':
     '刪除後，引用這個資源的文件和頁面，可能會出現圖片資源載入404錯誤，請確保沒有地方引用這個資源再進行刪除操作。',
   'content.attachment.move-to-category': '移動到新分類',
+  'content.attachment.move-to-folder': '移動到資料夾',
+  'content.attachment.all-folders': '全部資料夾',
+  'content.attachment.folder.new': '新建資料夾',
+  'content.attachment.folder.rename': '重新命名資料夾',
+  'content.attachment.folder.delete': '刪除資料夾',
+  'content.attachment.folder.name': '資料夾名稱（如產品型號）',
+  'content.attachment.folder.delete.confirm': '確定刪除該資料夾嗎？資料夾內圖片不會被刪除',
   'content.attachment.unclassified': '未分類',
   'content.attachment.edit.success': '編輯成功',
   'content.attachment.delete.confirm': '確定要刪除嗎？',

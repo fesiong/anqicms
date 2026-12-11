@@ -109,3 +109,48 @@ export async function addUrlToAttachment(
     options,
   });
 }
+
+export async function getAttachmentFolders(
+  params?: any,
+  options?: { [key: string]: any },
+) {
+  return get({
+    url: '/attachment/folders',
+    params,
+    options,
+  });
+}
+
+export async function saveAttachmentFolder(
+  body: any,
+  options?: { [key: string]: any },
+) {
+  return post({
+    url: '/attachment/folder/detail',
+    body,
+    options,
+  });
+}
+
+export async function deleteAttachmentFolder(
+  body: any,
+  options?: { [key: string]: any },
+) {
+  return post({
+    url: '/attachment/folder/delete',
+    body,
+    options,
+  });
+}
+
+export async function changeAttachmentFolder(
+  body: any,
+  options?: { [key: string]: any },
+) {
+  return post({
+    url: '/attachment/folder/change',
+    body,
+    options,
+  });
+}
+

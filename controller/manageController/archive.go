@@ -694,6 +694,7 @@ func ArchiveDetailForm(ctx iris.Context) {
 	}
 
 	currentSite.AddAdminLog(ctx, ctx.Tr("UpdateDocumentLog", archive.Id, archive.Title))
+	currentSite.TriggerNewProductNotify(archive.Id)
 
 	ctx.JSON(iris.Map{
 		"code": config.StatusOK,
@@ -778,6 +779,7 @@ func ArchiveRelease(ctx iris.Context) {
 
 	archive.CreatedTime = time.Now().Unix()
 	currentSite.PublishPlanArchive(archive)
+	currentSite.TriggerNewProductNotify(archive.Id)
 	// 如果开启了多语言，则自动同步文章,分类
 	if currentSite.MultiLanguage.Open {
 		for _, sub := range currentSite.MultiLanguage.SubSites {

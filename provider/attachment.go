@@ -512,7 +512,7 @@ func (w *Website) SaveAttachmentFromBytes(body []byte, fileName string, replaceI
 	return w.AttachmentUpload(tmpfile, fileHeader, 0, replaceId, 0)
 }
 
-func (w *Website) AddRemoteUrls(urls []string, categoryId uint) error {
+func (w *Website) AddRemoteUrls(urls []string, categoryId uint, folderId uint) error {
 	var err error
 	for _, item := range urls {
 		if strings.HasPrefix(item, "http") || strings.HasPrefix(item, "//") {
@@ -531,6 +531,7 @@ func (w *Website) AddRemoteUrls(urls []string, categoryId uint) error {
 				FileSize:     0,
 				FileMd5:      md5Str,
 				CategoryId:   categoryId,
+				FolderId:     folderId,
 				IsRemote:     1,
 				IsImage:      1,
 				Status:       1,
@@ -793,7 +794,7 @@ func (w *Website) DeleteAttachment(attach *model.Attachment) error {
 	return cleanupErr
 }
 
-func (w *Website) GetAttachmentList(categoryId uint, q string, isImage int, currentPage int, pageSize int) ([]*model.Attachment, int64, error) {
+func (w *Website) GetAttachmentList(categoryId uint, folderId uint, q string, isImage int, currentPage int, pageSize int) ([]*model.Attachment, int64, error) {
 	var attachments []*model.Attachment
 	offset := (currentPage - 1) * pageSize
 	var total int64
@@ -801,6 +802,9 @@ func (w *Website) GetAttachmentList(categoryId uint, q string, isImage int, curr
 	builder := w.DB.Model(&model.Attachment{})
 	if categoryId > 0 {
 		builder = builder.Where("`category_id` = ?", categoryId)
+	}
+	if folderId > 0 {
+		builder = builder.Where("`folder_id` = ?", folderId)
 	}
 	if isImage > 0 {
 		builder = builder.Where("`is_image` = ?", isImage)

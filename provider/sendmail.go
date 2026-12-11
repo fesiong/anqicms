@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"gorm.io/gorm"
 	"io"
 	"os"
 	"path/filepath"
@@ -463,6 +464,29 @@ View the complete details here:
 {{url|safe}}
 
 Have questions? Reply to this email or message us on your customization page. We're happy to help!
+
+Sincerely,
+The {% system with name="SiteName" %} Team`,
+	},
+	{
+		Key:         "new_product",
+		Type:        "user",
+		Name:        "新品发布通知",
+		Readonly:    false,
+		Description: "商品正式发布时，自动通知已验证订阅用户（需开启模板）。",
+		Subject:     `[{% system with name="SiteName" %}]: New product - {{archive.Title}}`,
+		Content: `Hi,
+
+We have a new product for you!
+
+{{archive.Title}}
+
+{{archive.Description}}
+
+View details:
+{{url|safe}}
+
+If you do not want to receive these emails, you can unsubscribe from our newsletter.
 
 Sincerely,
 The {% system with name="SiteName" %} Team`,
@@ -971,6 +995,46 @@ func (w *Website) SendWelcomeEmail(user *model.User) error {
 	}
 
 	return w.SendMail(template.Subject, template.Content, nil, user.Email)
+}
+
+func (w *Website) NotifySubscribersNewProduct(archive *model.Archive) {
+	if archive == nil || archive.Id == 0 {
+		return
+	}
+	template, exist := w.GetEmailTemplateInfo("new_product")
+	if !exist || !template.Open {
+		return
+	}
+	// 仅通知有效订阅用户（Status==1）。
+	var subscribers []*model.Subscriber
+	w.DB.Model(&model.Subscriber{}).Where("`status` = 1").Find(&subscribers)
+	if len(subscribers) == 0 {
+		return
+	}
+	archive.Link = w.GetUrl("archive", archive, 0)
+	data := map[string]interface{}{
+		"website": w,
+		"archive": archive,
+		"url":     archive.Link,
+	}
+	rendered, err := w.RenderEmailTemplate(template, data)
+	if err != nil {
+		return
+	}
+	for _, sub := range subscribers {
+		if sub.Email == "" {
+			continue
+		}
+		if err := w.SendMail(rendered.Subject, rendered.Content, nil, sub.Email); err != nil {
+			// 记录错误次数，但不阻塞后续订阅者。
+			w.DB.Model(&model.Subscriber{}).Where("`id` = ?", sub.Id).UpdateColumn("error_times", gorm.Expr("`error_times` + 1"))
+			continue
+		}
+		w.DB.Model(&model.Subscriber{}).Where("`id` = ?", sub.Id).UpdateColumns(map[string]interface{}{
+			"send_times": gorm.Expr("`send_times` + 1"),
+			"status":     1,
+		})
+	}
 }
 
 func (w *Website) SendNewSubscriberEmail(subscriber *model.Subscriber) error {

@@ -1,5 +1,5 @@
 import { getCategories } from '@/services';
-import { getAttachments, uploadAttachment } from '@/services/attachment';
+import { getAttachmentFolders, getAttachments, uploadAttachment } from '@/services/attachment';
 import { acceptedExtensions, calculateFileMd5 } from '@/utils';
 import { CloseOutlined } from '@ant-design/icons';
 import { ActionType, ProList } from '@ant-design/pro-components';
@@ -35,6 +35,8 @@ const AttachmentContent: React.FC<AttachmentContentProps> = (props) => {
   const [selectedRowKeys, setSelectedRowKeys] = useState<any[]>([]);
   const [categories, setCategories] = useState<any[]>([]);
   const [categoryId, setCategoryId] = useState<number>(0);
+  const [folders, setFolders] = useState<any[]>([]);
+  const [folderId, setFolderId] = useState<number>(0);
   const [keyword, setKeyword] = useState<string>('');
   const [aiVisible, setAiVisible] = useState<boolean>(false);
   const [addUrlVisible, setAddUrlVisible] = useState<boolean>(false);
@@ -42,6 +44,9 @@ const AttachmentContent: React.FC<AttachmentContentProps> = (props) => {
   useEffect(() => {
     getCategories().then((res) => {
       setCategories(res.data || []);
+    });
+    getAttachmentFolders().then((res) => {
+      setFolders(res.data || []);
     });
     actionRef.current?.reload();
   }, [props.type]);
@@ -64,6 +69,7 @@ const AttachmentContent: React.FC<AttachmentContentProps> = (props) => {
     const totalChunks = Math.ceil(size / chunkSize);
     let formData = new FormData();
     formData.append('category_id', categoryId + '');
+    formData.append('folder_id', folderId + '');
     formData.append('file_name', e.file.name);
     formData.append('md5', md5Value as string);
     if (totalChunks > 1) {
@@ -225,6 +231,27 @@ const AttachmentContent: React.FC<AttachmentContentProps> = (props) => {
                 ) : (
                   ''
                 )}
+                {item.title}
+              </Select.Option>
+            ))}
+          </Select>
+          <Select
+            value={folderId}
+            style={{ width: 160 }}
+            onChange={(e) => {
+              setFolderId(e);
+              if (props.multiple) {
+                setSelectedRowKeys([]);
+                props.onSelect([]);
+              }
+              actionRef.current?.reload();
+            }}
+          >
+            <Select.Option value={0}>
+              {props.intl?.formatMessage({ id: 'content.attachment.all-folders' }) || '全部文件夹'}
+            </Select.Option>
+            {folders.map((item: any) => (
+              <Select.Option key={item.id} value={item.id}>
                 {item.title}
               </Select.Option>
             ))}

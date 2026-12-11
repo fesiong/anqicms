@@ -17,6 +17,8 @@ func AttachmentUpload(ctx iris.Context) {
 	currentSite := provider.CurrentSubSite(ctx)
 	// 附件的分类 ID
 	categoryId := uint(ctx.PostValueIntDefault("category_id", 0))
+	// 附件的文件夹 ID
+	folderId := uint(ctx.PostValueIntDefault("folder_id", 0))
 	// 附件的 ID，用于替换附件
 	attachId := uint(ctx.PostValueIntDefault("id", 0))
 	// Receive attachment, image/video/file
@@ -117,6 +119,10 @@ func AttachmentUpload(ctx iris.Context) {
 		}
 	}
 
+	if folderId > 0 && attachment != nil && attachment.FolderId != folderId {
+		currentSite.DB.Model(attachment).UpdateColumn("folder_id", folderId)
+		attachment.FolderId = folderId
+	}
 	currentSite.AddAdminLog(ctx, ctx.Tr("UploadResourceAttachmentLog", attachment.Id, attachment.FileLocation))
 
 	ctx.JSON(iris.Map{
@@ -132,6 +138,7 @@ func AttachmentUpload(ctx iris.Context) {
 //   - 查询参数 "current": 当前页码，默认为 1。
 //   - 查询参数 "pageSize": 每页条数，默认为 20。
 //   - 查询参数 "category_id": 按附件分类 ID 筛选，0 表示不限。
+//   - 查询参数 "folder_id": 按附件文件夹 ID 筛选，0 表示不限。
 //   - 查询参数 "q": 按文件名关键词模糊搜索。
 //   - 查询参数 "type": 附件类型，0-所有，1-图片，2-视频，默认0。
 func AttachmentList(ctx iris.Context) {
@@ -139,10 +146,11 @@ func AttachmentList(ctx iris.Context) {
 	currentPage := ctx.URLParamIntDefault("current", 1)
 	pageSize := ctx.URLParamIntDefault("pageSize", 20)
 	categoryId := uint(ctx.URLParamIntDefault("category_id", 0))
+	folderId := uint(ctx.URLParamIntDefault("folder_id", 0))
 	q := ctx.URLParam("q")
 	imageType := ctx.URLParamIntDefault("type", 0)
 
-	attachments, total, err := currentSite.GetAttachmentList(categoryId, q, imageType, currentPage, pageSize)
+	attachments, total, err := currentSite.GetAttachmentList(categoryId, folderId, q, imageType, currentPage, pageSize)
 	if err != nil {
 		ctx.JSON(iris.Map{
 			"code": config.StatusFailed,
@@ -401,7 +409,7 @@ func AttachmentAddRemoteUrl(ctx iris.Context) {
 		return
 	}
 
-	err := currentSite.AddRemoteUrls(req.Urls, req.CategoryId)
+	err := currentSite.AddRemoteUrls(req.Urls, req.CategoryId, req.FolderId)
 	if err != nil {
 		ctx.JSON(iris.Map{
 			"code": config.StatusFailed,

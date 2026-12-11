@@ -4,10 +4,14 @@ import AttachmentAddUrl from '@/components/attachment/addUrl';
 import ImageItem from '@/components/attachment/image';
 import {
   changeAttachmentCategory,
+  changeAttachmentFolder,
   changeAttachmentName,
   deleteAttachment,
+  deleteAttachmentFolder,
+  getAttachmentFolders,
   getAttachments,
   getCategories,
+  saveAttachmentFolder,
   scanUploadsAttachment,
   uploadAttachment,
 } from '@/services';
@@ -57,10 +61,15 @@ class ImageList extends React.Component<intlProps> {
     categories: [],
     categoryId: 0,
     tmpCategoryId: 0,
+    folders: [],
+    folderId: 0,
+    tmpFolderId: 0,
     currentAttach: {},
     detailVisible: false,
     editVisible: false,
     addUrlVisible: false,
+    folderVisible: false,
+    editFolder: {},
 
     indeterminate: false,
     selectedAll: false,
@@ -72,6 +81,7 @@ class ImageList extends React.Component<intlProps> {
   componentDidMount() {
     this.getImageList();
     this.getCategories();
+    this.getFolders();
   }
 
   onTabChange = (key: string) => {
@@ -80,6 +90,7 @@ class ImageList extends React.Component<intlProps> {
     });
     this.getImageList().then(() => {
       this.getCategories();
+      this.getFolders();
       this.setState({
         newKey: key,
       });
@@ -87,11 +98,12 @@ class ImageList extends React.Component<intlProps> {
   };
 
   getImageList = async () => {
-    const { page, limit, categoryId, kw } = this.state;
+    const { page, limit, categoryId, folderId, kw } = this.state;
     getAttachments({
       current: page,
       pageSize: limit,
       category_id: categoryId,
+      folder_id: folderId,
       q: kw,
     })
       .then((res) => {
@@ -108,6 +120,14 @@ class ImageList extends React.Component<intlProps> {
     getCategories().then((res) => {
       this.setState({
         categories: res.data || [],
+      });
+    });
+  };
+
+  getFolders = () => {
+    getAttachmentFolders().then((res) => {
+      this.setState({
+        folders: res.data || [],
       });
     });
   };
@@ -142,13 +162,14 @@ class ImageList extends React.Component<intlProps> {
       duration: 0,
       key: 'uploading',
     });
-    const { categoryId } = this.state;
+    const { categoryId, folderId } = this.state;
     const size = e.file.size;
     const md5Value = await calculateFileMd5(e.file);
     const chunkSize = 2 * 1024 * 1024; // 每个分片大小 2MB
     const totalChunks = Math.ceil(size / chunkSize);
     let formData = new FormData();
     formData.append('category_id', categoryId + '');
+    formData.append('folder_id', folderId + '');
     formData.append('file_name', e.file.name);
     formData.append('md5', md5Value as string);
     if (totalChunks > 1) {
@@ -364,6 +385,98 @@ class ImageList extends React.Component<intlProps> {
     });
   };
 
+  handleChangeFolder = async (e: any) => {
+    this.setState(
+      {
+        folderId: e,
+        page: 1,
+        indeterminate: false,
+        selectedAll: false,
+        selectedIds: [],
+      },
+      () => {
+        this.getImageList();
+      },
+    );
+  };
+
+  handleSetTmpFolderId = (e: any) => {
+    this.setState({ tmpFolderId: e });
+  };
+
+  handleUpdateToFolder = async () => {
+    const { tmpFolderId, folders } = this.state;
+    Modal.confirm({
+      icon: null,
+      title: this.props.intl.formatMessage({ id: 'content.attachment.move-to-folder' }),
+      content: (
+        <div>
+          <Select defaultValue={tmpFolderId} onChange={this.handleSetTmpFolderId} style={{ width: '100%' }}>
+            <Select.Option value={0}>
+              {this.props.intl.formatMessage({ id: 'content.attachment.unclassified' })}
+            </Select.Option>
+            {folders.map((item: any) => (
+              <Select.Option key={item.id} value={item.id}>
+                {item.title}
+              </Select.Option>
+            ))}
+          </Select>
+        </div>
+      ),
+      onOk: () => {
+        let { selectedIds, tmpFolderId } = this.state;
+        changeAttachmentFolder({
+          folder_id: tmpFolderId,
+          ids: selectedIds,
+        }).then((res) => {
+          message.info(res.msg);
+          this.getImageList();
+          this.setState({ indeterminate: false, selectedAll: false, selectedIds: [] });
+        });
+      },
+    });
+  };
+
+  handleSaveFolder = (record: any) => {
+    let title = record?.title || '';
+    let id = record?.id || 0;
+    Modal.confirm({
+      icon: null,
+      title: id
+        ? this.props.intl.formatMessage({ id: 'content.attachment.folder.rename' })
+        : this.props.intl.formatMessage({ id: 'content.attachment.folder.new' }),
+      content: (
+        <Input
+          defaultValue={title}
+          placeholder={this.props.intl.formatMessage({ id: 'content.attachment.folder.name' })}
+          onChange={(e) => {
+            title = e.target.value;
+          }}
+        />
+      ),
+      onOk: async () => {
+        const res = await saveAttachmentFolder({ id, title });
+        message.info(res.msg);
+        this.getFolders();
+      },
+    });
+  };
+
+  handleDeleteFolder = (record: any) => {
+    Modal.confirm({
+      title: this.props.intl.formatMessage({ id: 'content.attachment.folder.delete.confirm' }),
+      content: record.title,
+      onOk: async () => {
+        const res = await deleteAttachmentFolder({ id: record.id });
+        message.info(res.msg);
+        if (this.state.folderId === record.id) {
+          this.setState({ folderId: 0 }, () => this.getImageList());
+        }
+        this.getFolders();
+      },
+    });
+  };
+
   handlePreview = (item: any) => {
     item.edit_name = this.removeExt(item.file_location);
     item.ext = '.' + item.file_location.split('.').pop();
@@ -519,6 +632,8 @@ class ImageList extends React.Component<intlProps> {
       limit,
       categories,
       categoryId,
+      folders,
+      folderId,
       fetched,
       selectedIds,
       currentAttach,
@@ -549,6 +664,12 @@ class ImageList extends React.Component<intlProps> {
                       onClick={this.handleUpdateToCategory}
                     >
                       <FormattedMessage id="content.attachment.move-to-category" />
+                    </Button>
+                    <Button
+                      className="btn-gray"
+                      onClick={this.handleUpdateToFolder}
+                    >
+                      <FormattedMessage id="content.attachment.move-to-folder" />
                     </Button>
                     <Button
                       className="btn-gray"
@@ -598,9 +719,55 @@ class ImageList extends React.Component<intlProps> {
                     </Select.Option>
                   ))}
                 </Select>
+                <Select
+                  value={folderId}
+                  style={{ width: 160 }}
+                  onChange={this.handleChangeFolder}
+                >
+                  <Select.Option value={0}>
+                    <FormattedMessage id="content.attachment.all-folders" />
+                  </Select.Option>
+                  {folders.map((item: any) => (
+                    <Select.Option key={item.id} value={item.id}>
+                      {item.title}
+                    </Select.Option>
+                  ))}
+                </Select>
                 <Dropdown
                   menu={{
                     items: [
+                      {
+                        key: 'new-folder',
+                        label: (
+                          <Button type="link" block onClick={() => this.handleSaveFolder({})}>
+                            <FormattedMessage id="content.attachment.folder.new" />
+                          </Button>
+                        ),
+                      },
+                      {
+                        key: 'rename-folder',
+                        disabled: !folderId,
+                        label: (
+                          <Button type="link" block disabled={!folderId} onClick={() => {
+                            const f = folders.find((it:any)=>it.id===folderId);
+                            if (f) this.handleSaveFolder(f);
+                          }}>
+                            <FormattedMessage id="content.attachment.folder.rename" />
+                          </Button>
+                        ),
+                      },
+                      {
+                        key: 'delete-folder',
+                        disabled: !folderId,
+                        label: (
+                          <Button type="link" block danger disabled={!folderId} onClick={() => {
+                            const f = folders.find((it:any)=>it.id===folderId);
+                            if (f) this.handleDeleteFolder(f);
+                          }}>
+                            <FormattedMessage id="content.attachment.folder.delete" />
+                          </Button>
+                        ),
+                      },
                       {
                         key: 'upload',
                         label: (

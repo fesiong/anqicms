@@ -293,6 +293,13 @@ export default {
   'content.attachment.delete.content':
     '删除后，调用这个资源的文档和页面，或出现图片资源加载404错误，请确保没有地方引用这个资源再进行删除操作。',
   'content.attachment.move-to-category': '移动到新分类',
+  'content.attachment.move-to-folder': '移动到文件夹',
+  'content.attachment.all-folders': '全部文件夹',
+  'content.attachment.folder.new': '新建文件夹',
+  'content.attachment.folder.rename': '重命名文件夹',
+  'content.attachment.folder.delete': '删除文件夹',
+  'content.attachment.folder.name': '文件夹名称（如产品型号）',
+  'content.attachment.folder.delete.confirm': '确定删除该文件夹吗？文件夹内图片不会被删除',
   'content.attachment.unclassified': '未分类',
   'content.attachment.edit.success': '修改成功',
   'content.attachment.delete.confirm': '确定要删除吗？',
