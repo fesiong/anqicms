@@ -182,13 +182,17 @@ func (w *Website) PurgeUsers(ids []uint) (int64, error) {
 		tx.Rollback()
 		return 0, nil
 	}
+	purgedIds := make([]uint, 0, len(users))
+	for _, u := range users {
+		purgedIds = append(purgedIds, u.Id)
+	}
 	for _, table := range []string{"user_wechats", "carts", "archive_favorites"} {
-		if err := tx.Exec("DELETE FROM `"+table+"` WHERE `user_id` IN ?", ids).Error; err != nil {
+		if err := tx.Exec("DELETE FROM `"+table+"` WHERE `user_id` IN ?", purgedIds).Error; err != nil {
 			tx.Rollback()
 			return 0, err
 		}
 	}
-	if err := tx.Where("`id` IN ? AND `recycled_at` > 0", ids).Delete(&model.User{}).Error; err != nil {
+	if err := tx.Where("`id` IN ? AND `recycled_at` > 0", purgedIds).Delete(&model.User{}).Error; err != nil {
 		tx.Rollback()
 		return 0, err
 	}

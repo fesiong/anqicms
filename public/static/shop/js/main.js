@@ -1519,6 +1519,28 @@ $(function () {
     }
     // continue
     // get address
+    function escPlace(v) {
+      return String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+    function renderCityField(cities, selectedCity) {
+      const $city = $("#city");
+      const selected = selectedCity || $city.val() || "";
+      if (!cities || cities.length === 0) {
+        // 无城市数据时回退为手填，避免 required select 在空列表下阻断下单
+        const $input = $('<input type="text" class="form-control border-dark" name="city" id="city" placeholder="City" required>');
+        if (selected) $input.val(selected);
+        $city.replaceWith($input);
+        return;
+      }
+      let html = '<option value="">Select City</option>' + cities.map((item) => `<option value="${escPlace(item.name)}">${escPlace(item.name)}</option>`).join("");
+      if (selected && !cities.find((item) => item.name === selected)) {
+        html += `<option value="${escPlace(selected)}">${escPlace(selected)}</option>`;
+      }
+      const $select = $('<select name="city" id="city" data-type="city" data-options="cities" data-placeholder="Select City" class="form-select" aria-label="City" required></select>');
+      $select.html(html);
+      if (selected) $select.val(selected);
+      $city.replaceWith($select);
+    }
     function applyAddressSelects(addr) {
       if (!addr) return;
       if (addr.country) {
@@ -1526,28 +1548,36 @@ $(function () {
         let code = $("#country").find("option:selected").data("code") || addr.country_code || "";
         $("#country_code").val(code);
         if (code || addr.country) {
-          $.get("/api/place/country/states", { country_code: code, country: addr.country }, function (res) {
+          $.get("/api/place/country/states", { country_code: code, country_name: addr.country, country: addr.country }, function (res) {
             if (res.code === 0) {
               let provinces = res.data || [];
-              $("#province").html('<option value="">State / Province</option>' + provinces.map((item) => `<option value="${item.name}" data-code="${item.iso2 || ''}">${item.name}</option>`).join(""));
+              $("#province").html('<option value="">State / Province</option>' + provinces.map((item) => `<option value="${escPlace(item.name)}" data-code="${escPlace(item.iso2 || '')}">${escPlace(item.name)}</option>`).join(""));
               if (addr.province) {
                 $("#province").val(addr.province);
                 let pcode = $("#province").find("option:selected").data("code") || addr.province_code || "";
                 $("#province_code").val(pcode);
                 if (pcode || addr.province) {
-                  $.get("/api/place/country/cities", { country_code: code, country: addr.country, state_code: pcode, state: addr.province }, function (res2) {
+                  $.get("/api/place/country/cities", { country_code: code, country_name: addr.country, country: addr.country, state_code: pcode, state_name: addr.province, state: addr.province }, function (res2) {
                     if (res2.code === 0) {
-                      let cities = res2.data || [];
-                      $("#city").html('<option value="">Select City</option>' + cities.map((item) => `<option value="${item.name}">${item.name}</option>`).join(""));
-                      if (addr.city) $("#city").val(addr.city);
+                      renderCityField(res2.data || [], addr.city);
+                    } else {
+                      renderCityField([], addr.city);
                     }
+                  }).fail(function () {
+                    renderCityField([], addr.city);
                   });
+                  return;
                 }
               }
             }
+            if (addr.city) renderCityField([], addr.city);
+          }).fail(function () {
+            if (addr.city) renderCityField([], addr.city);
           });
+          return;
         }
       }
+      if (addr.city) renderCityField([], addr.city);
     }
     function getAddress() {
       $.get(
@@ -1600,12 +1630,20 @@ $(function () {
       let code = $(this).find("option:selected").data("code");
       $('#country_code').val(code);
       $("#province").html('<option value="">State / Province</option>');
-      $("#city").html('<option value="">Select City</option>');
+      renderCityField([], "");
       if (code || country) {
-        $.get("/api/place/country/states", { country_code: code, country: country }, function (res) {
+        $.get("/api/place/country/states", { country_code: code, country_name: country, country: country }, function (res) {
           if (res.code === 0) {
             provinces = res.data || [];
-            $("#province").html('<option value="">State / Province</option>' + provinces.map((item) => `<option value="${item.name}" data-code="${item.iso2 || ''}">${item.name}</option>`).join(""));
+            $("#province").html('<option value="">State / Province</option>' + provinces.map((item) => `<option value="${escPlace(item.name)}" data-code="${escPlace(item.iso2 || '')}">${escPlace(item.name)}</option>`).join(""));
+            if (provinces.length === 0) {
+              // 无州/省数据时直接拉国家级城市，避免城市下拉永远为空
+              $.get("/api/place/country/cities", { country_code: code, country_name: country, country: country, state_code: "", state_name: "", state: "" }, function (res2) {
+                if (res2.code === 0) {
+                  renderCityField(res2.data || [], "");
+                }
+              });
+            }
           }
         });
       }
@@ -1622,15 +1660,18 @@ $(function () {
       let province = $(this).val();
       let code = $(this).find("option:selected").data("code");
       $("#province_code").val(code || "");
-      $("#city").html('<option value="">Select City</option>');
+      renderCityField([], "");
       let country = $("#country").val();
       let countryCode = $("#country_code").val() || $("#country").find("option:selected").data("code") || "";
       if ((countryCode || country) && (code || province)) {
-        $.get("/api/place/country/cities", { country_code: countryCode, country: country, state_code: code || "", state: province }, function (res) {
+        $.get("/api/place/country/cities", { country_code: countryCode, country_name: country, country: country, state_code: code || "", state_name: province, state: province }, function (res) {
           if (res.code === 0) {
-            let cities = res.data || [];
-            $("#city").html('<option value="">Select City</option>' + cities.map((item) => `<option value="${item.name}">${item.name}</option>`).join(""));
+            renderCityField(res.data || [], "");
+          } else {
+            renderCityField([], "");
           }
+        }).fail(function () {
+          renderCityField([], "");
         });
       }
       // 需要再次检查结算价格，因为省份/城市可能会改变

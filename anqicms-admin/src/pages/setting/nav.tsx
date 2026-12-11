@@ -221,6 +221,10 @@ const SettingNavFrom: React.FC<any> = () => {
       ids,
     })
       .then((res) => {
+        if (res.code !== 0) {
+          message.error(res.msg);
+          return;
+        }
         message.success(res.msg);
         getNavList(typeId);
       })

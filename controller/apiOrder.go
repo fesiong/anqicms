@@ -72,14 +72,14 @@ func ApiGetOrdersStatistics(ctx iris.Context) {
 
 	userId := ctx.Values().GetUintDefault("userId", 0)
 
-	// 统计当前用户的订单
-	currentSite.DB.Model(&model.Order{}).Where("user_id = ?", userId).Count(&statistic.Total)
-	currentSite.DB.Model(&model.Order{}).Where("user_id = ? AND status = ?", userId, config.OrderStatusWaiting).Count(&statistic.Pending)
-	currentSite.DB.Model(&model.Order{}).Where("user_id = ? AND status (?)", userId, []int{config.OrderStatusPaid, config.OrderStatusDelivering}).Count(&statistic.Processing)
-	currentSite.DB.Model(&model.Order{}).Where("user_id = ? AND status = ?", userId, config.OrderStatusCompleted).Count(&statistic.Completed)
-	currentSite.DB.Model(&model.Order{}).Where("user_id = ? AND status = ?", userId, config.OrderStatusCanceled).Count(&statistic.Canceled)
-	currentSite.DB.Model(&model.Order{}).Where("user_id = ? AND status = ?", userId, config.OrderStatusRefunding).Count(&statistic.Refunding)
-	currentSite.DB.Model(&model.Order{}).Where("user_id = ? AND status = ?", userId, config.OrderStatusRefunded).Count(&statistic.Refunded)
+	// 统计当前用户的订单（排除回收站）
+	currentSite.DB.Model(&model.Order{}).Where("user_id = ? AND `recycled_at` = 0", userId).Count(&statistic.Total)
+	currentSite.DB.Model(&model.Order{}).Where("user_id = ? AND `recycled_at` = 0 AND status = ?", userId, config.OrderStatusWaiting).Count(&statistic.Pending)
+	currentSite.DB.Model(&model.Order{}).Where("user_id = ? AND `recycled_at` = 0 AND status IN (?)", userId, []int{config.OrderStatusPaid, config.OrderStatusDelivering}).Count(&statistic.Processing)
+	currentSite.DB.Model(&model.Order{}).Where("user_id = ? AND `recycled_at` = 0 AND status = ?", userId, config.OrderStatusCompleted).Count(&statistic.Completed)
+	currentSite.DB.Model(&model.Order{}).Where("user_id = ? AND `recycled_at` = 0 AND status = ?", userId, config.OrderStatusCanceled).Count(&statistic.Canceled)
+	currentSite.DB.Model(&model.Order{}).Where("user_id = ? AND `recycled_at` = 0 AND status = ?", userId, config.OrderStatusRefunding).Count(&statistic.Refunding)
+	currentSite.DB.Model(&model.Order{}).Where("user_id = ? AND `recycled_at` = 0 AND status = ?", userId, config.OrderStatusRefunded).Count(&statistic.Refunded)
 	currentSite.DB.Model(&model.Wishlist{}).Where("user_id = ?", userId).Count(&statistic.Wishlist)
 
 	ctx.JSON(iris.Map{

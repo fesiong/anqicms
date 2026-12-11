@@ -13,7 +13,7 @@ import (
 )
 
 // 回收站的核心不变式：正常列表永远排除软删记录。
-// 这两处是全局入口（导出、统计也走它们），漏一处就会让删除的数据继续出现在业务里。
+// 列表/详情/取消等入口统一走 recycled_at=0 过滤；导出与前台统计也必须各自过滤，漏一处就会让删除的数据继续出现在业务里。
 func TestNormalListsExcludeSoftDeletedRecords(t *testing.T) {
 	for _, tc := range []struct {
 		file string

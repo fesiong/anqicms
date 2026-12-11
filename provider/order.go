@@ -2262,7 +2262,7 @@ func (w *Website) RetailerApplyWithdraw(retailerId uint) (*model.UserWithdraw, e
 
 func (w *Website) ExportOrders(req *request.OrderExportRequest) (header []string, content [][]interface{}) {
 	var total int64
-	tx := w.DB.Model(&model.Order{}).Order("id asc")
+	tx := w.DB.Model(&model.Order{}).Where("`recycled_at` = 0").Order("id asc")
 
 	if req.Status != "" {
 		// status 可能会传 waiting,paid,delivery,finished,refunding,closed

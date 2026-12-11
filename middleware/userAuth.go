@@ -55,9 +55,8 @@ func ParseUserToken(ctx iris.Context) {
 					id, _ := strconv.Atoi(userID)
 					userInfo, err := currentSite.GetUserInfoById(uint(id))
 					if err == nil {
-						// 账号状态判断
-						if userInfo.Status != config.UserStatusActive {
-							// 账号被禁用
+						// 账号状态判断：禁用或已进入回收站的账号都视为未登录
+						if userInfo.Status != config.UserStatusActive || userInfo.RecycledAt > 0 {
 							ctx.JSON(iris.Map{
 								"code": config.StatusNoLogin,
 								"msg":  ctx.Tr("ThisAccountHasBeenDisabled"),

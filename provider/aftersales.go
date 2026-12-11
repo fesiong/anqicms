@@ -89,10 +89,17 @@ func (w *Website) ApplyAftersales(userId uint, req *request.AftersalesApplyReque
 	if req.Type != config.OrderAftersalesTypeReturn && req.Type != config.OrderAftersalesTypeExchange {
 		return nil, errors.New(w.Tr("TheOrderIsNotOperational"))
 	}
-	// 同一订单明细只允许一条进行中的售后单，防重复提交。
+	// 校验明细归属（0 表示整单），防止传任意 detail_id 绕过防重。
+	if req.DetailId != 0 {
+		var detail model.OrderDetail
+		if err := w.DB.Where("`id` = ? AND `order_id` = ?", req.DetailId, req.OrderId).Take(&detail).Error; err != nil {
+			return nil, errors.New(w.Tr("TheOrderIsNotOperational"))
+		}
+	}
+	// 同一订单只允许一条进行中的售后单，防重复提交/绕过。
 	var existing model.OrderAftersales
-	err = w.DB.Where("`order_id` = ? AND `detail_id` = ? AND `status` >= 0 AND `status` < ?",
-		req.OrderId, req.DetailId, config.OrderAftersalesStatusDone).Take(&existing).Error
+	err = w.DB.Where("`order_id` = ? AND `status` >= 0 AND `status` < ?",
+		req.OrderId, config.OrderAftersalesStatusDone).Take(&existing).Error
 	if err == nil {
 		return nil, errors.New("aftersales application already in progress")
 	}
