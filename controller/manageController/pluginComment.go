@@ -71,7 +71,8 @@ func PluginCommentDetail(ctx iris.Context) {
 	})
 }
 
-// PluginCommentDetailForm 修改指定评论的内容、用户名和IP。
+// PluginCommentDetailForm 新建或修改评价。id=0 时新增，否则更新指定评价。
+// 新增时必须带 archive_id，且文档必须真实存在，避免评价挂到不存在的文章上。
 func PluginCommentDetailForm(ctx iris.Context) {
 	currentSite := provider.CurrentSubSite(ctx)
 	var req request.PluginCommentUpdateRequest
@@ -83,13 +84,44 @@ func PluginCommentDetailForm(ctx iris.Context) {
 		return
 	}
 
-	comment, err := currentSite.GetCommentById(req.Id)
-	if err != nil {
+	if req.Rating < 0 || req.Rating > 5 {
 		ctx.JSON(iris.Map{
 			"code": config.StatusFailed,
-			"msg":  err.Error(),
+			"msg":  ctx.Tr("CommentRatingInvalid"),
 		})
 		return
+	}
+
+	var comment *model.Comment
+	if req.Id > 0 {
+		var err error
+		comment, err = currentSite.GetCommentById(req.Id)
+		if err != nil {
+			ctx.JSON(iris.Map{
+				"code": config.StatusFailed,
+				"msg":  err.Error(),
+			})
+			return
+		}
+	} else {
+		if req.ArchiveId <= 0 {
+			ctx.JSON(iris.Map{
+				"code": config.StatusFailed,
+				"msg":  ctx.Tr("CommentArchiveRequired"),
+			})
+			return
+		}
+		if _, err := currentSite.GetArchiveById(req.ArchiveId); err != nil {
+			ctx.JSON(iris.Map{
+				"code": config.StatusFailed,
+				"msg":  err.Error(),
+			})
+			return
+		}
+		comment = &model.Comment{
+			ArchiveId: req.ArchiveId,
+			Status:    model.StatusOk,
+		}
 	}
 
 	// 将单个&nbsp;替换为空格
@@ -97,14 +129,24 @@ func PluginCommentDetailForm(ctx iris.Context) {
 	comment.UserName = req.UserName
 	// 防止XSS: HTML转义评论内容
 	comment.Content = html.EscapeString(req.Content)
-	comment.Status = 1
+	comment.Email = req.Email
+	comment.Rating = req.Rating
+	// 后台录入的评价默认直接通过审核；编辑时只有在显式传了非 0 状态才改状态，
+	// 避免"只改评分/content"时把已下架的评价又放出来。
+	if req.Id == 0 {
+		comment.Status = req.Status
+		if comment.Status == 0 {
+			comment.Status = model.StatusOk
+		}
+	} else if req.Status > 0 {
+		comment.Status = req.Status
+	}
 	if req.Ip == "" {
 		req.Ip = ctx.RemoteAddr()
 	}
 	comment.Ip = req.Ip
 
-	err = comment.Save(currentSite.DB)
-	if err != nil {
+	if err := comment.Save(currentSite.DB); err != nil {
 		ctx.JSON(iris.Map{
 			"code": config.StatusFailed,
 			"msg":  err.Error(),

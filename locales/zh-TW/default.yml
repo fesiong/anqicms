@@ -82,6 +82,8 @@
 "TokenUpdated": "Token已更新"
 "ModifyCommentContentLog": "修改評論內容：%d"
 "CommentUpdated": "評論已更新"
+"CommentRatingInvalid": "評分必須在 0-5 之間"
+"CommentArchiveRequired": "新增評價必須指定所屬文件"
 "ModifyDocumentModelLog": "修改文件模型：%d => %s"
 "CommentDeleted": "留言已刪除"
 "BatchReviewCommentsLog": "批量審核評論：%v"

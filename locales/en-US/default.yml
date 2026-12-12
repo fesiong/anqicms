@@ -82,6 +82,8 @@
 "TokenUpdated": "Token updated"
 "ModifyCommentContentLog": "Modify comment content: %d"
 "CommentUpdated": "Comment updated"
+"CommentRatingInvalid": "Rating must be between 0 and 5"
+"CommentArchiveRequired": "A document is required to add a review"
 "ModifyDocumentModelLog": "Modify document model: %d => %s"
 "CommentDeleted": "Comment deleted"
 "BatchReviewCommentsLog": "Batch review comments: %v"

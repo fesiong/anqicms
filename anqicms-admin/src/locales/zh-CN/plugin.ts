@@ -271,6 +271,11 @@ export default {
   'plugin.collector.expire.description':
     '根据购买套餐实际情况设置IP的过期时间，如果如果设置了过期时间，程序能提前释放IP，提高效率',
   'plugin.comment.new': '添加评论',
+  'plugin.comment.add': '添加评价',
+  'plugin.comment.archive-id': '文档ID',
+  'plugin.comment.rating': '评分',
+  'plugin.comment.rating.tips': '0 表示不评分；1-5 分参与结构化数据评分计算',
+  'plugin.comment.email': '邮箱',
   'plugin.comment.edit': '编辑评论',
   'plugin.comment.item-title': '文档标题',
   'plugin.comment.time': '评论时间',

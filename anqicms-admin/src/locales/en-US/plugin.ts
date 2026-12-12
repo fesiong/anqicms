@@ -298,6 +298,11 @@ export default {
   'plugin.collector.expire.description':
     'Based on your purchased plan, set the IP expiration time. If an expiration time is set, the program can release the IP early to improve efficiency.',
   'plugin.comment.new': 'Add comment',
+  'plugin.comment.add': 'Add review',
+  'plugin.comment.archive-id': 'Post ID',
+  'plugin.comment.rating': 'Rating',
+  'plugin.comment.rating.tips': '0 means no rating; 1-5 counts toward structured-data rating',
+  'plugin.comment.email': 'Email',
   'plugin.comment.edit': 'Edit comment',
   'plugin.comment.item-title': 'Post title',
   'plugin.comment.time': 'Comment time',

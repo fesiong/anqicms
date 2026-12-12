@@ -52,11 +52,14 @@ type PluginCommentApprovalRequest struct {
 }
 
 type PluginCommentUpdateRequest struct {
-	Id       uint   `json:"id"`        // 评论 ID
-	Status   uint   `json:"status"`    // 状态：0=待审核，1=正常
-	UserName string `json:"user_name"` // 用户名
-	Content  string `json:"content"`   // 评论内容
-	Ip       string `json:"ip"`        // 评论IP，为空时使用请求端地址。
+	Id        uint   `json:"id"`         // 评论 ID，为 0 时表示新增
+	ArchiveId int64  `json:"archive_id"` // 所属文档 ID，新增时必填
+	Status    uint   `json:"status"`     // 状态：0=待审核，1=正常
+	UserName  string `json:"user_name"`  // 用户名
+	Email     string `json:"email"`      // 邮箱
+	Rating    int    `json:"rating"`     // 评分：1-5，0=不评分
+	Content   string `json:"content"`    // 评论内容
+	Ip        string `json:"ip"`         // 评论IP，为空时使用请求端地址。
 }
 
 type PluginAnchor struct {

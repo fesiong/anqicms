@@ -82,6 +82,8 @@
 "TokenUpdated": "Token已更新"
 "ModifyCommentContentLog": "修改评论内容：%d"
 "CommentUpdated": "评论已更新"
+"CommentRatingInvalid": "评分必须在 0-5 之间"
+"CommentArchiveRequired": "新增评价必须指定所属文档"
 "ModifyDocumentModelLog": "修改文档模型：%d => %s"
 "CommentDeleted": "评论已删除"
 "BatchReviewCommentsLog": "批量审核评论：%v"

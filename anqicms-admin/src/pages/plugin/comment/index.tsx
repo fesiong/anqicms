@@ -23,6 +23,7 @@ const PluginComment: React.FC = () => {
   const [statusVisible, setStatusVisible] = useState<boolean>(false);
   const [currentComment, setCurrentComment] = useState<any>({});
   const [editVisible, setEditVisible] = useState<boolean>(false);
+  const [createVisible, setCreateVisible] = useState<boolean>(false);
   const [newKey, setNewKey] = useState<string>('');
   const intl = useIntl();
 
@@ -115,6 +116,13 @@ const PluginComment: React.FC = () => {
       width: 100,
     },
     {
+      title: intl.formatMessage({ id: 'plugin.comment.rating' }),
+      dataIndex: 'rating',
+      width: 80,
+      hideInSearch: true,
+      render: (_, record) => (record.rating > 0 ? `${record.rating} / 5` : '-'),
+    },
+    {
       title: intl.formatMessage({ id: 'plugin.comment.status' }),
       dataIndex: 'status',
       hideInSearch: true,
@@ -196,6 +204,17 @@ const PluginComment: React.FC = () => {
           request={(params) => {
             return pluginGetComments(params);
           }}
+          toolBarRender={() => [
+            <Button
+              key="create"
+              type="primary"
+              onClick={() => {
+                setCreateVisible(true);
+              }}
+            >
+              <FormattedMessage id="plugin.comment.add" />
+            </Button>,
+          ]}
           columnsState={{
             persistenceKey: 'comment-table',
             persistenceType: 'localStorage',
@@ -220,6 +239,21 @@ const PluginComment: React.FC = () => {
             }}
             onSubmit={async () => {
               setEditVisible(false);
+              if (actionRef.current) {
+                actionRef.current.reload();
+              }
+            }}
+          />
+        )}
+        {createVisible && (
+          <CommentForm
+            open={createVisible}
+            editingComment={{}}
+            onCancel={() => {
+              setCreateVisible(false);
+            }}
+            onSubmit={async () => {
+              setCreateVisible(false);
               if (actionRef.current) {
                 actionRef.current.reload();
               }

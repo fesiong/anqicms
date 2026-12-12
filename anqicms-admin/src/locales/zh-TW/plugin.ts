@@ -273,6 +273,11 @@ export default {
   'plugin.collector.expire.description':
     '根據購買套餐實際情況設定 IP 的過期時間，如果設定了過期時間，程式能提前釋放 IP，提高效率',
   'plugin.comment.new': '新增評論',
+  'plugin.comment.add': '新增評價',
+  'plugin.comment.archive-id': '文件ID',
+  'plugin.comment.rating': '評分',
+  'plugin.comment.rating.tips': '0 表示不評分；1-5 分參與結構化資料評分計算',
+  'plugin.comment.email': '電子郵件',
   'plugin.comment.edit': '編輯評論',
   'plugin.comment.item-title': '文件標題',
   'plugin.comment.time': '評論時間',
