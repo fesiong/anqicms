@@ -60,9 +60,9 @@ export default {
   'setting.system.site-close-tips': '閉站提示',
   'setting.system.site-close-tips-description':
     '網站關閉後，將會顯示上方的提示。支援 html 標籤',
-  'setting.system.spider-visible': '對搜尋引擎的可見性',
+  'setting.system.spider-visible': '對搜尋引擎/AI的可見性',
   'setting.system.spider-visible-description':
-    '如果設定為不可見，系統將會攔截所有 UA 中包含 spider、bot 關鍵字的搜尋引擎爬蟲，並回傳 403。',
+    '如果設定為不可見，系統將會攔截所有 UA 中包含 spider、bot 關鍵字的搜尋引擎/AI爬蟲，並回傳 403。',
   'setting.system.visible': '可見',
   'setting.system.ban-spider': '禁止爬蟲抓取',
   'setting.system.diy-params': '自訂參數',

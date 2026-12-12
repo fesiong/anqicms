@@ -897,7 +897,7 @@ const Pluginjsonld: React.FC<any> = () => {
                       <div className="mb-normal">
                         <FormattedMessage
                           id="plugin.jsonld.knowledge-graph.description"
-                          defaultMessage="知识图谱是谷歌及其服务所使用的一个知识库，用于提升其搜索引擎的结果。"
+                          defaultMessage="知识图谱是谷歌及其服务所使用的一个知识库，用于提升其搜索引擎/AI的结果。"
                         />
                       </div>
                       <ProFormRadio.Group

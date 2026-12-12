@@ -1104,7 +1104,7 @@ export default {
   'plugin.rewrite.formula.direct3': '可直接使用的方案3',
   'plugin.rewrite.formula.direct4': '可直接使用的方案4',
   'plugin.robots.tips.before':
-    'Robots是网站告诉搜索引擎蜘蛛哪些页面可以抓取，哪些页面不能抓取的配置。Q:',
+    'Robots是网站告诉搜索引擎/AI蜘蛛哪些页面可以抓取，哪些页面不能抓取的配置。Q:',
   'plugin.robots.tips.after': 'robots.txt文件的格式',
   'plugin.robots.content': 'Robots内容',
   'plugin.robots.content.tips1':
@@ -1654,7 +1654,7 @@ export default {
   'plugin.translate.engine.deepl.auth-key': 'Auth Key',
   'plugin.translate.logs': '翻译记录',
   'plugin.jsonld.tips.1':
-    '开启后，系统将自动把网站的结构化数据标记为 JSON-LD 格式，并自动插入到页面底部，以便搜索引擎更好的理解网站内容。',
+    '开启后，系统将自动把网站的结构化数据标记为 JSON-LD 格式，并自动插入到页面底部，以便搜索引擎/AI更好的理解网站内容。',
   'plugin.jsonld.tips.2':
     '关于 Google 支持的结构化数据标记，请参考文档：https://developers.google.com/search/docs/appearance/structured-data/search-gallery',
   'plugin.jsonld.open.name': '开启结构化数据标记',
@@ -1919,7 +1919,7 @@ export default {
   'plugin.jsonld.vip-tip': '更丰富的设置为VIP功能，点击查看VIP',
   'plugin.jsonld.click-view-vip': '点击查看VIP',
   'plugin.jsonld.knowledge-graph.description':
-    '知识图谱是谷歌及其服务所使用的一个知识库，用于提升其搜索引擎的结果。',
+    '知识图谱是谷歌及其服务所使用的一个知识库，用于提升其搜索引擎/AI的结果。',
   'plugin.aigenerate.vip-tip': '更多AI接口为VIP功能，点击查看VIP',
   'plugin.multilang.vip-tip': 'VIP会员可以添加2个以上的多语言站点。',
   'plugin.sitemap.tab.setting': 'Sitemap 设置',

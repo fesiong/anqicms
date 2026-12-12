@@ -1191,7 +1191,7 @@ export default {
   'plugin.rewrite.formula.direct3': 'Plan 3 ready to use',
   'plugin.rewrite.formula.direct4': 'Plan 4 ready to use',
   'plugin.robots.tips.before':
-    'Robots is a configuration that tells search engine crawlers which pages on your site can be crawled and which cannot. Q:',
+    'Robots is a configuration that tells search engine and AI crawlers which pages on your site can be crawled and which cannot. Q:',
   'plugin.robots.tips.after': 'The robots.txt file format',
   'plugin.robots.content': 'Robots content',
   'plugin.robots.content.tips1':
@@ -1969,7 +1969,7 @@ export default {
   'plugin.shipping.region.multiplier': 'Rate Multiplier',
   'plugin.shipping.region.add': 'Add Region',
   'plugin.jsonld.tips.1':
-    "Once enabled, the system automatically marks the site's structured data in JSON-LD format and inserts it at the bottom of pages so search engines can better understand the site's content.",
+    "Once enabled, the system automatically marks the site's structured data in JSON-LD format and inserts it at the bottom of pages so search engines and AI can better understand the site's content.",
   'plugin.jsonld.tips.2':
     'For the structured data markup supported by Google, refer to the documentation: https://developers.google.com/search/docs/appearance/structured-data/search-gallery',
   'plugin.jsonld.open.name': 'Enable structured data markup',
@@ -2224,7 +2224,7 @@ export default {
     'More advanced settings are a VIP feature. Click to view VIP.',
   'plugin.jsonld.click-view-vip': 'Click to view VIP',
   'plugin.jsonld.knowledge-graph.description':
-    'The Knowledge Graph is a database used by Google and its services to enhance search engine results.',
+    'The Knowledge Graph is a database used by Google and its services to enhance search engine and AI results.',
   'plugin.aigenerate.vip-tip':
     'More AI interfaces are a VIP feature. Click to view VIP.',
   'plugin.multilang.vip-tip':

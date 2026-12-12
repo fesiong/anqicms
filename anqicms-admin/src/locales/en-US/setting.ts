@@ -66,9 +66,9 @@ export default {
   'setting.system.site-close-tips': 'Site closure message',
   'setting.system.site-close-tips-description':
     'Displayed after the site is closed. HTML tags are supported',
-  'setting.system.spider-visible': 'Search engine visibility',
+  'setting.system.spider-visible': 'Search engine / AI visibility',
   'setting.system.spider-visible-description':
-    'If set to invisible, the system blocks all search engine crawlers whose UA contains the keywords spider or bot and returns 403.',
+    'If set to invisible, the system blocks all search engine and AI crawlers whose UA contains the keywords spider or bot and returns 403.',
   'setting.system.visible': 'Visible',
   'setting.system.ban-spider': 'Block crawlers',
   'setting.system.diy-params': 'Custom parameters',

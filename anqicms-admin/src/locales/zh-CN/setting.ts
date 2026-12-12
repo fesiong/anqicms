@@ -60,9 +60,9 @@ export default {
   'setting.system.site-close-tips': '闭站提示',
   'setting.system.site-close-tips-description':
     '站点关闭后，将会显示上面的提示。支持html标签',
-  'setting.system.spider-visible': '对搜索引擎的可见性',
+  'setting.system.spider-visible': '对搜索引擎/AI的可见性',
   'setting.system.spider-visible-description':
-    '如果设置为不可见，则系统则会拦截所有的UA中包含spider、bot关键词的搜索引擎蜘蛛，并返回403。',
+    '如果设置为不可见，则系统则会拦截所有的UA中包含spider、bot关键词的搜索引擎/AI蜘蛛，并返回403。',
   'setting.system.visible': '可见',
   'setting.system.ban-spider': '禁止蜘蛛抓取',
   'setting.system.diy-params': '自定义参数',

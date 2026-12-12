@@ -1320,7 +1320,7 @@ export default {
   'plugin.rewrite.formula.direct3': '可直接使用的方案3',
   'plugin.rewrite.formula.direct4': '可直接使用的方案4',
   'plugin.robots.tips.before':
-    'Robots是網站告訴搜尋引擎爬蟲哪些頁面可以抓取，哪些頁面不能抓取的設定。Q:',
+    'Robots是網站告訴搜尋引擎/AI爬蟲哪些頁面可以抓取，哪些頁面不能抓取的設定。Q:',
   'plugin.robots.tips.after': 'robots.txt檔案的格式',
   'plugin.robots.content': 'Robots內容',
   'plugin.robots.content.tips1':
@@ -1770,7 +1770,7 @@ export default {
   'setting.multilang.login': '登入後台',
   'content.translate.origin-content': '原文',
   'plugin.jsonld.tips.1':
-    '開啟後，系統會自動將網站的結構化資料標記為 JSON-LD 格式，並自動插入到頁面底部，以便搜尋引擎更好地理解網站內容。',
+    '開啟後，系統會自動將網站的結構化資料標記為 JSON-LD 格式，並自動插入到頁面底部，以便搜尋引擎/AI更好地理解網站內容。',
   'plugin.jsonld.tips.2':
     '關於 Google 支援的結構化資料標記，請參考文件：https://developers.google.com/search/docs/appearance/structured-data/search-gallery',
   'plugin.jsonld.open.name': '開啟結構化資料標記',
@@ -1927,7 +1927,7 @@ export default {
   'plugin.jsonld.vip-tip': '更豐富的設定為 VIP 功能，點擊檢視 VIP',
   'plugin.jsonld.click-view-vip': '點擊檢視 VIP',
   'plugin.jsonld.knowledge-graph.description':
-    '知識圖譜是谷歌及其服務所使用的知識庫，用於提升其搜尋引擎的結果。',
+    '知識圖譜是谷歌及其服務所使用的知識庫，用於提升其搜尋引擎/AI的結果。',
   'plugin.aigenerate.vip-tip': '更多 AI 介面為 VIP 功能，點擊檢視 VIP',
   'plugin.multilang.vip-tip': 'VIP 會員可以新增 2 個以上的多語言網站。',
   'plugin.sitemap.tab.setting': '網站地圖設定',
