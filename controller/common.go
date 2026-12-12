@@ -364,6 +364,55 @@ func Inspect(ctx iris.Context) {
 	ctx.Next()
 }
 
+// autoRobotsSitemapAddress 返回当前站点 sitemap 的绝对地址。
+//
+// 取值口径与 sitemap 文件里 Loc 一致（见 provider/sitemap.go）：优先前台网址
+// （CDN / 前后端分离），未设置则回落到站点网址。配置缺失或格式非法时返回空串
+// —— robots.txt 的 Sitemap 必须是绝对地址，写相对路径或写一个 404 地址都不如
+// 不写，所以这里宁可返回空也不拼半条指令出来。
+func autoRobotsSitemapAddress(currentSite *provider.Website) string {
+	// 未初始化站点会留 System == nil（见 provider/website.go 的 DB == nil 分支），
+	// 裸解引用会直接打崩进程。
+	if currentSite == nil || currentSite.System == nil || currentSite.PluginSitemap == nil {
+		return ""
+	}
+	kind := currentSite.PluginSitemap.Type
+	// 只有这两种格式真正对外提供（见本文件上方的 sitemap 分发分支）。
+	if kind != "xml" && kind != "txt" {
+		return ""
+	}
+	frontUrl := currentSite.System.BaseUrl
+	if currentSite.System.FrontUrl != "" {
+		frontUrl = currentSite.System.FrontUrl
+	}
+	frontUrl = strings.TrimRight(strings.TrimSpace(frontUrl), "/")
+	if frontUrl == "" {
+		return ""
+	}
+
+	return frontUrl + "/sitemap." + kind
+}
+
+// buildAutoRobots 生成默认 robots.txt。
+//
+// 背景（2026-12-12）：这里原本是写死的
+// "User-agent: *\nDisallow: /system\nDisallow: /static\nSitemap: "，
+// 末尾那条 Sitemap 指令后面没有任何地址 —— 注释里说要接站点 URL，代码始终
+// 没写。结果是自动生成的 robots.txt 等于没声明 sitemap，爬虫不会顺着它去抓。
+// 现在地址由 autoRobotsSitemapAddress 拼；拿不到合法地址时整条指令省略，
+// 而不是留一个空值。
+func buildAutoRobots(currentSite *provider.Website) string {
+	var builder strings.Builder
+	builder.WriteString("User-agent: *\nDisallow: /system\nDisallow: /static")
+	if address := autoRobotsSitemapAddress(currentSite); address != "" {
+		builder.WriteString("\nSitemap: ")
+		builder.WriteString(address)
+	}
+	builder.WriteString("\n")
+
+	return builder.String()
+}
+
 func FileServe(ctx iris.Context) bool {
 	return fileServe(ctx, provider.CurrentSite(ctx))
 }
@@ -449,7 +498,7 @@ func fileServe(ctx iris.Context, currentSite *provider.Website) bool {
 	}
 	// 自动生成robots.txt
 	if strings.HasSuffix(uri, "robots.txt") && !ctx.Values().GetBoolDefault("robots", false) {
-		robots := "User-agent: *\nDisallow: /system\nDisallow: /static\nSitemap: "
+		robots := buildAutoRobots(currentSite)
 		//	_ = currentSite.SaveRobots(robots)
 		ctx.Values().Set("robots", true)
 		//return FileServe(ctx)
