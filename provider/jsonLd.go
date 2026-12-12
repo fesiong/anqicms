@@ -109,6 +109,33 @@ func (w *Website) GetJsonLd(ctx iris.Context) string {
 	return ""
 }
 
+// jsonLdCurrency 返回结构化数据里的币种代码。站点未配置时用 USD 兜底，
+// 避免把币种硬编码成 USD 而在人民币站点上给出错误报价。
+func (w *Website) jsonLdCurrency() string {
+	if w.Currency != nil {
+		if c := strings.TrimSpace(w.Currency.Currency); c != "" {
+			return c
+		}
+	}
+	return "USD"
+}
+
+// buildAggregateRating 只在存在真实评分时生成 AggregateRating。
+// 没有评分（或评分均值非法）时返回 nil，调用方不要写入该字段 ——
+// 绝不根据评论数、文章 ID 或点赞数推算评分。
+func buildAggregateRating(r *ArchiveRating) iris.Map {
+	if r == nil || r.Count <= 0 || r.Average <= 0 {
+		return nil
+	}
+	return iris.Map{
+		"@type":       "AggregateRating",
+		"ratingValue": math.Round(r.Average*10) / 10,
+		"reviewCount": r.Count,
+		"bestRating":  5,
+		"worstRating": 1,
+	}
+}
+
 func (w *Website) buildHomepageJsonLd() iris.Map {
 	setting := w.GetJsonLdSetting()
 
@@ -370,6 +397,55 @@ func (w *Website) buildArchiveDetailJsonLd(viewData map[string]interface{}, webI
 	return jsonLdList
 }
 
+// buildJsonLdAuthorNode 组装 author 节点。
+//
+// setting.Author / AuthorUrl 是全站单值，所有文章共用一个作者；但文章本身带
+// 真实作者（archives.user_id），能查到用户时优先用用户信息，查不到（user 为
+// nil）才回落到全站设置。两边都没有真实姓名时返回 nil —— 不输出空的 author 节点。
+func buildJsonLdAuthorNode(setting *config.PluginJsonLdConfig, user *model.User) iris.Map {
+	if user != nil {
+		// RealName 是用户自填的显示名，UserName 是登录名；显示名更适合当作者名。
+		name := strings.TrimSpace(user.RealName)
+		if name == "" {
+			name = strings.TrimSpace(user.UserName)
+		}
+		if name != "" {
+			author := iris.Map{"@type": "Person", "name": name}
+			if user.AvatarURL != "" {
+				author["image"] = user.AvatarURL
+			}
+			return author
+		}
+	}
+	if setting == nil || setting.Author == "" {
+		return nil
+	}
+	author := iris.Map{"@type": "Person", "name": setting.Author}
+	if setting.AuthorUrl != "" {
+		author["url"] = setting.AuthorUrl
+	}
+
+	return author
+}
+
+// getJsonLdAuthorUser 按文章的作者 ID 取作者信息，查不到就返回 nil。
+//
+// 刻意不走 GetUserInfoById：那条路径会重写缩略图、生成用户主页链接、再查一次
+// 用户扩展表，结构化数据一样也用不上，纯属给每次详情页渲染多压几次查询。
+// 这里只取 author 节点要用的列，走主键。
+func (w *Website) getJsonLdAuthorUser(userId uint) *model.User {
+	if userId == 0 || w.DB == nil {
+		return nil
+	}
+	var user model.User
+	if err := w.DB.Select("id", "user_name", "real_name", "avatar_url").
+		Where("`id` = ?", userId).Take(&user).Error; err != nil {
+		return nil
+	}
+
+	return &user
+}
+
 func (w *Website) buildDetailJsonLd(schemaType string, archive *model.Archive, webInfo *response.WebInfo, category *model.Category, viewData map[string]any) iris.Map {
 	setting := w.GetJsonLdSetting()
 
@@ -423,7 +499,7 @@ func (w *Website) buildDetailJsonLd(schemaType string, archive *model.Archive, w
 
 			offers := iris.Map{
 				"@type":         "Offer",
-				"priceCurrency": "USD",
+				"priceCurrency": w.jsonLdCurrency(),
 				"availability":  availability,
 				"itemCondition": itemCondition,
 				"category":      category.Title,
@@ -431,7 +507,8 @@ func (w *Website) buildDetailJsonLd(schemaType string, archive *model.Archive, w
 			}
 			if archive.Price > 0 {
 				offers["price"] = fmt.Sprintf("%.2f", float32(archive.Price)/100.00)
-				offers["priceValidUntil"] = time.Now().AddDate(1, 0, 0).Format("2006-01-02")
+				// 不输出 priceValidUntil：价格长期有效，凭当前时间推算一年后
+				// 是编造的日期，Google 会把过期日期当成价格失效信号。
 			}
 			if archive.Stock > 0 {
 				offers["inventoryLevel"] = iris.Map{
@@ -442,25 +519,11 @@ func (w *Website) buildDetailJsonLd(schemaType string, archive *model.Archive, w
 			jsonLd["offers"] = offers
 		}
 
-		if archive.CommentCount > 0 {
-			rating := float64((int(archive.CommentCount)+5+int(archive.Id%10))%5)*0.1 + 4.1
-			jsonLd["aggregateRating"] = iris.Map{
-				"@type":       "AggregateRating",
-				"ratingValue": math.Round(rating*10) / 10,
-				"reviewCount": archive.CommentCount,
-				"bestRating":  5,
-				"worstRating": 1,
-			}
-		} else {
-			// 增加一个默认的评分
-			rating := float64((5+int(archive.Id%10))%5)*0.1 + 4.1
-			jsonLd["aggregateRating"] = iris.Map{
-				"@type":       "AggregateRating",
-				"ratingValue": math.Round(rating*10) / 10,
-				"reviewCount": archive.Id%10 + 5,
-				"bestRating":  5,
-				"worstRating": 1,
-			}
+		// 评分只来自真实评价：已审核且填写了 1-5 分。没有评分时不输出
+		// aggregateRating，绝不用评论数/文章 ID 拼出评分。
+		ratings := w.GetArchiveRatings([]int64{int64(archive.Id)})
+		if ratingLd := buildAggregateRating(ratings[int64(archive.Id)]); ratingLd != nil {
+			jsonLd["aggregateRating"] = ratingLd
 		}
 
 		if setting.OrganizationName != "" {
@@ -495,15 +558,11 @@ func (w *Website) buildDetailJsonLd(schemaType string, archive *model.Archive, w
 		jsonLd["dateModified"] = time.Unix(archive.UpdatedTime, 0).Format("2006-01-02T15:04:05+08:00")
 	}
 
-	if setting.IncludeAuthor && setting.Author != "" {
-		author := iris.Map{
-			"@type": "Person",
-			"name":  setting.Author,
+	if setting.IncludeAuthor {
+		// 有真实作者就用作者本人，没有才用全站配置里的作者。
+		if author := buildJsonLdAuthorNode(setting, w.getJsonLdAuthorUser(archive.UserId)); author != nil {
+			jsonLd["author"] = author
 		}
-		if setting.AuthorUrl != "" {
-			author["url"] = setting.AuthorUrl
-		}
-		jsonLd["author"] = author
 	}
 
 	if category != nil {
@@ -535,14 +594,11 @@ func (w *Website) buildDetailJsonLd(schemaType string, archive *model.Archive, w
 						"name":  comment.UserName,
 					},
 				}
-				if comment.VoteCount > 0 {
-					rating := float64(5.0)
-					if comment.VoteCount < 50 {
-						rating = 4.0 + float64(comment.VoteCount*2/10)
-					}
+				if comment.Rating > 0 {
+					// 评分只取用户实际填写的分数，不再用点赞数换算。
 					review["reviewRating"] = iris.Map{
 						"@type":       "Rating",
-						"ratingValue": math.Round(rating*10) / 10,
+						"ratingValue": comment.Rating,
 						"bestRating":  5,
 						"worstRating": 1,
 					}
@@ -649,6 +705,12 @@ func (w *Website) buildItemList(archives []*model.Archive, listType string, sche
 	}
 
 	itemListElement := make([]iris.Map, 0, len(archives))
+	// 列表页一次批量取真实评分，避免每条 Product 都查一次库。
+	archiveIds := make([]int64, 0, len(archives))
+	for _, archive := range archives {
+		archiveIds = append(archiveIds, int64(archive.Id))
+	}
+	ratingMap := w.GetArchiveRatings(archiveIds)
 	for i, archive := range archives {
 		item := iris.Map{
 			"@type":    "ListItem",
@@ -686,14 +748,14 @@ func (w *Website) buildItemList(archives []*model.Archive, listType string, sche
 
 				offers := iris.Map{
 					"@type":         "Offer",
-					"priceCurrency": "USD",
+					"priceCurrency": w.jsonLdCurrency(),
 					"availability":  availability,
 					"itemCondition": itemCondition,
 					"url":           archive.Link,
 				}
 				if archive.Price > 0 {
 					offers["price"] = fmt.Sprintf("%.2f", float32(archive.Price)/100.00)
-					offers["priceValidUntil"] = time.Now().AddDate(1, 0, 0).Format("2006-01-02")
+					// 不输出 priceValidUntil，理由同详情页：一年后的日期是编造的。
 				} else {
 					// AggregateOffer
 					offers["@type"] = "AggregateOffer"
@@ -706,15 +768,8 @@ func (w *Website) buildItemList(archives []*model.Archive, listType string, sche
 					}
 				}
 				subItem["offers"] = offers
-				if setting.IncludeComments || archive.CommentCount > 0 {
-					rating := float64((int(archive.CommentCount)+5+int(archive.Id%10))%5)*0.1 + 4.1
-					subItem["aggregateRating"] = iris.Map{
-						"@type":       "AggregateRating",
-						"ratingValue": math.Round(rating*10) / 10,
-						"reviewCount": int(archive.CommentCount) + 5 + int(archive.Id%10),
-						"bestRating":  5,
-						"worstRating": 1,
-					}
+				if ratingLd := buildAggregateRating(ratingMap[int64(archive.Id)]); ratingLd != nil {
+					subItem["aggregateRating"] = ratingLd
 				}
 			} else {
 				subItem["@type"] = schemaType
@@ -878,10 +933,11 @@ func (w *Website) buildPageDetailJsonLd(viewData map[string]interface{}, webInfo
 		}
 	}
 
-	if setting.IncludeAuthor && setting.Author != "" {
-		pageLd["author"] = iris.Map{
-			"@type": "Person",
-			"name":  setting.Author,
+	// 单页/分类是 *model.Category，没有 user_id（作者只落在 archives 上），
+	// 这里只能走全站作者；但仍统一走同一个构造函数，避免两处规则各写一份。
+	if setting.IncludeAuthor {
+		if author := buildJsonLdAuthorNode(setting, nil); author != nil {
+			pageLd["author"] = author
 		}
 	}
 

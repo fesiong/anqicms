@@ -440,6 +440,9 @@ func (w *Website) InitModelData() {
 	// statistic_logs.spider_count 历史列宽 varchar(250)：AI 蜘蛛纳入默认识别后
 	// 蜘蛛种类翻倍，JSON 会超长导致统计写入失败，老库必须幂等加宽。
 	_ = w.ensureStatisticSpiderColumn()
+	// comments.rating 是评价评分字段（1-5，0=未评分）。老库没有这一列，
+	// 而 AutoMigrateDB 只在版本变化时跑，必须在这里幂等补一次。
+	_ = w.ensureCommentRatingColumn()
 	// 旧站升级不会建出 sms_codes / sms_logs / users.phone_country：
 	// AutoMigrateDB 只在 last_run_version != config.Version 时跑，跑过 3.8.4 的
 	// 站点不会再迁移。缺表发码报 1146、缺列注册报 1054，且会被错误出口归约成
@@ -666,6 +669,31 @@ func (w *Website) ensureStatisticSpiderColumn() error {
 		return err
 	}
 	log.Printf("statistic_logs.spider_count 列宽已从 %d 加宽到 1000\n", length)
+	return nil
+}
+
+// ensureCommentRatingColumn 幂等补 comments.rating 列（1-5，0=未评分）。
+// 结构化数据的评分改为只取真实评价分，缺这一列会让评价写入报 1054。
+func (w *Website) ensureCommentRatingColumn() error {
+	if w.DB == nil || !w.DB.Migrator().HasTable(&model.Comment{}) {
+		return nil
+	}
+	var count int64
+	if err := w.DB.Raw(
+		"SELECT COUNT(*) FROM information_schema.COLUMNS " +
+			"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'comments' AND COLUMN_NAME = 'rating'").
+		Row().Scan(&count); err != nil {
+		log.Println("检查 comments.rating 列失败：", err)
+		return err
+	}
+	if count > 0 {
+		return nil
+	}
+	if err := w.DB.Exec("ALTER TABLE `comments` ADD COLUMN `rating` tinyint(3) unsigned not null default 0").Error; err != nil {
+		log.Println("添加 comments.rating 列失败：", err)
+		return err
+	}
+	log.Println("comments.rating 列已补齐")
 	return nil
 }
 

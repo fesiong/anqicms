@@ -14,6 +14,7 @@ type Comment struct {
 	Email       string   `json:"email" gorm:"column:email;type:varchar(100) not null;default:''"`
 	Ip          string   `json:"ip" gorm:"column:ip;type:varchar(32) not null;default:''"`
 	VoteCount   int      `json:"vote_count" gorm:"column:vote_count;type:int(10) not null;default:0;index:idx_vote_count"`
+	Rating      int      `json:"rating" gorm:"column:rating;type:tinyint(3) unsigned not null;default:0"` // 评分 1-5，0=未评分
 	Content     string   `json:"content" gorm:"column:content;type:longtext default null"`
 	ParentId    uint     `json:"parent_id" gorm:"column:parent_id;type:int(10) unsigned not null;default:0;index:idx_parent_id"`
 	ToUid       uint     `json:"to_uid" gorm:"column:to_uid;type:int(10) unsigned not null;default:0;index:idx_to_uid"`
