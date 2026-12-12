@@ -76,3 +76,144 @@ func TestParseURL(t *testing.T) {
 		log.Println(parsed.Scheme, parsed.Host, parsed.Path, parsed.RawQuery)
 	}
 }
+
+// AI 蜘蛛必须在默认识别表里拥有独立名字，否则会落到 "other"，
+// 后台蜘蛛记录就看不到具体是哪家 AI 在抓取。
+func TestGetSpiderAICrawlers(t *testing.T) {
+	cases := []struct {
+		name string
+		ua   string
+		want string
+	}{
+		// 搜索引擎（防回归）
+		{"googlebot", "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)", "google"},
+		{"bingbot", "Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)", "bing"},
+		{"baiduspider", "Mozilla/5.0 (compatible; Baiduspider/2.0; +http://www.baidu.com/search/spider.html)", "baidu"},
+		// AI 蜘蛛
+		{"gptbot", "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; GPTBot/1.0; +https://openai.com/gptbot", "GPTBot"},
+		{"oai-searchbot", "Mozilla/5.0 compatible; OAI-SearchBot/1.0; +https://openai.com/searchbot", "GPTBot"},
+		{"chatgpt-user", "ChatGPT-User/1.0 (+https://openai.com/bot)", "GPTBot"},
+		{"claudebot", "ClaudeBot/1.0 (+https://www.anthropic.com/claudebot)", "ClaudeBot"},
+		{"anthropic-ai", "anthropic-ai/1.0", "ClaudeBot"},
+		{"claude-web", "Claude-Web/1.0 (+https://www.anthropic.com/claude)", "ClaudeBot"},
+		{"perplexitybot", "PerplexityBot/1.0 (+http://www.perplexity.ai/bot)", "PerplexityBot"},
+		{"perplexity-user", "Perplexity-User/1.0", "PerplexityBot"},
+		{"google-extended", "Mozilla/5.0 (compatible; Google-Extended/1.0)", "GoogleAI"},
+		{"applebot-extended", "Applebot-Extended/1.0", "AppleAI"},
+		{"meta-externalagent", "meta-externalagent/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/crawler)", "MetaAI"},
+		{"amazonbot", "Amazonbot/0.1 (+https://developer.amazon.com/support/amazonbot)", "Amazonbot"},
+		{"ccbot", "CCBot/2.0 (https://commoncrawl.org/faq/)", "CCBot"},
+		{"cohere-ai", "cohere-ai/1.0", "Cohere"},
+		{"youbot", "YouBot/1.0; +https://you.com/youbot", "YouBot"},
+		// 国内 AI 蜘蛛
+		{"doubaobot", "Mozilla/5.0 (compatible; Doubaobot/1.0; +https://www.doubao.com/bot)", "DoubaoBot"},
+		{"doubao-user", "Doubao-User/1.0 (+https://www.doubao.com/)", "DoubaoBot"},
+		{"deepseekbot", "Mozilla/5.0 (compatible; DeepSeekBot/1.0; +https://www.deepseek.com/bot)", "DeepSeekBot"},
+		{"deepseek-bot", "DeepSeek-Bot/1.0", "DeepSeekBot"},
+		{"deepseek-user", "DeepSeek-User/1.0", "DeepSeekBot"},
+		{"erniebot", "Mozilla/5.0 (compatible; ERNIEBot/1.0; +https://yiyan.baidu.com/bot)", "ERNIEBot"},
+		{"yiyanbot", "Mozilla/5.0 (compatible; YiyanBot/1.0; +https://yiyan.baidu.com)", "ERNIEBot"},
+		{"yuanbaobot", "YuanbaoBot/1.0 (+https://yuanbao.tencent.com/)", "YuanbaoBot"},
+		{"tencentaispider", "Mozilla/5.0 (compatible; TencentAIspider/1.0)", "YuanbaoBot"},
+		{"qwenbot", "Mozilla/5.0 (compatible; QwenBot/1.0)", "QwenBot"},
+		{"moonshotbot", "MoonshotBot/1.0 (+https://platform.moonshot.cn/)", "KimiBot"},
+		{"kimibot", "KimiBot/1.0", "KimiBot"},
+		{"kimi-user", "Kimi-User/1.0", "KimiBot"},
+		{"chatglm-spider", "Mozilla/5.0 (compatible; ChatGLM-Spider/1.0; +https://chatglm.cn/)", "ChatGLM"},
+		{"chatglm-spider-zhipu", "Mozilla/5.0 (compatible; ChatGLM-Spider/1.0; +https://zhipu.ai/spider)", "ChatGLM"},
+		// 线上 access.log 实况确认、旧规则漏网的蜘蛛（UA 原文已从日志抓取核对）
+		{"linkupbot", "linkupbot/1.0 (linkupbot for web indexing; https://linkup.so/bot; bot@linkup.so)", "LinkupBot"},
+		{"exasearchbot", "Mozilla/5.0 (compatible; exasearchbot/1.0; +https://crawler.exa.ai/)", "ExaBot"},
+		{"dataforseobot", "Mozilla/5.0 (compatible; dataforseobot/1.0; +https://dataforseo.com/dataforseo-bot)", "DataForSeoBot"},
+		{"elevenlabscrawler", "Mozilla/5.0 (compatible; elevenlabscrawler/1.0; +https://elevenlabs.io/docs/bots)", "ElevenLabs"},
+		{"duckassistbot", "duckassistbot/1.2; (+http://duckduckgo.com/duckassistbot.html)", "DuckAssist"},
+		{"bravebot", "Mozilla/5.0 applewebkit/537.36 (khtml, like gecko; compatible; bravebot/1.0; +https://search.brave.com/help/brave-search-crawler) chrome/w.x.y.z safari/537.36", "BraveBot"},
+		{"grokbot", "Mozilla/5.0 (compatible; grokbot/1.0; +https://x.ai/)", "GrokBot"},
+		{"oai-adsbot", "Mozilla/5.0 applewebkit/537.36 (khtml, like gecko); compatible; oai-adsbot/1.0; +https://openai.com/adsbot", "GPTBot"},
+		{"azureai-searchbot", "Mozilla/5.0 applewebkit/537.36 (khtml, like gecko); compatible; azureai-searchbot/1.0;", "AzureAI"},
+		// Anthropic/Kimi 的新 UA 不含 claudebot/kimibot 子串，必须单独登记
+		{"claude-searchbot", "Mozilla/5.0 applewebkit/537.36 (khtml, like gecko; compatible; claude-searchbot/1.0; +claudebot@anthropic.com)", "ClaudeBot"},
+		{"claude-searchbot-no-mail", "Mozilla/5.0 (compatible; claude-searchbot/1.0; +https://www.anthropic.com/)", "ClaudeBot"},
+		{"kimi-searchbot", "Mozilla/5.0 (compatible; kimi-searchbot/1.0; +https://kimi.ai/)", "KimiBot"},
+		// 传统百度搜索不能被 AI 规则抢走
+		{"baiduspider-unchanged", "Mozilla/5.0 (compatible; Baiduspider/2.0; +http://www.baidu.com/search/spider.html)", "baidu"},
+		// 兜底不能丢：未知 bot 仍是 other，普通浏览器不记录
+		{"unknown-bot", "SomeRandomBot/1.0", "other"},
+		{"browser", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := GetSpider(tc.ua); got != tc.want {
+				t.Fatalf("GetSpider(%q) = %q, want %q", tc.ua, got, tc.want)
+			}
+		})
+	}
+}
+
+// 反向对照：用不含 AI 规则的旧表，AI UA 必须落到 "other"。
+// 证明上一条测试的断言确实由新增规则决定，而不是 bot 兜底碰巧命中。
+func TestGetSpiderAICrawlersNegativeControl(t *testing.T) {
+	legacy := []NameVal{
+		{Name: "googlebot", Val: "google"},
+		{Name: "bingbot", Val: "bing"},
+		{Name: "baiduspider", Val: "baidu"},
+		{Name: "360spider", Val: "360"},
+		{Name: "yahoo!", Val: "yahoo"},
+		{Name: "sogou", Val: "sogou"},
+		{Name: "bytespider", Val: "byte"},
+		{Name: "yisouspider", Val: "yisou"},
+		{Name: "yandexbot", Val: "yandex"},
+		{Name: "spider", Val: "other"},
+		{Name: "bot", Val: "other"},
+	}
+	for _, tc := range []struct{ ua, newVal string }{
+		{"Mozilla/5.0 compatible; GPTBot/1.0", "GPTBot"},
+		{"ClaudeBot/1.0 (+https://www.anthropic.com/claudebot)", "ClaudeBot"},
+		{"PerplexityBot/1.0 (+http://www.perplexity.ai/bot)", "PerplexityBot"},
+		{"Mozilla/5.0 (compatible; Google-Extended/1.0)", "GoogleAI"},
+	} {
+		if got := resolveSpider(legacy, tc.ua); got == tc.newVal {
+			t.Fatalf("旧表下 %q 也命中 %q，反向对照无效", tc.ua, got)
+		}
+	}
+}
+
+// 蜘蛛种类每多一种，statistic_logs.spider_count 的 JSON 就多一个键。
+// 按每种 5 位计数估算，必须装得进 varchar(1000)，否则统计写入会直接失败。
+func TestSpiderNamesFitStatisticColumn(t *testing.T) {
+	seen := make(map[string]struct{})
+	total := 2 // {}
+	for _, v := range SpiderNames {
+		if _, ok := seen[v.Val]; ok {
+			continue
+		}
+		seen[v.Val] = struct{}{}
+		total += len(v.Val) + 2 + 1 + 5 + 1 // "val":99999,
+	}
+	if total > 1000 {
+		t.Fatalf("spider_count JSON 估算长度 %d 超过 varchar(1000)，%d 种蜘蛛装不下", total, len(seen))
+	}
+}
+
+// AI 规则必须排在通用 spider/bot 兜底之前，否则会被提前截获成 other。
+func TestAISpiderRulesBeforeGenericFallback(t *testing.T) {
+	fallback := -1
+	for i, v := range SpiderNames {
+		if v.Name == "bot" || v.Name == "spider" {
+			fallback = i
+			break
+		}
+	}
+	if fallback < 0 {
+		t.Fatal("SpiderNames 缺少通用 spider/bot 兜底规则")
+	}
+	aiCount := 0
+	for _, v := range SpiderNames[:fallback] {
+		if v.Val == "GPTBot" || v.Val == "ClaudeBot" || v.Val == "PerplexityBot" {
+			aiCount++
+		}
+	}
+	if aiCount < 3 {
+		t.Fatalf("通用兜底之前只有 %d 条 AI 规则，AI 蜘蛛会被归成 other", aiCount)
+	}
+}

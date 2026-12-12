@@ -437,6 +437,9 @@ func (w *Website) InitModelData() {
 	// sms_logs.template_id 历史列宽只有 varchar(64)，而 Twilio 的该槽承载整段
 	// 未渲染文案（英文文案普遍 > 64 字符），老库必须幂等加宽（R138）。
 	_ = w.ensureSmsLogTemplateColumn()
+	// statistic_logs.spider_count 历史列宽 varchar(250)：AI 蜘蛛纳入默认识别后
+	// 蜘蛛种类翻倍，JSON 会超长导致统计写入失败，老库必须幂等加宽。
+	_ = w.ensureStatisticSpiderColumn()
 	// 旧站升级不会建出 sms_codes / sms_logs / users.phone_country：
 	// AutoMigrateDB 只在 last_run_version != config.Version 时跑，跑过 3.8.4 的
 	// 站点不会再迁移。缺表发码报 1146、缺列注册报 1054，且会被错误出口归约成
@@ -637,6 +640,32 @@ func (w *Website) ensureSmsLogTemplateColumn() error {
 		return err
 	}
 	log.Printf("sms_logs.template_id 列宽已从 %d 加宽到 2000\n", length)
+	return nil
+}
+
+// ensureStatisticSpiderColumn 把 statistic_logs.spider_count 从 varchar(250) 幂等加宽到 1000。
+// AutoMigrateDB 只在 lastVersion != Version 时跑，已升级过的站点不会自动改列宽；
+// 不这里补一次，新增 AI 蜘蛛后 JSON 超长会直接写不进统计行。
+func (w *Website) ensureStatisticSpiderColumn() error {
+	if w.DB == nil || !w.DB.Migrator().HasTable(&model.StatisticLog{}) {
+		return nil
+	}
+	var length int64
+	if err := w.DB.Raw(
+		"SELECT COALESCE(CHARACTER_MAXIMUM_LENGTH, 0) FROM information_schema.COLUMNS " +
+			"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'statistic_logs' AND COLUMN_NAME = 'spider_count'").
+		Row().Scan(&length); err != nil {
+		log.Println("检查 statistic_logs.spider_count 列宽失败：", err)
+		return err
+	}
+	if length >= 1000 {
+		return nil
+	}
+	if err := w.DB.Exec("ALTER TABLE `statistic_logs` MODIFY COLUMN `spider_count` varchar(1000) default null").Error; err != nil {
+		log.Println("加宽 statistic_logs.spider_count 失败：", err)
+		return err
+	}
+	log.Printf("statistic_logs.spider_count 列宽已从 %d 加宽到 1000\n", length)
 	return nil
 }
 

@@ -6,10 +6,12 @@ import (
 )
 
 // StatisticLog * 每天浏览量
+// SpiderCount 列宽见 provider.ensureStatisticSpiderColumn：AI 蜘蛛纳入默认识别后
+// 种类翻倍，varchar(250) 装不下 JSON 会直接写入失败。
 type StatisticLog struct {
 	Id          uint        `json:"id" gorm:"column:id;type:int(10) unsigned not null AUTO_INCREMENT;primaryKey"`
 	CreatedTime int64       `json:"created_time" gorm:"column:created_time;type:bigint(20);unique"`
-	SpiderCount SpiderCount `json:"spider_count" gorm:"column:spider_count;type:varchar(250) default null"`
+	SpiderCount SpiderCount `json:"spider_count" gorm:"column:spider_count;type:varchar(1000) default null"`
 	VisitCount  VisitCount  `json:"visit_count" gorm:"column:visit_count;type:varchar(250) default null"`
 	ShopCount   ShopCount   `json:"shop_count" gorm:"column:shop_count;type:varchar(1000) default null"`
 }

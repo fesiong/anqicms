@@ -356,6 +356,9 @@ type NameVal struct {
 	Val  string
 }
 
+// SpiderNames 是默认蜘蛛识别表。AI 蜘蛛必须排在通用 spider/bot 兜底之前，
+// 否则会被兜底规则先截获成 "other"，后台蜘蛛记录看不到具体 AI 来源。
+// Val 会作为蜘蛛名写进日志与统计图表，保持简短且可辨识。
 var SpiderNames = []NameVal{
 	{Name: "googlebot", Val: "google"},
 	{Name: "bingbot", Val: "bing"},
@@ -366,6 +369,52 @@ var SpiderNames = []NameVal{
 	{Name: "bytespider", Val: "byte"},
 	{Name: "yisouspider", Val: "yisou"},
 	{Name: "yandexbot", Val: "yandex"},
+	// AI 蜘蛛：训练/索引与用户触发两类 UA 都归到同一品牌，便于后台按来源聚合。
+	{Name: "gptbot", Val: "GPTBot"},
+	{Name: "oai-searchbot", Val: "GPTBot"},
+	{Name: "oai-adsbot", Val: "GPTBot"},
+	{Name: "chatgpt-user", Val: "GPTBot"},
+	{Name: "claudebot", Val: "ClaudeBot"},
+	{Name: "claude-searchbot", Val: "ClaudeBot"},
+	{Name: "anthropic-ai", Val: "ClaudeBot"},
+	{Name: "claude-web", Val: "ClaudeBot"},
+	{Name: "perplexitybot", Val: "PerplexityBot"},
+	{Name: "perplexity-user", Val: "PerplexityBot"},
+	{Name: "google-extended", Val: "GoogleAI"},
+	{Name: "applebot-extended", Val: "AppleAI"},
+	{Name: "meta-externalagent", Val: "MetaAI"},
+	{Name: "amazonbot", Val: "Amazonbot"},
+	{Name: "ccbot", Val: "CCBot"},
+	{Name: "cohere-ai", Val: "Cohere"},
+	{Name: "youbot", Val: "YouBot"},
+	// 国内 AI 蜘蛛。豆包/DeepSeek/百度的 token 有 UA 自报与多家目录交叉印证；
+	// 元宝、通义、Kimi 部分 token 来自第三方目录，官方披露不稳定，仅用于日志归类，
+	// 匹配不到仍由末尾的 spider/bot 兜底为 other，不影响功能。
+	{Name: "doubaobot", Val: "DoubaoBot"},
+	{Name: "doubao-user", Val: "DoubaoBot"},
+	{Name: "deepseekbot", Val: "DeepSeekBot"},
+	{Name: "deepseek-bot", Val: "DeepSeekBot"},
+	{Name: "deepseek-user", Val: "DeepSeekBot"},
+	{Name: "erniebot", Val: "ERNIEBot"},
+	{Name: "yiyanbot", Val: "ERNIEBot"},
+	{Name: "yuanbaobot", Val: "YuanbaoBot"},
+	{Name: "tencentaispider", Val: "YuanbaoBot"},
+	{Name: "qwenbot", Val: "QwenBot"},
+	{Name: "moonshotbot", Val: "KimiBot"},
+	{Name: "kimibot", Val: "KimiBot"},
+	{Name: "kimi-user", Val: "KimiBot"},
+	{Name: "kimi-searchbot", Val: "KimiBot"},
+	{Name: "chatglm-spider", Val: "ChatGLM"},
+	// 线上 access.log 实况确认：这些 UA 不含上面任一品牌的旧 token，
+	// 旧规则下全部落 other。token 与展示名均按日志里抓到的 UA 原文登记。
+	{Name: "linkupbot", Val: "LinkupBot"},
+	{Name: "exasearchbot", Val: "ExaBot"},
+	{Name: "dataforseobot", Val: "DataForSeoBot"},
+	{Name: "elevenlabscrawler", Val: "ElevenLabs"},
+	{Name: "duckassistbot", Val: "DuckAssist"},
+	{Name: "bravebot", Val: "BraveBot"},
+	{Name: "grokbot", Val: "GrokBot"},
+	{Name: "azureai-searchbot", Val: "AzureAI"},
 	{Name: "spider", Val: "other"},
 	{Name: "bot", Val: "other"},
 }
@@ -384,16 +433,21 @@ var DeviceNames = []NameVal{
 	{Name: "bot", Val: "spider"},
 }
 
-func GetSpider(ua string) string {
+// resolveSpider 按给定规则表识别 UA。抽出来是为了让测试能用旧规则表做反向对照。
+func resolveSpider(names []NameVal, ua string) string {
 	ua = strings.ToLower(ua)
 	//获取蜘蛛
-	for _, v := range SpiderNames {
+	for _, v := range names {
 		if strings.Contains(ua, v.Name) {
 			return v.Val
 		}
 	}
 
 	return ""
+}
+
+func GetSpider(ua string) string {
+	return resolveSpider(SpiderNames, ua)
 }
 
 func GetDevice(ua string) string {
