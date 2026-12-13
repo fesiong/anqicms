@@ -612,6 +612,7 @@ func (w *Website) GetArchiveExtra(moduleId uint, id int64, loadCache bool) map[s
 					FollowLevel: v.FollowLevel,
 					Type:        v.Type,
 					FieldName:   v.FieldName,
+					SchemaRole:  v.SchemaRole,
 				}
 			}
 		}

@@ -211,6 +211,7 @@ func (w *Website) SaveUserInfo(req *request.UserRequest) (*model.User, error) {
 	library.Assign(&user.FirstName, req.FirstName, req.UpdateAll)
 	library.Assign(&user.LastName, req.LastName, req.UpdateAll)
 	library.Assign(&user.Introduce, req.Introduce, req.UpdateAll)
+	library.Assign(&user.JobTitle, req.JobTitle, req.UpdateAll)
 	library.Assign(&user.Phone, req.Phone, req.UpdateAll)
 	library.Assign(&user.Email, req.Email, req.UpdateAll)
 	library.Assign(&user.InviteCode, req.InviteCode, req.UpdateAll)
@@ -1197,6 +1198,9 @@ func (w *Website) UpdateUserInfo(userId uint, req *request.UserRequest) error {
 	}
 	if req.Introduce != nil {
 		user.Introduce = *req.Introduce
+	}
+	if req.JobTitle != nil {
+		user.JobTitle = *req.JobTitle
 	}
 	if user.GroupId == 0 {
 		user.GroupId = w.PluginUser.DefaultGroupId

@@ -383,6 +383,11 @@ const UserForm: React.FC<UserFormProps> = (props) => {
         name="introduce"
         label={intl.formatMessage({ id: 'plugin.user.introduce' })}
       />
+      <ProFormText
+        name="job_title"
+        label={intl.formatMessage({ id: 'plugin.user.job-title' })}
+        extra={intl.formatMessage({ id: 'plugin.user.job-title.description' })}
+      />
       <ProFormRadio.Group
         name="is_retailer"
         label={intl.formatMessage({ id: 'plugin.user.is-retailer' })}

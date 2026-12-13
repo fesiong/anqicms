@@ -65,6 +65,10 @@ type CustomField struct {
 	IsSystem    bool        `json:"is_system,omitempty"`  // 是否系统字段
 	IsFilter    bool        `json:"is_filter,omitempty"`  // 是否支持筛选
 	FollowLevel bool        `json:"follow_level"`         // 是否跟随文档的阅读 level（文档扩展字段使用）
+	// SchemaRole 标记该字段在结构化数据里的用途：property|faq|howto_steps，空=普通字段。
+	// 类型必须匹配（property 为标量、faq 为 texts、howto_steps 为 timeline），
+	// 不匹配时读取侧直接忽略，避免配错还静默输出错误节点。
+	SchemaRole string `json:"schema_role,omitempty"`
 	Content     string      `json:"content,omitempty"`    // 自动默认内容/radio|select|checkbox 的选项配置
 	Items       []string    `json:"-"`                    // radio|select|checkbox 的选项配置解析值
 }
@@ -441,6 +445,7 @@ type PluginJsonLdConfig struct {
 	IncludeAuthor         bool             `json:"include_author"`          // 是否包含作者
 	Author                string           `json:"author"`                  // 作者
 	AuthorUrl             string           `json:"author_url"`              // 作者url
+	AuthorJobTitle        string           `json:"author_job_title"`        // 作者职务（全站兜底；文章有真实作者时用 users.job_title）
 	IncludeBreadcrumb     bool             `json:"include_breadcrumb"`      // 是否包含面包屑导航
 	IncludeComments       bool             `json:"include_comments"`        // 是否包含评论, 商品页面包含review
 	Module                []DataSchemaType `json:"module"`                  // 各个模型定义的结构化数据类型

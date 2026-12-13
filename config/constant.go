@@ -33,6 +33,20 @@ const (
 	CustomFieldTypeTimeline = "timeline"
 )
 
+// 自定义字段在结构化数据（JSON-LD）里的用途标记，对应 config.CustomField.SchemaRole。
+//
+// 只标记「字段 → schema 语义」这一层映射，不新增数据表：
+//   - property：标量字段（text/number/select 等）→ additionalProperty
+//   - faq：texts 字段，条目的 key=问题、value=答案 → FAQPage
+//   - howto_steps：timeline 字段，顶层 items → HowTo.step
+//
+// 类型不匹配的标记在读取时一律忽略（fail closed），不让配错静默产出错误节点。
+const (
+	SchemaRoleProperty   = "property"
+	SchemaRoleFaq        = "faq"
+	SchemaRoleHowToSteps = "howto_steps"
+)
+
 const (
 	CategoryTypeArchive = 1
 	CategoryTypePage    = 3

@@ -4,6 +4,7 @@ import {
   ModalForm,
   ProColumns,
   ProFormRadio,
+  ProFormSelect,
   ProFormText,
   ProFormTextArea,
   ProTable,
@@ -449,6 +450,7 @@ const ModuleForm: React.FC<ModuleFormProps> = (props) => {
                       required: false,
                       follow_level: false,
                       is_filter: false,
+                      schema_role: '',
                     });
                     setEditVisible(true);
                   }}
@@ -492,6 +494,7 @@ const ModuleForm: React.FC<ModuleFormProps> = (props) => {
                       required: false,
                       follow_level: false,
                       is_filter: false,
+                      schema_role: '',
                     });
                     setEditVisible(true);
                   }}
@@ -676,6 +679,39 @@ const ModuleForm: React.FC<ModuleFormProps> = (props) => {
             ]}
             extra={intl.formatMessage({
               id: 'content.module.field.isfilter.description',
+            })}
+          />
+          <ProFormSelect
+            name="schema_role"
+            label={intl.formatMessage({ id: 'content.module.field.schema-role' })}
+            options={[
+              {
+                label: intl.formatMessage({
+                  id: 'content.module.field.schema-role.none',
+                }),
+                value: '',
+              },
+              {
+                label: intl.formatMessage({
+                  id: 'content.module.field.schema-role.property',
+                }),
+                value: 'property',
+              },
+              {
+                label: intl.formatMessage({
+                  id: 'content.module.field.schema-role.faq',
+                }),
+                value: 'faq',
+              },
+              {
+                label: intl.formatMessage({
+                  id: 'content.module.field.schema-role.howto',
+                }),
+                value: 'howto_steps',
+              },
+            ]}
+            extra={intl.formatMessage({
+              id: 'content.module.field.schema-role.description',
             })}
           />
           <ProFormTextArea

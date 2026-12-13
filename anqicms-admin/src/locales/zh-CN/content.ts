@@ -467,6 +467,17 @@ export default {
   'content.module.field.isfilter.no': '否',
   'content.module.field.isfilter.description':
     '只有字段类型是单选、多选、下拉类型并且不是跟随文档阅读等级的时候，才有效',
+  'content.module.field.schema-role': '结构化数据用途',
+  'content.module.field.schema-role.none': '不使用',
+  'content.module.field.schema-role.property': '属性（additionalProperty）',
+  'content.module.field.schema-role.faq': '常见问题（FAQPage）',
+  'content.module.field.schema-role.howto': '操作步骤（HowTo）',
+  'content.module.field.schema-role.description':
+    '属性：文本/数字/下拉等标量字段，输出为 PropertyValue；常见问题：仅 texts 字段，条目的键=问题、值=答案；操作步骤：仅 timeline 字段，顶层条目作为步骤。类型不匹配的标记会被忽略。',
+  'content.module.field.schema-role.faq.hint':
+    '键填问题、值填答案；答案为空的行不会输出到结构化数据。',
+  'content.module.field.schema-role.faq.question': '问题',
+  'content.module.field.schema-role.faq.answer': '答案',
   'content.module.field.default.description':
     '如果是：单选、多选、下拉的多个值，一行一个。文本列表内的单选/多选/下拉条目同样使用这里的可选项。',
   'content.module.delete.confirm': '确定要删除选中的模型吗？',

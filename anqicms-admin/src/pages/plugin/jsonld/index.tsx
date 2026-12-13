@@ -655,6 +655,15 @@ const Pluginjsonld: React.FC<any> = () => {
                               id: 'plugin.jsonld.author-url',
                             })}
                           />
+                          <ProFormText
+                            name="author_job_title"
+                            label={intl.formatMessage({
+                              id: 'plugin.jsonld.author-job-title',
+                            })}
+                            extra={intl.formatMessage({
+                              id: 'plugin.jsonld.author-job-title.description',
+                            })}
+                          />
                         </>
                       )}
                       <ProFormCheckbox name="include_breadcrumb">

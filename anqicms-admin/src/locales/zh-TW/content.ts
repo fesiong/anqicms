@@ -467,6 +467,17 @@ export default {
   'content.module.field.isfilter.no': '否',
   'content.module.field.isfilter.description':
     '只有欄位類型是單選、多選、下拉類型並且不是跟隨文件閱讀等級的時候，才有效',
+  'content.module.field.schema-role': '結構化資料用途',
+  'content.module.field.schema-role.none': '不使用',
+  'content.module.field.schema-role.property': '屬性（additionalProperty）',
+  'content.module.field.schema-role.faq': '常見問題（FAQPage）',
+  'content.module.field.schema-role.howto': '操作步驟（HowTo）',
+  'content.module.field.schema-role.description':
+    '屬性：文字/數字/下拉等純量欄位，輸出為 PropertyValue；常見問題：僅 texts 欄位，條目的鍵=問題、值=答案；操作步驟：僅 timeline 欄位，頂層條目作為步驟。類型不匹配的標記會被忽略。',
+  'content.module.field.schema-role.faq.hint':
+    '鍵填問題、值填答案；答案為空的行不會輸出到結構化資料。',
+  'content.module.field.schema-role.faq.question': '問題',
+  'content.module.field.schema-role.faq.answer': '答案',
   'content.module.field.default.description':
     '如果是：單選、多選、下拉的多個值，一行一個。文字列表內的單選/多選/下拉條目同樣使用這裡的可選項。',
   'content.module.delete.confirm': '確定要刪除選取的模型嗎？',

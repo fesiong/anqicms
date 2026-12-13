@@ -29,6 +29,7 @@ type UserRequest struct {
 	Birthday     *int64  `json:"birthday"`        // 生日（时间戳）
 	AvatarURL    *string `json:"avatar_url"`      // 用户头像地址
 	Introduce    *string `json:"introduce"`       // 用户简介
+	JobTitle     *string `json:"job_title"`       // 用户职务（结构化数据 author.jobTitle 用）
 	Phone        *string `json:"phone"`           // 手机号
 	PhoneCountry *string `json:"phone_country"`   // 手机区号，未传不改（否则编辑资料会静默重置成 86）
 	Email        *string `json:"email"`           // 邮箱

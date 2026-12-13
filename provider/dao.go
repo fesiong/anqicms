@@ -443,6 +443,9 @@ func (w *Website) InitModelData() {
 	// comments.rating 是评价评分字段（1-5，0=未评分）。老库没有这一列，
 	// 而 AutoMigrateDB 只在版本变化时跑，必须在这里幂等补一次。
 	_ = w.ensureCommentRatingColumn()
+	// users.job_title 是结构化数据的作者职务。老库没有这一列，而 AutoMigrateDB
+	// 只在版本变化时跑，必须在这里幂等补一次，否则作者资质永远读不到。
+	_ = w.ensureUserJobTitleColumn()
 	// 旧站升级不会建出 sms_codes / sms_logs / users.phone_country：
 	// AutoMigrateDB 只在 last_run_version != config.Version 时跑，跑过 3.8.4 的
 	// 站点不会再迁移。缺表发码报 1146、缺列注册报 1054，且会被错误出口归约成
@@ -697,6 +700,33 @@ func (w *Website) ensureCommentRatingColumn() error {
 	return nil
 }
 
+// ensureUserJobTitleColumn 幂等补 users.job_title 列（作者职务）。
+//
+// 结构化数据的 author.jobTitle 优先取真实用户，取不到才回落全站
+// PluginJsonLdConfig.AuthorJobTitle。缺列时用户写入会报 1054。
+func (w *Website) ensureUserJobTitleColumn() error {
+	if w.DB == nil || !w.DB.Migrator().HasTable(&model.User{}) {
+		return nil
+	}
+	var count int64
+	if err := w.DB.Raw(
+		"SELECT COUNT(*) FROM information_schema.COLUMNS " +
+			"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'job_title'").
+		Row().Scan(&count); err != nil {
+		log.Println("检查 users.job_title 列失败：", err)
+		return err
+	}
+	if count > 0 {
+		return nil
+	}
+	if err := w.DB.Exec("ALTER TABLE `users` ADD COLUMN `job_title` varchar(64) not null default ''").Error; err != nil {
+		log.Println("添加 users.job_title 列失败：", err)
+		return err
+	}
+	log.Println("users.job_title 列已补齐")
+	return nil
+}
+
 func getTableEngine(db *gorm.DB, tableName string) (string, error) {
 	var tableStatus = make(map[string]interface{})
 	db.Raw(fmt.Sprintf("SHOW TABLE STATUS LIKE '%s'", tableName)).Scan(&tableStatus)
@@ -705,7 +735,6 @@ func getTableEngine(db *gorm.DB, tableName string) (string, error) {
 	}
 	return "", errors.New("not found engine")
 }
-
 func getColumns(db *gorm.DB, dst interface{}) ([]string, error) {
 	columnsTypes, err := db.Migrator().ColumnTypes(dst)
 	if err != nil {

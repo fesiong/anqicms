@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -85,10 +86,8 @@ func (w *Website) GetJsonLd(ctx iris.Context) string {
 	case "pageDetail":
 		jsonLdList = append(jsonLdList, w.buildPageDetailJsonLd(viewData, webInfo)...)
 	}
-	// faqs
-	if faqs, ok := viewData["faqs"].([]*model.Archive); ok && len(faqs) > 0 {
-		jsonLdList = append(jsonLdList, w.buildFaqJsonLd(faqs, webInfo))
-	}
+	// FAQPage 不再从模板标签的 faqs 列表生成：改为读取 schema_role=faq 的
+	// texts 自定义字段，由各页面构建器自己追加，避免同页出现两个 FAQPage。
 
 	if len(jsonLdList) > 0 {
 		var buf []byte
@@ -358,13 +357,7 @@ func (w *Website) buildArchiveDetailJsonLd(viewData map[string]interface{}, webI
 	}
 
 	if schemaType == "" {
-		// 产品判定走 modules.kind，不再硬编码 id==2：
-		// 判错的后果是 Product 结构化数据静默退化成 Article（搜索里没有价格/库存）。
-		if w.IsProductModule(archive.ModuleId) {
-			schemaType = "Product"
-		} else {
-			schemaType = "Article"
-		}
+		schemaType = w.defaultDetailSchemaType(archive)
 	}
 
 	webPage := iris.Map{
@@ -391,10 +384,38 @@ func (w *Website) buildArchiveDetailJsonLd(viewData map[string]interface{}, webI
 		jsonLdList = append(jsonLdList, w.buildOrganizationJsonLd())
 	}
 
-	detailLd := w.buildDetailJsonLd(schemaType, archive, webInfo, category, viewData)
-	jsonLdList = append(jsonLdList, detailLd, webPage)
+	// 属性（认证/MOQ/材质…）与问答都来自 schema_role 标记的自定义字段。
+	// 没有标记的站点在这里拿到 nil，不产生额外查询。
+	extra := w.jsonLdArchiveExtra(archive)
+
+	detailLd := w.buildDetailJsonLd(schemaType, archive, webInfo, category, viewData, extra)
+	if detailLd == nil {
+		// 该类型必须有自己的数据源（HowTo 步骤 / FAQPage 问答 / Recipe…），
+		// 数据不足时不输出只有 name 的空壳，回落文章/商品，保证页面仍有主实体。
+		schemaType = w.defaultDetailSchemaType(archive)
+		webPage["mainEntity"] = iris.Map{"@id": webInfo.CanonicalUrl + "#" + schemaType}
+		detailLd = w.buildDetailJsonLd(schemaType, archive, webInfo, category, viewData, extra)
+	}
+	if detailLd != nil {
+		jsonLdList = append(jsonLdList, detailLd)
+	}
+	jsonLdList = append(jsonLdList, webPage)
+
+	// FAQ 是页面上的问答块，独立成节点，不抢占主实体类型。
+	if faqLd := buildFaqPageJsonLd(jsonLdFaqItems(extra), webInfo); faqLd != nil {
+		jsonLdList = append(jsonLdList, faqLd)
+	}
 
 	return jsonLdList
+}
+
+// defaultDetailSchemaType 返回详情页的默认主实体类型。
+// 产品判定走 modules.kind，不硬编码 id==2：判错会让 Product 静默退化成 Article。
+func (w *Website) defaultDetailSchemaType(archive *model.Archive) string {
+	if w.IsProductModule(archive.ModuleId) {
+		return "Product"
+	}
+	return "Article"
 }
 
 // buildJsonLdAuthorNode 组装 author 节点。
@@ -414,6 +435,17 @@ func buildJsonLdAuthorNode(setting *config.PluginJsonLdConfig, user *model.User)
 			if user.AvatarURL != "" {
 				author["image"] = user.AvatarURL
 			}
+			// 真人作者带自己的主页与简介，比只给一个名字更能支撑 E-E-A-T；
+			// 这些列可能为空（老数据），空就不输出。
+			if user.Link != "" {
+				author["url"] = user.Link
+			}
+			if user.JobTitle != "" {
+				author["jobTitle"] = user.JobTitle
+			}
+			if user.Introduce != "" {
+				author["description"] = user.Introduce
+			}
 			return author
 		}
 	}
@@ -423,6 +455,9 @@ func buildJsonLdAuthorNode(setting *config.PluginJsonLdConfig, user *model.User)
 	author := iris.Map{"@type": "Person", "name": setting.Author}
 	if setting.AuthorUrl != "" {
 		author["url"] = setting.AuthorUrl
+	}
+	if setting.AuthorJobTitle != "" {
+		author["jobTitle"] = setting.AuthorJobTitle
 	}
 
 	return author
@@ -438,15 +473,19 @@ func (w *Website) getJsonLdAuthorUser(userId uint) *model.User {
 		return nil
 	}
 	var user model.User
-	if err := w.DB.Select("id", "user_name", "real_name", "avatar_url").
+	// job_title / introduce 用于作者资质，url_token 用于作者主页链接。
+	if err := w.DB.Select("id", "user_name", "real_name", "avatar_url", "introduce", "job_title", "url_token").
 		Where("`id` = ?", userId).Take(&user).Error; err != nil {
 		return nil
+	}
+	if user.UrlToken != "" && w.System != nil {
+		user.Link = w.GetUrl(PatternPeople, &user, 0)
 	}
 
 	return &user
 }
 
-func (w *Website) buildDetailJsonLd(schemaType string, archive *model.Archive, webInfo *response.WebInfo, category *model.Category, viewData map[string]any) iris.Map {
+func (w *Website) buildDetailJsonLd(schemaType string, archive *model.Archive, webInfo *response.WebInfo, category *model.Category, viewData map[string]any, extra map[string]*config.CustomField) iris.Map {
 	setting := w.GetJsonLdSetting()
 
 	jsonLd := iris.Map{
@@ -533,12 +572,23 @@ func (w *Website) buildDetailJsonLd(schemaType string, archive *model.Archive, w
 			}
 		}
 
+	case "HowTo", "FAQPage", "Recipe", "Course", "Event", "Person", "Place":
+		// 这些类型必须有专属数据（步骤/问答/配方/课程…）。当前 FAQ 由独立节点
+		// 输出、HowTo 待接入；没有数据就返回 nil，由调用方回落，绝不输出空壳。
+		return nil
+
 	default:
 		if schemaType == "Article" || strings.HasSuffix(schemaType, "Article") || schemaType == "BlogPosting" || schemaType == "NewsArticle" {
 			jsonLd["headline"] = archive.Title
 		} else {
 			jsonLd["name"] = archive.Title
 		}
+	}
+
+	// 认证/MOQ/材质这类属性来自 schema_role=property 的自定义字段，
+	// 统一输出成 PropertyValue，避免为每个行业加表列。
+	if props := buildJsonLdPropertyValues(extra); len(props) > 0 {
+		jsonLd["additionalProperty"] = props
 	}
 
 	if archive.Description != "" {
@@ -695,6 +745,13 @@ func (w *Website) buildListPageJsonLd(viewData map[string]interface{}, webInfo *
 	}
 
 	jsonLdList = append(jsonLdList, listLd)
+
+	// 分类页/模型页上的问答块：数据来自该分类模型 schema_role=faq 的 texts 字段。
+	if category != nil {
+		if faqLd := buildFaqPageJsonLd(w.jsonLdCategoryFaqItems(category), webInfo); faqLd != nil {
+			jsonLdList = append(jsonLdList, faqLd)
+		}
+	}
 
 	return jsonLdList
 }
@@ -950,7 +1007,16 @@ func (w *Website) buildPageDetailJsonLd(viewData map[string]interface{}, webInfo
 		"@id":   webInfo.CanonicalUrl,
 	}
 
+	// 单页/分类页的属性与问答同样来自模型的 category_fields（值在 categories.extra）。
+	if props := w.jsonLdCategoryPropertyValues(page); len(props) > 0 {
+		pageLd["additionalProperty"] = props
+	}
+
 	jsonLdList = append(jsonLdList, pageLd)
+
+	if faqLd := buildFaqPageJsonLd(w.jsonLdCategoryFaqItems(page), webInfo); faqLd != nil {
+		jsonLdList = append(jsonLdList, faqLd)
+	}
 
 	return jsonLdList
 }
@@ -1016,29 +1082,226 @@ func (w *Website) buildCrumbs(viewData map[string]interface{}, webInfo *response
 	return crumbs
 }
 
-func (w *Website) buildFaqJsonLd(faqs []*model.Archive, webInfo *response.WebInfo) iris.Map {
-	if len(faqs) == 0 {
+// jsonLdFaqItem 是 FAQPage 的一条问答。
+// 来源固定为 schema_role=faq 的 texts 字段：条目 key=问题、value（多值取展示文本）=答案。
+type jsonLdFaqItem struct {
+	Question string
+	Answer   string
+}
+
+// jsonLdArchiveExtra 只在模型声明了 schema_role 时才读自定义字段。
+// GetArchiveExtra 是一次带 60s 缓存的模块表查询，没配结构化数据的站点不该付这笔开销。
+func (w *Website) jsonLdArchiveExtra(archive *model.Archive) map[string]*config.CustomField {
+	if archive == nil {
 		return nil
 	}
-
-	faqPage := iris.Map{
-		"@type":      "FAQPage",
-		"@id":        webInfo.CanonicalUrl + "#faq",
-		"mainEntity": make([]interface{}, 0, len(faqs)),
+	module := w.GetModuleFromCache(archive.ModuleId)
+	if module == nil || len(module.Fields) == 0 {
+		return nil
 	}
+	for i := range module.Fields {
+		if jsonLdNormalizeSchemaRole(&module.Fields[i]) != "" {
+			return w.GetArchiveExtra(archive.ModuleId, archive.Id, true)
+		}
+	}
+	return nil
+}
 
-	for _, faq := range faqs {
-		question := iris.Map{
+// jsonLdNormalizeSchemaRole 校验 schema_role 与字段类型是否匹配，不匹配返回空串。
+// fail closed：配错（例如把 image 标成 property）不会静默产出错误节点。
+func jsonLdNormalizeSchemaRole(field *config.CustomField) string {
+	if field == nil {
+		return ""
+	}
+	switch role := strings.ToLower(strings.TrimSpace(field.SchemaRole)); role {
+	case config.SchemaRoleProperty:
+		switch field.Type {
+		case config.CustomFieldTypeText, config.CustomFieldTypeTextarea, config.CustomFieldTypeNumber,
+			config.CustomFieldTypeRadio, config.CustomFieldTypeSelect, config.CustomFieldTypeDate,
+			config.CustomFieldTypeTime, config.CustomFieldTypeDatetime, config.CustomFieldTypeColor,
+			config.CustomFieldTypeFile:
+			return role
+		}
+	case config.SchemaRoleFaq:
+		if field.Type == config.CustomFieldTypeTexts {
+			return role
+		}
+	case config.SchemaRoleHowToSteps:
+		if field.Type == config.CustomFieldTypeTimeline {
+			return role
+		}
+	}
+	return ""
+}
+
+// jsonLdScalarText 把标量字段值转成字符串。空值、0、复合类型（图片/时间线/texts）
+// 一律不输出，避免给没填的字段产出 PropertyValue。
+func jsonLdScalarText(v interface{}) (string, bool) {
+	switch t := v.(type) {
+	case string:
+		t = strings.TrimSpace(t)
+		return t, t != ""
+	case []byte:
+		s := strings.TrimSpace(string(t))
+		return s, s != ""
+	case int:
+		return strconv.Itoa(t), t != 0
+	case int32:
+		return strconv.FormatInt(int64(t), 10), t != 0
+	case int64:
+		return strconv.FormatInt(t, 10), t != 0
+	case uint:
+		return strconv.FormatUint(uint64(t), 10), t != 0
+	case uint64:
+		return strconv.FormatUint(t, 10), t != 0
+	case float32:
+		if t == 0 {
+			return "", false
+		}
+		return strconv.FormatFloat(float64(t), 'f', -1, 32), true
+	case float64:
+		if t == 0 {
+			return "", false
+		}
+		return strconv.FormatFloat(t, 'f', -1, 64), true
+	}
+	return "", false
+}
+
+// buildJsonLdPropertyValues 从 archive 自定义字段（已带字段定义与值）生成 additionalProperty。
+func buildJsonLdPropertyValues(extra map[string]*config.CustomField) []iris.Map {
+	if len(extra) == 0 {
+		return nil
+	}
+	defs := make([]*config.CustomField, 0, len(extra))
+	for _, field := range extra {
+		defs = append(defs, field)
+	}
+	// 固定顺序，输出稳定（也便于测试断言）。
+	sort.Slice(defs, func(i, j int) bool { return defs[i].FieldName < defs[j].FieldName })
+
+	return buildJsonLdPropertyValuesFromFields(defs, func(field *config.CustomField) interface{} {
+		return field.Value
+	})
+}
+
+func buildJsonLdPropertyValuesFromFields(defs []*config.CustomField, get func(*config.CustomField) interface{}) []iris.Map {
+	props := make([]iris.Map, 0, len(defs))
+	for _, field := range defs {
+		if jsonLdNormalizeSchemaRole(field) != config.SchemaRoleProperty {
+			continue
+		}
+		value, ok := jsonLdScalarText(get(field))
+		if !ok {
+			continue
+		}
+		name := strings.TrimSpace(field.Name)
+		if name == "" {
+			name = field.FieldName
+		}
+		if name == "" {
+			continue
+		}
+		props = append(props, iris.Map{
+			"@type": "PropertyValue",
+			"name":  name,
+			"value": value,
+		})
+	}
+	if len(props) == 0 {
+		return nil
+	}
+	return props
+}
+
+// jsonLdFaqItems 从 archive 自定义字段里取 schema_role=faq 的 texts 条目。
+func jsonLdFaqItems(extra map[string]*config.CustomField) []jsonLdFaqItem {
+	if len(extra) == 0 {
+		return nil
+	}
+	defs := make([]*config.CustomField, 0, len(extra))
+	for _, field := range extra {
+		defs = append(defs, field)
+	}
+	sort.Slice(defs, func(i, j int) bool { return defs[i].FieldName < defs[j].FieldName })
+
+	return jsonLdFaqItemsFromFields(defs, func(field *config.CustomField) interface{} {
+		return field.Value
+	})
+}
+
+func jsonLdFaqItemsFromFields(defs []*config.CustomField, get func(*config.CustomField) interface{}) []jsonLdFaqItem {
+	var items []jsonLdFaqItem
+	for _, field := range defs {
+		if jsonLdNormalizeSchemaRole(field) != config.SchemaRoleFaq {
+			continue
+		}
+		for _, entry := range ParseCustomFieldTexts(get(field)) {
+			question := strings.TrimSpace(entry.Key)
+			answer := strings.TrimSpace(entry.DisplayText())
+			// 问题或答案为空都不构成一条 FAQ：空答案输出出去等于给机器一张空白卡片。
+			if question == "" || answer == "" {
+				continue
+			}
+			items = append(items, jsonLdFaqItem{Question: question, Answer: answer})
+		}
+	}
+	return items
+}
+
+func buildFaqPageJsonLd(items []jsonLdFaqItem, webInfo *response.WebInfo) iris.Map {
+	if len(items) == 0 || webInfo == nil {
+		return nil
+	}
+	questions := make([]interface{}, 0, len(items))
+	for _, item := range items {
+		questions = append(questions, iris.Map{
 			"@type": "Question",
-			"name":  faq.Title,
+			"name":  item.Question,
 			"acceptedAnswer": iris.Map{
 				"@type": "Answer",
-				"text":  faq.Description,
+				"text":  item.Answer,
 			},
-		}
-
-		faqPage["mainEntity"] = append(faqPage["mainEntity"].([]interface{}), question)
+		})
 	}
 
-	return faqPage
+	return iris.Map{
+		"@type":      "FAQPage",
+		"@id":        webInfo.CanonicalUrl + "#faq",
+		"mainEntity": questions,
+	}
+}
+
+// jsonLdCategoryFields 取分类/单页所属模型里声明了结构化数据用途的字段定义。
+// 分类自定义字段的值存在 categories.extra，读取不需要额外查询。
+func (w *Website) jsonLdCategoryFields(category *model.Category) []*config.CustomField {
+	if category == nil {
+		return nil
+	}
+	module := w.GetModuleFromCache(category.ModuleId)
+	if module == nil || len(module.CategoryFields) == 0 {
+		return nil
+	}
+	defs := make([]*config.CustomField, 0, len(module.CategoryFields))
+	for i := range module.CategoryFields {
+		if jsonLdNormalizeSchemaRole(&module.CategoryFields[i]) != "" {
+			defs = append(defs, &module.CategoryFields[i])
+		}
+	}
+	sort.Slice(defs, func(i, j int) bool { return defs[i].FieldName < defs[j].FieldName })
+	return defs
+}
+
+func (w *Website) jsonLdCategoryPropertyValues(category *model.Category) []iris.Map {
+	defs := w.jsonLdCategoryFields(category)
+	return buildJsonLdPropertyValuesFromFields(defs, func(field *config.CustomField) interface{} {
+		return category.Extra[field.FieldName]
+	})
+}
+
+func (w *Website) jsonLdCategoryFaqItems(category *model.Category) []jsonLdFaqItem {
+	defs := w.jsonLdCategoryFields(category)
+	return jsonLdFaqItemsFromFields(defs, func(field *config.CustomField) interface{} {
+		return category.Extra[field.FieldName]
+	})
 }

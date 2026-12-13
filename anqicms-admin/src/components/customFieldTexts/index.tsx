@@ -422,14 +422,29 @@ const CustomFieldTextsEditor: React.FC<CustomFieldTextsEditorProps> = (props) =>
 
   return (
     <ProFormText label={label}>
+      {field?.schema_role === 'faq' && (
+        <div style={{ marginBottom: 8, color: '#888', fontSize: 12 }}>
+          {intl.formatMessage({ id: 'content.module.field.schema-role.faq.hint' })}
+        </div>
+      )}
       <div className="text-groups">
         <div className="text-group">
-          <div className="text-key">Key</div>
+          <div className="text-key">
+            {field?.schema_role === 'faq'
+              ? intl.formatMessage({
+                  id: 'content.module.field.schema-role.faq.question',
+                })
+              : 'Key'}
+          </div>
           <div className="text-type">
             {intl.formatMessage({ id: 'content.param.item-type' })}
           </div>
           <div className="text-value">
-            {intl.formatMessage({ id: 'content.param.item-value' })}
+            {field?.schema_role === 'faq'
+              ? intl.formatMessage({
+                  id: 'content.module.field.schema-role.faq.answer',
+                })
+              : intl.formatMessage({ id: 'content.param.item-value' })}
           </div>
           <div className="text-action" />
         </div>

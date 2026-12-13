@@ -29,6 +29,7 @@ type User struct {
 	Birthday      int64  `json:"birthday" gorm:"column:birthday;type:bigint(20);default:0"` // 生日
 	AvatarURL     string `json:"avatar_url" gorm:"column:avatar_url;type:varchar(255) not null;default:''"`
 	Introduce     string `json:"introduce" gorm:"column:introduce;type:varchar(1000) not null;default:''"` // 介绍
+	JobTitle      string `json:"job_title" gorm:"column:job_title;type:varchar(64) not null;default:''"`   // 职务，用于结构化数据作者资质
 	Email         string `json:"email" gorm:"column:email;type:varchar(100) not null;default:'';index:idx_email"`
 	EmailVerified bool   `json:"email_verified" gorm:"column:email_verified;type:tinyint(1) not null;default:0"`
 	Phone         string `json:"phone" gorm:"column:phone;type:varchar(20) not null;default:'';index"`
