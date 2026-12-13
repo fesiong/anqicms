@@ -3,6 +3,7 @@ import {
   ActionType,
   ModalForm,
   ProColumns,
+  ProFormDependency,
   ProFormRadio,
   ProFormSelect,
   ProFormText,
@@ -710,10 +711,27 @@ const ModuleForm: React.FC<ModuleFormProps> = (props) => {
                 value: 'howto_steps',
               },
             ]}
-            extra={intl.formatMessage({
-              id: 'content.module.field.schema-role.description',
-            })}
           />
+          <ProFormDependency name={['schema_role']}>
+            {({ schema_role }) => (
+              <div
+                style={{
+                  marginTop: -8,
+                  marginBottom: 16,
+                  color: 'rgba(0, 0, 0, 0.45)',
+                  fontSize: 12,
+                  lineHeight: '20px',
+                }}
+              >
+                {intl.formatMessage({
+                  id:
+                    schema_role === 'howto_steps'
+                      ? 'content.module.field.schema-role.howto.hint'
+                      : 'content.module.field.schema-role.description',
+                })}
+              </div>
+            )}
+          </ProFormDependency>
           <ProFormTextArea
             label={intl.formatMessage({ id: 'content.param.default' })}
             name="content"

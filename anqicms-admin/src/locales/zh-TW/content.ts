@@ -476,6 +476,8 @@ export default {
     '屬性：文字/數字/下拉等純量欄位，輸出為 PropertyValue；常見問題：僅 texts 欄位，條目的鍵=問題、值=答案；操作步驟：僅 timeline 欄位，頂層條目作為步驟。類型不匹配的標記會被忽略。',
   'content.module.field.schema-role.faq.hint':
     '鍵填問題、值填答案；答案為空的行不會輸出到結構化資料。',
+  'content.module.field.schema-role.howto.hint':
+    '步驟在文章的時間軸欄位裡逐項填寫：標題=步驟名，內容=說明，圖片取第一張。',
   'content.module.field.schema-role.faq.question': '問題',
   'content.module.field.schema-role.faq.answer': '答案',
   'content.module.field.default.description':

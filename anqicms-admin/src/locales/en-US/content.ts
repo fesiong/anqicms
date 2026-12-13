@@ -448,6 +448,8 @@ export default {
   'content.module.field.schema-role.description': 'Property: scalar fields (text/number/select) output as PropertyValue. FAQ: texts fields only, key = question, value = answer. Steps: timeline fields only, top-level items become steps. A role that does not match the field type is ignored.',
   'content.module.field.schema-role.faq.hint':
     'Key = question, value = answer. Rows with an empty answer are not emitted.',
+  'content.module.field.schema-role.howto.hint':
+    'Fill the timeline field on the post: title = step name, content = description; the first image is used.',
   'content.module.field.schema-role.faq.question': 'Question',
   'content.module.field.schema-role.faq.answer': 'Answer',
   'content.module.field.default.description': 'For radio, checkbox or dropdown fields, list one value per line. Checkbox/radio/dropdown items inside a text list also take their options from here.',

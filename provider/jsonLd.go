@@ -11,6 +11,7 @@ import (
 
 	"github.com/kataras/iris/v12"
 	"kandaoni.com/anqicms/config"
+	"kandaoni.com/anqicms/library"
 	"kandaoni.com/anqicms/model"
 	"kandaoni.com/anqicms/response"
 )
@@ -572,10 +573,22 @@ func (w *Website) buildDetailJsonLd(schemaType string, archive *model.Archive, w
 			}
 		}
 
-	case "HowTo", "FAQPage", "Recipe", "Course", "Event", "Person", "Place":
-		// 这些类型必须有专属数据（步骤/问答/配方/课程…）。当前 FAQ 由独立节点
-		// 输出、HowTo 待接入；没有数据就返回 nil，由调用方回落，绝不输出空壳。
+	case "FAQPage", "Recipe", "Course", "Event", "Person", "Place":
+		// 这些类型必须有专属数据（问答/配方/课程…）。当前 FAQ 由独立节点输出、
+		// 其余类型没有数据源；没有数据就返回 nil，由调用方回落，绝不输出空壳。
 		return nil
+
+	case "HowTo":
+		// 步骤来自 schema_role=howto_steps 的 timeline 自定义字段（模型字段，
+		// 值随 GetArchiveExtra 一起来）。没标记、类型不对、或没填步骤 → 回落。
+		steps := buildJsonLdHowToStepsFromFields(jsonLdSortedExtraFields(extra), func(field *config.CustomField) interface{} {
+			return field.Value
+		})
+		if len(steps) == 0 {
+			return nil
+		}
+		jsonLd["name"] = archive.Title
+		jsonLd["step"] = steps
 
 	default:
 		if schemaType == "Article" || strings.HasSuffix(schemaType, "Article") || schemaType == "BlogPosting" || schemaType == "NewsArticle" {
@@ -902,11 +915,30 @@ func (w *Website) buildPageDetailJsonLd(viewData map[string]interface{}, webInfo
 		schemaType = "ContactPage"
 	}
 
+	// 单页/分类的步骤与问答同样来自模型的 category_fields（值在 categories.extra，
+	// 读取不需要额外查询）。配了必须有专属数据的类型却拿不到数据时回落 WebPage，
+	// 不能输出只有 name/url 的空壳 HowTo/FAQPage。
+	pageFaqs := w.jsonLdCategoryFaqItems(page)
+	pageSteps := buildJsonLdHowToStepsFromFields(w.jsonLdCategoryFields(page), func(field *config.CustomField) interface{} {
+		return page.Extra[field.FieldName]
+	})
+	hasOwnPageData := false
+	if schemaType == "HowTo" {
+		hasOwnPageData = len(pageSteps) > 0
+	} else if schemaType == "FAQPage" {
+		hasOwnPageData = len(pageFaqs) > 0
+	}
+	schemaType = jsonLdPageSchemaTypeOrFallback(schemaType, hasOwnPageData)
+
 	pageLd := iris.Map{
 		// "@context": "https://schema.org",
 		"@type": schemaType,
 		"name":  page.Title,
 		"url":   webInfo.CanonicalUrl,
+	}
+
+	if schemaType == "HowTo" && len(pageSteps) > 0 {
+		pageLd["step"] = pageSteps
 	}
 
 	if page.Description != "" {
@@ -1014,7 +1046,7 @@ func (w *Website) buildPageDetailJsonLd(viewData map[string]interface{}, webInfo
 
 	jsonLdList = append(jsonLdList, pageLd)
 
-	if faqLd := buildFaqPageJsonLd(w.jsonLdCategoryFaqItems(page), webInfo); faqLd != nil {
+	if faqLd := buildFaqPageJsonLd(pageFaqs, webInfo); faqLd != nil {
 		jsonLdList = append(jsonLdList, faqLd)
 	}
 
@@ -1170,17 +1202,7 @@ func jsonLdScalarText(v interface{}) (string, bool) {
 
 // buildJsonLdPropertyValues 从 archive 自定义字段（已带字段定义与值）生成 additionalProperty。
 func buildJsonLdPropertyValues(extra map[string]*config.CustomField) []iris.Map {
-	if len(extra) == 0 {
-		return nil
-	}
-	defs := make([]*config.CustomField, 0, len(extra))
-	for _, field := range extra {
-		defs = append(defs, field)
-	}
-	// 固定顺序，输出稳定（也便于测试断言）。
-	sort.Slice(defs, func(i, j int) bool { return defs[i].FieldName < defs[j].FieldName })
-
-	return buildJsonLdPropertyValuesFromFields(defs, func(field *config.CustomField) interface{} {
+	return buildJsonLdPropertyValuesFromFields(jsonLdSortedExtraFields(extra), func(field *config.CustomField) interface{} {
 		return field.Value
 	})
 }
@@ -1216,6 +1238,16 @@ func buildJsonLdPropertyValuesFromFields(defs []*config.CustomField, get func(*c
 
 // jsonLdFaqItems 从 archive 自定义字段里取 schema_role=faq 的 texts 条目。
 func jsonLdFaqItems(extra map[string]*config.CustomField) []jsonLdFaqItem {
+	return jsonLdFaqItemsFromFields(jsonLdSortedExtraFields(extra), func(field *config.CustomField) interface{} {
+		return field.Value
+	})
+}
+
+// jsonLdSortedExtraFields 把 extra 收敛成按 field_name 排序的切片。
+//
+// map 遍历顺序随机，同一页面两次渲染可能产出不同的 additionalProperty / 步骤
+// 顺序；排序后输出只取决于字段名，既稳定也便于测试断言。nil 字段排在最后。
+func jsonLdSortedExtraFields(extra map[string]*config.CustomField) []*config.CustomField {
 	if len(extra) == 0 {
 		return nil
 	}
@@ -1223,11 +1255,159 @@ func jsonLdFaqItems(extra map[string]*config.CustomField) []jsonLdFaqItem {
 	for _, field := range extra {
 		defs = append(defs, field)
 	}
-	sort.Slice(defs, func(i, j int) bool { return defs[i].FieldName < defs[j].FieldName })
-
-	return jsonLdFaqItemsFromFields(defs, func(field *config.CustomField) interface{} {
-		return field.Value
+	sort.Slice(defs, func(i, j int) bool {
+		if defs[i] == nil {
+			return false
+		}
+		if defs[j] == nil {
+			return true
+		}
+		return defs[i].FieldName < defs[j].FieldName
 	})
+	return defs
+}
+
+// jsonLdTimelineValue 兼容 timeline 值的三种形态：
+//   - config.TimelineField / *config.TimelineField：archive extra（GetArchiveExtra 解析后）；
+//   - string：库里存的原始 JSON；
+//   - map：categories.extra 这类整体 JSON 反序列化出来的通用 map。
+func jsonLdTimelineValue(v interface{}) (config.TimelineField, bool) {
+	switch t := v.(type) {
+	case config.TimelineField:
+		return t, true
+	case *config.TimelineField:
+		if t != nil {
+			return *t, true
+		}
+	case string:
+		if strings.TrimSpace(t) == "" {
+			return config.TimelineField{}, false
+		}
+		var out config.TimelineField
+		if json.Unmarshal([]byte(t), &out) == nil {
+			return out, true
+		}
+	case map[string]interface{}:
+		if raw, err := json.Marshal(t); err == nil {
+			var out config.TimelineField
+			if json.Unmarshal(raw, &out) == nil {
+				return out, true
+			}
+		}
+	}
+	return config.TimelineField{}, false
+}
+
+// jsonLdPlainText 把编辑器 HTML 变成 JSON-LD 用的纯文本：去标签、空白归一。
+func jsonLdPlainText(src string) string {
+	return strings.Join(strings.Fields(library.StripTags(src)), " ")
+}
+
+func jsonLdTruncateRunes(s string, limit int) string {
+	r := []rune(s)
+	if len(r) <= limit {
+		return s
+	}
+	return strings.TrimSpace(string(r[:limit]))
+}
+
+// jsonLdAbsoluteURL 只放行绝对地址：timeline 里的图片可能是后台存的相对路径，
+// 输出到结构化数据里就是坏 URL，宁可不给。
+func jsonLdAbsoluteURL(raw string) string {
+	u := strings.TrimSpace(raw)
+	if strings.HasPrefix(u, "http://") || strings.HasPrefix(u, "https://") || strings.HasPrefix(u, "//") {
+		return u
+	}
+	return ""
+}
+
+const jsonLdHowToNameLimit = 60
+
+// jsonLdTimelineSteps 把 timeline 映射成 HowTo.step。
+//
+// 映射规则刻意最小：title → name、content → text、images[0] → image。
+// status 是「已完成/进行中」的自由文本、extra 可能含内部标识，都不是 schema 字段，
+// 输出出去等于编造语义。顶层没有 items 但根节点有内容时折成单步。
+func jsonLdTimelineSteps(timeline config.TimelineField) []iris.Map {
+	items := timeline.Items
+	if len(items) == 0 {
+		if strings.TrimSpace(timeline.Title) == "" && strings.TrimSpace(timeline.Content) == "" {
+			return nil
+		}
+		items = []config.TimelineField{timeline}
+	}
+
+	steps := make([]iris.Map, 0, len(items))
+	for _, item := range items {
+		text := jsonLdPlainText(item.Content)
+		name := strings.TrimSpace(item.Title)
+		if name == "" {
+			// 标题留空、只写了正文时用正文兜底；两条都空则不是一步操作，跳过。
+			name = jsonLdTruncateRunes(text, jsonLdHowToNameLimit)
+		}
+		if name == "" {
+			continue
+		}
+		step := iris.Map{
+			"@type": "HowToStep",
+			"name":  name,
+		}
+		if text != "" {
+			step["text"] = text
+		}
+		if len(item.Images) > 0 {
+			if image := jsonLdAbsoluteURL(item.Images[0]); image != "" {
+				step["image"] = image
+			}
+		}
+		steps = append(steps, step)
+	}
+	if len(steps) == 0 {
+		return nil
+	}
+	return steps
+}
+
+// buildJsonLdHowToStepsFromFields 从按 field_name 排序的字段定义里取 howto_steps。
+//
+// 只取第一个有数据的标记字段：同一模型出现两个 howto_steps 时，行为必须是确定的，
+// 不能随 map 遍历顺序在「制作步骤 / 发展历程」之间漂移。
+func buildJsonLdHowToStepsFromFields(defs []*config.CustomField, get func(*config.CustomField) interface{}) []iris.Map {
+	if get == nil {
+		return nil
+	}
+	for _, field := range defs {
+		if jsonLdNormalizeSchemaRole(field) != config.SchemaRoleHowToSteps {
+			continue
+		}
+		timeline, ok := jsonLdTimelineValue(get(field))
+		if !ok {
+			continue
+		}
+		if steps := jsonLdTimelineSteps(timeline); len(steps) > 0 {
+			return steps
+		}
+	}
+	return nil
+}
+
+// jsonLdTypeNeedsOwnData 列出「拿不到专属数据就不能输出」的类型。
+// 配了这些类型却只剩 name/url 的节点就是空壳：机器读到 @type=HowTo 却没有 step，
+// 只会得到一个错误信号，不如回落成 WebPage/Article。
+func jsonLdTypeNeedsOwnData(schemaType string) bool {
+	switch schemaType {
+	case "HowTo", "FAQPage", "Recipe", "Course", "Event", "Person", "Place", "Product":
+		return true
+	}
+	return false
+}
+
+// jsonLdPageSchemaTypeOrFallback 决策单页/分类的主实体 @type。
+func jsonLdPageSchemaTypeOrFallback(schemaType string, hasOwnData bool) string {
+	if jsonLdTypeNeedsOwnData(schemaType) && !hasOwnData {
+		return "WebPage"
+	}
+	return schemaType
 }
 
 func jsonLdFaqItemsFromFields(defs []*config.CustomField, get func(*config.CustomField) interface{}) []jsonLdFaqItem {

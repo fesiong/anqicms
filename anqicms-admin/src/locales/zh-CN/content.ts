@@ -476,6 +476,8 @@ export default {
     '属性：文本/数字/下拉等标量字段，输出为 PropertyValue；常见问题：仅 texts 字段，条目的键=问题、值=答案；操作步骤：仅 timeline 字段，顶层条目作为步骤。类型不匹配的标记会被忽略。',
   'content.module.field.schema-role.faq.hint':
     '键填问题、值填答案；答案为空的行不会输出到结构化数据。',
+  'content.module.field.schema-role.howto.hint':
+    '步骤在文章的时间线字段里逐项填写：标题=步骤名，内容=说明，图片取第一张。',
   'content.module.field.schema-role.faq.question': '问题',
   'content.module.field.schema-role.faq.answer': '答案',
   'content.module.field.default.description':
