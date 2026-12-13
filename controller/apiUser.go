@@ -590,6 +590,11 @@ func ApiUpdateUserDetail(ctx iris.Context) {
 		v := strings.TrimSpace(*req.Introduce)
 		req.Introduce = &v
 	}
+	// 职务（job_title）会作为 author.jobTitle 进结构化数据，是 E-E-A-T 的资质信号，
+	// 只能由后台「用户管理」设置。这里不透传：否则任何登录用户都能把自己写成
+	// 「首席专家 / 主任医师」，批量生产虚假资质且不会报错。
+	// UpdateUserInfo 是 PATCH 语义，置 nil = 不改库，后台设置的值不会被这次保存冲掉。
+	req.JobTitle = nil
 	userId := ctx.Values().GetUintDefault("userId", 0)
 
 	err := currentSite.UpdateUserInfo(userId, &req)

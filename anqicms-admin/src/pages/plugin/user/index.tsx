@@ -83,6 +83,14 @@ const PluginUser: React.FC = () => {
       dataIndex: 'user_name',
     },
     {
+      // 职务只在后台设置，是结构化数据 author.jobTitle 的来源，列表里要能一眼核对。
+      title: intl.formatMessage({ id: 'plugin.user.job-title' }),
+      dataIndex: 'job_title',
+      hideInSearch: true,
+      ellipsis: true,
+      width: 120,
+    },
+    {
       title: intl.formatMessage({ id: 'plugin.user.phone' }),
       dataIndex: 'phone',
     },

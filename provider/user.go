@@ -204,6 +204,11 @@ func (w *Website) SaveUserInfo(req *request.UserRequest) (*model.User, error) {
 	// 指针字段的归一：nil 表示调用方没提这个字段，保持库里原值；
 	// UpdateAll（表单全量提交）时才把「没提」当成「清空」。
 	// 不能再用 `req.X != ""` / `req.X > 0` 判断——那会把「显式传空/传 0」也当成没传。
+	// job_title 会原样进 JSON-LD 的 author.jobTitle，先裁掉表单带来的首尾空格。
+	if req.JobTitle != nil {
+		v := strings.TrimSpace(*req.JobTitle)
+		req.JobTitle = &v
+	}
 	if req.UpdateAll || req.UserName != "" {
 		user.UserName = req.UserName
 	}
@@ -1200,7 +1205,7 @@ func (w *Website) UpdateUserInfo(userId uint, req *request.UserRequest) error {
 		user.Introduce = *req.Introduce
 	}
 	if req.JobTitle != nil {
-		user.JobTitle = *req.JobTitle
+		user.JobTitle = strings.TrimSpace(*req.JobTitle)
 	}
 	if user.GroupId == 0 {
 		user.GroupId = w.PluginUser.DefaultGroupId
