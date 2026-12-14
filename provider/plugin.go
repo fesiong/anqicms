@@ -252,22 +252,36 @@ func (w *Website) GetRobots() string {
 	return string(robots)
 }
 
+// maxRobotsTxtBytes 是 robots.txt 的解析上限。RFC 9309 §2.2.1 要求爬虫
+// 「SHOULD parse at least 500 kibibytes」，超过这个体积的部分各家实现不保证读取。
+//
+// 与 llms.txt 不同，这里选择「超限拒绝保存」而不是截断：robots 是逐行指令，
+// 截掉尾部可能让某条 Disallow 变成半句或整条消失，等于静默改了抓取策略（G-01）。
+const maxRobotsTxtBytes = 500 * 1024
+
 func (w *Website) SaveRobots(robots string) error {
 	robotsPath := w.PublicPath + "robots.txt"
 
-	robotsFile, err := os.OpenFile(robotsPath, os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0666)
-	if err != nil {
-		return err
-	}
-
-	defer robotsFile.Close()
-
-	_, err = robotsFile.WriteString(robots)
-	if err != nil {
+	if err := w.saveRobotsFile(robots, maxRobotsTxtBytes); err != nil {
 		return err
 	}
 	// 上传到静态服务器
 	_ = w.SyncHtmlCacheToStorage(robotsPath, "robots.txt")
 
 	return nil
+}
+
+// saveRobotsFile 只负责写本地文件：原子替换 + 体积校验。
+//
+// 拆出来是为了让这两件事能单独测，不必构造带存储配置和 I18n 的完整站点。
+func (w *Website) saveRobotsFile(robots string, limit int) error {
+	robotsPath := w.PublicPath + "robots.txt"
+
+	if len(robots) > limit {
+		return fmt.Errorf("robots.txt 内容 %d 字节，超过 %d 字节上限，未写入（原文件保持不变）", len(robots), limit)
+	}
+
+	// 原实现 os.OpenFile(O_TRUNC) 直写：写一半失败会把线上 robots.txt 截成半截，
+	// 而它直接决定所有爬虫的放行规则。
+	return writeFileAtomic(robotsPath, []byte(robots))
 }
