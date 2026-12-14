@@ -1,8 +1,11 @@
 package provider
 
 import (
+	"bytes"
 	"fmt"
+	"log"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -11,6 +14,117 @@ import (
 	"kandaoni.com/anqicms/library"
 	"kandaoni.com/anqicms/model"
 )
+
+// llmsTxtBudgetBytes 是 llms.txt 的体积上限。
+//
+// 依据 Q/SWKJ 001—2026《生成式引擎优化（GEO）企业网站建设规范》G-11「机器导读文件」：
+// 「体积宜不超过 10 KB」；且 G-11 属 G-01/G-03/G-06/G-11 四项否决项之一。
+// 超限部分模型侧读不到，等于没写，所以按行边界裁掉并在尾部留提示。
+const llmsTxtBudgetBytes = 10 * 1024
+
+// llmsTxtTruncatedMarker 是裁剪后的收尾提示。预算先扣掉它的长度，
+// 保证「正文 + 提示」整体仍不越界。
+const llmsTxtTruncatedMarker = "\n> 索引已达 10KB 上限，其余条目省略；完整内容见 llms-full.txt\n"
+
+// atomicFile 先写同目录临时文件，成功后 rename 覆盖目标。
+//
+// 原实现直接 os.Create(目标)：中途 return 或进程崩溃会把线上 llms.txt 截成半截，
+// 而这是对外公开文件，半截状态会一直留到下一次构建才被修好。
+type atomicFile struct {
+	file *os.File
+	path string
+	tmp  string
+}
+
+func createAtomicFile(path string) (*atomicFile, error) {
+	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".tmp-")
+	if err != nil {
+		return nil, err
+	}
+	// CreateTemp 固定 0600。llms.txt 由 Web 服务器直接对外提供，
+	// 不改权限会出现「本机能读、线上 403」。
+	if err := tmp.Chmod(0o644); err != nil {
+		_ = tmp.Close()
+		_ = os.Remove(tmp.Name())
+		return nil, err
+	}
+	return &atomicFile{file: tmp, path: path, tmp: tmp.Name()}, nil
+}
+
+func (a *atomicFile) WriteString(s string) (int, error) {
+	return a.file.WriteString(s)
+}
+
+// Commit 落盘并替换目标文件；失败时目标文件保持原样。
+func (a *atomicFile) Commit() error {
+	if err := a.file.Sync(); err != nil {
+		return err
+	}
+	if err := a.file.Close(); err != nil {
+		return err
+	}
+	return os.Rename(a.tmp, a.path)
+}
+
+// Discard 放弃写入并删除临时文件。Commit 成功之后不要再调用。
+func (a *atomicFile) Discard() {
+	_ = a.file.Close()
+	_ = os.Remove(a.tmp)
+}
+
+func writeFileAtomic(path string, data []byte) error {
+	f, err := createAtomicFile(path)
+	if err != nil {
+		return err
+	}
+	if _, err := f.WriteString(string(data)); err != nil {
+		f.Discard()
+		return err
+	}
+	if err := f.Commit(); err != nil {
+		f.Discard()
+		return err
+	}
+	return nil
+}
+
+// llmsTrimToBudget 把 llms.txt 正文裁到预算内：只在整行边界切（切点必为 ASCII 换行，
+// 不会截断多字节字符），收尾提示整体保留。返回裁剪后的内容与被省略的字节数。
+func llmsTrimToBudget(content string, budget int) (string, int) {
+	if len(content) <= budget {
+		return content, 0
+	}
+	keep := budget - len(llmsTxtTruncatedMarker)
+	if keep < 0 {
+		keep = 0
+	}
+	cut := content[:keep]
+	if i := strings.LastIndexByte(cut, '\n'); i >= 0 {
+		cut = cut[:i+1]
+	} else {
+		cut = ""
+	}
+	cut = llmsTrimDanglingHeadings(cut)
+	return cut + llmsTxtTruncatedMarker, len(content) - len(cut)
+}
+
+// llmsTrimDanglingHeadings 去掉尾部空行与没有条目的分组标题，
+// 避免裁剪后留下一行孤零零的 "## 分类名"。
+func llmsTrimDanglingHeadings(s string) string {
+	lines := strings.Split(s, "\n")
+	for len(lines) > 0 {
+		last := lines[len(lines)-1]
+		if last == "" || strings.HasPrefix(last, "## ") {
+			lines = lines[:len(lines)-1]
+			continue
+		}
+		break
+	}
+	if len(lines) == 0 {
+		return ""
+	}
+	return strings.Join(lines, "\n") + "\n"
+}
 
 type LLMsBuildStatus struct {
 	Status  int    `json:"status"`  // 0 = 未开始，1 = 进行中，2 = 已完成，-1 = 失败
@@ -325,27 +439,32 @@ func (w *Website) llmsBuildFile(status *LLMsBuildStatus) error {
 	// 设置总进度
 	status.setTotal(totalCount)
 
-	// 开始生成文件
-	file, err := os.Create(filePath)
+	// 开始生成文件。
+	// llms.txt 是小文件（≤10KB），先在内存里生成，再裁剪、整份原子替换；
+	// llms-full.txt 可能有几十 MB，仍流式写临时文件。
+	var txt bytes.Buffer
+
+	fullFile, err := createAtomicFile(fullFilePath)
 	if err != nil {
 		return err
 	}
-	defer file.Close()
-	// 准备生成 fullFilePath
-	fullFile, err := os.Create(fullFilePath)
-	if err != nil {
-		return err
-	}
-	defer fullFile.Close()
+	// 只有 Commit 成功才允许临时文件留下；任何提前 return 都清掉，
+	// 目标文件保持上一次的完整版本。
+	committed := false
+	defer func() {
+		if !committed {
+			fullFile.Discard()
+		}
+	}()
 
 	// 写入标题
 	if w.PluginLLMs.LLMSTitle != "" {
-		_, err = file.WriteString("# " + w.PluginLLMs.LLMSTitle + "\n\n")
+		_, err = txt.WriteString("# " + w.PluginLLMs.LLMSTitle + "\n\n")
 		if err != nil {
 			return err
 		}
 	} else {
-		_, err = file.WriteString("# " + w.System.SiteName + "\n\n")
+		_, err = txt.WriteString("# " + w.System.SiteName + "\n\n")
 		if err != nil {
 			return err
 		}
@@ -353,12 +472,12 @@ func (w *Website) llmsBuildFile(status *LLMsBuildStatus) error {
 
 	// 写入描述
 	if w.PluginLLMs.LLMSDescrption != "" {
-		_, err = file.WriteString("> " + w.PluginLLMs.LLMSDescrption + "\n\n")
+		_, err = txt.WriteString("> " + w.PluginLLMs.LLMSDescrption + "\n\n")
 		if err != nil {
 			return err
 		}
 	} else {
-		_, err = file.WriteString("> " + w.Index.SeoDescription + "\n\n")
+		_, err = txt.WriteString("> " + w.Index.SeoDescription + "\n\n")
 		if err != nil {
 			return err
 		}
@@ -366,18 +485,18 @@ func (w *Website) llmsBuildFile(status *LLMsBuildStatus) error {
 
 	// 写入额外描述
 	if w.PluginLLMs.LLMSAfterDescription != "" {
-		_, err = file.WriteString("> " + w.PluginLLMs.LLMSAfterDescription + "\n\n")
+		_, err = txt.WriteString("> " + w.PluginLLMs.LLMSAfterDescription + "\n\n")
 		if err != nil {
 			return err
 		}
 	}
 
 	// 写入 fullFilePath
-	file.WriteString("## Full Content Export\n\n")
-	file.WriteString("- **URL**: " + fullFileUrl + "\n\n")
+	txt.WriteString("## Full Content Export\n\n")
+	txt.WriteString("- **URL**: " + fullFileUrl + "\n\n")
 
 	// 先生成 page
-	file.WriteString("## Page\n\n")
+	txt.WriteString("## Page\n\n")
 	for _, job := range jobs {
 		if !job.isPage {
 			continue
@@ -391,7 +510,7 @@ func (w *Website) llmsBuildFile(status *LLMsBuildStatus) error {
 			description := library.ParseDescription(pageCategory.Description, maxWords)
 			tmpData += ": " + description
 		}
-		_, err = file.WriteString(tmpData + "\n")
+		_, err = txt.WriteString(tmpData + "\n")
 		if err != nil {
 			return err
 		}
@@ -414,7 +533,7 @@ func (w *Website) llmsBuildFile(status *LLMsBuildStatus) error {
 			return err
 		}
 	}
-	file.WriteString("\n")
+	txt.WriteString("\n")
 
 	// 获取所有模块（排除项已在 llmsBuildJobs 里过滤，这里只按模块分组输出）
 	modules := w.GetCacheModules()
@@ -426,14 +545,14 @@ func (w *Website) llmsBuildFile(status *LLMsBuildStatus) error {
 			category := job.category
 			status.step()
 			// 写入分类链接
-			file.WriteString("## " + category.Title + "\n\n")
+			txt.WriteString("## " + category.Title + "\n\n")
 			link := w.GetUrl("category", category, 0)
 			tmpData := "[" + category.Title + "](" + link + ")"
 			if category.Description != "" {
 				description := library.ParseDescription(category.Description, maxWords)
 				tmpData += " " + description
 			}
-			_, err = file.WriteString(tmpData + "\n\n")
+			_, err = txt.WriteString(tmpData + "\n\n")
 			if err != nil {
 				return err
 			}
@@ -452,7 +571,7 @@ func (w *Website) llmsBuildFile(status *LLMsBuildStatus) error {
 					description := library.ParseDescription(archive.Description, maxWords)
 					tmpData += ": " + description
 				}
-				_, err = file.WriteString(tmpData + "\n")
+				_, err = txt.WriteString(tmpData + "\n")
 				if err != nil {
 					return err
 				}
@@ -500,16 +619,33 @@ func (w *Website) llmsBuildFile(status *LLMsBuildStatus) error {
 					}
 				}
 			}
-			file.WriteString("\n")
+			txt.WriteString("\n")
 		}
 	}
 
 	// 写入结尾描述
 	if w.PluginLLMs.LLMSEndDescription != "" {
-		_, err = file.WriteString("> " + w.PluginLLMs.LLMSEndDescription + "\n")
+		_, err = txt.WriteString("> " + w.PluginLLMs.LLMSEndDescription + "\n")
 		if err != nil {
 			return err
 		}
+	}
+
+	// 按预算裁剪索引。超限时只丢尾部条目（页面在前、分类在后），
+	// 并留下指向 llms-full.txt 的提示，不让文件悄悄变成半截。
+	content, dropped := llmsTrimToBudget(txt.String(), llmsTxtBudgetBytes)
+	if dropped > 0 {
+		log.Printf("llms.txt 超出 %d 字节预算，按行边界裁掉 %d 字节；完整内容见 llms-full.txt\n",
+			llmsTxtBudgetBytes, dropped)
+	}
+
+	// 先提交 full 再提交索引：索引里指向 llms-full.txt，顺序反了会出现短暂死链。
+	if err := fullFile.Commit(); err != nil {
+		return err
+	}
+	committed = true
+	if err := writeFileAtomic(filePath, []byte(content)); err != nil {
+		return err
 	}
 
 	// 更新配置信息
