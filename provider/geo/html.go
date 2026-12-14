@@ -233,6 +233,72 @@ func ParsePage(f Fetched) *PageInfo {
 	return info
 }
 
+// ParseHTML 解析一段正文 HTML（编辑器里的文章片段），复用整页的抽取逻辑。
+//
+// 显式包一层 <article>：文章片段通常没有 article/main，ParsePage 会退回到
+// body 再剔除 nav/header/footer。包一层能保证「剔除导航区」的规则对片段同样生效，
+// 否则编辑器带进来的页头页脚会把事实密度、问句标题这些指标整体拉偏。
+func ParseHTML(html string) *PageInfo {
+	body := "<!doctype html><html><body><article>" + html + "</article></body></html>"
+	return ParsePage(Fetched{
+		URL:         "about:blank",
+		StatusCode:  200,
+		ContentType: "text/html",
+		Body:        []byte(body),
+	})
+}
+
+// ContentLead 是一节小标题与其后的首个段落。
+type ContentLead struct {
+	Heading string
+	Lead    string
+}
+
+// ContentOutline 是文章的「导语 + 各 H2 首段」结构。
+//
+// 单独抽这个而不是从 PageInfo.H2/Paragraphs 拼：那两份数组各自存在，
+// 但**丢失了先后顺序**，无法回答「这个 H2 下面的第一段是什么」——
+// 而「H2 下首段是不是背景铺陈」正是发布检查要看的东西。
+type ContentOutline struct {
+	Lead     string        // 第一个 H2 之前的首个段落（没有就是空）
+	Sections []ContentLead // 每个 H2 及其后首个段落
+}
+
+// ParseOutline 按文档顺序抽 H2 与紧随其后的段落。
+//
+// 跳过不足 10 字的段落：那通常是图注、编者按或空段落，
+// 拿它判断「首段是否背景铺陈」会把正常文章误报。
+func ParseOutline(html string) ContentOutline {
+	var out ContentOutline
+	doc, err := goquery.NewDocumentFromReader(strings.NewReader(html))
+	if err != nil {
+		return out
+	}
+	doc.Find("h2, p").Each(func(_ int, s *goquery.Selection) {
+		text := normalizeText(s.Text())
+		if goquery.NodeName(s) == "h2" {
+			if text != "" {
+				out.Sections = append(out.Sections, ContentLead{Heading: text})
+			}
+			return
+		}
+		if len([]rune(text)) < 10 {
+			return
+		}
+		if len(out.Sections) == 0 {
+			if out.Lead == "" {
+				out.Lead = text
+			}
+			return
+		}
+		last := &out.Sections[len(out.Sections)-1]
+		if last.Lead == "" {
+			last.Lead = text
+		}
+	})
+	return out
+}
+
 func extractAuthorText(doc *goquery.Document) string {
 	selectors := []string{
 		"[rel=author]", ".author", ".article-author", "[class*=author]",

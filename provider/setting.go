@@ -276,42 +276,9 @@ func (w *Website) compileSensitiveWords() {
 		return
 	}
 
-	var fixedPatterns []string
-	var replacements = make(map[string]string)
-	var regexes []*regexp.Regexp
-
-	// 词格式：关键词 或 关键词|替换词，如 "第一|很好"，将"第一"替换为"很好"
-	// 带 { } 的按正则处理
-	for _, word := range w.SensitiveWords {
-		if len(word) == 0 {
-			continue
-		}
-		pattern := word
-		replacement := ""
-		if idx := strings.Index(word, "|"); idx >= 0 {
-			pattern = word[:idx]
-			replacement = word[idx+1:]
-		}
-		// slog.Info("敏感词", "pattern", pattern, "replacement", replacement)
-		if len(pattern) == 0 {
-			continue
-		}
-		if strings.HasPrefix(pattern, "{") && strings.HasSuffix(pattern, "}") && len(pattern) > 2 {
-			newWord := pattern[1 : len(pattern)-1]
-			re, err := regexp.Compile(newWord)
-			if err == nil {
-				regexes = append(regexes, re)
-				if replacement != "" {
-					replacements[newWord] = replacement
-				}
-			}
-		} else {
-			fixedPatterns = append(fixedPatterns, pattern)
-			if replacement != "" {
-				replacements[pattern] = replacement
-			}
-		}
-	}
+	// 词条格式解析抽到 parseWordPatterns：GEO 发布检查复用同一套
+	// 「关键词 / 关键词|替换词 / {正则}」语义，见 provider/wordPatterns.go。
+	fixedPatterns, regexes, replacements := parseWordPatterns(w.SensitiveWords)
 
 	if len(fixedPatterns) > 0 {
 		w.sensitiveAcMatcher = library.NewAhoCorasick(fixedPatterns)
@@ -877,6 +844,13 @@ func (w *Website) LoadGeoSetting(value string) {
 		// 解析失败保留空对象：消费点会回落旧配置，不会输出半截实体。
 		w.PluginGeo = &config.PluginGeoConfig{}
 	}
+	// 旧库的禁止词存在 forbidden_phrases 下，且历史上没有任何代码消费。
+	// 并入新键后立刻清空旧字段：否则下一次 GetGeoSetting 会把两份词表
+	// 一起回给前端，保存时又写回旧键，形成永远删不掉的幽灵配置。
+	if len(w.PluginGeo.BannedPhrases) == 0 && len(w.PluginGeo.ForbiddenPhrasesLegacy) > 0 {
+		w.PluginGeo.BannedPhrases = w.PluginGeo.ForbiddenPhrasesLegacy
+	}
+	w.PluginGeo.ForbiddenPhrasesLegacy = nil
 }
 
 // GetGeoSetting 返回当前的 GEO 实体配置，nil 时给出安全的空对象。

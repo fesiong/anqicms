@@ -2584,4 +2584,6 @@ export default {
   'plugin.geo.seed.field.address_country': '国家代码',
   'plugin.geo.seed.field.geo_latitude': '纬度',
   'plugin.geo.seed.field.geo_longitude': '经度',
+  'plugin.geo.setting.banned-phrases': '文章禁用表述',
+  'plugin.geo.setting.banned-phrases.extra': '保存文章时提示，不拦截发布。独立于「内容审核」的敏感词库；支持关键词与 {正则}，命中后由编辑自行判断是否修改。',
 };

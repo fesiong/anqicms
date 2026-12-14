@@ -44,6 +44,17 @@ export async function pluginApplyGeoSeed(
   });
 }
 
+export async function pluginGeoAi(
+  body: any,
+  options?: { [key: string]: any },
+) {
+  return post({
+    url: '/plugin/geo/ai',
+    body,
+    options,
+  });
+}
+
 export async function pluginGeoAudit(
   body?: any,
   options?: { [key: string]: any },
@@ -53,7 +64,9 @@ export async function pluginGeoAudit(
     body,
     options,
   });
-}export async function pluginGeoAuditStatus(
+}
+
+export async function pluginGeoAuditStatus(
   params?: any,
   options?: { [key: string]: any },
 ) {

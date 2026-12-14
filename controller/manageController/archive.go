@@ -628,6 +628,23 @@ func ArchiveDetailForm(ctx iris.Context) {
 		})
 		return
 	}
+	// GEO 发布检查：只警告、不拦截，随保存响应返回。
+	//
+	// 为什么放在保存之后而不是「发布」端点：后台的「保存」本身就带
+	// 发布语义（status=ok），而发布状态端点也可能被批量/程序化调用，
+	// 在那里跑会让每次列表操作都解析一遍正文。
+	//
+	// 草稿不检查：草稿允许半成品，每次中断保存都弹一次警告只会让人关掉提示。
+	geoWarnings := make([]provider.GeoLintWarning, 0)
+	if !req.Draft && strings.TrimSpace(req.Content) != "" {
+		contentHTML := req.Content
+		// 编辑器存的是 Markdown 时必须先转 HTML：直接拿 Markdown 解析，
+		// 「## 小标题」会被当成正文，问句标题/要点检查全部失效且不报错。
+		if currentSite.Content != nil && currentSite.Content.Editor == "markdown" {
+			contentHTML = library.MarkdownToHTML(contentHTML)
+		}
+		geoWarnings = currentSite.LintArchiveGeo(archive.Title, contentHTML, archive.UserId > 0)
+	}
 	// 如果开启了多语言，则自动同步文章,分类
 	if currentSite.MultiLanguage.Open {
 		for _, sub := range currentSite.MultiLanguage.SubSites {
@@ -697,9 +714,10 @@ func ArchiveDetailForm(ctx iris.Context) {
 	currentSite.TriggerNewProductNotify(archive.Id)
 
 	ctx.JSON(iris.Map{
-		"code": config.StatusOK,
-		"msg":  ctx.Tr("DocumentUpdated"),
-		"data": archive,
+		"code":         config.StatusOK,
+		"msg":          ctx.Tr("DocumentUpdated"),
+		"data":         archive,
+		"geo_warnings": geoWarnings,
 	})
 }
 

@@ -637,11 +637,11 @@ const PluginGeo: React.FC<any> = () => {
                     </Col>
                     <Col span={12}>
                       <ProFormSelect
-                        name="forbidden_phrases"
-                        label={t('plugin.geo.setting.forbidden-phrases')}
+                        name="geo_banned_phrases"
+                        label={t('plugin.geo.setting.banned-phrases')}
                         fieldProps={{ mode: 'tags' }}
                         extra={t(
-                          'plugin.geo.setting.forbidden-phrases.extra',
+                          'plugin.geo.setting.banned-phrases.extra',
                         )}
                       />
                     </Col>

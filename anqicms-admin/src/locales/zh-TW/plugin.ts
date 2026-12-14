@@ -2550,4 +2550,6 @@ export default {
   'plugin.geo.seed.field.address_country': '國家代碼',
   'plugin.geo.seed.field.geo_latitude': '緯度',
   'plugin.geo.seed.field.geo_longitude': '經度',
+  'plugin.geo.setting.banned-phrases': '文章禁用表述',
+  'plugin.geo.setting.banned-phrases.extra': '儲存文章時提示，不攔截發布。獨立於「內容審核」的敏感詞庫；支援關鍵詞與 {正則}，命中後由編輯自行判斷是否修改。',
 };

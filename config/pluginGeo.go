@@ -71,11 +71,23 @@ type PluginGeoConfig struct {
 	SameAs      []GeoProfile    `json:"same_as"`     // sameAs（带类型）
 
 	// ---- 表述约束 ----
-	// RequiredPhrases 是必须出现的表述（如工商全称、备案号），审计逐页扫；
-	// ForbiddenPhrases 是禁用表述（如「最」「第一」「国家级」等绝对化用语）。
-	// 这两份词表也是 llms.txt 与 JSON-LD 生成的裁剪依据。
-	RequiredPhrases  []string `json:"required_phrases"`
-	ForbiddenPhrases []string `json:"forbidden_phrases"`
+	// RequiredPhrases 是必须出现的表述（如工商全称、备案号），审计逐页扫。
+	RequiredPhrases []string `json:"required_phrases"`
+
+	// BannedPhrases 是 GEO 的禁用表述词表（json key = geo_banned_phrases）。
+	// 用途有两处：保存文章时提示，以及审计页面文本时提示；后者目前只作为
+	// 证据，不参与打分。它与 System.SensitiveWords 是两套东西：
+	//   - 敏感词命中会拦截发布/改写正文（内容审核），
+	//   - 这里的词只提示，由编辑自行判断（GEO 表述质量）。
+	// 混进敏感词库会让「最专业」这类正常营销语直接把文章卡住发不出去。
+	BannedPhrases []string `json:"geo_banned_phrases"`
+
+	// ForbiddenPhrasesLegacy 是旧版字段名（json = forbidden_phrases）。
+	//
+	// 以前同一份「绝对化用语」清单存在这个键下，但没有任何代码消费它。
+	// 为了不丢老库里的词表，LoadGeoSetting 会把它并入 BannedPhrases；
+	// 新保存只写 geo_banned_phrases，这个字段不再出现在接口参数里。
+	ForbiddenPhrasesLegacy []string `json:"forbidden_phrases,omitempty" ast:"-"`
 
 	// ---- 迁移与人工判读 ----
 	SeedsResolved   bool   `json:"seeds_resolved"`    // 是否已完成「逐字段选以哪份为准」

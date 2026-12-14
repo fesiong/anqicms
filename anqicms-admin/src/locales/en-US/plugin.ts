@@ -2711,4 +2711,6 @@ export default {
   'plugin.geo.seed.field.address_country': 'Country code',
   'plugin.geo.seed.field.geo_latitude': 'Latitude',
   'plugin.geo.seed.field.geo_longitude': 'Longitude',
+  'plugin.geo.setting.banned-phrases': 'Article banned phrases',
+  'plugin.geo.setting.banned-phrases.extra': 'Warned when saving an article, never blocks publishing. Independent of the content moderation word list; supports keywords and {regex}. The editor decides whether to change the text.',
 };

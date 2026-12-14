@@ -688,6 +688,7 @@ func manageRoute(app *iris.Application, systemFiles embed.FS) {
 				geoPlugin.Post("/setting", manageController.PluginSaveGeoSetting)
 				geoPlugin.Get("/seed", manageController.PluginGeoSeedCandidates)
 				geoPlugin.Post("/seed", manageController.PluginApplyGeoSeed)
+				geoPlugin.Post("/ai", manageController.PluginGeoAiStructure)
 				geoPlugin.Post("/audit", manageController.PluginGeoAudit)
 				geoPlugin.Get("/audit/status", manageController.PluginGetGeoAuditStatus)
 				geoPlugin.Get("/audit/latest", manageController.PluginGeoAuditLatest)

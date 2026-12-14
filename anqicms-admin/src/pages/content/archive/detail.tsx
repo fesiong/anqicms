@@ -24,6 +24,7 @@ import {
   getSettingContent,
   pluginGetUserGroups,
   pluginGetUserInfo,
+  pluginGeoAi,
   pluginGetUsers,
   saveArchive,
 } from '@/services';
@@ -57,16 +58,20 @@ import {
 } from '@ant-design/pro-components';
 import { FormattedMessage, history, injectIntl, useIntl } from '@umijs/max';
 import {
+  Alert,
   Badge,
   Button,
   Card,
+  Checkbox,
   Col,
   Dropdown,
+  Input,
   message,
   Modal,
   Popover,
   Row,
   Space,
+  Spin,
   Tag,
 } from 'antd';
 import dayjs from 'dayjs';
@@ -126,6 +131,12 @@ class ArchiveForm extends React.Component<intlProps> {
     categories: [],
     placeSetting: {},
     places: [],
+
+    geoAiVisible: false,
+    geoAiLoading: false,
+    geoAiKind: '',
+    geoAiResult: null,
+    geoAiChecked: false,
 
     aiVisible: false,
     aiTitle: '',
@@ -777,7 +788,8 @@ class ArchiveForm extends React.Component<intlProps> {
     });
   };
 
-  onSubmit = async (values: any) => {
+  // silent=true 是 Ctrl+S 自动保存：仍然保存，但不打断用户看 GEO 检查结果。
+  onSubmit = async (values: any, silent = false) => {
     if (this.loading) {
       return;
     }
@@ -882,6 +894,40 @@ class ArchiveForm extends React.Component<intlProps> {
       });
       removeStore('unsaveArchive');
       this.submitted = true;
+      const geoWarnings = res.geo_warnings || [];
+      if (!silent && geoWarnings.length > 0) {
+        // 已经保存成功，这里只是提醒：标题必须写清「已保存」，
+        // 否则用户会以为没保存成功而重复提交。
+        Modal.warning({
+          title: this.props.intl.formatMessage({
+            id: 'content.geo.warn.title',
+          }),
+          width: 640,
+          okText: this.props.intl.formatMessage({ id: 'content.geo.warn.ok' }),
+          content: (
+            <div>
+              <Alert
+                type="warning"
+                showIcon
+                style={{ marginBottom: 12 }}
+                message={this.props.intl.formatMessage({
+                  id: 'content.geo.warn.hint',
+                })}
+              />
+              {geoWarnings.map((item: any, idx: number) => (
+                <div key={idx} style={{ marginBottom: 10 }}>
+                  <div style={{ fontWeight: 500 }}>{item.message}</div>
+                  <div style={{ color: '#888' }}>{item.suggestion}</div>
+                </div>
+              ))}
+            </div>
+          ),
+          onOk: () => {
+            history.back();
+          },
+        });
+        return;
+      }
       message.success(res.msg);
       history.back();
     }
@@ -1327,8 +1373,8 @@ class ArchiveForm extends React.Component<intlProps> {
   handleKeyDown = (event: React.KeyboardEvent) => {
     if (event.key === 's' && (event.ctrlKey || event.metaKey)) {
       const values = this.formRef.current?.getFieldsFormatValue?.();
-      // 自动保存
-      this.onSubmit(values);
+      // 自动保存：不弹 GEO 检查结果，否则每次 Ctrl+S 都要点掉一个弹窗。
+      this.onSubmit(values, true);
 
       event.preventDefault();
     }
@@ -1383,6 +1429,87 @@ class ArchiveForm extends React.Component<intlProps> {
       data.description = values.description;
     }
     this.formRef.current?.setFieldsValue(data);
+  };
+
+  // ---- AI 补结构 ----
+  // 生成结果只放进本组件的 state：用户勾选「我已核对」后才插入正文，
+  // 插入也只是改编辑器内容，仍然要再点保存才会落库。
+  geoAiTitleId = () => {
+    switch (this.state.geoAiKind) {
+      case 'answer_block':
+        return 'content.geo.ai.answer';
+      case 'key_points':
+        return 'content.geo.ai.points';
+      case 'faq':
+        return 'content.geo.ai.faq';
+      case 'sources':
+        return 'content.geo.ai.sources';
+      default:
+        return 'content.geo.ai.title';
+    }
+  };
+
+  openGeoAi = (kind: string) => {
+    this.setState({
+      geoAiVisible: true,
+      geoAiKind: kind,
+      geoAiResult: null,
+      geoAiChecked: false,
+    });
+    this.generateGeoAi(kind);
+  };
+
+  generateGeoAi = async (kind: string) => {
+    const values = this.formRef.current?.getFieldsFormatValue?.() || {};
+    this.setState({ geoAiLoading: true });
+    const res = await pluginGeoAi({
+      kind,
+      title: values.title || this.state.archive.title || '',
+      content: this.state.content,
+    });
+    this.setState({ geoAiLoading: false });
+    if (res.code !== 0) {
+      message.error(res.msg);
+      this.setState({ geoAiVisible: false });
+      return;
+    }
+    this.setState({ geoAiResult: res.data });
+  };
+
+  onChangeGeoAiText = (e: any) => {
+    const { geoAiResult } = this.state;
+    this.setState({
+      geoAiResult: { ...geoAiResult, text: e.target.value },
+    });
+  };
+
+  insertGeoAi = () => {
+    const { geoAiKind, geoAiResult, geoAiChecked, content, contentSetting } =
+      this.state;
+    if (!geoAiResult || !geoAiChecked) {
+      return;
+    }
+    // Markdown 编辑器插 Markdown 原文；富文本/简洁编辑器插后端渲染好的 HTML。
+    // 富文本下不让编辑生成结果，就是为了避免「改了文字但 html 还是旧的」。
+    const isMarkdown = contentSetting.editor === 'markdown';
+    const block = (isMarkdown ? geoAiResult.text : geoAiResult.html) || '';
+    if (!block.trim()) {
+      message.error(
+        this.props.intl.formatMessage({ id: 'content.geo.ai.empty' }),
+      );
+      return;
+    }
+    const sep = content.trim() ? '\n\n' : '';
+    const next =
+      geoAiKind === 'answer_block'
+        ? `${block}${sep}${content}`
+        : `${content}${sep}${block}`;
+    this.setContent(next);
+    this.editorRef.current?.setInnerContent(next);
+    this.setState({ geoAiVisible: false });
+    message.success(
+      this.props.intl.formatMessage({ id: 'content.geo.ai.inserted' }),
+    );
   };
 
   onSearchArchives = (e: any) => {
@@ -2795,6 +2922,35 @@ class ArchiveForm extends React.Component<intlProps> {
                       )}
                     </CollapseItem>
                   )}
+                  <Space wrap size={8} className="mb-normal">
+                    <span style={{ color: '#999' }}>
+                      <FormattedMessage id="content.geo.ai.label" />
+                    </span>
+                    <Button
+                      size="small"
+                      onClick={() => this.openGeoAi('answer_block')}
+                    >
+                      <FormattedMessage id="content.geo.ai.answer" />
+                    </Button>
+                    <Button
+                      size="small"
+                      onClick={() => this.openGeoAi('key_points')}
+                    >
+                      <FormattedMessage id="content.geo.ai.points" />
+                    </Button>
+                    <Button
+                      size="small"
+                      onClick={() => this.openGeoAi('faq')}
+                    >
+                      <FormattedMessage id="content.geo.ai.faq" />
+                    </Button>
+                    <Button
+                      size="small"
+                      onClick={() => this.openGeoAi('sources')}
+                    >
+                      <FormattedMessage id="content.geo.ai.sources" />
+                    </Button>
+                  </Space>
                   {contentSetting.editor === 'markdown' ? (
                     <MarkdownEditor
                       className="mb-normal"
@@ -3251,6 +3407,96 @@ class ArchiveForm extends React.Component<intlProps> {
             onCancel={this.onHideAiGenerate}
             onSubmit={this.onFinishAiGenerate}
           />
+        )}
+        {geoAiVisible && (
+          <Modal
+            open
+            width={720}
+            title={this.props.intl.formatMessage({
+              id: this.geoAiTitleId(),
+            })}
+            confirmLoading={geoAiLoading}
+            okText={this.props.intl.formatMessage({
+              id: 'content.geo.ai.insert',
+            })}
+            cancelText={this.props.intl.formatMessage({
+              id: 'content.geo.ai.cancel',
+            })}
+            okButtonProps={{
+              disabled: geoAiLoading || !geoAiResult || !geoAiChecked,
+            }}
+            onOk={this.insertGeoAi}
+            onCancel={() => this.setState({ geoAiVisible: false })}
+          >
+            {geoAiLoading ? (
+              <div style={{ padding: 32, textAlign: 'center' }}>
+                <Spin />
+              </div>
+            ) : (
+              <>
+                <Alert
+                  type="warning"
+                  showIcon
+                  style={{ marginBottom: 12 }}
+                  message={this.props.intl.formatMessage({
+                    id: 'content.geo.ai.manual',
+                  })}
+                  description={this.props.intl.formatMessage({
+                    id: 'content.geo.ai.manual.desc',
+                  })}
+                />
+                {geoAiResult?.warnings?.length > 0 && (
+                  <Alert
+                    type="info"
+                    showIcon
+                    style={{ marginBottom: 12 }}
+                    message={geoAiResult.warnings.join('；')}
+                  />
+                )}
+                {geoAiKind === 'sources' && (
+                  <Space wrap size={4} style={{ marginBottom: 12 }}>
+                    {(geoAiResult?.items || []).map(
+                      (item: any, idx: number) => (
+                        <Tag color="orange" key={idx}>
+                          {item.text}（{item.status}）
+                        </Tag>
+                      ),
+                    )}
+                  </Space>
+                )}
+                {contentSetting.editor === 'markdown' ? (
+                  <Input.TextArea
+                    value={geoAiResult?.text || ''}
+                    onChange={this.onChangeGeoAiText}
+                    autoSize={{ minRows: 6, maxRows: 16 }}
+                  />
+                ) : (
+                  <div
+                    style={{
+                      border: '1px solid #f0f0f0',
+                      borderRadius: 6,
+                      padding: 12,
+                      maxHeight: 360,
+                      overflow: 'auto',
+                    }}
+                    dangerouslySetInnerHTML={{
+                      __html: geoAiResult?.html || '',
+                    }}
+                  />
+                )}
+                <div style={{ marginTop: 12 }}>
+                  <Checkbox
+                    checked={geoAiChecked}
+                    onChange={(e) =>
+                      this.setState({ geoAiChecked: e.target.checked })
+                    }
+                  >
+                    <FormattedMessage id="content.geo.ai.confirm" />
+                  </Checkbox>
+                </div>
+              </>
+            )}
+          </Modal>
         )}
         {aiTdkVisible && (
           <AiGetTdk

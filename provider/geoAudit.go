@@ -296,7 +296,7 @@ func (w *Website) runGeoAudit(status *GeoAuditStatus) error {
 		Manual:           geoManualVerdicts(setting),
 		Entity:           entitySnap,
 		RequiredPhrases:  setting.RequiredPhrases,
-		ForbiddenPhrases: setting.ForbiddenPhrases,
+		ForbiddenPhrases: setting.BannedPhrases,
 	}
 	opts.OnProgress = func(stage string, current, total int) {
 		percent := 0

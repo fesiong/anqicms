@@ -141,7 +141,7 @@ func (w *Website) GeoEntity() *GeoEntity {
 		Credentials:      s.Credentials,
 		SameAs:           s.SameAs,
 		RequiredPhrases:  nonEmptyStrings(s.RequiredPhrases),
-		ForbiddenPhrases: nonEmptyStrings(s.ForbiddenPhrases),
+		ForbiddenPhrases: nonEmptyStrings(s.BannedPhrases),
 		Strict:           s.SeedsResolved,
 	}
 

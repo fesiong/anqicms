@@ -9,6 +9,7 @@ import (
 	"kandaoni.com/anqicms/library"
 	"kandaoni.com/anqicms/model"
 	"kandaoni.com/anqicms/provider"
+	"kandaoni.com/anqicms/request"
 )
 
 // PluginGetGeoSetting 获取 GEO 实体配置。
@@ -156,6 +157,35 @@ func PluginApplyGeoSeed(ctx iris.Context) {
 			"skipped":  skipped,
 			"resolved": true,
 		},
+	})
+}
+
+// PluginGeoAiStructure 用现有 AI 引擎生成可插入正文的结构片段。
+//
+// 只生成、不保存：结果由用户在编辑器里核对并确认后，走正常的文档保存
+// 流程落库。这样「AI 生成」永远不绕过人工确认，来源也不会被自动当成已核实。
+func PluginGeoAiStructure(ctx iris.Context) {
+	currentSite := provider.CurrentSubSite(ctx)
+	var req request.GeoAiRequest
+	if err := ctx.ReadJSON(&req); err != nil {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  err.Error(),
+		})
+		return
+	}
+	result, err := currentSite.GenerateGeoStructure(req.Kind, req.Title, req.Content)
+	if err != nil {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  err.Error(),
+		})
+		return
+	}
+	ctx.JSON(iris.Map{
+		"code": config.StatusOK,
+		"msg":  "已生成，请核对后插入正文",
+		"data": result,
 	})
 }
 
