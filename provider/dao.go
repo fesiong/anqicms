@@ -794,6 +794,25 @@ func (w *Website) ensureGeoAuditTable() error {
 	return nil
 }
 
+// ensureGeoCrawlDailyTable 幂等补建 AI 抓取日聚合表。
+// 不碰 statistic_logs.spider_count：那是固定宽度的「蜘蛛名→次数」JSON，
+// 承载不了路径/返回码/字节数，改它只会引入写入失败面。
+func (w *Website) ensureGeoCrawlDailyTable() error {
+	if w.DB == nil {
+		return nil
+	}
+	if w.DB.Migrator().HasTable(&model.GeoCrawlDaily{}) {
+		return nil
+	}
+	if err := w.DB.Set("gorm:table_options", "DEFAULT CHARSET=utf8mb4").
+		AutoMigrate(&model.GeoCrawlDaily{}); err != nil {
+		log.Println("创建 geo_crawl_daily 表失败：", err)
+		return err
+	}
+	log.Println("geo_crawl_daily 表已补齐")
+	return nil
+}
+
 // ensureJsonLdColumns 幂等补自定义 JSON-LD 列。
 //
 // archives / archive_drafts 共享同一套 ID，各自持有一列：发布/撤回只在两张主表

@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-14T17:10:40+08:00",
+  "generated_at": "2026-12-14T19:50:21+08:00",
   "source": "/Users/fesion/data/backend/anqicms/route/manage.go",
   "struct_touched": 202,
   "endpoints": [
@@ -509,6 +509,9 @@
     {"method":"GET","path":"/system/api/statistic/dashboard","handler":"GetStatisticsDashboard","ns":"statistic","resource":"statistic","domain":"traffic","risk":"read","desc":"获取统计面板数据。","param_source":"none","params":null},
     {"method":"GET","path":"/system/api/statistic/dates","handler":"StatisticDates","ns":"statistic","resource":"statistic","domain":"traffic","risk":"read","desc":"获取当前站点可用的流量统计日期列表。","param_source":"none","params":null},
     {"method":"GET","path":"/system/api/statistic/detail","handler":"StatisticDetail","ns":"statistic","resource":"statistic","domain":"traffic","risk":"read","desc":"获取指定日期和类型的流量统计明细列表，支持分页。","param_source":"urlparam","params":[{"name":"current","type":"integer","desc":"当前页码，默认为 1。"},{"name":"pageSize","type":"integer","desc":"每页条数，默认为 20。"},{"name":"date","type":"string","desc":"统计日期。"},{"name":"type","type":"string","desc":"统计类型：spider=蜘蛛爬行情况，traffic=流量统计。"}]},
+    {"method":"GET","path":"/system/api/statistic/geo/crawl","handler":"GeoCrawlDaily","ns":"statistic","resource":"statistic","domain":"traffic","risk":"read","desc":"返回最近 days 天的 AI 抓取日聚合。","param_source":"urlparam","params":[{"name":"days","type":"integer","desc":"天数，1-30，默认 30。"},{"name":"vendor","type":"string","desc":"按厂商过滤，如 GPTBot；为空不过滤。"},{"name":"kind","type":"string","desc":"按用途类别过滤：search/train/user/other；为空不过滤。"}]},
+    {"method":"GET","path":"/system/api/statistic/geo/crawl/detail","handler":"GeoCrawlDetail","ns":"statistic","resource":"statistic","domain":"traffic","risk":"read","desc":"返回某天某厂商某类别的抓取路径与返回码明细。","param_source":"urlparam","params":[{"name":"date","type":"string","desc":"日期，格式 YYYY-MM-DD，必填。"},{"name":"vendor","type":"string","desc":"厂商名，必填。"},{"name":"kind","type":"string","desc":"用途类别：search/train/user/other，必填。"}]},
+    {"method":"GET","path":"/system/api/statistic/geo/referrer","handler":"GeoReferrer","ns":"statistic","resource":"statistic","domain":"traffic","risk":"read","desc":"返回指定日期的 AI 引荐来源统计。","param_source":"urlparam","params":[{"name":"date","type":"string","desc":"日期，格式 YYYYMMDD；为空时取当天。"}]},
     {"method":"GET","path":"/system/api/statistic/include","handler":"GetSpiderInclude","ns":"statistic","resource":"statistic","domain":"traffic","risk":"read","desc":"获取搜索引擎蜘蛛收录统计图表数据。","param_source":"none","params":null},
     {"method":"GET","path":"/system/api/statistic/include/detail","handler":"GetSpiderIncludeDetail","ns":"statistic","resource":"statistic","domain":"traffic","risk":"read","desc":"获取搜索引擎蜘蛛收录明细列表，支持分页。","param_source":"urlparam","params":[{"name":"current","type":"integer","desc":"当前页码，默认为 1。"},{"name":"pageSize","type":"integer","desc":"每页条数，默认为 20。"}]},
     {"method":"GET","path":"/system/api/statistic/live","handler":"GetStatisticLive","ns":"statistic","resource":"statistic","domain":"traffic","risk":"read","desc":"实时看板数据（销售额、平均订单金额等，按天分组）。","param_source":"urlparam","params":[{"name":"start_time","type":"string","desc":"统计起始时间，日期字符串（如 2026-10-01；也可带时分秒）；为空或解析失败时取 30 天前，并按当天 00:00:00 截断。"},{"name":"end_time","type":"string","desc":"统计结束时间，格式同上；为空或解析失败时取当前时间，并按当天 23:59:59 截断。"}]},

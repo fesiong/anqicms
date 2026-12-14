@@ -415,3 +415,64 @@ func GetStatisticArchive(ctx iris.Context) {
 		"data": result,
 	})
 }
+
+// GeoCrawlDaily 返回最近 days 天的 AI 抓取日聚合。
+//
+// 参数说明：
+//   - 查询参数 "days": 天数，1-30，默认 30。
+//   - 查询参数 "vendor": 按厂商过滤，如 GPTBot；为空不过滤。
+//   - 查询参数 "kind": 按用途类别过滤：search/train/user/other；为空不过滤。
+func GeoCrawlDaily(ctx iris.Context) {
+	currentSite := provider.CurrentSubSite(ctx)
+	days := ctx.URLParamIntDefault("days", 30)
+	vendor := ctx.URLParam("vendor")
+	kind := ctx.URLParam("kind")
+
+	ctx.JSON(iris.Map{
+		"code": config.StatusOK,
+		"msg":  "",
+		"data": currentSite.GeoCrawlDailyRows(days, vendor, kind),
+	})
+}
+
+// GeoCrawlDetail 返回某天某厂商某类别的抓取路径与返回码明细。
+//
+// 参数说明：
+//   - 查询参数 "date": 日期，格式 YYYY-MM-DD，必填。
+//   - 查询参数 "vendor": 厂商名，必填。
+//   - 查询参数 "kind": 用途类别：search/train/user/other，必填。
+func GeoCrawlDetail(ctx iris.Context) {
+	currentSite := provider.CurrentSubSite(ctx)
+	date := ctx.URLParam("date")
+	vendor := ctx.URLParam("vendor")
+	kind := ctx.URLParam("kind")
+	if date == "" || vendor == "" || kind == "" {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  "date, vendor and kind are required",
+			"data": nil,
+		})
+		return
+	}
+
+	ctx.JSON(iris.Map{
+		"code": config.StatusOK,
+		"msg":  "",
+		"data": currentSite.GeoCrawlDetail(date, vendor, kind),
+	})
+}
+
+// GeoReferrer 返回指定日期的 AI 引荐来源统计。
+//
+// 参数说明：
+//   - 查询参数 "date": 日期，格式 YYYYMMDD；为空时取当天。
+func GeoReferrer(ctx iris.Context) {
+	currentSite := provider.CurrentSubSite(ctx)
+	date := ctx.URLParam("date")
+
+	ctx.JSON(iris.Map{
+		"code": config.StatusOK,
+		"msg":  "",
+		"data": currentSite.GeoReferrerRows(date),
+	})
+}

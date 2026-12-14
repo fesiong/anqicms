@@ -23,11 +23,18 @@ type Statistic struct {
 	CreatedTime int64  `json:"created_time"`
 	Spider      string `json:"spider"`
 	Host        string `json:"host"`
-	Url         string `json:"url"`
-	Ip          string `json:"ip"`
-	Device      string `json:"device"`
-	HttpCode    int    `json:"http_code"`
-	UserAgent   string `json:"user_agent"`
+	// Url 历史上就写 referrer（见 controller.LogAccess），旧统计与详情页读的是它。
+	// 不能改语义：新增 Referer 存同一份值，Path 单独存真正请求的路径。
+	Url           string `json:"url"`
+	Referer       string `json:"referer,omitempty"`
+	Path          string `json:"path,omitempty"`
+	SpiderKind    string `json:"spider_kind,omitempty"`
+	RefererSource string `json:"referer_source,omitempty"`
+	Bytes         int    `json:"bytes,omitempty"`
+	Ip            string `json:"ip"`
+	Device        string `json:"device"`
+	HttpCode      int    `json:"http_code"`
+	UserAgent     string `json:"user_agent"`
 }
 
 type StatisticLog struct {
@@ -267,6 +274,8 @@ func (s *StatisticLog) Calc(db *gorm.DB) {
 				lastStatistic.VisitCount = logData.VisitCount
 				lastStatistic.ShopCount = logData.ShopCount
 				db.Save(&lastStatistic)
+				// AI 抓取观测另存一张日聚合表，不碰 SpiderCount 的定宽 JSON。
+				s.storeGeoCrawlDaily(db, lastTime)
 			}
 		}
 		startTime = lastTime.AddDate(0, 0, 1)
@@ -286,6 +295,7 @@ func (s *StatisticLog) Calc(db *gorm.DB) {
 				Columns:   []clause.Column{{Name: "created_time"}},
 				UpdateAll: true,
 			}).Where("`created_time` = ?", startTime.Unix()).Create(&logData)
+			s.storeGeoCrawlDaily(db, startTime)
 		}
 		startTime = startTime.AddDate(0, 0, 1)
 	}
@@ -297,6 +307,7 @@ func (s *StatisticLog) Calc(db *gorm.DB) {
 			Columns:   []clause.Column{{Name: "created_time"}},
 			UpdateAll: true,
 		}).Where("`created_time` = ?", today.Unix()).Create(&logData)
+		s.storeGeoCrawlDaily(db, today)
 	}
 }
 
@@ -501,6 +512,9 @@ func (s *StatisticLog) Clear(force bool) {
 }
 
 func (w *Website) InitStatistic() {
+	// 老站启动会跳过 InitModelData（MigrateSiteSchema 判定无需迁移时），
+	// 所以新表必须放在始终执行的统计初始化里幂等补建，否则观测端点一直 1146。
+	_ = w.ensureGeoCrawlDailyTable()
 	var err error
 	w.StatisticLog, err = NewStatisticLog(w.RootPath + "data/statistic/")
 	if err != nil {

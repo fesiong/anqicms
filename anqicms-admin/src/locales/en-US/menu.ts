@@ -126,6 +126,7 @@ export default {
   'menu.statistic': 'Statistics',
   'menu.statistic.archive': 'Document statistics',
   'menu.statistic.spider': 'Crawler analytics',
+  'menu.statistic.ai': 'AI observation',
   'menu.statistic.traffic': 'Traffic analytics',
   'menu.statistic.detail': 'Visit log',
   'menu.statistic.includes': 'Indexing analytics',

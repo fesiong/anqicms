@@ -636,6 +636,10 @@ func ReRouteContext(ctx iris.Context) {
 	if exists {
 		return
 	}
+	// 只在蜘蛛请求上包一层计数写入器：defer 里 Iris 还没 Flush 响应，
+	// Written() 仍是 -1，直接读会漏掉全部字节数。普通请求零开销。
+	counter := &countedResponseWriter{ResponseWriter: ctx.ResponseWriter()}
+	ctx.ResetResponseWriter(counter)
 	defer func() {
 		// 这里只记录蜘蛛行为
 		userAgent := ctx.GetHeader("User-Agent")
@@ -648,7 +652,7 @@ func ReRouteContext(ctx iris.Context) {
 				Path:   ctx.FullRequestURI(),
 				Type:   request.LogTypeArchive,
 			}
-			LogAccess(ctx, &req)
+			LogAccess(ctx, &req, counter.bytes)
 		}
 	}()
 	closed := CheckCloseSite(ctx)
@@ -1165,27 +1169,65 @@ func CheckTemplateType(ctx iris.Context) {
 	ctx.Next()
 }
 
-func LogAccess(ctx iris.Context, req *request.LogStatisticRequest) {
+// countedResponseWriter 只多记一个写入字节数，其余行为全部委托给 Iris 原写入器。
+// 不能只靠 ResponseWriter().Written()：日志在 defer 里写，那时响应还没 Flush。
+type countedResponseWriter struct {
+	context.ResponseWriter
+	bytes int
+}
+
+func (w *countedResponseWriter) Write(p []byte) (int, error) {
+	n, err := w.ResponseWriter.Write(p)
+	w.bytes += n
+	return n, err
+}
+
+// truncateStatisticValue 沿用原来的按字节截断：日志文件是 append-only 的，
+// 改成按 rune 会让同一条日志在新旧版本里长度口径不一致。
+func truncateStatisticValue(v string, max int) string {
+	if len(v) > max {
+		return v[:max]
+	}
+	return v
+}
+
+func LogAccess(ctx iris.Context, req *request.LogStatisticRequest, writtenBytes ...int) {
 	currentSite := provider.CurrentSite(ctx)
 	if currentSite == nil || currentSite.StatisticLog == nil {
 		return
 	}
-	refer := ctx.GetReferrer()
-	// 记录访问
-	req.Path = refer.String()
-	currentPath := req.Path
+	refer := ctx.GetReferrer().String()
+	// Url 历史上写的是 referrer，旧统计和详情页都按这个语义读，不能改。
+	// 真正请求的路径单独放 Path；Referer 是同一份值的显式字段，供新统计使用。
+	referer := truncateStatisticValue(refer, 250)
+	path := req.Path
+	if path == "" {
+		path = ctx.FullRequestURI()
+	}
+	path = truncateStatisticValue(path, 250)
 	userAgent := ctx.GetHeader("User-Agent")
-	//获取蜘蛛
+	// 获取蜘蛛与用途类别：同一 UA 下不同 token 类别不同，按 token 归类。
 	spider := library.GetSpider(userAgent)
-	//获取设备
+	spiderKind := library.GetSpiderKind(userAgent)
+	// 获取设备
 	device := library.GetDevice(userAgent)
 	// 最多只存储250字符
-	if len(currentPath) > 250 {
-		currentPath = currentPath[:250]
+	userAgent = truncateStatisticValue(userAgent, 250)
+	// 蜘蛛请求由入口处的计数写入器提供字节数；其它入口（前端上报）在 defer
+	// 阶段读 Written() 还是 -1，按 0 记，不把日志端点的响应大小当成页面大小。
+	bytesWritten := 0
+	if len(writtenBytes) > 0 {
+		bytesWritten = writtenBytes[0]
 	}
-	// 最多只存储250字符
-	if len(userAgent) > 250 {
-		userAgent = userAgent[:250]
+	if bytesWritten < 0 {
+		bytesWritten = 0
+	}
+	// 命中页面缓存时 Iris 会把 writer 换成 ResponseRecorder，计数写入器收不到数据；
+	// 但此时 Content-Length 已经是最终正文长度（实测与响应字节一致），用它兜底。
+	if bytesWritten == 0 {
+		if n, err := strconv.Atoi(ctx.ResponseWriter().Header().Get("Content-Length")); err == nil && n > 0 {
+			bytesWritten = n
+		}
 	}
 
 	host := ctx.Host()
@@ -1193,13 +1235,18 @@ func LogAccess(ctx iris.Context, req *request.LogStatisticRequest) {
 		host = tmp
 	}
 	statistic := &provider.Statistic{
-		Spider:    spider,
-		Host:      host,
-		Url:       currentPath,
-		Ip:        ctx.RemoteAddr(),
-		Device:    device,
-		HttpCode:  req.Code,
-		UserAgent: userAgent,
+		Spider:        spider,
+		SpiderKind:    spiderKind,
+		Host:          host,
+		Url:           referer,
+		Referer:       referer,
+		RefererSource: library.GetAIReferrer(referer),
+		Path:          path,
+		Ip:            ctx.RemoteAddr(),
+		Device:        device,
+		HttpCode:      req.Code,
+		Bytes:         bytesWritten,
+		UserAgent:     userAgent,
 	}
 	// 这里不需要等待
 	go currentSite.StatisticLog.Write(statistic)

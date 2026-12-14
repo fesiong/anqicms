@@ -186,3 +186,36 @@ export async function getStatisticArchive(
     options,
   });
 }
+
+export async function getGeoCrawlDaily(
+  params?: any,
+  options?: { [key: string]: any },
+) {
+  return get({
+    url: '/statistic/geo/crawl',
+    params,
+    options,
+  });
+}
+
+export async function getGeoCrawlDetail(
+  params?: any,
+  options?: { [key: string]: any },
+) {
+  return get({
+    url: '/statistic/geo/crawl/detail',
+    params,
+    options,
+  });
+}
+
+export async function getGeoReferrer(
+  params?: any,
+  options?: { [key: string]: any },
+) {
+  return get({
+    url: '/statistic/geo/referrer',
+    params,
+    options,
+  });
+}

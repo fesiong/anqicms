@@ -126,6 +126,7 @@ export default {
   'menu.statistic': '資料',
   'menu.statistic.archive': '資料統計',
   'menu.statistic.spider': '爬蟲分析',
+  'menu.statistic.ai': 'AI 觀測',
   'menu.statistic.traffic': '流量分析',
   'menu.statistic.detail': '存取記錄',
   'menu.statistic.includes': '收錄分析',

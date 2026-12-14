@@ -242,6 +242,9 @@ func manageRoute(app *iris.Application, systemFiles embed.FS) {
 			statistic.Get("/search", manageController.GetStatisticSearch)
 			statistic.Get("/search/detail", manageController.GetStatisticSearchDetail)
 			statistic.Get("/archive", manageController.GetStatisticArchive)
+			statistic.Get("/geo/crawl", manageController.GeoCrawlDaily)
+			statistic.Get("/geo/crawl/detail", manageController.GeoCrawlDetail)
+			statistic.Get("/geo/referrer", manageController.GeoReferrer)
 		}
 
 		design := manage.Party("/design", middleware.ParseAdminToken, middleware.AdminPermission)

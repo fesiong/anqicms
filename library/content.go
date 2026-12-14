@@ -376,79 +376,10 @@ type NameVal struct {
 	Kind string
 }
 
-// SpiderNames 是默认蜘蛛识别表。AI 蜘蛛必须排在通用 spider/bot 兜底之前，
-// 否则会被兜底规则先截获成 "other"，后台蜘蛛记录看不到具体 AI 来源。
+// SpiderNames 是默认蜘蛛识别表。AI 规则由 library.AICrawlers 生成（单一事实源），
+// 并整体排在通用 spider/bot 兜底之前；兜底规则由 buildSpiderNames 放在表尾。
 // Val 会作为蜘蛛名写进日志与统计图表，保持简短且可辨识。
-var SpiderNames = []NameVal{
-	// 搜索引擎。Bytespider 同时被字节用于头条/抖音的搜索索引，
-	// 按检索归类：拦「训练类」时不该顺手把它拦掉。
-	{Name: "googlebot", Val: "google", Kind: SpiderKindSearch},
-	{Name: "bingbot", Val: "bing", Kind: SpiderKindSearch},
-	{Name: "baiduspider", Val: "baidu", Kind: SpiderKindSearch},
-	{Name: "360spider", Val: "360", Kind: SpiderKindSearch},
-	{Name: "yahoo!", Val: "yahoo", Kind: SpiderKindSearch},
-	{Name: "sogou", Val: "sogou", Kind: SpiderKindSearch},
-	{Name: "bytespider", Val: "byte", Kind: SpiderKindSearch},
-	{Name: "yisouspider", Val: "yisou", Kind: SpiderKindSearch},
-	{Name: "yandexbot", Val: "yandex", Kind: SpiderKindSearch},
-	// AI 蜘蛛：训练/索引与用户触发两类 UA 都归到同一品牌，便于后台按来源聚合。
-	// 但类别必须按 token 分别标：同名品牌下 GPTBot 是训练、OAI-SearchBot 是检索、
-	// ChatGPT-User 是用户触发，按品牌归类会把三者混成一类。
-	{Name: "gptbot", Val: "GPTBot", Kind: SpiderKindTrain},
-	{Name: "oai-searchbot", Val: "GPTBot", Kind: SpiderKindSearch},
-	{Name: "oai-adsbot", Val: "GPTBot", Kind: SpiderKindOther},
-	{Name: "chatgpt-user", Val: "GPTBot", Kind: SpiderKindUser},
-	{Name: "claudebot", Val: "ClaudeBot", Kind: SpiderKindTrain},
-	{Name: "claude-searchbot", Val: "ClaudeBot", Kind: SpiderKindSearch},
-	{Name: "anthropic-ai", Val: "ClaudeBot", Kind: SpiderKindTrain},
-	{Name: "claude-web", Val: "ClaudeBot", Kind: SpiderKindUser},
-	// Claude-User 是用户触发抓取（网页浏览/扩展），UA 原文里既没有 bot 也没有 spider，
-	// 且联系串是 Claude-User@ 而非 claudebot@，蹭不到上面任何一条，必须单列。
-	{Name: "claude-user", Val: "ClaudeBot", Kind: SpiderKindUser},
-	{Name: "perplexitybot", Val: "PerplexityBot", Kind: SpiderKindSearch},
-	{Name: "perplexity-user", Val: "PerplexityBot", Kind: SpiderKindUser},
-	{Name: "google-extended", Val: "GoogleAI", Kind: SpiderKindTrain},
-	{Name: "applebot-extended", Val: "AppleAI", Kind: SpiderKindTrain},
-	{Name: "meta-externalagent", Val: "MetaAI", Kind: SpiderKindTrain},
-	{Name: "amazonbot", Val: "Amazonbot", Kind: SpiderKindTrain},
-	{Name: "ccbot", Val: "CCBot", Kind: SpiderKindTrain},
-	{Name: "cohere-ai", Val: "Cohere", Kind: SpiderKindTrain},
-	{Name: "youbot", Val: "YouBot", Kind: SpiderKindSearch},
-	{Name: "mistralai-user", Val: "MistralAI", Kind: SpiderKindUser},
-	// 国内 AI 蜘蛛。豆包/DeepSeek/百度的 token 有 UA 自报与多家目录交叉印证；
-	// 元宝、通义、Kimi 部分 token 来自第三方目录，官方披露不稳定，仅用于日志归类，
-	// 匹配不到仍由末尾的 spider/bot 兜底为 other，不影响功能。
-	// 用途没有官方说明的一律归 other：分类开关会直接改抓取策略，
-	// 不能按猜测把「可能只是检索」的爬虫塞进训练类。
-	{Name: "doubaobot", Val: "DoubaoBot", Kind: SpiderKindTrain},
-	{Name: "doubao-user", Val: "DoubaoBot", Kind: SpiderKindUser},
-	{Name: "deepseekbot", Val: "DeepSeekBot", Kind: SpiderKindTrain},
-	{Name: "deepseek-bot", Val: "DeepSeekBot", Kind: SpiderKindTrain},
-	{Name: "deepseek-user", Val: "DeepSeekBot", Kind: SpiderKindUser},
-	{Name: "erniebot", Val: "ERNIEBot", Kind: SpiderKindOther},
-	{Name: "yiyanbot", Val: "ERNIEBot", Kind: SpiderKindOther},
-	{Name: "yuanbaobot", Val: "YuanbaoBot", Kind: SpiderKindOther},
-	{Name: "tencentaispider", Val: "YuanbaoBot", Kind: SpiderKindOther},
-	{Name: "qwenbot", Val: "QwenBot", Kind: SpiderKindOther},
-	{Name: "moonshotbot", Val: "KimiBot", Kind: SpiderKindOther},
-	{Name: "kimibot", Val: "KimiBot", Kind: SpiderKindOther},
-	{Name: "kimi-user", Val: "KimiBot", Kind: SpiderKindUser},
-	{Name: "kimi-searchbot", Val: "KimiBot", Kind: SpiderKindSearch},
-	{Name: "chatglm-spider", Val: "ChatGLM", Kind: SpiderKindOther},
-	// 线上 access.log 实况确认：这些 UA 不含上面任一品牌的旧 token，
-	// 旧规则下全部落 other。token 与展示名均按日志里抓到的 UA 原文登记。
-	{Name: "linkupbot", Val: "LinkupBot", Kind: SpiderKindSearch},
-	{Name: "exasearchbot", Val: "ExaBot", Kind: SpiderKindSearch},
-	{Name: "dataforseobot", Val: "DataForSeoBot", Kind: SpiderKindSearch},
-	{Name: "elevenlabscrawler", Val: "ElevenLabs", Kind: SpiderKindOther},
-	// DuckAssistBot 由用户提问触发（DuckDuckGo 官方说明），不是常驻训练爬虫。
-	{Name: "duckassistbot", Val: "DuckAssist", Kind: SpiderKindUser},
-	{Name: "bravebot", Val: "BraveBot", Kind: SpiderKindSearch},
-	{Name: "grokbot", Val: "GrokBot", Kind: SpiderKindOther},
-	{Name: "azureai-searchbot", Val: "AzureAI", Kind: SpiderKindSearch},
-	{Name: "spider", Val: "other", Kind: SpiderKindOther},
-	{Name: "bot", Val: "other", Kind: SpiderKindOther},
-}
+var SpiderNames = buildSpiderNames()
 
 var DeviceNames = []NameVal{
 	{Name: "android", Val: "android"},

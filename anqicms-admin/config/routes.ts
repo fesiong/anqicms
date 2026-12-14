@@ -836,6 +836,11 @@ export default [
         component: '@/pages/statistic/spider',
       },
       {
+        path: '/statistic/ai',
+        name: 'ai',
+        component: '@/pages/statistic/ai',
+      },
+      {
         path: '/statistic/traffic',
         name: 'traffic',
         component: '@/pages/statistic/traffic',

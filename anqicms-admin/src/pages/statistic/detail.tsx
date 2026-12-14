@@ -68,6 +68,31 @@ const StatisticDetail: React.FC = () => {
       ),
     },
     {
+      title: intl.formatMessage({ id: 'statistic.ai.path' }),
+      dataIndex: 'path',
+      width: 180,
+      ellipsis: true,
+      render: (text) => text || '-',
+    },
+    {
+      title: intl.formatMessage({ id: 'statistic.ai.source' }),
+      dataIndex: 'referer_source',
+      width: 120,
+      render: (text) =>
+        text
+          ? intl.formatMessage({
+              id: `statistic.ai.source.${text}`,
+              defaultMessage: text,
+            })
+          : '-',
+    },
+    {
+      title: intl.formatMessage({ id: 'statistic.ai.bytes' }),
+      dataIndex: 'bytes',
+      width: 100,
+      render: (text) => text || 0,
+    },
+    {
       title: 'IP',
       dataIndex: 'ip',
       width: 160,
