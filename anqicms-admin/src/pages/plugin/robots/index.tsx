@@ -77,6 +77,12 @@ const PluginRobots: React.FC<any> = () => {
             </div>
           }
         />
+        <Alert
+          className="mt-normal"
+          type="info"
+          showIcon
+          message={intl.formatMessage({ id: 'plugin.robots.auto.tips' })}
+        />
         <div className="mt-normal">
           {fetched && (
             <ProForm onFinish={onSubmit} initialValues={pushSetting}>

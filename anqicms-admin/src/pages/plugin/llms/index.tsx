@@ -196,6 +196,15 @@ const PluginLLMs: React.FC<any> = () => {
             />
 
             {setting.open && (
+              <Alert
+                className="mb-normal"
+                type="info"
+                showIcon
+                message={intl.formatMessage({ id: 'plugin.llms.budget.tips' })}
+              />
+            )}
+
+            {setting.open && (
               <Row gutter={16} className="mb-normal">
                 <Col span={12}>
                   <div>

@@ -863,6 +863,9 @@ export default {
   'plugin.aftersales.audit.reject': '驳回申请',
   'plugin.aftersales.receive': '确认收货',
   'plugin.aftersales.receive.confirm': '确认收到寄回商品？退货将触发退款，换货将标记重发完成。',
+  'plugin.aftersales.audit.remark': '审核意见',
+  'plugin.aftersales.audit.remark.description':
+    '仅后台记录，便于对账与客服回查；买家看到的是审核后的状态。',
   'plugin.order.export.status': '导出订单内容',
   'plugin.order.export.start-date': '开始日期',
   'plugin.order.export.end-date': '结束日期',
@@ -1112,6 +1115,8 @@ export default {
     'Robots是网站告诉搜索引擎/AI蜘蛛哪些页面可以抓取，哪些页面不能抓取的配置。Q:',
   'plugin.robots.tips.after': 'robots.txt文件的格式',
   'plugin.robots.content': 'Robots内容',
+  'plugin.robots.auto.tips':
+    '站点有 robots.txt 文件时直接使用该文件（本页保存的内容会写入 public/robots.txt）；文件不存在时，系统会按「系统设置 → 按类别拦截蜘蛛」的开关自动生成一份，并自动带上 Sitemap 地址。',
   'plugin.robots.content.tips1':
     '1、robots.txt可以告诉百度您网站的哪些页面可以被抓取，哪些页面不可以被抓取。',
   'plugin.robots.content.tips2':
@@ -1912,6 +1917,8 @@ export default {
   'plugin.guestbook.select-site': '选择站点',
   'plugin.guestbook.api-url': 'API地址',
   'plugin.guestbook.submit-way': '提交方式',
+  'plugin.llms.budget.tips':
+    'llms.txt 是索引文件，体积超过 10 KB 会按整行裁剪，并在结尾提示完整内容见 llms-full.txt；把每类篇数调大只会让裁剪更早发生，不会让索引变大。',
   'plugin.llms.vip-feature': '更多的LLMs设置为VIP功能',
   'plugin.llms.vip-tip': '更多的LLMs设置为VIP功能，点击查看VIP',
   'plugin.llms.click-view-vip': '点击查看VIP',

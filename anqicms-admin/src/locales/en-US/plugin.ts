@@ -937,6 +937,9 @@ export default {
   'plugin.aftersales.receive': 'Confirm receipt',
   'plugin.aftersales.receive.confirm':
     'Confirm receipt? A return triggers the refund; an exchange is marked as resent.',
+  'plugin.aftersales.audit.remark': 'Review note',
+  'plugin.aftersales.audit.remark.description':
+    'Internal note for reconciliation and support follow-up. Buyers only see the resulting status.',
   'plugin.order.export.status': 'Export order content',
   'plugin.order.export.start-date': 'Start date',
   'plugin.order.export.end-date': 'End date',
@@ -1199,6 +1202,8 @@ export default {
     'Robots is a configuration that tells search engine and AI crawlers which pages on your site can be crawled and which cannot. Q:',
   'plugin.robots.tips.after': 'The robots.txt file format',
   'plugin.robots.content': 'Robots content',
+  'plugin.robots.auto.tips':
+    'When a robots.txt file exists it is served as-is (saving this page writes public/robots.txt). When it does not exist, the system generates one from the "Block crawlers by category" switches in System Settings and appends the Sitemap address automatically.',
   'plugin.robots.content.tips1':
     '1. robots.txt can tell Baidu which pages of your site can be crawled and which cannot.',
   'plugin.robots.content.tips2':
@@ -2168,6 +2173,8 @@ export default {
     'Closing text appended to the bottom of the LLMs.txt file (for example, a footer, contact information, or disclaimer).',
   'plugin.subscription.delete.confirm':
     'Are you sure you want to delete this subscriber?',
+  'content.subscription.delete.confirm':
+    'Are you sure you want to delete this subscriber?',
   'plugin.subscription.category.name': 'Subscription category',
   'plugin.subscription.category.empty': 'Uncategorized',
   'plugin.subscription.email': 'Email',
@@ -2208,6 +2215,8 @@ export default {
   'plugin.guestbook.select-site': 'Select Site',
   'plugin.guestbook.api-url': 'API URL',
   'plugin.guestbook.submit-way': 'Submit Method',
+  'plugin.llms.budget.tips':
+    'llms.txt is an index file. Anything over 10 KB is trimmed on whole-line boundaries, and the footer points readers to llms-full.txt. Raising the per-category count only makes trimming start earlier; it does not make the index larger.',
   'plugin.llms.vip-feature': 'More LLMs settings are a VIP feature',
   'plugin.llms.vip-tip':
     'More LLMs settings are a VIP feature. Click to view VIP.',

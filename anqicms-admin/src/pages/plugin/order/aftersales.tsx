@@ -3,15 +3,22 @@ import {
   pluginGetAftersales,
   pluginReceiveAftersales,
 } from '@/services';
-import { ActionType, ProColumns, ProTable } from '@ant-design/pro-components';
+import { ActionType, ModalForm, ProColumns, ProFormTextArea, ProTable } from '@ant-design/pro-components';
 import { FormattedMessage, useIntl } from '@umijs/max';
 import { Button, Image, Modal, Space, message } from 'antd';
 import dayjs from 'dayjs';
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 
 const OrderAftersales: React.FC = () => {
   const actionRef = useRef<ActionType>();
   const intl = useIntl();
+  // 审核意见：后端 AuditAftersales(id, status, remark) 一直收这个参数，
+  // 但页面只用 Modal.confirm 传了 {id, status}，remark 永远是空串 ——
+  // 驳回原因无从记录。改成带输入框的表单弹窗。
+  const [auditTarget, setAuditTarget] = useState<{
+    id: number;
+    status: number;
+  } | null>(null);
 
   const run = async (fn: (body: any) => Promise<any>, body: any) => {
     const res = await fn(body);
@@ -24,12 +31,7 @@ const OrderAftersales: React.FC = () => {
   };
 
   const handleAudit = (id: number, status: number) => {
-    Modal.confirm({
-      title: intl.formatMessage({
-        id: status === 1 ? 'plugin.aftersales.audit.agree' : 'plugin.aftersales.audit.reject',
-      }),
-      onOk: () => run(pluginAuditAftersales, { id, status }),
-    });
+    setAuditTarget({ id, status });
   };
 
   const handleReceive = (id: number) => {
@@ -127,23 +129,69 @@ const OrderAftersales: React.FC = () => {
   ];
 
   return (
-    <ProTable<any>
-      actionRef={actionRef}
-      rowKey="id"
-      headerTitle={intl.formatMessage({ id: 'plugin.aftersales.title' })}
-      search={false}
-      request={async (params) => pluginGetAftersales(params)}
-      columns={columns}
-      toolBarRender={() => [
-        <Button
-          key="return-address"
-          onClick={() => (window.location.href = '/setting/contact')}
-        >
-          <FormattedMessage id="setting.contact.return-address" />
-        </Button>,
-      ]}
-      pagination={{ showSizeChanger: true, showQuickJumper: true }}
-    />
+    <>
+      <ProTable<any>
+        actionRef={actionRef}
+        rowKey="id"
+        headerTitle={intl.formatMessage({ id: 'plugin.aftersales.title' })}
+        search={false}
+        request={async (params) => pluginGetAftersales(params)}
+        columns={columns}
+        toolBarRender={() => [
+          <Button
+            key="return-address"
+            onClick={() => (window.location.href = '/setting/contact')}
+          >
+            <FormattedMessage id="setting.contact.return-address" />
+          </Button>,
+        ]}
+        pagination={{ showSizeChanger: true, showQuickJumper: true }}
+      />
+      <ModalForm
+        title={intl.formatMessage({
+          id:
+            auditTarget?.status === 1
+              ? 'plugin.aftersales.audit.agree'
+              : 'plugin.aftersales.audit.reject',
+        })}
+        open={!!auditTarget}
+        modalProps={{ destroyOnClose: true }}
+        onOpenChange={(open) => {
+          if (!open) {
+            setAuditTarget(null);
+          }
+        }}
+        onFinish={async (values: any) => {
+          if (!auditTarget) {
+            return false;
+          }
+          const res = await pluginAuditAftersales({
+            id: auditTarget.id,
+            status: auditTarget.status,
+            remark: values.remark || '',
+          });
+          if (res.code !== 0) {
+            message.error(res.msg);
+            return false;
+          }
+          message.success(res.msg);
+          actionRef.current?.reload();
+          setAuditTarget(null);
+          return true;
+        }}
+      >
+        <ProFormTextArea
+          name="remark"
+          label={intl.formatMessage({
+            id: 'plugin.aftersales.audit.remark',
+          })}
+          extra={intl.formatMessage({
+            id: 'plugin.aftersales.audit.remark.description',
+          })}
+          fieldProps={{ rows: 3, maxLength: 500, showCount: true }}
+        />
+      </ModalForm>
+    </>
   );
 };
 

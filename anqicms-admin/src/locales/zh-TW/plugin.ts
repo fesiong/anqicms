@@ -1061,6 +1061,9 @@ export default {
   'plugin.aftersales.audit.reject': '駁回申請',
   'plugin.aftersales.receive': '確認收貨',
   'plugin.aftersales.receive.confirm': '確認收到寄回商品？退貨將觸發退款，換貨將標記重發完成。',
+  'plugin.aftersales.audit.remark': '審核意見',
+  'plugin.aftersales.audit.remark.description':
+    '僅後台記錄，便於對帳與客服回查；買家看到的是審核後的狀態。',
   'plugin.order.export.status': '匯出訂單內容',
   'plugin.order.export.start-date': '開始日期',
   'plugin.order.export.end-date': '結束日期',
@@ -1328,6 +1331,8 @@ export default {
     'Robots是網站告訴搜尋引擎/AI爬蟲哪些頁面可以抓取，哪些頁面不能抓取的設定。Q:',
   'plugin.robots.tips.after': 'robots.txt檔案的格式',
   'plugin.robots.content': 'Robots內容',
+  'plugin.robots.auto.tips':
+    '站點有 robots.txt 檔案時直接使用該檔案（本頁儲存的內容會寫入 public/robots.txt）；檔案不存在時，系統會依「系統設定 → 按類別攔截爬蟲」的開關自動產生一份，並自動帶上 Sitemap 位址。',
   'plugin.robots.content.tips1':
     '1、robots.txt可以告訴百度您網站的哪些頁面可以被抓取，哪些頁面不可以被抓取。',
   'plugin.robots.content.tips2':
@@ -1452,6 +1457,7 @@ export default {
   'plugin.storage.keep-local.description':
     '使用雲端儲存的時候，可以選擇保留本機存檔',
   'plugin.subscription.delete.confirm': '確定要刪除此訂閱者嗎？',
+  'content.subscription.delete.confirm': '確定要刪除此訂閱者嗎？',
   'plugin.subscription.category.name': '訂閱分類',
   'plugin.subscription.category.empty': '未分類',
   'plugin.subscription.email': '電子信箱',
@@ -1920,6 +1926,8 @@ export default {
   'plugin.guestbook.select-site': '選擇網站',
   'plugin.guestbook.api-url': 'API 網址',
   'plugin.guestbook.submit-way': '送出方式',
+  'plugin.llms.budget.tips':
+    'llms.txt 是索引檔案，體積超過 10 KB 會按整行裁剪，並在結尾提示完整內容見 llms-full.txt；把每類篇數調大只會讓裁剪更早發生，不會讓索引變大。',
   'plugin.llms.vip-feature': '更多 LLMs 設定為 VIP 功能',
   'plugin.llms.vip-tip': '更多 LLMs 設定為 VIP 功能，點擊檢視 VIP',
   'plugin.llms.click-view-vip': '點擊檢視 VIP',
