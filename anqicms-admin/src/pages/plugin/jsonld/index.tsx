@@ -16,6 +16,7 @@ import {
   ProFormRadio,
   ProFormSelect,
   ProFormText,
+  ProFormTextArea,
   ProFormTimePicker,
 } from '@ant-design/pro-components';
 import { FormattedMessage, useIntl } from '@umijs/max';
@@ -355,6 +356,10 @@ const Pluginjsonld: React.FC<any> = () => {
         dayjs(setting.opening_end_time, 'HH:mm'),
       ];
     }
+    // author_same_as 在后端是 []string（JSON-LD 的 sameAs），表单里是一个 textarea。
+    // 这里 join('\n') 给表单用，onSubmit 再 split 回数组：直接把数组塞进 textarea
+    // 会显示成 "a,b"，而把字符串原样提交给 []string 会被 MergeJSONPayload 拒掉。
+    setting.author_same_as_text = (setting.author_same_as || []).join('\n');
     setSetting(setting);
     setFetched(true);
     // modules
@@ -499,6 +504,15 @@ const Pluginjsonld: React.FC<any> = () => {
       }
     }
     let values = Object.assign(setting, data);
+    // 表单里的 textarea 字符串换回后端要的 []string；_text 是表单专用字段，
+    // 不能出现在提交载荷里（后端不认这个键）。
+    if (typeof values.author_same_as_text === 'string') {
+      values.author_same_as = values.author_same_as_text
+        .split('\n')
+        .map((s: string) => s.trim())
+        .filter(Boolean);
+    }
+    delete values.author_same_as_text;
     // 处理 opening hours 数据，将 time_range 拆分为 start_time 和 end_time
     if (values.time_range && values.time_range.length === 2) {
       values.opening_start_time = values.time_range[0].format('HH:mm');
@@ -663,6 +677,67 @@ const Pluginjsonld: React.FC<any> = () => {
                             extra={intl.formatMessage({
                               id: 'plugin.jsonld.author-job-title.description',
                             })}
+                          />
+                          <ProFormText
+                            label={intl.formatMessage({
+                              id: 'plugin.jsonld.author-image',
+                            })}
+                            width="lg"
+                            extra={intl.formatMessage({
+                              id: 'plugin.jsonld.author-image.tips',
+                            })}
+                          >
+                            <AttachmentSelect
+                              onSelect={(row) =>
+                                handleSelectImage(row, 'author_image')
+                              }
+                              open={false}
+                            >
+                              <div className="ant-upload-item">
+                                {setting.author_image ? (
+                                  <>
+                                    <img
+                                      src={setting.author_image}
+                                      style={{ width: '100%' }}
+                                    />
+                                    <a
+                                      className="delete"
+                                      onClick={(e) =>
+                                        handleRemoveImage(e, 'author_image')
+                                      }
+                                    >
+                                      <FormattedMessage id="setting.system.delete" />
+                                    </a>
+                                  </>
+                                ) : (
+                                  <div className="add">
+                                    <PlusOutlined />
+                                    <div style={{ marginTop: 8 }}>
+                                      <FormattedMessage id="setting.system.upload" />
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            </AttachmentSelect>
+                          </ProFormText>
+                          <ProFormTextArea
+                            name="author_description"
+                            label={intl.formatMessage({
+                              id: 'plugin.jsonld.author-description',
+                            })}
+                            extra={intl.formatMessage({
+                              id: 'plugin.jsonld.author-description.description',
+                            })}
+                          />
+                          <ProFormTextArea
+                            name="author_same_as_text"
+                            label={intl.formatMessage({
+                              id: 'plugin.jsonld.author-same-as',
+                            })}
+                            extra={intl.formatMessage({
+                              id: 'plugin.jsonld.author-same-as.description',
+                            })}
+                            fieldProps={{ rows: 3 }}
                           />
                         </>
                       )}

@@ -17,35 +17,41 @@ import (
 )
 
 type User struct {
-	Id            uint   `json:"id" gorm:"column:id;type:int(10) unsigned not null AUTO_INCREMENT;primaryKey"`
-	CreatedTime   int64  `json:"created_time" gorm:"column:created_time;type:bigint(20);autoCreateTime;index:idx_created_time"`
-	UpdatedTime   int64  `json:"updated_time" gorm:"column:updated_time;type:bigint(20);autoUpdateTime;index:idx_updated_time"`
-	ParentId      uint   `json:"parent_id" gorm:"column:parent_id;type:int(10);unsigned;not null;default:0"`
-	UserName      string `json:"user_name" gorm:"column:user_name;type:varchar(64) not null;default:''"`
-	UrlToken      string `json:"url_token" gorm:"column:url_token;type:varchar(190) not null;default:'';index"`
-	RealName      string `json:"real_name" gorm:"column:real_name;type:varchar(64) not null;default:''"`
-	FirstName     string `json:"first_name" gorm:"column:first_name;type:varchar(32) not null;default:''"`
-	LastName      string `json:"last_name" gorm:"column:last_name;type:varchar(32) not null;default:''"`
-	Birthday      int64  `json:"birthday" gorm:"column:birthday;type:bigint(20);default:0"` // 生日
-	AvatarURL     string `json:"avatar_url" gorm:"column:avatar_url;type:varchar(255) not null;default:''"`
-	Introduce     string `json:"introduce" gorm:"column:introduce;type:varchar(1000) not null;default:''"` // 介绍
-	JobTitle      string `json:"job_title" gorm:"column:job_title;type:varchar(64) not null;default:''"`   // 职务，用于结构化数据作者资质
-	Email         string `json:"email" gorm:"column:email;type:varchar(100) not null;default:'';index:idx_email"`
-	EmailVerified bool   `json:"email_verified" gorm:"column:email_verified;type:tinyint(1) not null;default:0"`
-	Phone         string `json:"phone" gorm:"column:phone;type:varchar(20) not null;default:'';index"`
-	PhoneCountry  string `json:"phone_country" gorm:"column:phone_country;type:varchar(8);not null;default:'86'"`
-	GroupId       uint   `json:"group_id" gorm:"column:group_id;type:int(10) unsigned not null;default:0"`
-	GoogleId      string `json:"google_id" gorm:"column:google_id;type:varchar(255) not null;default:''"`
-	Password      string `json:"-" gorm:"column:password;type:varchar(255) not null;default:''"`
-	ResetPassword bool   `json:"reset_password" gorm:"column:reset_password;type:tinyint(1) not null;default:0"` // 是否需要重置密码，重置密码可以不用旧密码，因为tauth2登录，没有密码
-	Status        int    `json:"status" gorm:"column:status;type:tinyint(1) not null;default:0"`                 // 1 正常，0 待审核，-1 禁止
-	IsRetailer    int    `json:"is_retailer" gorm:"column:is_retailer;type:tinyint(1) not null;default:0"`       // 是否是分销员
-	Balance       int64  `json:"balance" gorm:"column:balance;type:bigint(20) not null;default:0;comment:'用户余额'"`
-	TotalReward   int64  `json:"total_reward" gorm:"column:total_reward;type:bigint(20) not null;default:0;comment:''"` // 分销员累计收益
-	InviteCode    string `json:"invite_code" gorm:"column:invite_code;type:varchar(100) not null;default:'';index:idx_invite_code"`
-	LastLogin     int64  `json:"last_login" gorm:"column:last_login;type:bigint(20);default:0"`
-	ExpireTime    int64  `json:"expire_time" gorm:"column:expire_time;type:bigint(20);default:0"`
-	BrevoId       int64  `json:"brevo_id" gorm:"column:brevo_id;type:bigint(20);defaul:0;index"` // brevo contact's id
+	Id          uint   `json:"id" gorm:"column:id;type:int(10) unsigned not null AUTO_INCREMENT;primaryKey"`
+	CreatedTime int64  `json:"created_time" gorm:"column:created_time;type:bigint(20);autoCreateTime;index:idx_created_time"`
+	UpdatedTime int64  `json:"updated_time" gorm:"column:updated_time;type:bigint(20);autoUpdateTime;index:idx_updated_time"`
+	ParentId    uint   `json:"parent_id" gorm:"column:parent_id;type:int(10);unsigned;not null;default:0"`
+	UserName    string `json:"user_name" gorm:"column:user_name;type:varchar(64) not null;default:''"`
+	UrlToken    string `json:"url_token" gorm:"column:url_token;type:varchar(190) not null;default:'';index"`
+	RealName    string `json:"real_name" gorm:"column:real_name;type:varchar(64) not null;default:''"`
+	FirstName   string `json:"first_name" gorm:"column:first_name;type:varchar(32) not null;default:''"`
+	LastName    string `json:"last_name" gorm:"column:last_name;type:varchar(32) not null;default:''"`
+	Birthday    int64  `json:"birthday" gorm:"column:birthday;type:bigint(20);default:0"` // 生日
+	AvatarURL   string `json:"avatar_url" gorm:"column:avatar_url;type:varchar(255) not null;default:''"`
+	Introduce   string `json:"introduce" gorm:"column:introduce;type:varchar(1000) not null;default:''"` // 介绍
+	// JobTitle / Credentials / SocialProfiles 三者都进结构化数据的作者节点
+	// （author.jobTitle / hasCredential / sameAs），是 E-E-A-T 的资质信号。
+	// 后两列存「每行一条」的纯文本而不是 JSON 数组：前端 textarea 直传、
+	// 后端零解析、老库空串天然兼容，管理员写错格式也只丢一条而不会整篇保存失败。
+	JobTitle       string `json:"job_title" gorm:"column:job_title;type:varchar(64) not null;default:''"`               // 职务，用于结构化数据作者资质
+	Credentials    string `json:"credentials" gorm:"column:credentials;type:varchar(500) not null;default:''"`          // 资质，每行一条
+	SocialProfiles string `json:"social_profiles" gorm:"column:social_profiles;type:varchar(1000) not null;default:''"` // 社交账号，每行一个 URL
+	Email          string `json:"email" gorm:"column:email;type:varchar(100) not null;default:'';index:idx_email"`
+	EmailVerified  bool   `json:"email_verified" gorm:"column:email_verified;type:tinyint(1) not null;default:0"`
+	Phone          string `json:"phone" gorm:"column:phone;type:varchar(20) not null;default:'';index"`
+	PhoneCountry   string `json:"phone_country" gorm:"column:phone_country;type:varchar(8);not null;default:'86'"`
+	GroupId        uint   `json:"group_id" gorm:"column:group_id;type:int(10) unsigned not null;default:0"`
+	GoogleId       string `json:"google_id" gorm:"column:google_id;type:varchar(255) not null;default:''"`
+	Password       string `json:"-" gorm:"column:password;type:varchar(255) not null;default:''"`
+	ResetPassword  bool   `json:"reset_password" gorm:"column:reset_password;type:tinyint(1) not null;default:0"` // 是否需要重置密码，重置密码可以不用旧密码，因为tauth2登录，没有密码
+	Status         int    `json:"status" gorm:"column:status;type:tinyint(1) not null;default:0"`                 // 1 正常，0 待审核，-1 禁止
+	IsRetailer     int    `json:"is_retailer" gorm:"column:is_retailer;type:tinyint(1) not null;default:0"`       // 是否是分销员
+	Balance        int64  `json:"balance" gorm:"column:balance;type:bigint(20) not null;default:0;comment:'用户余额'"`
+	TotalReward    int64  `json:"total_reward" gorm:"column:total_reward;type:bigint(20) not null;default:0;comment:''"` // 分销员累计收益
+	InviteCode     string `json:"invite_code" gorm:"column:invite_code;type:varchar(100) not null;default:'';index:idx_invite_code"`
+	LastLogin      int64  `json:"last_login" gorm:"column:last_login;type:bigint(20);default:0"`
+	ExpireTime     int64  `json:"expire_time" gorm:"column:expire_time;type:bigint(20);default:0"`
+	BrevoId        int64  `json:"brevo_id" gorm:"column:brevo_id;type:bigint(20);defaul:0;index"` // brevo contact's id
 	// 是否订阅
 	Subscribed bool  `json:"subscribed" gorm:"column:subscribed;type:tinyint(1) not null;default:0"`
 	OrderCount int64 `json:"order_count" gorm:"column:order_count;type:bigint(20) not null;default:0"`

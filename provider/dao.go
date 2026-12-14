@@ -446,6 +446,9 @@ func (w *Website) InitModelData() {
 	// users.job_title 是结构化数据的作者职务。老库没有这一列，而 AutoMigrateDB
 	// 只在版本变化时跑，必须在这里幂等补一次，否则作者资质永远读不到。
 	_ = w.ensureUserJobTitleColumn()
+	// users.credentials / social_profiles 是作者资质与社交账号（结构化数据
+	// author.hasCredential / author.sameAs）。同上，老库必须在这里幂等补。
+	_ = w.ensureUserAuthorColumns()
 	// geo_audits 是 GEO 就绪度审计的不可变报告表。新装站走 AutoMigrateDB，
 	// 老站跑过当前版本后不会再迁移，必须在初始化时幂等补一次。
 	_ = w.ensureGeoAuditTable()
@@ -730,6 +733,44 @@ func (w *Website) ensureUserJobTitleColumn() error {
 		return err
 	}
 	log.Println("users.job_title 列已补齐")
+	return nil
+}
+
+// ensureUserAuthorColumns 幂等补 users.credentials / users.social_profiles 两列。
+//
+// 与 job_title 同理：AutoMigrateDB 只在 last_run_version != config.Version 时跑，
+// 跑过当前版本的老站不会再加列，缺列时保存用户直接报 1054。两列都存「每行一条」
+// 的纯文本（资质、社交账号 URL），DDL 与 model.User 的 gorm tag 逐字一致——
+// 长度写短了会在写入时被静默截断，读出来就是半条资质。
+func (w *Website) ensureUserAuthorColumns() error {
+	if w.DB == nil || !w.DB.Migrator().HasTable(&model.User{}) {
+		return nil
+	}
+	columns := []struct {
+		name string
+		ddl  string
+	}{
+		{"credentials", "ALTER TABLE `users` ADD COLUMN `credentials` varchar(500) not null default ''"},
+		{"social_profiles", "ALTER TABLE `users` ADD COLUMN `social_profiles` varchar(1000) not null default ''"},
+	}
+	for _, col := range columns {
+		var count int64
+		if err := w.DB.Raw(
+			"SELECT COUNT(*) FROM information_schema.COLUMNS "+
+				"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = ?", col.name).
+			Row().Scan(&count); err != nil {
+			log.Printf("检查 users.%s 列失败：%v", col.name, err)
+			return err
+		}
+		if count > 0 {
+			continue
+		}
+		if err := w.DB.Exec(col.ddl).Error; err != nil {
+			log.Printf("添加 users.%s 列失败：%v", col.name, err)
+			return err
+		}
+		log.Printf("users.%s 列已补齐", col.name)
+	}
 	return nil
 }
 

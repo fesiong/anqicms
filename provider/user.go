@@ -173,6 +173,26 @@ func (w *Website) GetUsersInfoByIds(userIds []uint) []*model.User {
 	return users
 }
 
+// authorLines 把「每行一条」的作者文本拆成非空行。
+//
+// 资质与社交账号都存成这种文本（见 model.User.Credentials）：前端是 textarea，
+// 库里是纯文本，只有要进 JSON-LD 时才拆成数组。CRLF 也要吃掉——Windows 下
+// 粘贴进来的行尾 \r 会带进 sameAs 的 URL，输出成一条带 \r 的假链接。
+func authorLines(v string) []string {
+	if strings.TrimSpace(v) == "" {
+		return nil
+	}
+	v = strings.ReplaceAll(v, "\r\n", "\n")
+	v = strings.ReplaceAll(v, "\r", "\n")
+	return nonEmptyStrings(strings.Split(v, "\n"))
+}
+
+// normalizeAuthorLines 落库前归一：去空行、裁每行首尾空白，用 \n 重新拼接。
+// 返回空串表示「一条都没有」，前端再从空串读回来就是空 textarea。
+func normalizeAuthorLines(v string) string {
+	return strings.Join(authorLines(v), "\n")
+}
+
 func (w *Website) SaveUserInfo(req *request.UserRequest) (*model.User, error) {
 	var user *model.User
 	var err error
@@ -209,6 +229,17 @@ func (w *Website) SaveUserInfo(req *request.UserRequest) (*model.User, error) {
 		v := strings.TrimSpace(*req.JobTitle)
 		req.JobTitle = &v
 	}
+	// 资质与社交账号是「每行一条」的文本，直接进 JSON-LD 的 hasCredential / sameAs：
+	// 不归一的话空行会变成一条空的资质、行尾 \r 会带进 URL，结构化数据里就是脏数据，
+	// 而且校验器只会报「无效值」不会告诉你是哪一行。
+	if req.Credentials != nil {
+		v := normalizeAuthorLines(*req.Credentials)
+		req.Credentials = &v
+	}
+	if req.SocialProfiles != nil {
+		v := normalizeAuthorLines(*req.SocialProfiles)
+		req.SocialProfiles = &v
+	}
 	if req.UpdateAll || req.UserName != "" {
 		user.UserName = req.UserName
 	}
@@ -217,6 +248,8 @@ func (w *Website) SaveUserInfo(req *request.UserRequest) (*model.User, error) {
 	library.Assign(&user.LastName, req.LastName, req.UpdateAll)
 	library.Assign(&user.Introduce, req.Introduce, req.UpdateAll)
 	library.Assign(&user.JobTitle, req.JobTitle, req.UpdateAll)
+	library.Assign(&user.Credentials, req.Credentials, req.UpdateAll)
+	library.Assign(&user.SocialProfiles, req.SocialProfiles, req.UpdateAll)
 	library.Assign(&user.Phone, req.Phone, req.UpdateAll)
 	library.Assign(&user.Email, req.Email, req.UpdateAll)
 	library.Assign(&user.InviteCode, req.InviteCode, req.UpdateAll)

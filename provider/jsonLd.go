@@ -470,6 +470,22 @@ func buildJsonLdAuthorNode(setting *config.PluginJsonLdConfig, user *model.User)
 			if user.Introduce != "" {
 				author["description"] = user.Introduce
 			}
+			// 资质（hasCredential）与社交账号（sameAs）是「这个人凭什么可信」的证据，
+			// 比 jobTitle 一个头衔更能支撑 E-E-A-T。没填就不输出——
+			// 空数组在结构化数据里等于「声明他有 0 条资质」，比不给更糟。
+			if lines := authorLines(user.Credentials); len(lines) > 0 {
+				credentials := make([]iris.Map, 0, len(lines))
+				for _, line := range lines {
+					credentials = append(credentials, iris.Map{
+						"@type": "EducationalOccupationalCredential",
+						"name":  line,
+					})
+				}
+				author["hasCredential"] = credentials
+			}
+			if lines := authorLines(user.SocialProfiles); len(lines) > 0 {
+				author["sameAs"] = lines
+			}
 			return author
 		}
 	}
@@ -482,6 +498,17 @@ func buildJsonLdAuthorNode(setting *config.PluginJsonLdConfig, user *model.User)
 	}
 	if setting.AuthorJobTitle != "" {
 		author["jobTitle"] = setting.AuthorJobTitle
+	}
+	// 全站兜底作者也能带资质/简介/社交账号，否则「站点只有一个主编」的场景
+	// （作者没建用户账号）永远输出不出这些信号。
+	if setting.AuthorImage != "" {
+		author["image"] = setting.AuthorImage
+	}
+	if setting.AuthorDescription != "" {
+		author["description"] = setting.AuthorDescription
+	}
+	if lines := nonEmptyStrings(setting.AuthorSameAs); len(lines) > 0 {
+		author["sameAs"] = lines
 	}
 
 	return author
@@ -497,10 +524,19 @@ func (w *Website) getJsonLdAuthorUser(userId uint) *model.User {
 		return nil
 	}
 	var user model.User
-	// job_title / introduce 用于作者资质，url_token 用于作者主页链接。
-	if err := w.DB.Select("id", "user_name", "real_name", "avatar_url", "introduce", "job_title", "url_token").
+	// job_title / introduce / credentials / social_profiles 用于作者资质，
+	// url_token 用于作者主页链接。
+	// 这段列清单漏一列不会报错，只会永远读到空串——资质与社交账号因此要在
+	// jsonLd_author_credential_test.go 里单独钉一次（源码断言）。
+	if err := w.DB.Select("id", "user_name", "real_name", "avatar_url", "introduce", "job_title", "credentials", "social_profiles", "url_token").
 		Where("`id` = ?", userId).Take(&user).Error; err != nil {
 		return nil
+	}
+	// 库里存的是相对路径（/uploads/a.png），结构化数据里的 image 必须是绝对 URL：
+	// 消费方按 JSON 所在域解析相对路径，CMS 放在子目录或独立域名时就会指错。
+	// 只在这一处转换，buildJsonLdAuthorNode 保持纯函数。
+	if w.PluginStorage != nil {
+		user.AvatarURL = user.GetThumb(w.PluginStorage.StorageUrl)
 	}
 	if user.UrlToken != "" && w.System != nil {
 		user.Link = w.GetUrl(PatternPeople, &user, 0)
@@ -1590,6 +1626,26 @@ func (w *Website) jsonLdCustomTokens(raw string, archive *model.Archive, page *m
 			}
 			if jobTitle, ok := author["jobTitle"].(string); ok {
 				tokens["{author.job_title}"] = jobTitle
+			}
+			if image, ok := author["image"].(string); ok {
+				tokens["{author.image}"] = image
+			}
+			if description, ok := author["description"].(string); ok {
+				tokens["{author.description}"] = description
+			}
+			// 数组型字段按 `,` 拼成字符串：模板里就是一个值的位置，
+			// 想分开用请写多行 JSON-LD 或直接用默认 JSON-LD 输出。
+			if sameAs, ok := author["sameAs"].([]string); ok {
+				tokens["{author.same_as}"] = strings.Join(sameAs, ",")
+			}
+			if credentials, ok := author["hasCredential"].([]iris.Map); ok {
+				names := make([]string, 0, len(credentials))
+				for _, credential := range credentials {
+					if name, ok := credential["name"].(string); ok {
+						names = append(names, name)
+					}
+				}
+				tokens["{author.credentials}"] = strings.Join(names, ",")
 			}
 		}
 	}

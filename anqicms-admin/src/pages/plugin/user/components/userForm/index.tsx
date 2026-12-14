@@ -388,6 +388,20 @@ const UserForm: React.FC<UserFormProps> = (props) => {
         label={intl.formatMessage({ id: 'plugin.user.job-title' })}
         extra={intl.formatMessage({ id: 'plugin.user.job-title.description' })}
       />
+      <ProFormTextArea
+        name="credentials"
+        label={intl.formatMessage({ id: 'plugin.user.credentials' })}
+        extra={intl.formatMessage({ id: 'plugin.user.credentials.description' })}
+        fieldProps={{ rows: 3 }}
+      />
+      <ProFormTextArea
+        name="social_profiles"
+        label={intl.formatMessage({ id: 'plugin.user.social-profiles' })}
+        extra={intl.formatMessage({
+          id: 'plugin.user.social-profiles.description',
+        })}
+        fieldProps={{ rows: 3 }}
+      />
       <ProFormRadio.Group
         name="is_retailer"
         label={intl.formatMessage({ id: 'plugin.user.is-retailer' })}

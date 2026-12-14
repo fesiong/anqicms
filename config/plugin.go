@@ -68,9 +68,9 @@ type CustomField struct {
 	// SchemaRole 标记该字段在结构化数据里的用途：property|faq|howto_steps，空=普通字段。
 	// 类型必须匹配（property 为标量、faq 为 texts、howto_steps 为 timeline），
 	// 不匹配时读取侧直接忽略，避免配错还静默输出错误节点。
-	SchemaRole string `json:"schema_role,omitempty"`
-	Content     string      `json:"content,omitempty"`    // 自动默认内容/radio|select|checkbox 的选项配置
-	Items       []string    `json:"-"`                    // radio|select|checkbox 的选项配置解析值
+	SchemaRole string   `json:"schema_role,omitempty"`
+	Content    string   `json:"content,omitempty"` // 自动默认内容/radio|select|checkbox 的选项配置
+	Items      []string `json:"-"`                 // radio|select|checkbox 的选项配置解析值
 }
 
 // CustomFieldTexts 是 texts 类型自定义字段里的一个条目。
@@ -446,6 +446,9 @@ type PluginJsonLdConfig struct {
 	Author                string           `json:"author"`                  // 作者
 	AuthorUrl             string           `json:"author_url"`              // 作者url
 	AuthorJobTitle        string           `json:"author_job_title"`        // 作者职务（全站兜底；文章有真实作者时用 users.job_title）
+	AuthorImage           string           `json:"author_image"`            // 作者头像（全站兜底，填完整地址）
+	AuthorDescription     string           `json:"author_description"`      // 作者简介（全站兜底）
+	AuthorSameAs          []string         `json:"author_same_as"`          // 作者社交账号/主页（全站兜底，每项一个 URL）
 	IncludeBreadcrumb     bool             `json:"include_breadcrumb"`      // 是否包含面包屑导航
 	IncludeComments       bool             `json:"include_comments"`        // 是否包含评论, 商品页面包含review
 	Module                []DataSchemaType `json:"module"`                  // 各个模型定义的结构化数据类型

@@ -595,6 +595,10 @@ func ApiUpdateUserDetail(ctx iris.Context) {
 	// 「首席专家 / 主任医师」，批量生产虚假资质且不会报错。
 	// UpdateUserInfo 是 PATCH 语义，置 nil = 不改库，后台设置的值不会被这次保存冲掉。
 	req.JobTitle = nil
+	// 资质（hasCredential）与社交账号（sameAs）同理：都是「这个人凭什么可信」的信号，
+	// 由本人自填等于允许自助认证。一并置 nil，PATCH 语义下库里已有的值不受影响。
+	req.Credentials = nil
+	req.SocialProfiles = nil
 	userId := ctx.Values().GetUintDefault("userId", 0)
 
 	err := currentSite.UpdateUserInfo(userId, &req)
