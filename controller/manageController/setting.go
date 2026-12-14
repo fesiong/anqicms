@@ -157,6 +157,10 @@ func SettingSystemForm(ctx iris.Context) {
 	currentSite.System.SiteClose = req.SiteClose
 	currentSite.System.SiteCloseTips = req.SiteCloseTips
 	currentSite.System.BanSpider = req.BanSpider
+	// 按类别拦截必须一并写回：BanSpider 是「拦全部」的旧开关，两者在拦截判定里
+	// 是 OR 关系。漏写这一行时 MergeJSONPayload 已经把值合并进 req、保存却仍是
+	// 旧值，后台勾选看起来正常、实际不生效，且不报任何错（2026-12-14 实测）。
+	currentSite.System.SpiderBanKinds = req.SpiderBanKinds
 	currentSite.System.ShopMode = req.ShopMode
 	if currentSite.System.BaseUrl != req.BaseUrl {
 		// 如果本来storageUrl = baseUrl
