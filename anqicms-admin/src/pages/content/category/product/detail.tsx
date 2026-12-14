@@ -456,6 +456,15 @@ const ArchiveCategoryDetail: React.FC = () => {
                     id: 'content.keywords.description',
                   })}
                 />
+                  <ProFormTextArea
+                    name="json_ld"
+                    label={intl.formatMessage({ id: 'content.json-ld.name' })}
+                    placeholder={intl.formatMessage({
+                      id: 'content.json-ld.placeholder',
+                    })}
+                    fieldProps={{ rows: 6 }}
+                    extra={intl.formatMessage({ id: 'content.json-ld.description' })}
+                  />
                 <ProFormRadio.Group
                   name="status"
                   label={intl.formatMessage({ id: 'content.category.status' })}

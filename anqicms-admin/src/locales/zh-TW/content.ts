@@ -258,6 +258,10 @@ export default {
   'content.category.seo-title.description':
     '注意：如果你希望頁面的title標籤的內容不是分類名稱，可以透過SEO標題設定',
   'content.canonical-url.name': '規範的連結',
+  'content.json-ld.name': '自訂 JSON-LD',
+  'content.json-ld.placeholder': '貼上完整的 JSON-LD（物件或陣列）',
+  'content.json-ld.description':
+    '填寫後本頁不再自動產生結構化資料；支援 {archive.title}、{archive.url}、{page.title}、{site.name}、{author.name} 等變數，建議包含 @type。需先在「結構化資料」設定裡開啟開關，否則不會輸出。',
   'content.canonical-url.placeholder': '預設是文件連結，無需填寫',
   'content.canonical-url.description':
     '注意：如果你想將當前的文件指向另外的頁面，才需要在這裡填寫',

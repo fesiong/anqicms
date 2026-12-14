@@ -250,6 +250,10 @@ export default {
   'content.category.seo-title.placeholder': 'Defaults to the category name. Leave blank.',
   'content.category.seo-title.description': 'Note: To use something other than the category name as the page title tag, set it here with the SEO title.',
   'content.canonical-url.name': 'Canonical URL',
+  'content.json-ld.name': 'Custom JSON-LD',
+  'content.json-ld.placeholder': 'Paste a complete JSON-LD document (object or array)',
+  'content.json-ld.description':
+    'When filled, this page stops generating structured data automatically. Variables such as {archive.title}, {archive.url}, {page.title}, {site.name} and {author.name} are supported. Include @type. Output requires the Structured data switch to be on.',
   'content.canonical-url.placeholder': 'Defaults to the post link. Leave blank.',
   'content.canonical-url.description': 'Note: Fill this in only if you want to point the current post to another page.',
   'content.fixed-link.name': 'Permalink',

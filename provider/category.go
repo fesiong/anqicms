@@ -147,6 +147,11 @@ func (w *Website) SaveCategory(req *request.Category) (category *model.Category,
 	if req.Extra != nil {
 		category.Extra = req.Extra
 	}
+	// 自定义 JSON-LD：分类与单页（Type=3）共用 categories 表，一列覆盖两种页面。
+	// 传空串表示恢复自动生成。
+	if req.JsonLd != nil {
+		category.JsonLd = *req.JsonLd
+	}
 	for i, v := range category.Images {
 		category.Images[i] = strings.TrimPrefix(v, w.PluginStorage.StorageUrl)
 	}

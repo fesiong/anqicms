@@ -258,6 +258,10 @@ export default {
   'content.category.seo-title.description':
     '注意：如果你希望页面的title标签的内容不是分类名称，可以通过SEO标题设置',
   'content.canonical-url.name': '规范的链接',
+  'content.json-ld.name': '自定义 JSON-LD',
+  'content.json-ld.placeholder': '粘贴完整的 JSON-LD（对象或数组）',
+  'content.json-ld.description':
+    '填写后本页不再自动生成结构化数据；支持 {archive.title}、{archive.url}、{page.title}、{site.name}、{author.name} 等变量，建议包含 @type。需先在「结构化数据」设置里开启开关，否则不会输出。',
   'content.canonical-url.placeholder': '默认是文档链接，无需填写',
   'content.canonical-url.description':
     '注意：如果你想将当前的文档指向到另外的页面，才需要在这里填写',

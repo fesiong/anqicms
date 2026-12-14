@@ -28,7 +28,8 @@ type Category struct {
 	// 与 UpdateAll 互为反向开关，且优先——控制器用 req.UpdateAll = !req.Partial 归一。
 	Partial bool `json:"partial" ast:"-"`
 
-	Extra map[string]interface{} `json:"extra"` // 扩展字段（模型配置的字段）
+	Extra           map[string]interface{} `json:"extra"` // 扩展字段（模型配置的字段）
+	JsonLd          *string                `json:"json_ld"` // 自定义 JSON-LD；有值时整页不再自动生成，传空串恢复自动生成
 }
 
 type CategoryDeleteRequest struct {

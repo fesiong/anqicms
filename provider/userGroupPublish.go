@@ -284,6 +284,12 @@ func (w *Website) checkUserPublishCategories(group *model.UserGroup, categoryIds
 // 更新已有文档时如果请求没带栏目，按库里的现有栏目校验：
 // 否则「先投到授权栏目、再原地改内容」就能绕开后来被撤销的授权。
 func (w *Website) PublishArchiveAsUser(req *request.Archive, group *model.UserGroup) (*model.Archive, error) {
+	if req == nil {
+		return nil, errors.New("no archive")
+	}
+	// 自定义 JSON-LD 会整页替换站点输出的结构化数据，只允许后台文档编辑设置。
+	// 前台投稿透传等于让用户自己声明品牌/评价/FAQ，且不会报错。
+	req.JsonLd = nil
 	targets := CollectPublishCategoryIds(req)
 	if len(targets) == 0 && req != nil && req.Id > 0 {
 		targets = w.GetArchiveCategoryIds(req.Id)

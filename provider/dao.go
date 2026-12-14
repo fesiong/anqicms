@@ -446,6 +446,9 @@ func (w *Website) InitModelData() {
 	// users.job_title 是结构化数据的作者职务。老库没有这一列，而 AutoMigrateDB
 	// 只在版本变化时跑，必须在这里幂等补一次，否则作者资质永远读不到。
 	_ = w.ensureUserJobTitleColumn()
+	// json_ld 是自定义 JSON-LD（archives / archive_drafts / categories 三张表）。
+	// 同样不能只靠 AutoMigrateDB：跑过当前版本的站点不会再迁移。
+	_ = w.ensureJsonLdColumns()
 	// 旧站升级不会建出 sms_codes / sms_logs / users.phone_country：
 	// AutoMigrateDB 只在 last_run_version != config.Version 时跑，跑过 3.8.4 的
 	// 站点不会再迁移。缺表发码报 1146、缺列注册报 1054，且会被错误出口归约成
@@ -724,6 +727,39 @@ func (w *Website) ensureUserJobTitleColumn() error {
 		return err
 	}
 	log.Println("users.job_title 列已补齐")
+	return nil
+}
+
+// ensureJsonLdColumns 幂等补自定义 JSON-LD 列。
+//
+// archives / archive_drafts 共享同一套 ID，各自持有一列：发布/撤回只在两张主表
+// 之间搬行，列跟着行走，不需要额外同步。categories 同时承载分类与单页（Type=3）。
+// 缺列时读取侧拿到零值（等于没配），不会报错，所以这里必须显式补。
+func (w *Website) ensureJsonLdColumns() error {
+	if w.DB == nil {
+		return nil
+	}
+	for _, table := range []string{"archives", "archive_drafts", "categories"} {
+		if !w.DB.Migrator().HasTable(table) {
+			continue
+		}
+		var count int64
+		if err := w.DB.Raw(
+			"SELECT COUNT(*) FROM information_schema.COLUMNS "+
+				"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = 'json_ld'", table).
+			Row().Scan(&count); err != nil {
+			log.Printf("检查 %s.json_ld 列失败：%v", table, err)
+			return err
+		}
+		if count > 0 {
+			continue
+		}
+		if err := w.DB.Exec(fmt.Sprintf("ALTER TABLE `%s` ADD COLUMN `json_ld` text default null", table)).Error; err != nil {
+			log.Printf("添加 %s.json_ld 列失败：%v", table, err)
+			return err
+		}
+		log.Printf("%s.json_ld 列已补齐", table)
+	}
 	return nil
 }
 

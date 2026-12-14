@@ -1692,6 +1692,21 @@ class ArchiveForm extends React.Component<intlProps> {
                           })}
                         />
                       </Col>
+                      <Col sm={24} xs={24}>
+                        <ProFormTextArea
+                          name="json_ld"
+                          label={this.props.intl.formatMessage({
+                            id: 'content.json-ld.name',
+                          })}
+                          placeholder={this.props.intl.formatMessage({
+                            id: 'content.json-ld.placeholder',
+                          })}
+                          fieldProps={{ rows: 6 }}
+                          extra={this.props.intl.formatMessage({
+                            id: 'content.json-ld.description',
+                          })}
+                        />
+                      </Col>
                       <Col sm={12} xs={24}>
                         <ProFormText
                           name="fixed_link"

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -69,6 +70,12 @@ func (w *Website) GetJsonLd(ctx iris.Context) string {
 	}
 
 	var jsonLdList []interface{}
+
+	// 自定义 JSON-LD 优先：填了就整页按用户配置输出，不再自动生成。
+	// 校验不过（非法 JSON / 顶层不是对象或数组 / 超长）时返回空串，回落自动生成。
+	if custom := w.buildCustomJsonLd(viewData, webInfo); custom != "" {
+		return custom
+	}
 
 	setting := w.GetJsonLdSetting()
 
@@ -1408,6 +1415,169 @@ func jsonLdPageSchemaTypeOrFallback(schemaType string, hasOwnData bool) string {
 		return "WebPage"
 	}
 	return schemaType
+}
+
+// ── 自定义 JSON-LD ────────────────────────────────────────────────────
+//
+// 用户在文档/分类上填了 json_ld 就整页使用它，不再自动生成。三条安全约束：
+//
+//  1. 非法 JSON、顶层不是对象/数组、超过 32KB → 一律忽略并回落自动生成，
+//     绝不能把半截字符串拼进 <script>；
+//  2. 解析后用 json.MarshalIndent 重新序列化（默认 HTML 转义），
+//     `</script><script>…` 里的小于号会被转成 \u003c，跳不出标签；
+//  3. 变量替换在解析后的值上做，不是字符串拼接 —— 标题里带引号/换行也不会
+//     产出非法 JSON。
+
+const jsonLdCustomMaxSize = 32 << 10
+
+var jsonLdTokenPattern = regexp.MustCompile(`\{[a-zA-Z0-9_.]+\}`)
+
+func (w *Website) buildCustomJsonLd(viewData map[string]interface{}, webInfo *response.WebInfo) string {
+	if webInfo == nil {
+		return ""
+	}
+
+	var archive *model.Archive
+	var page *model.Category
+	raw := ""
+	switch webInfo.PageName {
+	case "archiveDetail":
+		archive, _ = viewData["archive"].(*model.Archive)
+		if archive != nil {
+			raw = archive.JsonLd
+		}
+	case "pageDetail":
+		page, _ = viewData["page"].(*model.Category)
+		if page != nil {
+			raw = page.JsonLd
+		}
+	case "archiveList":
+		// 分类列表页就是这个分类自己的页面（单页是 Type=3 的同一张表），
+		// 自定义 JSON-LD 挂在分类行上；漏了这条，分类上填了也不生效。
+		if c, _ := viewData["category"].(*model.Category); c != nil {
+			raw = c.JsonLd
+		}
+	}
+
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ""
+	}
+
+	category, _ := viewData["category"].(*model.Category)
+	return renderCustomJsonLd(raw, w.jsonLdCustomTokens(raw, archive, page, category, webInfo))
+}
+
+// renderCustomJsonLd 校验 + 变量替换 + 重新序列化。返回空串表示「不可用，回落自动生成」。
+func renderCustomJsonLd(raw string, tokens map[string]string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || len(raw) > jsonLdCustomMaxSize {
+		return ""
+	}
+	var node interface{}
+	if err := json.Unmarshal([]byte(raw), &node); err != nil {
+		return ""
+	}
+	switch node.(type) {
+	case map[string]interface{}, []interface{}:
+	default:
+		// 顶层必须是对象或数组：字符串/数字不是合法的 JSON-LD 文档。
+		return ""
+	}
+
+	node = jsonLdReplaceTokens(node, tokens)
+	out, err := json.MarshalIndent(node, "", "\t")
+	if err != nil {
+		return ""
+	}
+	return string(out)
+}
+
+func jsonLdReplaceTokens(node interface{}, tokens map[string]string) interface{} {
+	if len(tokens) == 0 {
+		return node
+	}
+	switch t := node.(type) {
+	case string:
+		if !strings.Contains(t, "{") {
+			return t
+		}
+		// 单次扫描替换：替换结果里若恰好含 {xxx} 也不会被二次展开。
+		return jsonLdTokenPattern.ReplaceAllStringFunc(t, func(m string) string {
+			if v, ok := tokens[m]; ok {
+				return v
+			}
+			// 未知 token 原样保留：模板写错时能在页面上看见，而不是被静默清空。
+			return m
+		})
+	case map[string]interface{}:
+		for k, v := range t {
+			t[k] = jsonLdReplaceTokens(v, tokens)
+		}
+		return t
+	case []interface{}:
+		for i := range t {
+			t[i] = jsonLdReplaceTokens(t[i], tokens)
+		}
+		return t
+	}
+	return node
+}
+
+// jsonLdCustomTokens 只暴露真实存在的字段。raw 用于跳过用不到的查询：
+// 模板里没写 {author.*} 时不去查用户表。
+func (w *Website) jsonLdCustomTokens(raw string, archive *model.Archive, page *model.Category, category *model.Category, webInfo *response.WebInfo) map[string]string {
+	tokens := map[string]string{}
+	if webInfo != nil {
+		tokens["{page.title}"] = webInfo.Title
+		tokens["{page.description}"] = webInfo.Description
+		tokens["{page.url}"] = webInfo.CanonicalUrl
+	}
+	if w.System != nil {
+		tokens["{site.name}"] = w.System.SiteName
+		tokens["{site.url}"] = w.System.BaseUrl
+		tokens["{site.logo}"] = w.System.SiteLogo
+	}
+	if archive != nil {
+		tokens["{archive.title}"] = archive.Title
+		tokens["{archive.description}"] = archive.Description
+		tokens["{archive.keywords}"] = archive.Keywords
+		tokens["{archive.url}"] = webInfo.CanonicalUrl
+		if archive.CreatedTime > 0 {
+			tokens["{archive.published}"] = time.Unix(archive.CreatedTime, 0).Format("2006-01-02T15:04:05+08:00")
+		}
+		if archive.UpdatedTime > 0 {
+			tokens["{archive.modified}"] = time.Unix(archive.UpdatedTime, 0).Format("2006-01-02T15:04:05+08:00")
+		}
+	}
+	if page != nil {
+		tokens["{page.title}"] = page.Title
+		tokens["{page.description}"] = page.Description
+		tokens["{page.url}"] = webInfo.CanonicalUrl
+	}
+	if category != nil {
+		tokens["{archive.category}"] = category.Title
+		tokens["{category.title}"] = category.Title
+		tokens["{category.description}"] = category.Description
+	}
+	if strings.Contains(raw, "{author.") {
+		var user *model.User
+		if archive != nil {
+			user = w.getJsonLdAuthorUser(archive.UserId)
+		}
+		if author := buildJsonLdAuthorNode(w.GetJsonLdSetting(), user); author != nil {
+			if name, ok := author["name"].(string); ok {
+				tokens["{author.name}"] = name
+			}
+			if link, ok := author["url"].(string); ok {
+				tokens["{author.url}"] = link
+			}
+			if jobTitle, ok := author["jobTitle"].(string); ok {
+				tokens["{author.job_title}"] = jobTitle
+			}
+		}
+	}
+	return tokens
 }
 
 func jsonLdFaqItemsFromFields(defs []*config.CustomField, get func(*config.CustomField) interface{}) []jsonLdFaqItem {

@@ -876,6 +876,11 @@ func (w *Website) SaveArchive(req *request.Archive) (*model.Archive, error) {
 	if req.CanonicalUrl != nil {
 		draft.CanonicalUrl = *req.CanonicalUrl
 	}
+	// 自定义 JSON-LD 跟着草稿行走：发布/撤回只在 archives ↔ archive_drafts 搬行，
+	// 列不需要额外同步。传空串表示恢复自动生成。
+	if req.JsonLd != nil {
+		draft.JsonLd = *req.JsonLd
+	}
 	oldFixedLink := ""
 	if req.FixedLink != nil {
 		oldFixedLink = draft.FixedLink

@@ -33,6 +33,7 @@ type Category struct {
 	Images         pq.StringArray   `json:"images" gorm:"column:images;type:text default null"`
 	Logo           string           `json:"logo" gorm:"column:logo;type:varchar(250) not null;default:''"`
 	Extra          ExtraData        `json:"extra,omitempty" gorm:"column:extra;type:longtext default null"`                                             // 分类自定义字段
+	JsonLd         string           `json:"json_ld" gorm:"column:json_ld;type:text default null"`                                                      // 自定义 JSON-LD（有值则整页不再自动生成）
 	ArchiveCount   int64            `json:"archive_count" gorm:"column:archive_count;type:int(10) unsigned not null;default:0;index:idx_archive_count"` // 内容数量统计
 	Status         uint             `json:"status" gorm:"column:status;type:tinyint(1) unsigned not null;default:0"`
 	Spacer         string           `json:"spacer" gorm:"-"`

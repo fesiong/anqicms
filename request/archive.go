@@ -37,6 +37,7 @@ type Archive struct {
 	UrlToken     string                 `json:"url_token"`     // 文档 URL 别名（空表示按标题自动生成）
 	Tags         *[]string              `json:"tags"`          // 文档标签；传空数组表示清空标签
 	CanonicalUrl *string                `json:"canonical_url"` // 文档规范的链接；传空串表示清空
+	JsonLd       *string                `json:"json_ld"`       // 自定义 JSON-LD；有值时整页不再自动生成，传空串恢复自动生成
 	FixedLink    *string                `json:"fixed_link"`    // 文档固定链接；传空串表示清空
 	Flag         string                 `json:"flag"`          // 文档标记（逗号分隔，兼容旧调用）；与 flags 二选一
 	Flags        *[]string              `json:"flags"`         // 文档标记数组；传空数组表示清空标记
