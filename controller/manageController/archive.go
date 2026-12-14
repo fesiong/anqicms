@@ -635,15 +635,13 @@ func ArchiveDetailForm(ctx iris.Context) {
 	// 在那里跑会让每次列表操作都解析一遍正文。
 	//
 	// 草稿不检查：草稿允许半成品，每次中断保存都弹一次警告只会让人关掉提示。
+	//
+	// 正文可能是 Markdown（markdown 编辑器站点），转换与渲染的判定都收在
+	// LintArchiveGeoForEditor 里，这里不再自己判断格式 —— 否则加一个调用点
+	// 就会漏一次转换，而漏了不会报错，只会静默错判成「没有小标题」。
 	geoWarnings := make([]provider.GeoLintWarning, 0)
 	if !req.Draft && strings.TrimSpace(req.Content) != "" {
-		contentHTML := req.Content
-		// 编辑器存的是 Markdown 时必须先转 HTML：直接拿 Markdown 解析，
-		// 「## 小标题」会被当成正文，问句标题/要点检查全部失效且不报错。
-		if currentSite.Content != nil && currentSite.Content.Editor == "markdown" {
-			contentHTML = library.MarkdownToHTML(contentHTML)
-		}
-		geoWarnings = currentSite.LintArchiveGeo(archive.Title, contentHTML, archive.UserId > 0)
+		geoWarnings = currentSite.LintArchiveGeoForEditor(archive.Title, req.Content, archive.UserId > 0)
 	}
 	// 如果开启了多语言，则自动同步文章,分类
 	if currentSite.MultiLanguage.Open {

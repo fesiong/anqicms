@@ -219,3 +219,70 @@ func TestLintArchiveGeoAlwaysReturnsSlice(t *testing.T) {
 		t.Fatalf("这段正文不应该有告警，实际 %#v", list)
 	}
 }
+
+// markdownSite 是一个 markdown 编辑器站点：正文存 Markdown，渲染时才转 HTML。
+func markdownSite(filterOutlink int) *Website {
+	w := lintSite(nil)
+	w.Content = &config.ContentConfig{Editor: "markdown", FilterOutlink: filterOutlink}
+	return w
+}
+
+// 这条锁的是「Markdown 站点不能按 HTML 直接解析」：
+// `## 多少钱` 不转换就是一段普通文字，问句小标题检查会静默给 0 分。
+func TestGeoEditorMarkdownParsed(t *testing.T) {
+	md := strings.Repeat("这", 80) + "\n\n" +
+		"## 什么是 GEO 就绪度\n\n结论先行：一套可核验的结构。\n\n" +
+		"## 多少钱\n\n参考 [标准文档](https://std.example.org/doc) 的说明。"
+
+	list := markdownSite(0).LintArchiveGeoForEditor("标题", md, true)
+	for _, code := range []string{GeoLintNoHeadings, GeoLintQuestionHeadingsLow, GeoLintNoSource, GeoLintH2LeadBackground} {
+		if hasGeoWarning(list, code) {
+			t.Fatalf("Markdown 站点不该报 %s（说明没做转换），实际 %#v", code, list)
+		}
+	}
+
+	// 同一份正文按 HTML 直接解析会退化成「导语抽不出来 + 链接看不见」——
+	// 这正是漏转换的症状，用它证明上面的断言确实依赖转换而不是碰巧通过。
+	raw := lintSite(nil).LintArchiveGeo("标题", md, true)
+	if !hasGeoWarning(raw, GeoLintAnswerBlockMissing) || !hasGeoWarning(raw, GeoLintNoSource) {
+		t.Fatalf("对照组：Markdown 原文按 HTML 解析应丢掉导语与来源，实际 %#v", raw)
+	}
+}
+
+// 围栏代码里的 `##` 不能被当成小标题：否则一段示例代码就能把问句占比与
+// 「H2 下首段是不是背景铺陈」两项都带偏。
+func TestGeoEditorMarkdownCodeFenceNotHeading(t *testing.T) {
+	md := strings.Repeat("这", 80) + "\n\n## 示例\n\n```go\n## 这是代码里的井号\n```\n\n正文结尾。"
+
+	list := markdownSite(0).LintArchiveGeoForEditor("标题", md, true)
+	if hasGeoWarning(list, GeoLintNoHeadings) {
+		t.Fatalf("代码块不该被当成小标题，实际 %#v", list)
+	}
+	// 只剩「示例」一个小标题，不是问句 → 这里应当确实报问句占比低，
+	// 说明代码块里的井号没有被算进小标题总数。
+	if !hasGeoWarning(list, GeoLintQuestionHeadingsLow) {
+		t.Fatalf("只有 1 个非问句小标题时应收敛到 question_headings_low，实际 %#v", list)
+	}
+}
+
+// Markdown 站点里存了 HTML（导入或粘贴）时仍要能解析：
+// 转换后会被再包一层 <p>（渲染同样如此），但不能因此丢掉导语与小标题。
+func TestGeoEditorMarkdownWithHtmlContent(t *testing.T) {
+	html := "<p>" + strings.Repeat("这", 80) + "</p>\n<h2>多少钱</h2>\n<p>参考 <a href=\"https://std.example.org/x\">标准</a>。</p>"
+	list := markdownSite(0).LintArchiveGeoForEditor("标题", html, true)
+	if hasGeoWarning(list, GeoLintNoHeadings) || hasGeoWarning(list, GeoLintAnswerBlockMissing) || hasGeoWarning(list, GeoLintNoSource) {
+		t.Fatalf("Markdown 站点里的 HTML 正文不应丢结构，实际 %#v", list)
+	}
+}
+
+// 非 markdown 站点收到 Markdown 时检查结果与渲染一致：渲染也不转换，
+// 页面显示的是字面井号，检查就该按「没有结构」处理，不做自动猜测。
+func TestGeoEditorHtmlSiteKeepsMarkdownAsText(t *testing.T) {
+	md := strings.Repeat("这", 80) + "\n\n## 多少钱\n\n参考 [标准文档](https://std.example.org/doc)。"
+	w := lintSite(nil)
+	w.Content = &config.ContentConfig{Editor: ""}
+	list := w.LintArchiveGeoForEditor("标题", md, true)
+	if !hasGeoWarning(list, GeoLintAnswerBlockMissing) {
+		t.Fatalf("非 markdown 站点不做转换，应按「没有答案块」报警，实际 %#v", list)
+	}
+}

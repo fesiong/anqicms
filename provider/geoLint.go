@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"strings"
 
+	"kandaoni.com/anqicms/library"
 	"kandaoni.com/anqicms/provider/geo"
 )
 
@@ -59,11 +60,32 @@ var geoLintBackgroundOpeners = []string{
 	"近年来，", "长期以来",
 }
 
+// LintArchiveGeoForEditor 按站点编辑器类型把正文规整成 HTML，再做发布检查。
+//
+// 后台的正文有两种存储格式：markdown 编辑器存 Markdown，其余存 HTML。
+// 检查必须解析 HTML（要用 h2/p/ul/a 这些结构），所以 Markdown 站点要先转换。
+// 不转换不会报错，只会静默错判：Markdown 的段落与链接都不在标签里，
+// 导语抽不出来（报「答案块缺失」）、站外来源看不见（报「没有来源」），
+// 用户拿到的是一堆指错方向的告警，而不是「请补结构」。
+//
+// 转换判定与渲染共用同一份依据（Content.Editor == "markdown"）和同一个转换函数。
+// 这条依据与模板取正文时的默认值同源：tags/archiveDetail.go 里
+// render := currentSite.Content.Editor == "markdown"，即 markdown 站点才转换。
+// 检查跟着渲染走，结果才等于访客真正拿到的那份 HTML。这里刻意不做
+// 「正文里有没有 < 号」这类猜测：非 markdown 站点塞进来 Markdown 时渲染也不转换，
+// 检查跟着报「没有结构」才是对得上页面的，否则检查说好、页面显示一堆井号。
+func (w *Website) LintArchiveGeoForEditor(title, content string, hasAuthor bool) []GeoLintWarning {
+	contentHTML := content
+	if w.Content != nil && w.Content.Editor == "markdown" {
+		contentHTML = library.MarkdownToHTML(content)
+	}
+	return w.LintArchiveGeo(title, contentHTML, hasAuthor)
+}
+
 // LintArchiveGeo 对一篇文章做 GEO 发布检查。
 //
-// contentHTML 必须是 HTML：调用方负责按编辑器类型转换（markdown 编辑器
-// 传 MarkdownToHTML 的结果），这里不猜格式 —— 猜错时 Markdown 的
-// 「## 标题」会被当成正文，问句标题与小标题检查全部失效且不报错。
+// contentHTML 必须是 HTML：后台入口请走 LintArchiveGeoForEditor（它会按编辑器
+// 类型转换），只有调用方已经拿到 HTML 时才直接调这里。
 //
 // hasAuthor 由调用方按文档的 user_id 判定，不在正文里找「作者：」：
 // 正文里写个「作者」二字不代表这篇有人负责，反而会让匿名文通过检查。
