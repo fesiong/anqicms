@@ -92,3 +92,30 @@ test('en-US geo block contains no CJK', () => {
   const hits = block.match(/[\u4e00-\u9fff]/g) || [];
   assert.equal(hits.length, 0, `en-US 的 geo 文案仍有 ${hits.length} 个汉字`);
 });
+
+// 6) 首次迁移表：字段名来自后端 geoSeedFieldOrder，来源是固定三项。
+//    后端加字段而三语没补标签时，表格会显示 name/legal_name 这种原始字段名。
+test('every migration seed field has a localized label', () => {
+  const seedFile = path.join(backendRoot, 'provider/geoSeed.go');
+  assert.ok(fs.existsSync(seedFile), `找不到 ${seedFile}`);
+  const src = fs.readFileSync(seedFile, 'utf8');
+  const block = src.slice(src.indexOf('var geoSeedFieldOrder'));
+  const fields = [...block.matchAll(/^\s*"([a-z_]+)",/gm)].map((m) => m[1]);
+  assert.ok(fields.length >= 14, `只解析出 ${fields.length} 个迁移字段`);
+  for (const field of fields) {
+    for (const lang of langs) {
+      assert.ok(
+        hasKey(lang, `plugin.geo.seed.field.${field}`),
+        `${lang} 缺少迁移字段 ${field} 的标签`,
+      );
+    }
+  }
+  for (const source of ['system', 'contact', 'json_ld']) {
+    for (const lang of langs) {
+      assert.ok(
+        hasKey(lang, `plugin.geo.seed.source.${source}`),
+        `${lang} 缺少来源 ${source} 的标签`,
+      );
+    }
+  }
+});

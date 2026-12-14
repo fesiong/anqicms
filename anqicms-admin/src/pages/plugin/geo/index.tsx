@@ -1,7 +1,9 @@
 import {
+  pluginApplyGeoSeed,
   pluginGeoAudit,
   pluginGeoAuditLatest,
   pluginGeoAuditStatus,
+  pluginGetGeoSeed,
   pluginGetGeoSetting,
   pluginSaveGeoSetting,
 } from '@/services';
@@ -25,6 +27,7 @@ import {
   Divider,
   message,
   Progress,
+  Radio,
   Row,
   Space,
   Table,
@@ -35,6 +38,9 @@ import dayjs from 'dayjs';
 import React, { useEffect, useRef, useState } from 'react';
 
 let pollingTimer: any = null;
+
+// 迁移候选的三个来源，顺序即表格里单选按钮的顺序。
+const geoSeedSources = ['system', 'contact', 'json_ld'];
 
 // 人工判读的四项：机器只给候选，必须人来确认。
 const manualCheckIds = ['G-12', 'G-19', 'G-22', 'G-24'];
@@ -72,6 +78,8 @@ const PluginGeo: React.FC<any> = () => {
   const manualFormRef = useRef<ProFormInstance>();
   const [setting, setSetting] = useState<any>({});
   const [fetched, setFetched] = useState<boolean>(false);
+  const [seed, setSeed] = useState<any>(null);
+  const [choices, setChoices] = useState<Record<string, string>>({});
   const [auditStatus, setAuditStatus] = useState<any>(null);
   const [report, setReport] = useState<any>(null);
   const [auditing, setAuditing] = useState<boolean>(false);
@@ -115,6 +123,37 @@ const PluginGeo: React.FC<any> = () => {
     setFetched(true);
   };
 
+  // 迁移候选：三份旧配置对同一字段的各自主张。默认勾推荐项，管理员可以改。
+  const getSeed = async () => {
+    const res = await pluginGetGeoSeed();
+    const data = res.data || {};
+    setSeed(data);
+    const init: Record<string, string> = {};
+    (data.fields || []).forEach((f: any) => {
+      if (f.recommended_source) {
+        init[f.field] = f.recommended_source;
+      }
+    });
+    setChoices(init);
+  };
+
+  const applySeed = async () => {
+    const res = await pluginApplyGeoSeed({ choices });
+    const skipped = res.data?.skipped || [];
+    if (skipped.length > 0) {
+      message.warning(
+        intl.formatMessage(
+          { id: 'plugin.geo.seed.skipped' },
+          { fields: skipped.join(', ') },
+        ),
+      );
+    } else {
+      message.success(res.msg);
+    }
+    getSeed();
+    getSetting();
+  };
+
   const getLatest = async () => {
     const res = await pluginGeoAuditLatest();
     setReport(res.data || null);
@@ -122,6 +161,7 @@ const PluginGeo: React.FC<any> = () => {
 
   useEffect(() => {
     getSetting();
+    getSeed();
     getLatest();
     return () => {
       if (pollingTimer) {
@@ -186,6 +226,62 @@ const PluginGeo: React.FC<any> = () => {
     getSetting();
   };
 
+  // 迁移字段名走后端 json 字段名，标签按 plugin.geo.seed.field.<field> 取；
+  // 缺 key 时直接显示字段名，不会白屏。
+  const seedLabel = (field: string) =>
+    intl.formatMessage({
+      id: `plugin.geo.seed.field.${field}`,
+      defaultMessage: field,
+    });
+
+  const seedCell = (v?: string) => (v && v !== '' ? v : '—');
+
+  const seedColumns = [
+    {
+      title: t('plugin.geo.seed.col.field'),
+      dataIndex: 'field',
+      width: 170,
+      render: (v: string) => seedLabel(v),
+    },
+    {
+      title: t('plugin.geo.seed.col.system'),
+      width: 190,
+      render: (_: any, row: any) => seedCell(row.sources?.system),
+    },
+    {
+      title: t('plugin.geo.seed.col.contact'),
+      width: 190,
+      render: (_: any, row: any) => seedCell(row.sources?.contact),
+    },
+    {
+      title: t('plugin.geo.seed.col.jsonld'),
+      width: 190,
+      render: (_: any, row: any) => seedCell(row.sources?.json_ld),
+    },
+    {
+      title: t('plugin.geo.seed.col.current'),
+      width: 170,
+      render: (_: any, row: any) => seedCell(row.current),
+    },
+    {
+      title: t('plugin.geo.seed.col.choose'),
+      render: (_: any, row: any) => (
+        <Radio.Group
+          value={choices[row.field]}
+          onChange={(e) =>
+            setChoices({ ...choices, [row.field]: e.target.value })
+          }
+        >
+          {geoSeedSources.map((src) => (
+            <Radio key={src} value={src} disabled={!row.sources?.[src]}>
+              {t(`plugin.geo.seed.source.${src}`)}
+            </Radio>
+          ))}
+        </Radio.Group>
+      ),
+    },
+  ];
+
   const resultColumns = [
     { title: t('plugin.geo.col.id'), dataIndex: 'id', width: 70 },
     {
@@ -229,6 +325,46 @@ const PluginGeo: React.FC<any> = () => {
     <Card>
       <Tabs
         items={[
+          {
+            key: 'seed',
+            label: t('plugin.geo.tab.seed'),
+            children: (
+              <>
+                <Alert
+                  type="info"
+                  showIcon
+                  style={{ marginBottom: 16 }}
+                  message={t('plugin.geo.seed.intro')}
+                  description={
+                    seed?.resolved
+                      ? t('plugin.geo.seed.resolved', {
+                          time: seed.resolved_at
+                            ? dayjs(seed.resolved_at * 1000).format(
+                                'YYYY-MM-DD HH:mm',
+                              )
+                            : '-',
+                        })
+                      : t('plugin.geo.seed.hint')
+                  }
+                />
+                <Table
+                  rowKey="field"
+                  size="small"
+                  pagination={false}
+                  dataSource={seed?.fields || []}
+                  columns={seedColumns as any}
+                />
+                <Space style={{ marginTop: 16 }}>
+                  <Button type="primary" onClick={applySeed}>
+                    {t('plugin.geo.seed.apply')}
+                  </Button>
+                  <span style={{ color: '#888' }}>
+                    {t('plugin.geo.seed.warning')}
+                  </span>
+                </Space>
+              </>
+            ),
+          },
           {
             key: 'setting',
             label: t('plugin.geo.tab.setting'),

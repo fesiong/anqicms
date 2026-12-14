@@ -92,6 +92,73 @@ func PluginSaveGeoSetting(ctx iris.Context) {
 	})
 }
 
+// PluginGeoSeedCandidates 返回三份旧配置对每个实体字段的说法，供逐字段选择。
+//
+// 只读，不改任何配置：迁移是不可逆地改写站点对外事实，必须由管理员显式提交。
+func PluginGeoSeedCandidates(ctx iris.Context) {
+	currentSite := provider.CurrentSubSite(ctx)
+	setting := currentSite.GetGeoSetting()
+
+	ctx.JSON(iris.Map{
+		"code": config.StatusOK,
+		"msg":  "",
+		"data": iris.Map{
+			"resolved":    setting.SeedsResolved,
+			"resolved_at": setting.SeedsResolvedAt,
+			"seed_source": setting.SeedSource,
+			"fields":      currentSite.GeoSeedCandidates(),
+		},
+	})
+}
+
+// PluginApplyGeoSeed 按前端逐字段的选择写入实体配置，并标记迁移已确认。
+func PluginApplyGeoSeed(ctx iris.Context) {
+	currentSite := provider.CurrentSubSite(ctx)
+	var req struct {
+		Choices map[string]string `json:"choices"`
+	}
+	if err := ctx.ReadJSON(&req); err != nil {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  err.Error(),
+		})
+		return
+	}
+	w2 := provider.GetWebsite(currentSite.Id)
+	skipped, err := w2.ApplyGeoSeed(req.Choices, time.Now().Unix())
+	if err != nil {
+		// 把「哪些字段选的来源是空的」一起回给前端：只说失败，管理员不知道该改哪一列。
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  err.Error(),
+			"data": iris.Map{"skipped": skipped},
+		})
+		return
+	}
+	// 迁移即启用：管理员确认过逐字段取值，说明这份实体就是要用的那份。
+	if w2.PluginGeo != nil {
+		w2.PluginGeo.Open = true
+	}
+	if err := currentSite.SaveSettingValue(provider.GeoSettingKey, w2.PluginGeo); err != nil {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  err.Error(),
+		})
+		return
+	}
+
+	currentSite.AddAdminLog(ctx, "完成 GEO 实体配置首次迁移")
+
+	ctx.JSON(iris.Map{
+		"code": config.StatusOK,
+		"msg":  ctx.Tr("ConfigurationUpdated"),
+		"data": iris.Map{
+			"skipped":  skipped,
+			"resolved": true,
+		},
+	})
+}
+
 // PluginGeoAudit 触发一次 GEO 就绪度审计（异步）。
 func PluginGeoAudit(ctx iris.Context) {
 	currentSite := provider.CurrentSubSite(ctx)

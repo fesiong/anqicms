@@ -44,8 +44,40 @@ func (node *tagSystemNode) Execute(ctx *pongo2.ExecutionContext, writer pongo2.T
 
 	var content string
 
+	// GEO 实体启用后，站点标识类字段以实体配置为准：页脚、页头都靠这几个标签
+	// 取名字/域名/Logo，不在这里接管的话，页脚与 JSON-LD 立刻各说一套
+	// （G-24 五处载体一致性就是这么挂的）。
+	geoHandled := false
+	if entity := currentSite.GeoEntity(); entity != nil {
+		switch fieldName {
+		case "SiteName":
+			content = entity.Name
+			geoHandled = true
+		case "SiteUrl", "BaseUrl":
+			content = entity.Url
+			geoHandled = true
+		case "SiteLogo":
+			content = entity.Logo
+			geoHandled = true
+		case "LegalName":
+			content = entity.LegalName
+			geoHandled = true
+		case "TaxID":
+			content = entity.TaxID
+			geoHandled = true
+		case "FoundingDate":
+			content = entity.FoundingDate
+			geoHandled = true
+		case "EntityDescription":
+			content = entity.Description
+			geoHandled = true
+		}
+	}
+
 	// TemplateUrl 实时算出来, 它的计算方式是 /static/{TemplateName}
-	if fieldName == "TemplateUrl" {
+	if geoHandled {
+		// 已由 GEO 实体接管，不再走系统设置/自定义字段/反射兜底。
+	} else if fieldName == "TemplateUrl" {
 		// 多语言的调整
 		mainSite := currentSite.GetMainWebsite()
 		baseUrl := currentSite.System.BaseUrl
@@ -96,7 +128,7 @@ func (node *tagSystemNode) Execute(ctx *pongo2.ExecutionContext, writer pongo2.T
 			content = lang.(string)
 		}
 	}
-	if content == "" {
+	if !geoHandled && content == "" {
 		if currentSite.System.ExtraFields != nil {
 			for i := range currentSite.System.ExtraFields {
 				if currentSite.System.ExtraFields[i].Name == fieldName {
@@ -109,7 +141,7 @@ func (node *tagSystemNode) Execute(ctx *pongo2.ExecutionContext, writer pongo2.T
 			}
 		}
 	}
-	if content == "" {
+	if !geoHandled && content == "" {
 		v := reflect.ValueOf(*currentSite.System)
 		f := v.FieldByName(fieldName)
 

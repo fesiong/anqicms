@@ -42,7 +42,48 @@ func (node *tagContactNode) Execute(ctx *pongo2.ExecutionContext, writer pongo2.
 
 	var content string
 
-	if currentSite.Contact != nil {
+	// GEO 实体启用后，电话/邮箱/地址/店名改由实体配置给出：联系页与页脚
+	// 的信息必须和 JSON-LD、llms.txt 是同一份，否则就是三个地方三种说法。
+	geoHandled := false
+	if entity := currentSite.GeoEntity(); entity != nil {
+		switch fieldName {
+		case "Cellphone", "Telephone":
+			content = entity.Telephone
+			geoHandled = true
+		case "Email":
+			content = entity.Email
+			geoHandled = true
+		case "Address":
+			content = entity.AddressLine()
+			geoHandled = true
+		case "ShopName":
+			content = entity.Name
+			geoHandled = true
+		case "LegalName":
+			content = entity.LegalName
+			geoHandled = true
+		case "TaxID":
+			content = entity.TaxID
+			geoHandled = true
+		case "StreetAddress":
+			content = entity.Street
+			geoHandled = true
+		case "AddressLocality":
+			content = entity.City
+			geoHandled = true
+		case "AddressRegion":
+			content = entity.Region
+			geoHandled = true
+		case "PostalCode":
+			content = entity.PostalCode
+			geoHandled = true
+		case "AddressCountry":
+			content = entity.Country
+			geoHandled = true
+		}
+	}
+
+	if currentSite.Contact != nil && !geoHandled {
 		switch fieldName {
 		case "UserName":
 			content = currentSite.Contact.UserName

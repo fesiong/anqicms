@@ -458,28 +458,53 @@ func (w *Website) llmsBuildFile(status *LLMsBuildStatus) error {
 	}()
 
 	// 写入标题
-	if w.PluginLLMs.LLMSTitle != "" {
-		_, err = txt.WriteString("# " + w.PluginLLMs.LLMSTitle + "\n\n")
-		if err != nil {
-			return err
+	//
+	// 优先级：LLMs 插件自己的标题（显式针对索引文件的文案）→ GEO 实体名称 →
+	// 站点名。GEO 实体填在中间而不是第一位：插件标题是专门写给 llms.txt 的，
+	// 硬被实体名盖掉会让人以为设置没生效；但插件没填时就要用实体名，否则
+	// llms.txt 与页脚/JSON-LD 的实体名对不上（G-24）。
+	llmsTitle := w.PluginLLMs.LLMSTitle
+	if llmsTitle == "" {
+		if entity := w.GeoEntity(); entity != nil {
+			llmsTitle = entity.Name
 		}
-	} else {
-		_, err = txt.WriteString("# " + w.System.SiteName + "\n\n")
-		if err != nil {
-			return err
-		}
+	}
+	if llmsTitle == "" {
+		llmsTitle = w.System.SiteName
+	}
+	_, err = txt.WriteString("# " + llmsTitle + "\n\n")
+	if err != nil {
+		return err
 	}
 
 	// 写入描述
-	if w.PluginLLMs.LLMSDescrption != "" {
-		_, err = txt.WriteString("> " + w.PluginLLMs.LLMSDescrption + "\n\n")
-		if err != nil {
-			return err
+	//
+	// 同理：插件描述 → 实体描述 → 首页 SEO 描述。
+	llmsDescription := w.PluginLLMs.LLMSDescrption
+	if llmsDescription == "" {
+		if entity := w.GeoEntity(); entity != nil {
+			llmsDescription = entity.Description
 		}
-	} else {
-		_, err = txt.WriteString("> " + w.Index.SeoDescription + "\n\n")
-		if err != nil {
-			return err
+	}
+	if llmsDescription == "" {
+		llmsDescription = w.Index.SeoDescription
+	}
+	_, err = txt.WriteString("> " + llmsDescription + "\n\n")
+	if err != nil {
+		return err
+	}
+
+	// 实体事实块：AI 抓取时最常问的就是「这是谁、在哪、怎么联系、有什么资质」。
+	// 只在 GEO 实体启用时输出，避免给没配实体的站点凭空造事实。
+	if entity := w.GeoEntity(); entity != nil {
+		facts := geoLlmsFacts(entity)
+		for _, line := range facts {
+			if _, err = txt.WriteString(line + "\n"); err != nil {
+				return err
+			}
+		}
+		if len(facts) > 0 {
+			txt.WriteString("\n")
 		}
 	}
 

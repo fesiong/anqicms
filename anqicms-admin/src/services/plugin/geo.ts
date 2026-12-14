@@ -22,6 +22,28 @@ export async function pluginSaveGeoSetting(
   });
 }
 
+export async function pluginGetGeoSeed(
+  params?: any,
+  options?: { [key: string]: any },
+) {
+  return get({
+    url: '/plugin/geo/seed',
+    params,
+    options,
+  });
+}
+
+export async function pluginApplyGeoSeed(
+  body: any,
+  options?: { [key: string]: any },
+) {
+  return post({
+    url: '/plugin/geo/seed',
+    body,
+    options,
+  });
+}
+
 export async function pluginGeoAudit(
   body?: any,
   options?: { [key: string]: any },
@@ -31,9 +53,7 @@ export async function pluginGeoAudit(
     body,
     options,
   });
-}
-
-export async function pluginGeoAuditStatus(
+}export async function pluginGeoAuditStatus(
   params?: any,
   options?: { [key: string]: any },
 ) {

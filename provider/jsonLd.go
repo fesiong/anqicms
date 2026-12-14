@@ -146,10 +146,16 @@ func buildAggregateRating(r *ArchiveRating) iris.Map {
 func (w *Website) buildHomepageJsonLd() iris.Map {
 	setting := w.GetJsonLdSetting()
 
+	// 分发看 GEO 实体类型：实体配置说这是个人，就不能因为结构插件选的是
+	// 「组织」而输出 Organization —— 那会让首页说自己是公司、关于页说是个人。
 	var jsonLd iris.Map
-	if setting.DataType == 2 && setting.PersonName != "" {
+	entity := w.GeoEntity()
+	switch {
+	case entity != nil && entity.IsPerson():
 		jsonLd = w.buildPersonJsonLd()
-	} else {
+	case entity == nil && setting.DataType == 2 && setting.PersonName != "":
+		jsonLd = w.buildPersonJsonLd()
+	default:
 		jsonLd = w.buildOrganizationJsonLd()
 	}
 
@@ -276,6 +282,12 @@ func (w *Website) buildOrganizationJsonLd() iris.Map {
 		jsonLd["priceRange"] = setting.PriceRange
 	}
 
+	// GEO 实体是单一事实源：启用后由它覆盖实体身份字段（名称/法名/税号/
+	// 地址/资质/sameAs 等），插件只继续提供实体配置里没有的营业信息。
+	if e := w.GeoEntity(); e != nil {
+		applyGeoOrganizationJsonLd(jsonLd, e)
+	}
+
 	return jsonLd
 }
 
@@ -309,6 +321,10 @@ func (w *Website) buildPersonJsonLd() iris.Map {
 
 	if len(setting.SocialProfiles) > 0 {
 		jsonLd["sameAs"] = setting.SocialProfiles
+	}
+
+	if e := w.GeoEntity(); e != nil {
+		applyGeoPersonJsonLd(jsonLd, e)
 	}
 
 	return jsonLd

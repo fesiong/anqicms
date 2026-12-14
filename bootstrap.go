@@ -171,6 +171,7 @@ func (bootstrap *Bootstrap) Init() {
 	_ = pugEngine.RegisterTag("diy", tags.TagDiyParser)
 	_ = pugEngine.RegisterTag("system", tags.TagSystemParser)
 	_ = pugEngine.RegisterTag("contact", tags.TagContactParser)
+	_ = pugEngine.RegisterTag("geo", tags.TagGeoParser)
 	_ = pugEngine.RegisterTag("navList", tags.TagNavListParser)
 	_ = pugEngine.RegisterTag("categoryList", tags.TagCategoryListParser)
 	_ = pugEngine.RegisterTag("categoryDetail", tags.TagCategoryDetailParser)

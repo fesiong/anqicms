@@ -281,6 +281,12 @@ func (w *Website) runGeoAudit(status *GeoAuditStatus) error {
 		seeds[i].URL = rebaseToAuditURL(seeds[i].URL, baseURL)
 	}
 
+	// 实体快照优先取「已补全的实体」：审计审的是页面上实际输出的那份事实，
+	// 不是配置原文（名称可能回落站点名、Logo 已补成绝对地址）。
+	entitySnap := geoEntitySnapshot(setting)
+	if e := w.GeoEntity(); e != nil {
+		entitySnap = e.Snapshot()
+	}
 	opts := geo.Options{
 		BaseURL:          baseURL,
 		Timeout:          geo.DefaultTimeout,
@@ -288,7 +294,7 @@ func (w *Website) runGeoAudit(status *GeoAuditStatus) error {
 		MaxSamples:       40,
 		Seeds:            seeds,
 		Manual:           geoManualVerdicts(setting),
-		Entity:           geoEntitySnapshot(setting),
+		Entity:           entitySnap,
 		RequiredPhrases:  setting.RequiredPhrases,
 		ForbiddenPhrases: setting.ForbiddenPhrases,
 	}
