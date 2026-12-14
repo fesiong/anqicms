@@ -71,6 +71,9 @@ var domainByPlugin = map[string]Domain{
 	"sitemap":  DomainSeo,
 	"robots":   DomainSeo,
 	"jsonld":   DomainSeo,
+	// GEO 就绪度（实体单一事实源、审计报告、发布检查）与 llms/robots/jsonld 同属
+	// 「让生成式引擎读懂本站」的一类，归 SEO 域；它读站点实体与正文，不碰运维动作。
+	"geo": DomainSeo,
 	// 内容生产
 	"material":   DomainContentOps,
 	"translate":  DomainContentOps,
