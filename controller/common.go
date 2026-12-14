@@ -176,14 +176,11 @@ func CheckCloseSite(ctx iris.Context) bool {
 			}
 			return true
 		}
-		// 禁止蜘蛛抓取
-		if currentSite.System.BanSpider == 1 {
-			ua := strings.ToLower(ctx.GetHeader("User-Agent"))
-			if strings.Contains(ua, "spider") || strings.Contains(ua, "bot") {
-				ctx.StatusCode(403)
-				ShowMessage(ctx, currentSite.TplTr("YouHaveBeenBanned"), nil)
-				return true
-			}
+		// 禁止蜘蛛抓取（可按类别）
+		if _, banned := spiderBanKind(currentSite.System, ctx.GetHeader("User-Agent")); banned {
+			ctx.StatusCode(403)
+			ShowMessage(ctx, currentSite.TplTr("YouHaveBeenBanned"), nil)
+			return true
 		}
 		// UA 禁止
 		if currentSite.Safe.UAForbidden != "" {
@@ -393,6 +390,86 @@ func autoRobotsSitemapAddress(currentSite *provider.Website) string {
 	return frontUrl + "/sitemap." + kind
 }
 
+// spiderBanKind 判断该 UA 是否被站点配置拦截，并返回命中的类别。
+//
+// 兼容旧配置：ban_spider=1 仍是「拦截全部爬虫」，此时类别返回空串。
+// 这里用 library.GetSpiderKind 而不是直接找 UA 里的 bot/spider 子串：
+// Claude-User、ChatGPT-User 这类「用户触发抓取」的 UA 两个词都没有，
+// 按子串判断会漏掉它们 —— 开关打开了却照常被抓，日志里也看不到。
+func spiderBanKind(system *config.SystemConfig, ua string) (string, bool) {
+	// 未初始化站点可能留 System == nil（见 provider/website.go 的 DB == nil 分支）。
+	if system == nil || strings.TrimSpace(ua) == "" {
+		return "", false
+	}
+	kind := library.GetSpiderKind(ua)
+	if kind == "" {
+		// 不是蜘蛛：普通浏览器、curl 之类不归这里管，走 UA 黑名单。
+		return "", false
+	}
+	if system.BanSpider == 1 {
+		return "", true
+	}
+	for _, v := range system.SpiderBanKinds {
+		if strings.EqualFold(strings.TrimSpace(v), kind) {
+			return kind, true
+		}
+	}
+
+	return kind, false
+}
+
+// 自动生成的 robots.txt 里逐个点名的检索类爬虫。
+//
+// 为什么不只写 `User-agent: *`：`*` 只是兜底，无法表达「这些是希望来的」；
+// 显式分组还能让「检索类放行、训练类可拦」这两件事分开配置。
+var robotsExplicitSearchBots = []string{
+	"Googlebot",
+	"bingbot",
+	"Baiduspider",
+	"OAI-SearchBot",
+	"Claude-SearchBot",
+	"PerplexityBot",
+}
+
+// robotsTrainingBots 是抓语料训练模型的爬虫，只在开启「拦截训练类」时成组输出
+// Disallow: /。拦它们不影响搜索收录，这是 GEO 场景最常见的组合。
+var robotsTrainingBots = []string{
+	"GPTBot",
+	"ClaudeBot",
+	"CCBot",
+	"Google-Extended",
+	"Applebot-Extended",
+	"meta-externalagent",
+	"Amazonbot",
+}
+
+// robotsUserFetchers 是用户当场触发抓取的 AI 浏览器 UA，只在开启
+// 「拦截用户触发抓取」时成组输出。
+var robotsUserFetchers = []string{
+	"ChatGPT-User",
+	"Claude-User",
+	"Perplexity-User",
+	"MistralAI-User",
+	"DuckAssistBot",
+}
+
+// writeRobotsGroup 输出一个 User-agent 分组。allowed=false 时整组 Disallow: /。
+func writeRobotsGroup(builder *strings.Builder, agents []string, allowed bool) {
+	for _, agent := range agents {
+		builder.WriteString("User-agent: ")
+		builder.WriteString(agent)
+		builder.WriteString("\n")
+	}
+	if allowed {
+		builder.WriteString("Allow: /\n")
+		builder.WriteString("Disallow: /system\n")
+		builder.WriteString("Disallow: /static\n")
+	} else {
+		builder.WriteString("Disallow: /\n")
+	}
+	builder.WriteString("\n")
+}
+
 // buildAutoRobots 生成默认 robots.txt。
 //
 // 背景（2026-12-12）：这里原本是写死的
@@ -401,9 +478,47 @@ func autoRobotsSitemapAddress(currentSite *provider.Website) string {
 // 没写。结果是自动生成的 robots.txt 等于没声明 sitemap，爬虫不会顺着它去抓。
 // 现在地址由 autoRobotsSitemapAddress 拼；拿不到合法地址时整条指令省略，
 // 而不是留一个空值。
+//
+// 背景（2026-12-14）：只有一条 `User-agent: *` 时，后台「禁止蜘蛛抓取」开关
+// 和 robots 完全脱钩，而且无法表达「检索类可以来、训练类别来」。现在按
+// spider_ban_kinds 分类输出，与 HTTP 层的 403 判定共用同一份类别定义。
 func buildAutoRobots(currentSite *provider.Website) string {
 	var builder strings.Builder
-	builder.WriteString("User-agent: *\nDisallow: /system\nDisallow: /static")
+
+	banAll := false
+	banKinds := make(map[string]bool, len(library.SpiderKinds))
+	if currentSite != nil && currentSite.System != nil {
+		banAll = currentSite.System.BanSpider == 1
+		for _, kind := range currentSite.System.SpiderBanKinds {
+			banKinds[strings.ToLower(strings.TrimSpace(kind))] = true
+		}
+	}
+
+	// 全量拦截：其余分组已无意义，一条 Disallow: / 就是全部策略。
+	if banAll {
+		builder.WriteString("User-agent: *\nDisallow: /\n")
+		return builder.String()
+	}
+
+	// 检索类默认显式放行；开启「拦截检索类」时整组 Disallow: /，
+	// 与 HTTP 层的 403 保持一致。
+	writeRobotsGroup(&builder, robotsExplicitSearchBots, !banKinds[library.SpiderKindSearch])
+	if banKinds[library.SpiderKindTrain] {
+		writeRobotsGroup(&builder, robotsTrainingBots, false)
+	}
+	if banKinds[library.SpiderKindUser] {
+		writeRobotsGroup(&builder, robotsUserFetchers, false)
+	}
+
+	// 兜底组。拦「未识别」时 Disallow: /，已显式登记的分组不受影响
+	// （robots 协议里具体分组覆盖 *）。
+	builder.WriteString("User-agent: *\n")
+	if banKinds[library.SpiderKindOther] {
+		builder.WriteString("Disallow: /\n")
+	} else {
+		builder.WriteString("Disallow: /system\nDisallow: /static\n")
+	}
+
 	if address := autoRobotsSitemapAddress(currentSite); address != "" {
 		builder.WriteString("\nSitemap: ")
 		builder.WriteString(address)

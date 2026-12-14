@@ -225,3 +225,90 @@ func TestAISpiderRulesBeforeGenericFallback(t *testing.T) {
 		t.Fatalf("通用兜底之前只有 %d 条 AI 规则，AI 蜘蛛会被归成 other", aiCount)
 	}
 }
+
+// TestSpiderKindTableIsComplete 穷举 SpiderNames：每条规则都必须带合法类别。
+// 类别是「按类别拦截」与自动生成 robots.txt 的唯一依据，漏标一条的后果是
+// 该爬虫永远落不进任何分类开关 —— 拦了训练类却照常被抓，而且不报任何错。
+func TestSpiderKindTableIsComplete(t *testing.T) {
+	allowed := make(map[string]bool, len(SpiderKinds))
+	for _, kind := range SpiderKinds {
+		allowed[kind] = true
+	}
+	if len(allowed) != 4 {
+		t.Fatalf("类别常量应为 4 个，实际 %d: %v", len(allowed), SpiderKinds)
+	}
+	for _, rule := range SpiderNames {
+		if rule.Kind == "" {
+			t.Errorf("规则 %q → %q 未标类别（会被任何分类开关漏掉）", rule.Name, rule.Val)
+			continue
+		}
+		if !allowed[rule.Kind] {
+			t.Errorf("规则 %q 的类别 %q 不在枚举内", rule.Name, rule.Kind)
+		}
+	}
+	// 兜底规则必须位于表尾且归 other：否则具体品牌会被截成 other，分类全乱。
+	if n := len(SpiderNames); n < 2 || SpiderNames[n-1].Name != "bot" || SpiderNames[n-2].Name != "spider" {
+		t.Errorf("兜底规则必须位于表尾，实际最后两条: %+v", SpiderNames[len(SpiderNames)-2:])
+	}
+}
+
+// TestGetSpiderKind 钉住「同一品牌下不同 token 属于不同类别」这件事。
+// GPTBot 品牌下训练/检索/用户触发三类 token 并存，按品牌归类必然出错。
+func TestGetSpiderKind(t *testing.T) {
+	for _, tt := range []struct {
+		name      string
+		ua        string
+		wantBrand string
+		wantKind  string
+	}{
+		{"Googlebot", "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)", "google", SpiderKindSearch},
+		{"Baiduspider", "Mozilla/5.0 (compatible; Baiduspider/2.0; +http://www.baidu.com/search/spider.html)", "baidu", SpiderKindSearch},
+		{"GPTBot", "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; GPTBot/1.2; +https://openai.com/gptbot", "GPTBot", SpiderKindTrain},
+		{"OAI-SearchBot", "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; OAI-SearchBot/1.0; +https://openai.com/searchbot", "GPTBot", SpiderKindSearch},
+		{"ChatGPT-User", "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; ChatGPT-User/1.0; +https://openai.com/bot", "GPTBot", SpiderKindUser},
+		{"ClaudeBot", "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; ClaudeBot/1.0; +claudebot@anthropic.com)", "ClaudeBot", SpiderKindTrain},
+		{"Claude-SearchBot", "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; Claude-SearchBot/1.0; +Claude-SearchBot@anthropic.com)", "ClaudeBot", SpiderKindSearch},
+		{"Claude-User", "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; Claude-User/1.0; +Claude-User@anthropic.com)", "ClaudeBot", SpiderKindUser},
+		{"PerplexityBot", "Mozilla/5.0 (compatible; PerplexityBot/1.0; +https://perplexity.ai/perplexitybot)", "PerplexityBot", SpiderKindSearch},
+		{"Perplexity-User", "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; Perplexity-User/1.0; +https://perplexity.ai/perplexity-user)", "PerplexityBot", SpiderKindUser},
+		{"CCBot", "CCBot/2.0 (https://commoncrawl.org/faq/)", "CCBot", SpiderKindTrain},
+		{"未知机器人", "SomeRandomCrawler/1.0 (spider)", "other", SpiderKindOther},
+		{"真人浏览器", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36", "", ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := GetSpider(tt.ua); got != tt.wantBrand {
+				t.Fatalf("品牌 = %q, want %q", got, tt.wantBrand)
+			}
+			if got := GetSpiderKind(tt.ua); got != tt.wantKind {
+				t.Fatalf("类别 = %q, want %q", got, tt.wantKind)
+			}
+		})
+	}
+}
+
+// TestSpiderKindCannotComeFromBrand 是反向对照的一种形态：
+// 假设「类别 = 品牌映射」（GPTBot 品牌全归 train、ClaudeBot 全归 train），
+// 那么 OAI-SearchBot / ChatGPT-User 都会被算成训练类。这里要求按品牌推导
+// 的结果与实际类别不同 —— 如果哪天有人把类别改成按品牌推导，本用例会红。
+func TestSpiderKindCannotComeFromBrand(t *testing.T) {
+	// 只保留「品牌 → 类别」这一层的朴素映射，故意按主要用途给品牌定类。
+	brandKind := map[string]string{
+		"google":        SpiderKindSearch,
+		"bing":          SpiderKindSearch,
+		"baidu":         SpiderKindSearch,
+		"GPTBot":        SpiderKindTrain,
+		"ClaudeBot":     SpiderKindTrain,
+		"PerplexityBot": SpiderKindSearch,
+		"other":         SpiderKindOther,
+	}
+	for _, ua := range []string{
+		"Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; OAI-SearchBot/1.0; +https://openai.com/searchbot",
+		"Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; Claude-SearchBot/1.0; +Claude-SearchBot@anthropic.com)",
+		"Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; ChatGPT-User/1.0; +https://openai.com/bot",
+	} {
+		brand := GetSpider(ua)
+		if brandKind[brand] == GetSpiderKind(ua) {
+			t.Fatalf("%q 的类别与品牌推导结果相同（%q），按品牌归类会误伤，反向对照失效", ua, brandKind[brand])
+		}
+	}
+}

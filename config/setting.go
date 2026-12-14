@@ -10,25 +10,26 @@ const (
 )
 
 type SystemConfig struct {
-	SiteName      string        `json:"site_name"`            // 网站名称
-	SiteLogo      string        `json:"site_logo"`            // 网站 Logo。
-	SiteIcp       string        `json:"site_icp"`             // 网站 ICP 备案号。
-	SiteCopyright string        `json:"site_copyright"`       // 网站版权信息。
-	BaseUrl       string        `json:"base_url"`             // 网站网址。
-	FrontUrl      string        `json:"front_url"`            // 前台网址，前后端分离的站可设置独立的前台网址。
-	MobileUrl     string        `json:"mobile_url"`           // 手机端网址，模板是 PC+手机 类型的需要设置
-	AdminUrl      string        `json:"admin_url"`            // 后台网址。
-	SiteClose     int           `json:"site_close"`           // 是否关闭网站：0=否，1=是
-	SiteCloseTips string        `json:"site_close_tips"`      // 关闭网站页面上提示的内容。
-	BanSpider     int           `json:"ban_spider"`           // 是否禁止搜索引擎抓取。
-	ShopMode      int           `json:"shop_mode"`            // 站点运行模式：0=普通内容模式（隐藏商城前台 API 与菜单），1=商城模式（全功能）。切换只影响入口展示，不删数据。
-	TemplateName  string        `json:"template_name"`        // 模板包名
-	TemplateType  int           `json:"template_type"`        // 模板类型：0=自适应，1=代码适配，2=PC+手机独立模板
-	TemplateUrl   string        `json:"template_url" ast:"-"` // template 的静态文件目录
-	Language      string        `json:"language"`             // 站点语言
-	ExtraFields   []CustomField `json:"extra_fields" ast:"-"` // 用户自定义字段
-	Favicon       string        `json:"favicon" ast:"-"`
-	DefaultSite   bool          `json:"default_site" ast:"-"` // 是否是默认站点，每次读取的时候会检查
+	SiteName       string        `json:"site_name"`            // 网站名称
+	SiteLogo       string        `json:"site_logo"`            // 网站 Logo。
+	SiteIcp        string        `json:"site_icp"`             // 网站 ICP 备案号。
+	SiteCopyright  string        `json:"site_copyright"`       // 网站版权信息。
+	BaseUrl        string        `json:"base_url"`             // 网站网址。
+	FrontUrl       string        `json:"front_url"`            // 前台网址，前后端分离的站可设置独立的前台网址。
+	MobileUrl      string        `json:"mobile_url"`           // 手机端网址，模板是 PC+手机 类型的需要设置
+	AdminUrl       string        `json:"admin_url"`            // 后台网址。
+	SiteClose      int           `json:"site_close"`           // 是否关闭网站：0=否，1=是
+	SiteCloseTips  string        `json:"site_close_tips"`      // 关闭网站页面上提示的内容。
+	BanSpider      int           `json:"ban_spider"`           // 是否禁止搜索引擎抓取。1=拦截全部爬虫（含搜索引擎，兼容旧配置），按类别拦截见 SpiderBanKinds。
+	SpiderBanKinds []string      `json:"spider_ban_kinds"`     // 按类别拦截爬虫，取值 search/train/user/other（见 library.SpiderKinds）。同时影响 robots.txt 自动生成。
+	ShopMode       int           `json:"shop_mode"`            // 站点运行模式：0=普通内容模式（隐藏商城前台 API 与菜单），1=商城模式（全功能）。切换只影响入口展示，不删数据。
+	TemplateName   string        `json:"template_name"`        // 模板包名
+	TemplateType   int           `json:"template_type"`        // 模板类型：0=自适应，1=代码适配，2=PC+手机独立模板
+	TemplateUrl    string        `json:"template_url" ast:"-"` // template 的静态文件目录
+	Language       string        `json:"language"`             // 站点语言
+	ExtraFields    []CustomField `json:"extra_fields" ast:"-"` // 用户自定义字段
+	Favicon        string        `json:"favicon" ast:"-"`
+	DefaultSite    bool          `json:"default_site" ast:"-"` // 是否是默认站点，每次读取的时候会检查
 }
 
 type ContentConfig struct {

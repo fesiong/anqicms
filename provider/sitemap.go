@@ -648,37 +648,48 @@ func (g *SitemapGenerator) Exists(link string) bool {
 	return false
 }
 
+// Save 生成并写入 sitemap 文件（xml 或 txt）。
+//
+// 原实现是 os.OpenFile(O_TRUNC) / os.WriteFile 直写目标文件：一开写就先清空，
+// 生成中途失败（查询报错、进程被重启）会把对外公开的 sitemap 留成半截 XML，
+// 搜索引擎解析整份文件失败 —— 这段时间一条 URL 都提交不上去。
+// 现在先拼完整 payload 再走 writeFileAtomic：写成功才 rename 覆盖，
+// 失败保留上一版（不是「写了一半的新版」）。
 func (g *SitemapGenerator) Save() error {
+	var payload []byte
 	if g.Type == "xml" {
 		output, err := xml.Marshal(g)
-		if err == nil {
-			f, err := os.OpenFile(g.FilePath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, os.ModePerm)
-			if err != nil {
-				return err
-			}
-			_, err = f.WriteString(xml.Header)
-			_, err = f.Write(output)
-			if err1 := f.Close(); err1 != nil && err == nil {
-				err = err1
-			}
-			// 上传到静态服务器
-			remotePath := strings.TrimPrefix(g.FilePath, g.w.PublicPath)
-			_ = g.w.SyncHtmlCacheToStorage(g.FilePath, remotePath)
+		if err != nil {
 			return err
 		}
-
-		return err
+		// xml.Header +  Marshal 结果一次写入：分两次写等于把半截文件窗口
+		// 又放大了一点（第二次写失败就只剩声明）。
+		payload = make([]byte, 0, len(xml.Header)+len(output))
+		payload = append(payload, xml.Header...)
+		payload = append(payload, output...)
 	} else {
 		var links = make([]string, 0, len(g.Urls))
 		for i := range g.Urls {
 			links = append(links, g.Urls[i].Loc)
 		}
-		err := os.WriteFile(g.FilePath, []byte(strings.Join(links, "\r\n")), os.ModePerm)
-		// 上传到静态服务器
-		remotePath := strings.TrimPrefix(g.FilePath, g.w.PublicPath)
-		_ = g.w.SyncHtmlCacheToStorage(g.FilePath, remotePath)
+		payload = []byte(strings.Join(links, "\r\n"))
+	}
+	if err := writeFileAtomic(g.FilePath, payload); err != nil {
 		return err
 	}
+	// 只在写入成功后推送静态存储：失败时推上去的只会是上一版或空文件。
+	syncSitemapToStorage(g.w, g.FilePath)
+
+	return nil
+}
+
+// syncSitemapToStorage 把本地 sitemap 推送到静态存储（未配置存储时无事发生）。
+func syncSitemapToStorage(w *Website, filePath string) {
+	if w == nil {
+		return
+	}
+	remotePath := strings.TrimPrefix(filePath, w.PublicPath)
+	_ = w.SyncHtmlCacheToStorage(filePath, remotePath)
 }
 
 func NewSitemapIndexGenerator(w *Website, sitemapType, filePath, baseUrl string, load bool) *SitemapIndexGenerator {
@@ -733,35 +744,29 @@ func (s *SitemapIndexGenerator) Exists(link string) bool {
 	return false
 }
 
+// Save 生成并写入 sitemap 索引文件。原子替换的理由同 SitemapGenerator.Save：
+// 半截 sitemapindex 会让搜索引擎连子 sitemap 都找不到。
 func (s *SitemapIndexGenerator) Save() error {
+	var payload []byte
 	if s.Type == "xml" {
 		output, err := xml.Marshal(s)
-		if err == nil {
-			f, err := os.OpenFile(s.FilePath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, os.ModePerm)
-			if err != nil {
-				return err
-			}
-			_, err = f.WriteString(xml.Header)
-			_, err = f.Write(output)
-			if err1 := f.Close(); err1 != nil && err == nil {
-				err = err1
-			}
-			// 上传到静态服务器
-			remotePath := strings.TrimPrefix(s.FilePath, s.w.PublicPath)
-			_ = s.w.SyncHtmlCacheToStorage(s.FilePath, remotePath)
+		if err != nil {
 			return err
 		}
-
-		return err
+		payload = make([]byte, 0, len(xml.Header)+len(output))
+		payload = append(payload, xml.Header...)
+		payload = append(payload, output...)
 	} else {
 		var links = make([]string, 0, len(s.Sitemaps))
 		for i := range s.Sitemaps {
 			links = append(links, s.Sitemaps[i].Loc)
 		}
-		err := os.WriteFile(s.FilePath, []byte(strings.Join(links, "\r\n")), os.ModePerm)
-		// 上传到静态服务器
-		remotePath := strings.TrimPrefix(s.FilePath, s.w.PublicPath)
-		_ = s.w.SyncHtmlCacheToStorage(s.FilePath, remotePath)
+		payload = []byte(strings.Join(links, "\r\n"))
+	}
+	if err := writeFileAtomic(s.FilePath, payload); err != nil {
 		return err
 	}
+	syncSitemapToStorage(s.w, s.FilePath)
+
+	return nil
 }

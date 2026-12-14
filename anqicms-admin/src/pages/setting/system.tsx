@@ -9,6 +9,7 @@ import {
 import { PlusOutlined } from '@ant-design/icons';
 import {
   ProForm,
+  ProFormCheckbox,
   ProFormInstance,
   ProFormRadio,
   ProFormSelect,
@@ -458,6 +459,41 @@ const SettingSystemFrom: React.FC<any> = () => {
               value: 1,
               label: intl.formatMessage({
                 id: 'setting.system.ban-spider',
+              }),
+            },
+          ]}
+        />
+        <ProFormCheckbox.Group
+          name="spider_ban_kinds"
+          label={intl.formatMessage({
+            id: 'setting.system.spider-ban-kinds',
+          })}
+          extra={intl.formatMessage({
+            id: 'setting.system.spider-ban-kinds-description',
+          })}
+          options={[
+            {
+              value: 'search',
+              label: intl.formatMessage({
+                id: 'setting.system.spider-ban.search',
+              }),
+            },
+            {
+              value: 'train',
+              label: intl.formatMessage({
+                id: 'setting.system.spider-ban.train',
+              }),
+            },
+            {
+              value: 'user',
+              label: intl.formatMessage({
+                id: 'setting.system.spider-ban.user',
+              }),
+            },
+            {
+              value: 'other',
+              label: intl.formatMessage({
+                id: 'setting.system.spider-ban.other',
               }),
             },
           ]}

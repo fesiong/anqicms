@@ -68,9 +68,20 @@ export default {
     'Displayed after the site is closed. HTML tags are supported',
   'setting.system.spider-visible': 'Search engine / AI visibility',
   'setting.system.spider-visible-description':
-    'If set to invisible, the system blocks all search engine and AI crawlers whose UA contains the keywords spider or bot and returns 403.',
+    'If set to invisible, crawlers of every category are blocked with 403, including search engines and user-triggered fetchers such as ChatGPT-User whose UA has no "bot" keyword. To block a single category, use the category switches below.',
   'setting.system.visible': 'Visible',
   'setting.system.ban-spider': 'Block crawlers',
+  'setting.system.spider-ban-kinds': 'Block crawlers by category',
+  'setting.system.spider-ban-kinds-description':
+    'Blocked crawlers receive 403 and are also written into the generated robots.txt. Blocking the search category gives up search indexing and AI citation traffic; blocking only the training category does not affect indexing.',
+  'setting.system.spider-ban.search':
+    'Search engines and AI retrieval: Googlebot, Bingbot, Baiduspider, OAI-SearchBot, Claude-SearchBot, PerplexityBot',
+  'setting.system.spider-ban.train':
+    'AI training: GPTBot, ClaudeBot, CCBot, Google-Extended, Applebot-Extended, meta-externalagent, Amazonbot',
+  'setting.system.spider-ban.user':
+    'User-triggered fetchers: ChatGPT-User, Claude-User, Perplexity-User, MistralAI-User, DuckAssistBot',
+  'setting.system.spider-ban.other':
+    'Unrecognized crawlers: UA contains spider/bot but the source cannot be identified',
   'setting.system.diy-params': 'Custom parameters',
   'setting.system.add-param': 'Add parameter',
   'setting.system.param-name': 'Parameter name',

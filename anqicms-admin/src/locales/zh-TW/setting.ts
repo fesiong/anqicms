@@ -62,9 +62,20 @@ export default {
     '網站關閉後，將會顯示上方的提示。支援 html 標籤',
   'setting.system.spider-visible': '對搜尋引擎/AI的可見性',
   'setting.system.spider-visible-description':
-    '如果設定為不可見，系統將會攔截所有 UA 中包含 spider、bot 關鍵字的搜尋引擎/AI爬蟲，並回傳 403。',
+    '設為不可見後，依爬蟲識別表攔截全部類別（含搜尋引擎，以及 ChatGPT-User 這類 UA 裡沒有 bot 字樣的使用者觸發抓取），回傳 403。只想攔某一類，請用下方的按類別開關。',
   'setting.system.visible': '可見',
   'setting.system.ban-spider': '禁止爬蟲抓取',
+  'setting.system.spider-ban-kinds': '按類別攔截爬蟲',
+  'setting.system.spider-ban-kinds-description':
+    '勾選後回傳 403，並同步寫入自動生成的 robots.txt。攔檢索類等於放棄搜尋收錄與 AI 引用流量；只攔訓練類不影響收錄。',
+  'setting.system.spider-ban.search':
+    '搜尋引擎與 AI 檢索：Googlebot、Bingbot、Baiduspider、OAI-SearchBot、Claude-SearchBot、PerplexityBot',
+  'setting.system.spider-ban.train':
+    'AI 訓練：GPTBot、ClaudeBot、CCBot、Google-Extended、Applebot-Extended、meta-externalagent、Amazonbot',
+  'setting.system.spider-ban.user':
+    '使用者觸發抓取：ChatGPT-User、Claude-User、Perplexity-User、MistralAI-User、DuckAssistBot',
+  'setting.system.spider-ban.other':
+    '未識別爬蟲：UA 含 spider/bot 但無法辨識來源的爬蟲',
   'setting.system.diy-params': '自訂參數',
   'setting.system.add-param': '新增參數',
   'setting.system.param-name': '參數名',

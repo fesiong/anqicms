@@ -52,6 +52,33 @@ func SettingSystem(ctx iris.Context) {
 	})
 }
 
+// normalizeSpiderBanKinds 把按类别拦截的配置收敛成白名单：小写、去空格、
+// 去重、丢弃未知类别。空结果返回 nil，让 JSON 里不留下 "[]" 这种半截状态。
+func normalizeSpiderBanKinds(kinds []string) []string {
+	if len(kinds) == 0 {
+		return nil
+	}
+	allowed := make(map[string]bool, len(library.SpiderKinds))
+	for _, v := range library.SpiderKinds {
+		allowed[v] = true
+	}
+	result := make([]string, 0, len(kinds))
+	seen := make(map[string]bool, len(kinds))
+	for _, v := range kinds {
+		v = strings.ToLower(strings.TrimSpace(v))
+		if !allowed[v] || seen[v] {
+			continue
+		}
+		seen[v] = true
+		result = append(result, v)
+	}
+	if len(result) == 0 {
+		return nil
+	}
+
+	return result
+}
+
 // SettingSystemForm 保存站点系统配置，涉及域名变更时同步相关配置并重载模板。
 // 支持部分更新：请求体中显式出现的字段才会覆盖配置，未出现的字段保持原值
 // （管理后台整包提交与 MCP 意图层部分字段提交均安全）。
@@ -93,6 +120,10 @@ func SettingSystemForm(ctx iris.Context) {
 		})
 		return
 	}
+
+	// 按类别拦截只接受枚举内的值：未知类别永远不会命中，站长会误以为
+	// 开关没生效，所以在入口处收敛成白名单（与 texts type 的做法一致）。
+	req.SpiderBanKinds = normalizeSpiderBanKinds(req.SpiderBanKinds)
 
 	req.AdminUrl = strings.TrimSpace(req.AdminUrl)
 	if req.AdminUrl != "" && !strings.HasPrefix(req.AdminUrl, "http") {

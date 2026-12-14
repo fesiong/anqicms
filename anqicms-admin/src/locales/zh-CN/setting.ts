@@ -62,9 +62,20 @@ export default {
     '站点关闭后，将会显示上面的提示。支持html标签',
   'setting.system.spider-visible': '对搜索引擎/AI的可见性',
   'setting.system.spider-visible-description':
-    '如果设置为不可见，则系统则会拦截所有的UA中包含spider、bot关键词的搜索引擎/AI蜘蛛，并返回403。',
+    '设为不可见后，按蜘蛛识别表拦截全部类别（含搜索引擎，以及 ChatGPT-User 这类 UA 里没有 bot 字样的用户触发抓取），返回 403。只想拦某一类，用下方的按类别开关。',
   'setting.system.visible': '可见',
   'setting.system.ban-spider': '禁止蜘蛛抓取',
+  'setting.system.spider-ban-kinds': '按类别拦截蜘蛛',
+  'setting.system.spider-ban-kinds-description':
+    '勾选后返回 403，并同步写进自动生成的 robots.txt。拦检索类等于放弃搜索收录与 AI 引用流量；只拦训练类不影响收录。',
+  'setting.system.spider-ban.search':
+    '搜索引擎与 AI 检索：Googlebot、Bingbot、Baiduspider、OAI-SearchBot、Claude-SearchBot、PerplexityBot',
+  'setting.system.spider-ban.train':
+    'AI 训练：GPTBot、ClaudeBot、CCBot、Google-Extended、Applebot-Extended、meta-externalagent、Amazonbot',
+  'setting.system.spider-ban.user':
+    '用户触发抓取：ChatGPT-User、Claude-User、Perplexity-User、MistralAI-User、DuckAssistBot',
+  'setting.system.spider-ban.other':
+    '未识别机器人：UA 含 spider/bot 但认不出来源的爬虫',
   'setting.system.diy-params': '自定义参数',
   'setting.system.add-param': '添加参数',
   'setting.system.param-name': '参数名',
