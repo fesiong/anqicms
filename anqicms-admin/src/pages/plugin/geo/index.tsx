@@ -36,6 +36,9 @@ import React, { useEffect, useRef, useState } from 'react';
 
 let pollingTimer: any = null;
 
+// 人工判读的四项：机器只给候选，必须人来确认。
+const manualCheckIds = ['G-12', 'G-19', 'G-22', 'G-24'];
+
 const gradeColor = (grade: string) => {
   switch (grade) {
     case 'A':
@@ -64,19 +67,6 @@ const statusColor = (status: string) => {
   }
 };
 
-const statusText = (status: string) => {
-  switch (status) {
-    case 'pass':
-      return '通过';
-    case 'partial':
-      return '部分通过';
-    case 'fail':
-      return '不通过';
-    default:
-      return '待确认';
-  }
-};
-
 const PluginGeo: React.FC<any> = () => {
   const settingFormRef = useRef<ProFormInstance>();
   const manualFormRef = useRef<ProFormInstance>();
@@ -86,6 +76,38 @@ const PluginGeo: React.FC<any> = () => {
   const [report, setReport] = useState<any>(null);
   const [auditing, setAuditing] = useState<boolean>(false);
   const intl = useIntl();
+
+  const t = (id: string, defaultMessage?: string) =>
+    intl.formatMessage({ id, defaultMessage });
+
+  // 结论文案：报告里存的是 pass/partial/fail，展示必须走三语。
+  const statusText = (status: string) => {
+    switch (status) {
+      case 'pass':
+        return t('plugin.geo.status.pass');
+      case 'partial':
+        return t('plugin.geo.status.partial');
+      case 'fail':
+        return t('plugin.geo.status.fail');
+      default:
+        return t('plugin.geo.status.unknown');
+    }
+  };
+
+  // 检查项标题存在后端目录里（中文），前端按编号覆盖；缺失时回落后端文案，
+  // 这样新增检查项在前端补 key 之前也不会显示原始 id。
+  const checkTitle = (id: string, fallback?: string) =>
+    intl.formatMessage({
+      id: `plugin.geo.check.${id}`,
+      defaultMessage: fallback || id,
+    });
+
+  // 维度名同理：后端返回 key + 中文名，前端按 key 覆盖。
+  const dimensionName = (key: string, fallback?: string) =>
+    intl.formatMessage({
+      id: `plugin.geo.dimension.${key}`,
+      defaultMessage: fallback || key,
+    });
 
   const getSetting = async () => {
     const res = await pluginGetGeoSetting();
@@ -120,10 +142,10 @@ const PluginGeo: React.FC<any> = () => {
       }
       setAuditing(false);
       if (data.status === 2) {
-        message.success('审计完成');
+        message.success(t('plugin.geo.audit.done'));
         getLatest();
       } else {
-        message.error(data.msg || '审计失败');
+        message.error(data.msg || t('plugin.geo.audit.failed'));
       }
     }
   };
@@ -164,29 +186,26 @@ const PluginGeo: React.FC<any> = () => {
     getSetting();
   };
 
-  const manualChecks = [
-    { id: 'G-12', title: '答案块是否结论性' },
-    { id: 'G-19', title: '引用来源是否原始发布方' },
-    { id: 'G-22', title: '具名引述是否真实' },
-    { id: 'G-24', title: '五处载体是否一致' },
-  ];
-
   const resultColumns = [
-    { title: '编号', dataIndex: 'id', width: 70 },
-    { title: '检查项', dataIndex: 'title' },
+    { title: t('plugin.geo.col.id'), dataIndex: 'id', width: 70 },
     {
-      title: '结论',
+      title: t('plugin.geo.col.title'),
+      dataIndex: 'title',
+      render: (v: string, row: any) => checkTitle(row.id, v),
+    },
+    {
+      title: t('plugin.geo.col.status'),
       dataIndex: 'status',
       width: 100,
       render: (v: string) => <Tag color={statusColor(v)}>{statusText(v)}</Tag>,
     },
     {
-      title: '得分',
+      title: t('plugin.geo.col.score'),
       width: 90,
       render: (_: any, row: any) => `${row.score} / ${row.weight}`,
     },
     {
-      title: '证据',
+      title: t('plugin.geo.col.evidence'),
       dataIndex: 'evidence',
       render: (v: string[]) => (
         <div>
@@ -199,7 +218,7 @@ const PluginGeo: React.FC<any> = () => {
       ),
     },
     {
-      title: '修复建议',
+      title: t('plugin.geo.col.suggestion'),
       dataIndex: 'suggestion',
       width: 260,
       render: (v: string) => <span style={{ fontSize: 12 }}>{v}</span>,
@@ -212,180 +231,282 @@ const PluginGeo: React.FC<any> = () => {
         items={[
           {
             key: 'setting',
-            label: '实体配置',
+            label: t('plugin.geo.tab.setting'),
             children: fetched ? (
               <>
                 <Alert
                   type="info"
                   showIcon
                   style={{ marginBottom: 16 }}
-                  message="这里是全站实体的唯一事实源"
-                  description="JSON-LD、页脚、联系页、llms.txt 与 GEO 审计都读这一份；旧的结构化数据/联系设置/系统设置只作为首次迁移的种子。"
+                  message={t('plugin.geo.setting.source.title')}
+                  description={t('plugin.geo.setting.source.description')}
                 />
                 <ProForm
                   formRef={settingFormRef}
                   initialValues={setting}
                   onFinish={onSaveSetting}
                   submitter={{
-                    searchConfig: { submitText: '保存配置' },
+                    searchConfig: { submitText: t('plugin.geo.setting.save') },
                   }}
                 >
                   <ProFormRadio.Group
                     name="open"
-                    label="启用实体配置"
+                    label={t('plugin.geo.setting.open')}
                     options={[
-                      { label: '启用', value: true },
-                      { label: '关闭', value: false },
+                      { label: t('plugin.geo.setting.open.on'), value: true },
+                      { label: t('plugin.geo.setting.open.off'), value: false },
                     ]}
                   />
-                  <Divider orientation="left">实体标识</Divider>
+                  <Divider orientation="left">
+                    {t('plugin.geo.setting.section.identity')}
+                  </Divider>
                   <Row gutter={16}>
                     <Col span={8}>
                       <ProFormSelect
                         name="entity_type"
-                        label="实体类型"
+                        label={t('plugin.geo.setting.entity-type')}
                         options={[
-                          { label: '组织', value: 'Organization' },
-                          { label: '个人', value: 'Person' },
+                          {
+                            label: t('plugin.geo.setting.entity-type.organization'),
+                            value: 'Organization',
+                          },
+                          {
+                            label: t('plugin.geo.setting.entity-type.person'),
+                            value: 'Person',
+                          },
                         ]}
                       />
                     </Col>
                     <Col span={8}>
-                      <ProFormText name="name" label="企业名称" />
+                      <ProFormText
+                        name="name"
+                        label={t('plugin.geo.setting.name')}
+                      />
                     </Col>
                     <Col span={8}>
-                      <ProFormText name="legal_name" label="工商全称" />
+                      <ProFormText
+                        name="legal_name"
+                        label={t('plugin.geo.setting.legal-name')}
+                      />
                     </Col>
                     <Col span={8}>
                       <ProFormText
                         name="unified_social_credit_code"
-                        label="统一社会信用代码"
+                        label={t('plugin.geo.setting.credit-code')}
                       />
                     </Col>
                     <Col span={8}>
                       <ProFormText
                         name="founding_date"
-                        label="成立日期"
+                        label={t('plugin.geo.setting.founding-date')}
                         placeholder="2020-01-01"
                       />
                     </Col>
                     <Col span={8}>
-                      <ProFormText name="url" label="官网地址" />
+                      <ProFormText
+                        name="url"
+                        label={t('plugin.geo.setting.url')}
+                      />
                     </Col>
                     <Col span={8}>
-                      <ProFormText name="logo" label="Logo 地址" />
+                      <ProFormText
+                        name="logo"
+                        label={t('plugin.geo.setting.logo')}
+                      />
                     </Col>
                     <Col span={16}>
                       <ProFormSelect
                         name="area_served"
-                        label="服务区域"
+                        label={t('plugin.geo.setting.area-served')}
                         fieldProps={{ mode: 'tags' }}
-                        placeholder="输入后回车，如 杭州、长三角"
+                        placeholder={t(
+                          'plugin.geo.setting.area-served.placeholder',
+                        )}
                       />
                     </Col>
                     <Col span={24}>
                       <ProFormTextArea
                         name="description"
-                        label="实体描述"
+                        label={t('plugin.geo.setting.description')}
                         maxLength={300}
                       />
                     </Col>
                   </Row>
 
-                  <Divider orientation="left">联系方式</Divider>
+                  <Divider orientation="left">
+                    {t('plugin.geo.setting.section.contact')}
+                  </Divider>
                   <Row gutter={16}>
                     <Col span={8}>
-                      <ProFormText name="telephone" label="电话" />
+                      <ProFormText
+                        name="telephone"
+                        label={t('plugin.geo.setting.telephone')}
+                      />
                     </Col>
                     <Col span={8}>
-                      <ProFormText name="email" label="邮箱" />
+                      <ProFormText
+                        name="email"
+                        label={t('plugin.geo.setting.email')}
+                      />
                     </Col>
                     <Col span={8}>
-                      <ProFormText name="postal_code" label="邮编" />
+                      <ProFormText
+                        name="postal_code"
+                        label={t('plugin.geo.setting.postal-code')}
+                      />
                     </Col>
                     <Col span={12}>
-                      <ProFormText name="street_address" label="街道地址" />
+                      <ProFormText
+                        name="street_address"
+                        label={t('plugin.geo.setting.street-address')}
+                      />
                     </Col>
                     <Col span={4}>
-                      <ProFormText name="address_locality" label="城市" />
+                      <ProFormText
+                        name="address_locality"
+                        label={t('plugin.geo.setting.address-locality')}
+                      />
                     </Col>
                     <Col span={4}>
-                      <ProFormText name="address_region" label="省/州" />
+                      <ProFormText
+                        name="address_region"
+                        label={t('plugin.geo.setting.address-region')}
+                      />
                     </Col>
                     <Col span={4}>
-                      <ProFormText name="address_country" label="国家代码" />
+                      <ProFormText
+                        name="address_country"
+                        label={t('plugin.geo.setting.address-country')}
+                      />
                     </Col>
                     <Col span={6}>
-                      <ProFormText name="geo_latitude" label="纬度" />
+                      <ProFormText
+                        name="geo_latitude"
+                        label={t('plugin.geo.setting.latitude')}
+                      />
                     </Col>
                     <Col span={6}>
-                      <ProFormText name="geo_longitude" label="经度" />
+                      <ProFormText
+                        name="geo_longitude"
+                        label={t('plugin.geo.setting.longitude')}
+                      />
                     </Col>
                   </Row>
 
-                  <Divider orientation="left">资质（hasCredential）</Divider>
+                  <Divider orientation="left">
+                    {t('plugin.geo.setting.section.credentials')}
+                  </Divider>
                   <ProFormList
                     name="credentials"
-                    creatorButtonProps={{ creatorButtonText: '添加资质' }}
+                    creatorButtonProps={{
+                      creatorButtonText: t(
+                        'plugin.geo.setting.credentials.add',
+                      ),
+                    }}
                   >
                     <Row gutter={12}>
                       <Col span={8}>
-                        <ProFormText name="name" label="资质名称" />
+                        <ProFormText
+                          name="name"
+                          label={t('plugin.geo.setting.credentials.name')}
+                        />
                       </Col>
                       <Col span={6}>
-                        <ProFormText name="issuer" label="颁发机构" />
+                        <ProFormText
+                          name="issuer"
+                          label={t('plugin.geo.setting.credentials.issuer')}
+                        />
                       </Col>
                       <Col span={5}>
-                        <ProFormText name="number" label="证书编号" />
+                        <ProFormText
+                          name="number"
+                          label={t('plugin.geo.setting.credentials.number')}
+                        />
                       </Col>
                       <Col span={5}>
-                        <ProFormText name="date" label="取得/有效期" />
+                        <ProFormText
+                          name="date"
+                          label={t('plugin.geo.setting.credentials.date')}
+                        />
                       </Col>
                     </Row>
                   </ProFormList>
 
-                  <Divider orientation="left">第三方档案（sameAs，带类型）</Divider>
+                  <Divider orientation="left">
+                    {t('plugin.geo.setting.section.same-as')}
+                  </Divider>
                   <ProFormList
                     name="same_as"
-                    creatorButtonProps={{ creatorButtonText: '添加档案' }}
+                    creatorButtonProps={{
+                      creatorButtonText: t('plugin.geo.setting.same-as.add'),
+                    }}
                   >
                     <Row gutter={12}>
                       <Col span={6}>
                         <ProFormSelect
                           name="type"
-                          label="类型"
+                          label={t('plugin.geo.setting.same-as.type')}
                           options={[
-                            { label: '百科', value: 'baike' },
-                            { label: '地图', value: 'map' },
-                            { label: '工商', value: 'business' },
-                            { label: '公众号', value: 'wechat' },
-                            { label: '代码托管', value: 'github' },
-                            { label: '其它', value: 'other' },
+                            {
+                              label: t('plugin.geo.setting.same-as.type.baike'),
+                              value: 'baike',
+                            },
+                            {
+                              label: t('plugin.geo.setting.same-as.type.map'),
+                              value: 'map',
+                            },
+                            {
+                              label: t(
+                                'plugin.geo.setting.same-as.type.business',
+                              ),
+                              value: 'business',
+                            },
+                            {
+                              label: t('plugin.geo.setting.same-as.type.wechat'),
+                              value: 'wechat',
+                            },
+                            {
+                              label: t('plugin.geo.setting.same-as.type.github'),
+                              value: 'github',
+                            },
+                            {
+                              label: t('plugin.geo.setting.same-as.type.other'),
+                              value: 'other',
+                            },
                           ]}
                         />
                       </Col>
                       <Col span={18}>
-                        <ProFormText name="url" label="URL" />
+                        <ProFormText
+                          name="url"
+                          label={t('plugin.geo.setting.same-as.url')}
+                        />
                       </Col>
                     </Row>
                   </ProFormList>
 
-                  <Divider orientation="left">表述约束</Divider>
+                  <Divider orientation="left">
+                    {t('plugin.geo.setting.section.phrases')}
+                  </Divider>
                   <Row gutter={16}>
                     <Col span={12}>
                       <ProFormSelect
                         name="required_phrases"
-                        label="必用表述"
+                        label={t('plugin.geo.setting.required-phrases')}
                         fieldProps={{ mode: 'tags' }}
-                        extra="例如工商全称、备案号；审计会逐页检查是否出现"
+                        extra={t(
+                          'plugin.geo.setting.required-phrases.extra',
+                        )}
                       />
                     </Col>
                     <Col span={12}>
                       <ProFormSelect
                         name="forbidden_phrases"
-                        label="禁用表述"
+                        label={t('plugin.geo.setting.forbidden-phrases')}
                         fieldProps={{ mode: 'tags' }}
-                        extra="例如「最」「第一」「国家级」等绝对化用语"
+                        extra={t(
+                          'plugin.geo.setting.forbidden-phrases.extra',
+                        )}
                       />
                     </Col>
                   </Row>
@@ -395,42 +516,48 @@ const PluginGeo: React.FC<any> = () => {
           },
           {
             key: 'manual',
-            label: '人工判读',
+            label: t('plugin.geo.tab.manual'),
             children: (
               <>
                 <Alert
                   type="warning"
                   showIcon
                   style={{ marginBottom: 16 }}
-                  message="这四项机器判不了，未确认一律记为 unknown"
-                  description="机器只提供候选与证据；不确认不会默认通过，也不会因为没填而报错。"
+                  message={t('plugin.geo.manual.warning')}
+                  description={t('plugin.geo.manual.description')}
                 />
                 <ProForm
                   formRef={manualFormRef}
                   initialValues={setting}
                   onFinish={onSaveManual}
                   submitter={{
-                    searchConfig: { submitText: '保存判读结论' },
+                    searchConfig: { submitText: t('plugin.geo.manual.save') },
                   }}
                 >
-                  {manualChecks.map((check) => (
+                  {manualCheckIds.map((id) => (
                     <Card
-                      key={check.id}
+                      key={id}
                       size="small"
                       style={{ marginBottom: 12 }}
-                      title={`${check.id} ${check.title}`}
+                      title={`${id} ${checkTitle(id)}`}
                     >
                       <ProFormRadio.Group
-                        name={['manual', check.id, 'verdict']}
-                        label="结论"
+                        name={['manual', id, 'verdict']}
+                        label={t('plugin.geo.manual.verdict')}
                         options={[
-                          { label: '通过', value: 'pass' },
-                          { label: '不通过', value: 'fail' },
+                          {
+                            label: t('plugin.geo.manual.verdict.pass'),
+                            value: 'pass',
+                          },
+                          {
+                            label: t('plugin.geo.manual.verdict.fail'),
+                            value: 'fail',
+                          },
                         ]}
                       />
                       <ProFormTextArea
-                        name={['manual', check.id, 'note']}
-                        label="说明"
+                        name={['manual', id, 'note']}
+                        label={t('plugin.geo.manual.note')}
                         maxLength={300}
                       />
                     </Card>
@@ -441,15 +568,15 @@ const PluginGeo: React.FC<any> = () => {
           },
           {
             key: 'audit',
-            label: '就绪度审计',
+            label: t('plugin.geo.tab.audit'),
             children: (
               <>
                 <Space style={{ marginBottom: 16 }}>
                   <Button type="primary" loading={auditing} onClick={startAudit}>
-                    开始审计
+                    {t('plugin.geo.audit.start')}
                   </Button>
                   <span style={{ color: '#888' }}>
-                    会用站点自己的地址真实抓取，超时 2 秒、并发 2，通常 30-60 秒完成
+                    {t('plugin.geo.audit.hint')}
                   </span>
                 </Space>
 
@@ -457,7 +584,7 @@ const PluginGeo: React.FC<any> = () => {
                   <div style={{ marginBottom: 16 }}>
                     <Progress percent={auditStatus.percent || 0} />
                     <span style={{ color: '#888' }}>
-                      {auditStatus.stage || '准备中'}
+                      {auditStatus.stage || t('plugin.geo.audit.preparing')}
                       {auditStatus.total > 0
                         ? `（${auditStatus.current}/${auditStatus.total}）`
                         : ''}
@@ -468,27 +595,34 @@ const PluginGeo: React.FC<any> = () => {
                 {report ? (
                   <>
                     <Descriptions bordered size="small" column={4}>
-                      <Descriptions.Item label="总分">
+                      <Descriptions.Item label={t('plugin.geo.audit.score')}>
                         <span style={{ fontSize: 20 }}>{report.score}</span>
                       </Descriptions.Item>
-                      <Descriptions.Item label="等级">
+                      <Descriptions.Item label={t('plugin.geo.audit.grade')}>
                         <Tag color={gradeColor(report.grade)}>
                           {report.grade}
                         </Tag>
                       </Descriptions.Item>
-                      <Descriptions.Item label="否决项失败">
+                      <Descriptions.Item
+                        label={t('plugin.geo.audit.veto-failed')}
+                      >
                         {report.veto_failed}
                       </Descriptions.Item>
-                      <Descriptions.Item label="耗时">
+                      <Descriptions.Item label={t('plugin.geo.audit.duration')}>
                         {Math.round((report.duration_ms || 0) / 100) / 10}s
                       </Descriptions.Item>
-                      <Descriptions.Item label="检查口径">
+                      <Descriptions.Item
+                        label={t('plugin.geo.audit.check-version')}
+                      >
                         {report.check_version}
                       </Descriptions.Item>
-                      <Descriptions.Item label="审计地址" span={2}>
+                      <Descriptions.Item
+                        label={t('plugin.geo.audit.base-url')}
+                        span={2}
+                      >
                         {report.base_url}
                       </Descriptions.Item>
-                      <Descriptions.Item label="时间">
+                      <Descriptions.Item label={t('plugin.geo.audit.time')}>
                         {report.created_time
                           ? dayjs(report.created_time * 1000).format(
                               'YYYY-MM-DD HH:mm',
@@ -501,21 +635,29 @@ const PluginGeo: React.FC<any> = () => {
                       <Alert
                         style={{ marginTop: 12 }}
                         type="error"
-                        message="本次审计失败"
+                        message={t('plugin.geo.audit.fail-title')}
                         description={report.fail_reason}
                       />
                     ) : null}
 
-                    <Divider orientation="left">维度分</Divider>
+                    <Divider orientation="left">
+                      {t('plugin.geo.audit.dimensions')}
+                    </Divider>
                     <Row gutter={16}>
                       {(report.dimensions || []).map((dim: any) => (
                         <Col span={8} key={dim.key} style={{ marginBottom: 12 }}>
                           <Card size="small">
                             <Space>
                               <Badge
-                                status={dim.score >= 80 ? 'success' : dim.score >= 60 ? 'warning' : 'error'}
+                                status={
+                                  dim.score >= 80
+                                    ? 'success'
+                                    : dim.score >= 60
+                                    ? 'warning'
+                                    : 'error'
+                                }
                               />
-                              <b>{dim.name}</b>
+                              <b>{dimensionName(dim.key, dim.name)}</b>
                               <span>{dim.score}</span>
                             </Space>
                             <Progress
@@ -524,15 +666,21 @@ const PluginGeo: React.FC<any> = () => {
                               showInfo={false}
                             />
                             <div style={{ fontSize: 12, color: '#888' }}>
-                              通过 {dim.pass} / 部分 {dim.partial} / 不通过{' '}
-                              {dim.fail} / 待确认 {dim.unknown}
+                              {t('plugin.geo.audit.dimension.counts', {
+                                pass: dim.pass,
+                                partial: dim.partial,
+                                fail: dim.fail,
+                                unknown: dim.unknown,
+                              })}
                             </div>
                           </Card>
                         </Col>
                       ))}
                     </Row>
 
-                    <Divider orientation="left">逐条结果</Divider>
+                    <Divider orientation="left">
+                      {t('plugin.geo.audit.results')}
+                    </Divider>
                     <Table
                       rowKey="id"
                       size="small"
@@ -541,7 +689,9 @@ const PluginGeo: React.FC<any> = () => {
                       columns={resultColumns as any}
                     />
 
-                    <Divider orientation="left">采样清单</Divider>
+                    <Divider orientation="left">
+                      {t('plugin.geo.audit.samples')}
+                    </Divider>
                     <Table
                       rowKey="url"
                       size="small"
@@ -549,15 +699,23 @@ const PluginGeo: React.FC<any> = () => {
                       dataSource={report.samples?.list || []}
                       columns={[
                         { title: 'URL', dataIndex: 'url' },
-                        { title: '类型', dataIndex: 'kind', width: 100 },
-                        { title: '状态码', dataIndex: 'status', width: 90 },
+                        {
+                          title: t('plugin.geo.audit.sample.kind'),
+                          dataIndex: 'kind',
+                          width: 100,
+                        },
+                        {
+                          title: t('plugin.geo.audit.sample.status'),
+                          dataIndex: 'status',
+                          width: 90,
+                        },
                       ]}
                     />
                     {(report.samples?.warnings || []).length > 0 ? (
                       <Alert
                         style={{ marginTop: 12 }}
                         type="warning"
-                        message="采样告警"
+                        message={t('plugin.geo.audit.samples.warning')}
                         description={
                           <ul style={{ margin: 0, paddingLeft: 18 }}>
                             {report.samples.warnings.map(
@@ -573,7 +731,12 @@ const PluginGeo: React.FC<any> = () => {
                 ) : (
                   <Alert
                     type="info"
-                    message={<FormattedMessage id="plugin.geo.audit.empty" defaultMessage="还没有审计报告" />}
+                    message={
+                      <FormattedMessage
+                        id="plugin.geo.audit.empty"
+                        defaultMessage="No audit report yet."
+                      />
+                    }
                   />
                 )}
               </>
