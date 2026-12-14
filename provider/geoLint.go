@@ -67,14 +67,18 @@ var geoLintBackgroundOpeners = []string{
 //
 // hasAuthor 由调用方按文档的 user_id 判定，不在正文里找「作者：」：
 // 正文里写个「作者」二字不代表这篇有人负责，反而会让匿名文通过检查。
+//
+// 返回值恒为非 nil 切片：这条结果直接进保存响应的 geo_warnings，
+// nil 会被序列化成 null，与「草稿跳过」时的 [] 形成两种空值，
+// 前端和其它客户端都得写两套判断。没有问题时给 [] 更省事。
 func (w *Website) LintArchiveGeo(title, contentHTML string, hasAuthor bool) []GeoLintWarning {
+	warnings := make([]GeoLintWarning, 0)
 	if strings.TrimSpace(contentHTML) == "" {
-		return nil
+		return warnings
 	}
 
 	info := geo.ParseHTML(contentHTML)
 	outline := geo.ParseOutline(contentHTML)
-	var warnings []GeoLintWarning
 
 	// 1) 答案块：H2 之前的第一段。
 	lead := outline.Lead

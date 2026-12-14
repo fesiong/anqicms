@@ -196,3 +196,26 @@ func TestParseOutlineKeepsOrder(t *testing.T) {
 		t.Fatalf("各 H2 首段错位：%#v", out.Sections)
 	}
 }
+
+// 空结果必须是 []，不能是 null：保存响应的 geo_warnings 直接透传这个切片，
+// nil 会序列化成 null，与草稿跳过时的 [] 变成两种空值。
+func TestLintArchiveGeoAlwaysReturnsSlice(t *testing.T) {
+	w := lintSite(nil)
+
+	if list := w.LintArchiveGeo("标题", "", true); list == nil || len(list) != 0 {
+		t.Fatalf("空正文应返回空切片而不是 nil，实际 %#v", list)
+	}
+
+	// 正文里含站外来源、有作者、首段 80 字、问句小标题——把已知告警全部避开，
+	// 只留「无告警」这一种可能，用来锁死 nil 不会漏出来。
+	html := "<p>" + strings.Repeat("这", 80) + "</p>" +
+		"<h2>是什么</h2><p>结论先行：一套做法。</p>" +
+		"<h2>多少钱</h2><p>参考 <a href=\"https://www.example.org/doc\">标准文档</a> 的说明。</p>"
+	list := w.LintArchiveGeo("标题", html, true)
+	if list == nil {
+		t.Fatalf("无告警时也应返回空切片而不是 nil")
+	}
+	if len(list) != 0 {
+		t.Fatalf("这段正文不应该有告警，实际 %#v", list)
+	}
+}
