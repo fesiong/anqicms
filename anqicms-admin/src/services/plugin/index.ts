@@ -11,6 +11,7 @@ export * from './coupon';
 export * from './fileupload';
 export * from './finance';
 export * from './fulltext';
+export * from './geo';
 export * from './google';
 export * from './googleMerchant';
 export * from './guestbook';

@@ -2548,4 +2548,8 @@ export default {
   'plugin.sms.logs.cost_ms': 'Cost (ms)',
   'plugin.sms.yes': 'Yes',
   'plugin.sms.no': 'No',
+  'plugin.geo.setting.title': 'GEO entity',
+  'plugin.geo.audit.title': 'GEO readiness audit',
+  'plugin.geo.audit.empty': 'No audit report yet. Click "Start audit" to run one.',
+  'plugin.geo.manual.warning': 'These four items cannot be judged by machine. Unconfirmed ones stay unknown and never pass by default.',
 };

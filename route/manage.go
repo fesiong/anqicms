@@ -681,6 +681,16 @@ func manageRoute(app *iris.Application, systemFiles embed.FS) {
 				jsonLd.Get("/config", manageController.PluginGetJsonLdConfig)
 				jsonLd.Post("/config", manageController.PluginSaveJsonLdConfig)
 			}
+			// GEO：实体单一事实源 + 就绪度审计。setting 是配置，audit 是只读审计。
+			geoPlugin := plugin.Party("/geo")
+			{
+				geoPlugin.Get("/setting", manageController.PluginGetGeoSetting)
+				geoPlugin.Post("/setting", manageController.PluginSaveGeoSetting)
+				geoPlugin.Post("/audit", manageController.PluginGeoAudit)
+				geoPlugin.Get("/audit/status", manageController.PluginGetGeoAuditStatus)
+				geoPlugin.Get("/audit/latest", manageController.PluginGeoAuditLatest)
+				geoPlugin.Get("/report/:id", manageController.PluginGeoAuditReport)
+			}
 			akismet := plugin.Party("/akismet")
 			{
 				akismet.Get("/setting", manageController.PluginGetAkismetSetting)

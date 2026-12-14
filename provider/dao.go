@@ -446,6 +446,9 @@ func (w *Website) InitModelData() {
 	// users.job_title 是结构化数据的作者职务。老库没有这一列，而 AutoMigrateDB
 	// 只在版本变化时跑，必须在这里幂等补一次，否则作者资质永远读不到。
 	_ = w.ensureUserJobTitleColumn()
+	// geo_audits 是 GEO 就绪度审计的不可变报告表。新装站走 AutoMigrateDB，
+	// 老站跑过当前版本后不会再迁移，必须在初始化时幂等补一次。
+	_ = w.ensureGeoAuditTable()
 	// json_ld 是自定义 JSON-LD（archives / archive_drafts / categories 三张表）。
 	// 同样不能只靠 AutoMigrateDB：跑过当前版本的站点不会再迁移。
 	_ = w.ensureJsonLdColumns()
@@ -727,6 +730,26 @@ func (w *Website) ensureUserJobTitleColumn() error {
 		return err
 	}
 	log.Println("users.job_title 列已补齐")
+	return nil
+}
+
+// ensureGeoAuditTable 幂等补 geo_audits 表（GEO 就绪度审计报告）。
+//
+// 只建表不加列：表结构随 check_version 变化的只有 JSON 文本列，
+// 加字段时走 AutoMigrateDB，这里不重复维护列清单。
+func (w *Website) ensureGeoAuditTable() error {
+	if w.DB == nil {
+		return nil
+	}
+	if w.DB.Migrator().HasTable(&model.GeoAudit{}) {
+		return nil
+	}
+	if err := w.DB.Set("gorm:table_options", "DEFAULT CHARSET=utf8mb4").
+		AutoMigrate(&model.GeoAudit{}); err != nil {
+		log.Println("创建 geo_audits 表失败：", err)
+		return err
+	}
+	log.Println("geo_audits 表已补齐")
 	return nil
 }
 

@@ -2421,4 +2421,8 @@ export default {
   'plugin.sms.logs.cost_ms': '耗时(ms)',
   'plugin.sms.yes': '是',
   'plugin.sms.no': '否',
+  'plugin.geo.setting.title': 'GEO 实体配置',
+  'plugin.geo.audit.title': 'GEO 就绪度审计',
+  'plugin.geo.audit.empty': '还没有审计报告，点击「开始审计」跑一次。',
+  'plugin.geo.manual.warning': '这四项机器判不了；未确认一律记为 unknown，不会默认通过。',
 };

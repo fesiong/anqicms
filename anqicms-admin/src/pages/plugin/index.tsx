@@ -163,6 +163,8 @@ const PluginIndex: React.FC = () => {
         return icon_translate;
       case 'jsonld':
         return icon_jsonld;
+      case 'geo':
+        return icon_jsonld;
       case 'akismet':
         return icon_akismet;
       case 'google':

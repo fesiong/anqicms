@@ -36,6 +36,7 @@ export default {
   'menu.plugin.seo.robots': 'Robots',
   'menu.plugin.seo.jsonld': 'Structured data',
   'menu.plugin.seo.llms': 'LLMs config',
+  'menu.plugin.seo.geo': 'GEO readiness',
   'menu.plugin.interaction.comment': 'Post comments',
   'menu.plugin.interaction.guestbook': 'Guestbook messages',
   'menu.plugin.system.friendlink': 'Friend links',

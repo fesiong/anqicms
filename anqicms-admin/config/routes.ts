@@ -412,6 +412,13 @@ export default [
             component: '@/pages/plugin/jsonld/index',
             icon: 'jsonld',
           },
+          {
+            path: '/plugin/seo/geo',
+            name: 'geo',
+            type: 'normal',
+            component: '@/pages/plugin/geo/index',
+            icon: 'geo',
+          },
         ],
       },
       {

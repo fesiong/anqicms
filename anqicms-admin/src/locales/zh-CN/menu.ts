@@ -36,6 +36,7 @@ export default {
   'menu.plugin.seo.robots': 'Robots管理',
   'menu.plugin.seo.jsonld': '结构化数据标记',
   'menu.plugin.seo.llms': 'LLMs 配置',
+  'menu.plugin.seo.geo': 'GEO 就绪度',
   'menu.plugin.interaction.comment': '文档评论管理',
   'menu.plugin.interaction.guestbook': '网站留言管理',
   'menu.plugin.system.friendlink': '友情链接管理',

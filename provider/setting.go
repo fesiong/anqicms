@@ -65,6 +65,7 @@ const (
 	MultiLangSettingKey      = "multi_lang"
 	TranslateSettingKey      = "translate"
 	JsonLdSettingKey         = "json_ld"
+	GeoSettingKey            = "geo"
 	TagFieldsSettingKey      = "tag_fields"
 	AkismetSettingKey        = "akismet"
 	GoogleAuthSettingKey     = "google_auth"
@@ -146,6 +147,7 @@ func (w *Website) InitSetting() {
 	w.LoadMultiLangSetting(settingMap[MultiLangSettingKey])
 	w.LoadTranslateSetting(settingMap[TranslateSettingKey])
 	w.LoadJsonLdSetting(settingMap[JsonLdSettingKey])
+	w.LoadGeoSetting(settingMap[GeoSettingKey])
 	w.LoadCurrencySetting(settingMap[CurrencySettingKey])
 	w.LoadLLMsSetting(settingMap[LLMsSettingKey])
 	w.LoadPlaceSetting(settingMap[PlaceSettingKey])
@@ -864,6 +866,29 @@ func (w *Website) LoadJsonLdSetting(value string) {
 	}
 
 	return
+}
+
+func (w *Website) LoadGeoSetting(value string) {
+	w.PluginGeo = &config.PluginGeoConfig{}
+	if value == "" {
+		return
+	}
+	if err := json.Unmarshal([]byte(value), w.PluginGeo); err != nil {
+		// 解析失败保留空对象：消费点会回落旧配置，不会输出半截实体。
+		w.PluginGeo = &config.PluginGeoConfig{}
+	}
+}
+
+// GetGeoSetting 返回当前的 GEO 实体配置，nil 时给出安全的空对象。
+//
+// 返回副本：调用方（JSON-LD / 模板标签 / 审计）会往结构里补全地址，
+// 直接给指针会让一次渲染改掉站点运行时的共享配置。
+func (w *Website) GetGeoSetting() *config.PluginGeoConfig {
+	if w == nil || w.PluginGeo == nil {
+		return &config.PluginGeoConfig{}
+	}
+	cp := *w.PluginGeo
+	return &cp
 }
 
 func (w *Website) LoadLLMsSetting(value string) {
