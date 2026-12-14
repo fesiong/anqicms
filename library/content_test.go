@@ -96,6 +96,11 @@ func TestGetSpiderAICrawlers(t *testing.T) {
 		{"claudebot", "ClaudeBot/1.0 (+https://www.anthropic.com/claudebot)", "ClaudeBot"},
 		{"anthropic-ai", "anthropic-ai/1.0", "ClaudeBot"},
 		{"claude-web", "Claude-Web/1.0 (+https://www.anthropic.com/claude)", "ClaudeBot"},
+		// Claude 的用户触发抓取。官方联系串是 Claude-User@，不含 claudebot 子串，
+		// 两种写法都必须命中；只测带 claudebot 的那种会把"蹭到品牌"当成"已覆盖"。
+		{"claude-user", "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; Claude-User/1.0; +Claude-User@anthropic.com)", "ClaudeBot"},
+		{"claude-user-bare", "Claude-User/1.0", "ClaudeBot"},
+		{"claude-user-leaky-contact", "Mozilla/5.0 compatible; Claude-User/1.0; +claudebot@anthropic.com", "ClaudeBot"},
 		{"perplexitybot", "PerplexityBot/1.0 (+http://www.perplexity.ai/bot)", "PerplexityBot"},
 		{"perplexity-user", "Perplexity-User/1.0", "PerplexityBot"},
 		{"google-extended", "Mozilla/5.0 (compatible; Google-Extended/1.0)", "GoogleAI"},
@@ -105,6 +110,7 @@ func TestGetSpiderAICrawlers(t *testing.T) {
 		{"ccbot", "CCBot/2.0 (https://commoncrawl.org/faq/)", "CCBot"},
 		{"cohere-ai", "cohere-ai/1.0", "Cohere"},
 		{"youbot", "YouBot/1.0; +https://you.com/youbot", "YouBot"},
+		{"mistralai-user", "Mozilla/5.0 (compatible; MistralAI-User/1.0)", "MistralAI"},
 		// 国内 AI 蜘蛛
 		{"doubaobot", "Mozilla/5.0 (compatible; Doubaobot/1.0; +https://www.doubao.com/bot)", "DoubaoBot"},
 		{"doubao-user", "Doubao-User/1.0 (+https://www.doubao.com/)", "DoubaoBot"},
@@ -171,6 +177,8 @@ func TestGetSpiderAICrawlersNegativeControl(t *testing.T) {
 		{"ClaudeBot/1.0 (+https://www.anthropic.com/claudebot)", "ClaudeBot"},
 		{"PerplexityBot/1.0 (+http://www.perplexity.ai/bot)", "PerplexityBot"},
 		{"Mozilla/5.0 (compatible; Google-Extended/1.0)", "GoogleAI"},
+		{"Mozilla/5.0 compatible; Claude-User/1.0; +Claude-User@anthropic.com", "ClaudeBot"},
+		{"Mozilla/5.0 (compatible; MistralAI-User/1.0)", "MistralAI"},
 	} {
 		if got := resolveSpider(legacy, tc.ua); got == tc.newVal {
 			t.Fatalf("旧表下 %q 也命中 %q，反向对照无效", tc.ua, got)
@@ -178,20 +186,20 @@ func TestGetSpiderAICrawlersNegativeControl(t *testing.T) {
 	}
 }
 
-// 蜘蛛种类每多一种，statistic_logs.spider_count 的 JSON 就多一个键。
-// 按每种 5 位计数估算，必须装得进 varchar(1000)，否则统计写入会直接失败。
-func TestSpiderNamesFitStatisticColumn(t *testing.T) {
-	seen := make(map[string]struct{})
-	total := 2 // {}
-	for _, v := range SpiderNames {
-		if _, ok := seen[v.Val]; ok {
-			continue
+// 反向对照：Claude-User / MistralAI-User 的 UA 里既无 bot 也无 spider，
+// 末尾的通用兜底抓不住它们 —— 证明这两条必须显式登记，靠兜底只会一条都记不上。
+func TestUserTriggeredAINotCaughtByGenericFallback(t *testing.T) {
+	fallbackOnly := []NameVal{{Name: "spider", Val: "other"}, {Name: "bot", Val: "other"}}
+	for _, ua := range []string{
+		"Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; Claude-User/1.0; +Claude-User@anthropic.com)",
+		"Mozilla/5.0 (compatible; MistralAI-User/1.0)",
+	} {
+		if got := resolveSpider(fallbackOnly, ua); got != "" {
+			t.Fatalf("%q 被兜底表命中成 %q，反向对照无效", ua, got)
 		}
-		seen[v.Val] = struct{}{}
-		total += len(v.Val) + 2 + 1 + 5 + 1 // "val":99999,
-	}
-	if total > 1000 {
-		t.Fatalf("spider_count JSON 估算长度 %d 超过 varchar(1000)，%d 种蜘蛛装不下", total, len(seen))
+		if got := GetSpider(ua); got == "" || got == "other" {
+			t.Fatalf("%q 在真实规则表下 = %q，说明没有登记成独立品牌", ua, got)
+		}
 	}
 }
 

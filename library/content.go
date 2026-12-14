@@ -378,6 +378,9 @@ var SpiderNames = []NameVal{
 	{Name: "claude-searchbot", Val: "ClaudeBot"},
 	{Name: "anthropic-ai", Val: "ClaudeBot"},
 	{Name: "claude-web", Val: "ClaudeBot"},
+	// Claude-User 是用户触发抓取（网页浏览/扩展），UA 原文里既没有 bot 也没有 spider，
+	// 且联系串是 Claude-User@ 而非 claudebot@，蹭不到上面任何一条，必须单列。
+	{Name: "claude-user", Val: "ClaudeBot"},
 	{Name: "perplexitybot", Val: "PerplexityBot"},
 	{Name: "perplexity-user", Val: "PerplexityBot"},
 	{Name: "google-extended", Val: "GoogleAI"},
@@ -387,6 +390,7 @@ var SpiderNames = []NameVal{
 	{Name: "ccbot", Val: "CCBot"},
 	{Name: "cohere-ai", Val: "Cohere"},
 	{Name: "youbot", Val: "YouBot"},
+	{Name: "mistralai-user", Val: "MistralAI"},
 	// 国内 AI 蜘蛛。豆包/DeepSeek/百度的 token 有 UA 自报与多家目录交叉印证；
 	// 元宝、通义、Kimi 部分 token 来自第三方目录，官方披露不稳定，仅用于日志归类，
 	// 匹配不到仍由末尾的 spider/bot 兜底为 other，不影响功能。
