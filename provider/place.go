@@ -137,6 +137,14 @@ func (w *Website) SavePlace(req *request.PlaceRequest) (place *model.Place, err 
 	if urlToken == "" {
 		urlToken = library.GetPinyin(place.Title, w.Content.UrlTokenType == config.UrlTokenTypeSort)
 	}
+	// 保留字校验：只拦"将要变成的新 token"。
+	// 存量分站若已经占用了保留字，保存其它字段时不能被拦死
+	//（否则这个分站从此再也改不了，只能进数据库改）。
+	if urlToken != place.UrlToken {
+		if err := CheckPlaceUrlToken(urlToken); err != nil {
+			return nil, err
+		}
+	}
 	urlToken = w.VerifyPlaceUrlToken(urlToken, place.Id)
 	place.UrlToken = urlToken
 	// 内容同理：nil=保持原值，否则「改个状态」会把整篇正文清空。
@@ -367,6 +375,25 @@ func (w *Website) DeletePlace(place *model.Place) (err error) {
 	return
 }
 
+// BumpPlaceContentVersion 推进分站的内容版本号。
+//
+// content_version 是分站页面的"内容指纹"：ETag、llms.txt 实体校验、
+// {updated} 时间戳都依赖它。内容变了而版本没变，AI 侧看到的就是"内容漂移"。
+//
+// 全站只允许通过本函数自增 —— 直接写 content_version 的地方一律视为 bug，
+// 护栏见 provider/place_version_guard_test.go。
+//
+// 依赖 places.content_version 列：该列由站点初始化时的 ensurePlaceColumns 补齐，
+// 老库升级后第一次启动即具备。
+func (w *Website) BumpPlaceContentVersion(placeId uint) error {
+	if placeId == 0 || w.DB == nil {
+		return nil
+	}
+	return w.DB.Model(&model.Place{}).
+		Where("`id` = ?", placeId).
+		UpdateColumn("content_version", gorm.Expr("content_version + 1")).Error
+}
+
 // GetPlaceTemplate 获取模板，如果检测到不继承，则停止获取
 func (w *Website) GetPlaceTemplate(place *model.Place) string {
 	if place == nil {
@@ -403,7 +430,8 @@ func (w *Website) GetPlaceTemplate(place *model.Place) string {
 // 且这种不一致只在命中缓存时才显形，极难排查。现统一到本函数。
 //
 // 优先级：1、设置的 template；2、存在 place/detail-{id}.html 的模板；
-// 3、继承的上级模板；4、默认 place/detail.html。
+//
+//	3、继承的上级模板；4、默认 place/detail.html。
 //
 // exists 由调用方注入，用于判断候选模板是否存在：controller 传移动端感知的版本
 // （ViewExists(ctx, …)），provider 缓存构建传磁盘版本（ViewExists(newCtx, …)），
@@ -615,6 +643,63 @@ func (w *Website) GetPlacesFromCache(parentId uint, all bool) []*model.Place {
 	}
 
 	return tmpPlaces
+}
+
+// PlaceReservedTokens 是分站 UrlToken 的禁用词。
+//
+// 分站 URL 形如 /{url_token}（目录模式）或 {url_token}.主域（子域名模式），
+// 下列词要么被站点固定路由占用，要么被伪静态规则占用：
+// 分站一旦取了这个名字，路由会先命中固定规则，那个分站永远打不开。
+//
+// 与 VerifyPlaceUrlToken 同源（本文件），增删只需改这一处。
+var PlaceReservedTokens = map[string]bool{
+	// 伪静态规则占用（provider/rewrite.go 的默认规则）
+	"cities": true, // PatternPlaceIndex 默认 /cities
+	"tags":   true, // PatternTagIndex 默认 /tags
+	"tag":    true, // PatternTag 默认 /tag/{id}
+	// 前台固定路由占用
+	"api":       true,
+	"install":   true,
+	"logout":    true,
+	"user":      true,
+	"account":   true,
+	"guestbook": true,
+	"notify":    true,
+	"return":    true,
+	// 后台与静态资源
+	"admin":   true,
+	"system":  true,
+	"static":  true,
+	"uploads": true,
+	// AI 与搜索引擎文件：分站根目录要放自己的 llms.txt，取了同名就写不进去
+	"robots.txt":    true,
+	"sitemap.xml":   true,
+	"llms.txt":      true,
+	"llms-full.txt": true,
+}
+
+// CheckPlaceUrlToken 校验分站地址（UrlToken）是否可用。
+// 只检查保留字与非法字符，不做重名判断（重名由 VerifyPlaceUrlToken 处理）。
+func CheckPlaceUrlToken(urlToken string) error {
+	token := strings.ToLower(strings.TrimSpace(urlToken))
+	if token == "" {
+		return errors.New("分站地址不能为空")
+	}
+	if PlaceReservedTokens[token] {
+		return errors.New("分站地址 " + token + " 是系统保留字，请换一个")
+	}
+	if len(token) > 150 {
+		return errors.New("分站地址长度不能超过 150 个字符")
+	}
+	// 只允许字母、数字、连字符与下划线，避免路径穿越与 URL 编码歧义
+	for _, r := range token {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9', r == '-', r == '_':
+		default:
+			return errors.New("分站地址只能包含字母、数字、连字符与下划线")
+		}
+	}
+	return nil
 }
 
 func (w *Website) VerifyPlaceUrlToken(urlToken string, id uint) string {
