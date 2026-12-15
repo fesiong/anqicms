@@ -267,10 +267,12 @@ func CategoryDetailForm(ctx iris.Context) {
 		}
 	}
 
-	// 更新缓存
+	// 更新缓存：渲染上下文必须在 handler 返回前同步克隆并脱钩请求生命周期，
+	// 否则 goroutine 拿到的是会被 Iris 回池复用的 ctx（渲染时 context 已 cancel，分页数归零）。
+	renderCtx := currentSite.NewCacheTaskContext(ctx)
 	go func() {
-		currentSite.BuildModuleCache(ctx)
-		currentSite.BuildSingleCategoryCache(ctx, category)
+		currentSite.BuildModuleCache(renderCtx)
+		currentSite.BuildSingleCategoryCache(renderCtx, category)
 		// 上传到静态服务器
 		_ = currentSite.SyncHtmlCacheToStorage("", "")
 	}()

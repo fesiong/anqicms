@@ -15,11 +15,13 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"kandaoni.com/anqicms/provider/storage"
 
 	"github.com/kataras/iris/v12"
+	iriscontext "github.com/kataras/iris/v12/context"
 	"kandaoni.com/anqicms/config"
 	"kandaoni.com/anqicms/library"
 	"kandaoni.com/anqicms/model"
@@ -77,13 +79,52 @@ func (w *Website) MarkHtmlCacheFinished() {
 	w.HtmlCacheStatus.FinishedTime = time.Now().Unix()
 }
 
+// htmlCacheBuildLocks 按站点串行化静态缓存生成任务。
+// 状态挂在 Website.HtmlCacheStatus 上（且会被状态查询接口读写），
+// 多次点击同时跑两个构建既会重复累加计数，也会并发写同一批缓存文件。
+var htmlCacheBuildLocks sync.Map // map[uint]*sync.Mutex
+
+func (w *Website) htmlCacheBuildLock() *sync.Mutex {
+	value, _ := htmlCacheBuildLocks.LoadOrStore(w.Id, &sync.Mutex{})
+	return value.(*sync.Mutex)
+}
+
+// BeginHtmlCacheBuild 抢占当前站点的构建任务并重置进度状态。
+// 每次手动/自动触发新任务前都必须调用，否则上一轮任务的 Total/FinishedCount/ErrorMsg
+// 会残留下来，每点一次生成计数就累加一次（直到上一次的错误文案永远挂在界面上）。
+// 返回 false 表示该站点已有构建任务在执行中。
+func (w *Website) BeginHtmlCacheBuild() bool {
+	if w == nil {
+		return false
+	}
+	if !w.htmlCacheBuildLock().TryLock() {
+		return false
+	}
+	w.HtmlCacheStatus = &HtmlCacheStatus{
+		StartTime: time.Now().Unix(),
+	}
+	return true
+}
+
+// EndHtmlCacheBuild 释放 BeginHtmlCacheBuild 抢占的构建锁。
+func (w *Website) EndHtmlCacheBuild() {
+	if w == nil {
+		return
+	}
+	w.htmlCacheBuildLock().Unlock()
+}
+
 func (w *Website) BuildHtmlCache(ctx iris.Context) {
 	if w.PluginHtmlCache.Open == false {
 		return
 	}
 
-	w.HtmlCacheStatus = &HtmlCacheStatus{
-		StartTime: time.Now().Unix(),
+	// 正常入口（BeginHtmlCacheBuild）已经重置过状态；直接调用时也要保证
+	// 不把上一轮已完成的计数继续累加下去。
+	if w.HtmlCacheStatus == nil || w.HtmlCacheStatus.FinishedTime > 0 {
+		w.HtmlCacheStatus = &HtmlCacheStatus{
+			StartTime: time.Now().Unix(),
+		}
 	}
 
 	// 先生成首页
@@ -106,22 +147,52 @@ func (w *Website) BuildHtmlCache(ctx iris.Context) {
 	_ = w.SyncHtmlCacheToStorage("", "")
 }
 
-// newCacheRenderContext 准备一个「与触发请求生命周期解绑」的渲染用 ctx。
+// NewCacheTaskContext 克隆请求 ctx 并切断与请求生命周期的绑定，供后台缓存构建使用。
 //
-// 为什么必须解绑：Build*Cache 系列都由后台 handler 以 `go w2.BuildXxx(ctx)` 触发，
-// handler 一返回，原请求的 context 就被 cancel；而 view.DjangoEngine.ExecuteWriter
-// 第一件事就是检查 ctx.Request().Context().Err()，一旦已取消就直接返回、
-// 模板一个字都不渲染。Build*Cache 恰恰靠「渲染一次模板」的副作用拿 webInfo.TotalPages，
-// 于是分页数恒为 0 —— 列表页只写第一页，而且错误被 `_ =` 吞掉，日志里毫无痕迹
-// （2026-11-19 实测：viewErr=context canceled，totalPages=0）。
-func newCacheRenderContext(ctx iris.Context) iris.Context {
+// 必须在 handler 尚未返回时**同步**调用：Iris 在请求结束后会把 ctx 放回 pool 并
+// 在下一次 BeginRequest 时清空 values（`ctx.values = ctx.values[0:0]`），
+// 直接在 goroutine 里拿原请求 ctx 会拿到其他请求的上下文甚至已失效的数据。
+func (w *Website) NewCacheTaskContext(ctx iris.Context) iris.Context {
+	if ctx == nil {
+		return nil
+	}
 	newCtx := ctx.Clone()
 	if req := newCtx.Request(); req != nil {
 		// WithoutCancel 去掉 Done/Err/Deadline，但保留 context 上的值（trace、logger 等）。
 		newCtx.ResetRequest(req.WithContext(context.WithoutCancel(req.Context())))
 	}
 	newCtx.ResetResponseWriter(&responseWriter{ResponseWriter: newResponseWriter()})
+	w.rebindCacheRenderSite(newCtx)
 	return newCtx
+}
+
+// rebindCacheRenderSite 把渲染上下文里的站点对象重新绑定到当前 newCtx。
+//
+// 模板标签（archiveList 等）读的是 ctx.Public["website"] 里的 *Website，并用
+// w.Ctx() 作为查询数据库的 context。handler 在请求开始时注入的 website 是
+// cloneWithContext(站点, 原请求ctx)：即使 newCtx 脱钩了请求 context，
+// 若不同步替换 website，标签里的 DB 查询仍带着已 cancel 的原请求 ctx，
+// 列表查询全部失败（日志 context canceled）→ 分页数恒为 0 → 列表只生成第一页。
+// 另外 ViewData 的 map 在 ctx.Clone() 时按引用共享，这里必须换一份新 map 再写，
+// 避免改到原请求的 ViewData。
+func (w *Website) rebindCacheRenderSite(newCtx iris.Context) {
+	if w == nil {
+		return
+	}
+	if w.Id > 0 {
+		newCtx.Values().Set("siteId", w.Id)
+	}
+	data := make(iriscontext.Map, 8)
+	for k, v := range newCtx.GetViewData() {
+		data[k] = v
+	}
+	data["website"] = cloneWithContext(w, newCtx)
+	newCtx.ViewData("", data)
+}
+
+// newCacheRenderContext 是 NewCacheTaskContext 的包内快捷方式（构建循环里逐页复用）。
+func (w *Website) newCacheRenderContext(ctx iris.Context) iris.Context {
+	return w.NewCacheTaskContext(ctx)
 }
 
 // renderCacheTemplate 渲染一次模板，只为让标签把分页数写回 webInfo。
@@ -200,7 +271,7 @@ func (w *Website) BuildModuleCache(ctx iris.Context) {
 		}
 		w.HtmlCacheStatus.FinishedCount += 1
 		// 检查模型是否有分页，如果有，则继续生成分页
-		newCtx := newCacheRenderContext(ctx)
+		newCtx := w.newCacheRenderContext(ctx)
 		newCtx.ViewData("module", module)
 		newCtx.ViewData("pageName", "archiveIndex")
 		webInfo := &response.WebInfo{
@@ -309,8 +380,12 @@ func (w *Website) BuildSingleCategoryCache(ctx iris.Context, category *model.Cat
 	if module == nil {
 		return
 	}
-	newCtx := newCacheRenderContext(ctx)
+	if category.Link == "" {
+		category.Link = w.GetUrl("category", category, 0)
+	}
+	newCtx := w.newCacheRenderContext(ctx)
 	newCtx.ViewData("category", category)
+	newCtx.ViewData("module", module)
 	newCtx.ViewData("pageName", "archiveList")
 	webInfo := &response.WebInfo{
 		Title:    category.Title,
@@ -318,25 +393,24 @@ func (w *Website) BuildSingleCategoryCache(ctx iris.Context, category *model.Cat
 		NavBar:   int64(category.Id),
 	}
 	newCtx.ViewData("webInfo", webInfo)
-	tplName := module.TableName + "/list.html"
-	tplName2 := module.TableName + "_list.html"
-	if ViewExists(newCtx, tplName2) {
-		tplName = tplName2
-	}
-	//模板优先级：1、设置的template；2、存在分类id为名称的模板；3、继承的上级模板；4、默认模板，如果发现上一级不继承，则不需要处理
-	tmpName := fmt.Sprintf("%s/list-%d.html", module.TableName, category.Id)
-	if category.Template != "" {
-		tplName = category.Template
-	} else if ViewExists(newCtx, tmpName) {
-		tplName = tmpName
-	} else {
-		categoryTemplate := w.GetCategoryTemplate(category)
-		if categoryTemplate != nil && len(categoryTemplate.Template) > 0 {
-			tplName = categoryTemplate.Template
+	// 模板优先级必须与前台 CategoryPage 完全一致，否则会出现「前台能渲染出分页、
+	// 构建时却拿错模板（例如栏目继承模板 / 以栏目 UrlToken 命名的模板）导致
+	// TotalPages 算不出来、分页一个都不生成」。
+	// 顺序：1、栏目/继承的模板；2、以栏目 UrlToken 命名的模板；3、list-{id}.html；
+	// 4、默认 list.html / {table}_list.html（见 controller/category.go CategoryPage）。
+	catTpl := ""
+	if categoryTemplate := w.GetCategoryTemplate(category); categoryTemplate != nil && len(categoryTemplate.Template) > 0 {
+		catTpl = categoryTemplate.Template
+		if !strings.HasSuffix(catTpl, ".html") {
+			catTpl += ".html"
 		}
 	}
-	if !strings.HasSuffix(tplName, ".html") {
-		tplName += ".html"
+	tokenTpl := fmt.Sprintf("%s/%s.html", module.TableName, category.UrlToken)
+	tmpTpl := fmt.Sprintf("%s/list-%d.html", module.TableName, category.Id)
+	tplName, ok := w.TemplateExist(catTpl, tokenTpl, tmpTpl, module.TableName+"/list.html", module.TableName+"_list.html")
+	if !ok {
+		log.Printf("[htmlCache] 栏目模板不存在，跳过分页计算 site=%d category=%d", w.Id, category.Id)
+		return
 	}
 	w.renderCacheTemplate(newCtx, tplName)
 	if webInfo.TotalPages > 1 {
@@ -418,7 +492,7 @@ func (w *Website) BuildSinglePlaceCache(ctx iris.Context, place *model.Place) {
 	if w.HtmlCacheStatus != nil {
 		w.HtmlCacheStatus.FinishedCount += 1
 	}
-	newCtx := newCacheRenderContext(ctx)
+	newCtx := w.newCacheRenderContext(ctx)
 	newCtx.ViewData("place", place)
 	newCtx.ViewData("pageName", "placeDetail")
 	webInfo := &response.WebInfo{
@@ -542,7 +616,7 @@ func (w *Website) BuildTagIndexCache(ctx iris.Context) {
 		frontUrl = w.System.FrontUrl
 	}
 	// 检查模型是否有分页，如果有，则继续生成分页
-	newCtx := newCacheRenderContext(ctx)
+	newCtx := w.newCacheRenderContext(ctx)
 	newCtx.ViewData("pageName", "tagIndex")
 	webInfo := &response.WebInfo{
 		Title:    w.Tr("TagList"),
@@ -654,7 +728,7 @@ func (w *Website) BuildSingleTagCache(ctx iris.Context, tag *model.Tag) {
 		w.HtmlCacheStatus.FinishedCount += 1
 	}
 	// 检查模型是否有分页，如果有，则继续生成分页
-	newCtx := newCacheRenderContext(ctx)
+	newCtx := w.newCacheRenderContext(ctx)
 	newCtx.ViewData("tag", tag)
 	newCtx.ViewData("pageName", "tag")
 	webInfo := &response.WebInfo{

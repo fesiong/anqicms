@@ -147,8 +147,30 @@ func PluginHtmlCacheBuild(ctx iris.Context) {
 		return
 	}
 	w2 := provider.GetWebsite(currentSite.Id)
+	if w2 == nil {
+		slog.Error("PluginHtmlCacheBuild 站点未加载，跳过构建", "siteId", currentSite.Id)
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  ctx.Tr("WebsiteConfigurationError"),
+		})
+		return
+	}
+	// 状态重置与构建锁必须在 handler 返回前同步完成：
+	// 否则前端紧接着查询状态仍读到上一轮的 finished_time，会直接停止轮询。
+	if !w2.BeginHtmlCacheBuild() {
+		ctx.JSON(iris.Map{
+			"code": config.StatusOK,
+			"msg":  ctx.Tr("GenerateTaskInProgress"),
+		})
+		return
+	}
+	renderCtx := w2.NewCacheTaskContext(ctx)
 	//开始生成
-	go w2.BuildHtmlCache(ctx)
+	go func() {
+		defer w2.EndHtmlCacheBuild()
+		w2.BuildHtmlCache(renderCtx)
+		w2.MarkHtmlCacheFinished()
+	}()
 
 	currentSite.AddAdminLog(ctx, ctx.Tr("GenerateCacheManually"))
 
@@ -161,15 +183,27 @@ func PluginHtmlCacheBuild(ctx iris.Context) {
 // PluginHtmlCacheBuildIndex 手动触发首页静态缓存生成任务，异步执行。
 func PluginHtmlCacheBuildIndex(ctx iris.Context) {
 	currentSite := provider.CurrentSubSite(ctx)
+	w2 := provider.GetWebsite(currentSite.Id)
+	if w2 == nil {
+		// GetWebsite 在站点未登记/已注销时返回 nil（见 provider.RemoveWebsite 的 nil 判断）。
+		// 直接 w2.BuildIndexCache() 会 nil panic 打挂整个进程 —— 后台异步任务崩溃
+		// 不只是这次构建失败，进程退出后所有 MCP 调用都断。
+		slog.Error("PluginHtmlCacheBuildIndex 站点未加载，跳过构建", "siteId", currentSite.Id)
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  ctx.Tr("WebsiteConfigurationError"),
+		})
+		return
+	}
+	if !w2.BeginHtmlCacheBuild() {
+		ctx.JSON(iris.Map{
+			"code": config.StatusOK,
+			"msg":  ctx.Tr("GenerateTaskInProgress"),
+		})
+		return
+	}
 	go func() {
-		w2 := provider.GetWebsite(currentSite.Id)
-		if w2 == nil {
-			// GetWebsite 在站点未登记/已注销时返回 nil（见 provider.RemoveWebsite 的 nil 判断）。
-			// 直接 w2.BuildIndexCache() 会 nil panic 打挂整个进程 —— 后台异步任务崩溃
-			// 不只是这次构建失败，进程退出后所有 MCP 调用都断。
-			slog.Error("PluginHtmlCacheBuildIndex 站点未加载，跳过构建", "siteId", currentSite.Id)
-			return
-		}
+		defer w2.EndHtmlCacheBuild()
 		w2.BuildIndexCache()
 		w2.MarkHtmlCacheFinished()
 		cachePath := w2.CachePath + "pc"
@@ -186,14 +220,27 @@ func PluginHtmlCacheBuildIndex(ctx iris.Context) {
 // PluginHtmlCacheBuildCategory 手动触发栏目（分类）页静态缓存生成任务，异步执行。
 func PluginHtmlCacheBuildCategory(ctx iris.Context) {
 	currentSite := provider.CurrentSubSite(ctx)
+	w2 := provider.GetWebsite(currentSite.Id)
+	if w2 == nil {
+		slog.Error("PluginHtmlCacheBuildCategory 站点未加载，跳过构建", "siteId", currentSite.Id)
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  ctx.Tr("WebsiteConfigurationError"),
+		})
+		return
+	}
+	if !w2.BeginHtmlCacheBuild() {
+		ctx.JSON(iris.Map{
+			"code": config.StatusOK,
+			"msg":  ctx.Tr("GenerateTaskInProgress"),
+		})
+		return
+	}
+	renderCtx := w2.NewCacheTaskContext(ctx)
 	go func() {
-		w2 := provider.GetWebsite(currentSite.Id)
-		if w2 == nil {
-			slog.Error("PluginHtmlCacheBuildCategory 站点未加载，跳过构建", "siteId", currentSite.Id)
-			return
-		}
-		w2.BuildModuleCache(ctx)
-		w2.BuildCategoryCache(ctx)
+		defer w2.EndHtmlCacheBuild()
+		w2.BuildModuleCache(renderCtx)
+		w2.BuildCategoryCache(renderCtx)
 		w2.MarkHtmlCacheFinished()
 		cachePath := w2.CachePath + "pc"
 		// 更新的html
@@ -210,12 +257,24 @@ func PluginHtmlCacheBuildCategory(ctx iris.Context) {
 // PluginHtmlCacheBuildArchive 手动触发文档详情页静态缓存生成任务，异步执行。
 func PluginHtmlCacheBuildArchive(ctx iris.Context) {
 	currentSite := provider.CurrentSubSite(ctx)
+	w2 := provider.GetWebsite(currentSite.Id)
+	if w2 == nil {
+		slog.Error("PluginHtmlCacheBuildArchive 站点未加载，跳过构建", "siteId", currentSite.Id)
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  ctx.Tr("WebsiteConfigurationError"),
+		})
+		return
+	}
+	if !w2.BeginHtmlCacheBuild() {
+		ctx.JSON(iris.Map{
+			"code": config.StatusOK,
+			"msg":  ctx.Tr("GenerateTaskInProgress"),
+		})
+		return
+	}
 	go func() {
-		w2 := provider.GetWebsite(currentSite.Id)
-		if w2 == nil {
-			slog.Error("PluginHtmlCacheBuildArchive 站点未加载，跳过构建", "siteId", currentSite.Id)
-			return
-		}
+		defer w2.EndHtmlCacheBuild()
 		w2.BuildArchiveCache()
 		w2.MarkHtmlCacheFinished()
 		cachePath := w2.CachePath + "pc"
@@ -233,14 +292,27 @@ func PluginHtmlCacheBuildArchive(ctx iris.Context) {
 // PluginHtmlCacheBuildTag 手动触发tag（标签）页静态缓存生成任务，异步执行。
 func PluginHtmlCacheBuildTag(ctx iris.Context) {
 	currentSite := provider.CurrentSubSite(ctx)
+	w2 := provider.GetWebsite(currentSite.Id)
+	if w2 == nil {
+		slog.Error("PluginHtmlCacheBuildTag 站点未加载，跳过构建", "siteId", currentSite.Id)
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  ctx.Tr("WebsiteConfigurationError"),
+		})
+		return
+	}
+	if !w2.BeginHtmlCacheBuild() {
+		ctx.JSON(iris.Map{
+			"code": config.StatusOK,
+			"msg":  ctx.Tr("GenerateTaskInProgress"),
+		})
+		return
+	}
+	renderCtx := w2.NewCacheTaskContext(ctx)
 	go func() {
-		w2 := provider.GetWebsite(currentSite.Id)
-		if w2 == nil {
-			slog.Error("PluginHtmlCacheBuildTag 站点未加载，跳过构建", "siteId", currentSite.Id)
-			return
-		}
-		w2.BuildTagIndexCache(ctx)
-		w2.BuildTagCache(ctx)
+		defer w2.EndHtmlCacheBuild()
+		w2.BuildTagIndexCache(renderCtx)
+		w2.BuildTagCache(renderCtx)
 		w2.MarkHtmlCacheFinished()
 		cachePath := w2.CachePath + "pc"
 		// 更新的html
@@ -261,9 +333,14 @@ func PluginHtmlCacheBuildStatus(ctx iris.Context) {
 
 	if status != nil && status.FinishedTime > 0 && !status.Removing {
 		status.Removing = true
+		finishedStatus := status
 		time.AfterFunc(30*time.Second, func() {
 			w2 := provider.GetWebsite(currentSite.Id)
-			w2.HtmlCacheStatus = nil
+			// 只清理「本轮已完成的那份状态」：30 秒内可能已经发起了新一轮构建，
+			// 无条件置 nil 会把新任务的进度一起抹掉（前端随即停止轮询）。
+			if w2 != nil && w2.HtmlCacheStatus == finishedStatus {
+				w2.HtmlCacheStatus = nil
+			}
 		})
 	}
 
