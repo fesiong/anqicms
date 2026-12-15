@@ -632,6 +632,11 @@ func (w *Website) placeLevelOfRegion(regionId uint) uint {
 // findParentPlaceId 找出同一业务线下、覆盖该区域的上级分站。
 //
 // 区县分站的父级应该是「同市」的市级分站，找不到就挂 0（独立站）。
+//
+// ⚠️ 这里**不按 status 过滤**：层级关系是结构关系，不是发布状态。
+// 批量建站默认先建成草稿（status=0），若按启用状态找上级，
+// 区县分站永远找不到同批刚建的市级分站（挂 0 变成独立站）。
+// 同理，手工把市级分站停用后，其下区县仍应留在该市下面。
 func (w *Website) findParentPlaceId(bizId uint, regionId uint) uint {
 	if bizId == 0 || regionId == 0 || w.DB == nil {
 		return 0
@@ -644,7 +649,7 @@ func (w *Website) findParentPlaceId(bizId uint, regionId uint) uint {
 	parentRegion := path[len(path)-2]
 	var parent model.Place
 	err := w.DB.Model(&model.Place{}).
-		Where("`biz_id` = ? AND `region_id` = ? AND `status` = 1", bizId, parentRegion.Id).
+		Where("`biz_id` = ? AND `region_id` = ?", bizId, parentRegion.Id).
 		Order("`id` asc").First(&parent).Error
 	if err != nil {
 		return 0

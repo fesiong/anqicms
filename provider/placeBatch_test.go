@@ -314,6 +314,86 @@ func TestBatchGenerateRejectsDisabledRegion(t *testing.T) {
 	}
 }
 
+// TestBatchGenerateNoFalseParentWarning 锁定「上级分站在本批内时不报假警告」。
+//
+// 批量向导常常一次选「厦门市 + 思明区」：市级分站建好后区县会正确挂上去，
+// 预览阶段却因为市级分站"还不存在"而报"没有找到市级分站" —— 假警告会让
+// 用户以为区县要变独立站。
+func TestBatchGenerateNoFalseParentWarning(t *testing.T) {
+	w := newZeroValueTestSite(t)
+	if err := w.ensureGeoRegionTables(); err != nil {
+		t.Fatalf("建表失败：%v", err)
+	}
+	if _, err := w.ImportRegionSeeds(); err != nil {
+		t.Fatalf("导入种子失败：%v", err)
+	}
+	biz := newBatchTestBusiness(t, w)
+	defer cleanupBatchPlaces(t, w, biz.Id)
+
+	result, err := w.BatchGeneratePlaces(&request.PlaceBatchGenerateRequest{
+		Regions: []uint{350200, 350203},
+		BizIds:  []uint{biz.Id},
+		DryRun:  true,
+	})
+	if err != nil {
+		t.Fatalf("批量预览失败：%v", err)
+	}
+	for _, warning := range result.Warnings {
+		if strings.Contains(warning, "思明区") && strings.Contains(warning, "市级分站") {
+			t.Errorf("市级分站就在本批里，不该报假警告：%s", warning)
+		}
+	}
+}
+
+// TestBatchGenerateLinksDistrictToCityPlace 锁定「区县挂到本批新建的市级分站下」。
+//
+// 层级关系是站群的骨架：区县分站找不到上级就会变成一堆独立站，
+// 枢纽页与互链都失去意义。
+func TestBatchGenerateLinksDistrictToCityPlace(t *testing.T) {
+	w := newZeroValueTestSite(t)
+	if err := w.ensureGeoRegionTables(); err != nil {
+		t.Fatalf("建表失败：%v", err)
+	}
+	if _, err := w.ImportRegionSeeds(); err != nil {
+		t.Fatalf("导入种子失败：%v", err)
+	}
+	biz := newBatchTestBusiness(t, w)
+	defer cleanupBatchPlaces(t, w, biz.Id)
+
+	result, err := w.BatchGeneratePlaces(&request.PlaceBatchGenerateRequest{
+		Regions: []uint{350200, 350203},
+		BizIds:  []uint{biz.Id},
+	})
+	if err != nil {
+		t.Fatalf("批量建站失败：%v", err)
+	}
+	if result.Created != 2 {
+		t.Fatalf("应新建 2 个分站，实际 %d 个", result.Created)
+	}
+	var cityId, districtId uint
+	for _, item := range result.Items {
+		if item.Level == 1 {
+			cityId = item.PlaceId
+		} else {
+			districtId = item.PlaceId
+			if item.ParentHint != cityId {
+				t.Errorf("区县分站的上级应是本批新建的市级分站（id=%d），实际 %d", cityId, item.ParentHint)
+			}
+		}
+	}
+	if cityId == 0 || districtId == 0 {
+		t.Fatalf("分站 id 不对：市级=%d 区县级=%d", cityId, districtId)
+	}
+	// 库里的 parent_id 也要对（不是只回显）
+	var place model.Place
+	if err := w.DB.Where("`id` = ?", districtId).First(&place).Error; err != nil {
+		t.Fatalf("读取区县级分站失败：%v", err)
+	}
+	if place.ParentId != cityId {
+		t.Errorf("库里的 parent_id 应为 %d，实际 %d", cityId, place.ParentId)
+	}
+}
+
 // TestBatchDeletePreviewThenDelete 锁定「先预览、再确认删除」。
 //
 // 批量删除是破坏性操作：预览阶段必须一个都不能删。

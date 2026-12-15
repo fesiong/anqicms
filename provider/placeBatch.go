@@ -270,6 +270,12 @@ func (w *Website) planBatchPlaces(regions []*model.GeoRegion, bizs []*model.GeoB
 	plan := &batchPlan{}
 	existing := w.existingBatchPairs()
 	usedTokens := make(map[string]bool)
+	// 本批覆盖的区域：上级分站可能就在这一批里新建（先市后区县），
+	// 这种情况下不该提示"找不到上级分站"。
+	inBatch := make(map[uint]bool, len(regions))
+	for _, region := range regions {
+		inBatch[region.Id] = true
+	}
 	for _, region := range regions {
 		for _, biz := range bizs {
 			key := batchPairKey(region.Id, biz.Id)
@@ -291,7 +297,7 @@ func (w *Website) planBatchPlaces(regions []*model.GeoRegion, bizs []*model.GeoB
 
 			level := w.placeLevelOfRegion(region.Id)
 			parentId := w.findParentPlaceId(biz.Id, region.Id)
-			if level == 2 && parentId == 0 {
+			if level == 2 && parentId == 0 && !w.parentRegionInBatch(region.Id, inBatch) {
 				plan.warnings = append(plan.warnings, fmt.Sprintf(
 					"区域「%s」没有找到同业务线的市级分站，将作为独立站建立", region.Name))
 			}
@@ -310,6 +316,18 @@ func (w *Website) planBatchPlaces(regions []*model.GeoRegion, bizs []*model.GeoB
 	// 先建市级再建区县级：区县级分站要挂到市级分站下（R-311）。
 	sortBatchItems(plan.items)
 	return plan, nil
+}
+
+// parentRegionInBatch 判断该区县的同级上级区域是否也在本批清单里。
+//
+// 市级分站在同一批里先建好，区县级随后就能挂上去 —— 这时不该提示
+// "找不到上级分站"，否则每次预览都会冒出一条假警告。
+func (w *Website) parentRegionInBatch(regionId uint, inBatch map[uint]bool) bool {
+	path := w.GetRegionPath(regionId)
+	if len(path) < 2 {
+		return false
+	}
+	return inBatch[path[len(path)-2].Id]
 }
 
 // batchUrlToken 生成一个分站地址。
@@ -532,6 +550,9 @@ func (w *Website) executeBatchPlaces(plan *batchPlan, req *request.PlaceBatchGen
 			})
 		} else {
 			item.PlaceId = place.Id
+			// 实际落库的上级分站才是准的（预览时市级分站还没建，parent_hint 是 0）
+			item.ParentHint = place.ParentId
+			item.Published = place.PublishedAt > 0
 			result.Created++
 			links = append(links, place.Link)
 		}
