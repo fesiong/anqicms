@@ -773,6 +773,15 @@ func manageRoute(app *iris.Application, systemFiles embed.FS) {
 				place.Get("/countries", controller.ApiPlaceCountries)
 				place.Get("/country/states", controller.ApiPlaceCountryStates)
 				place.Get("/country/cities", controller.ApiPlaceCountryCities)
+				// 站群：区域库（省市区县）与业务线
+				place.Get("/regions", manageController.PluginPlaceRegionList)
+				place.Get("/region-count", manageController.PluginPlaceRegionCount)
+				place.Post("/region/form", manageController.PluginPlaceRegionForm)
+				place.Post("/region/delete", manageController.PluginPlaceRegionDelete)
+				place.Get("/business/list", manageController.PluginPlaceBusinessList)
+				place.Get("/business/detail", manageController.PluginPlaceBusinessDetail)
+				place.Post("/business/form", manageController.PluginPlaceBusinessForm)
+				place.Post("/business/delete", manageController.PluginPlaceBusinessDelete)
 			}
 
 			shipping := plugin.Party("/shipping")

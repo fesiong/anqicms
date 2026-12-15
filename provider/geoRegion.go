@@ -4,6 +4,8 @@ import (
 	"errors"
 	"log"
 	"regexp"
+	"sort"
+	"strconv"
 	"strings"
 
 	"gorm.io/gorm/clause"
@@ -463,6 +465,67 @@ func (w *Website) regionLevelOf(parentId uint) uint {
 		return 3
 	}
 	return parent.Level + 1
+}
+
+// SearchRegions 按名称模糊搜索区域（可按层级与状态过滤）。
+//
+// 走内存索引，不查库：区域库有 3000+ 条，搜索框每敲一个字母都查库会很卡。
+func (w *Website) SearchRegions(keyword string, level uint, status uint) []*model.GeoRegion {
+	index := w.regionIndex()
+	if index == nil {
+		return nil
+	}
+	keyword = strings.TrimSpace(keyword)
+	ids := make([]uint, 0, len(index.byId))
+	for id := range index.byId {
+		ids = append(ids, id)
+	}
+	// map 迭代顺序不确定 → 先排序再筛，保证返回顺序稳定。
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	result := make([]*model.GeoRegion, 0, 16)
+	for _, id := range ids {
+		r := index.byId[id]
+		if r == nil {
+			continue
+		}
+		if keyword != "" && !strings.Contains(r.Name, keyword) {
+			continue
+		}
+		if level > 0 && r.Level != level {
+			continue
+		}
+		if status > 0 && r.Status != status {
+			continue
+		}
+		result = append(result, r)
+	}
+	return result
+}
+
+// DeleteGeoRegion 删除区域，返回被占用的分站数量。
+//
+// 有启用子级时拒绝删除：删掉父区域会让子区域的父链断掉，
+// 而父链是分站 TDK（{province}/{city}）与 llms.txt 实体块的取数依据。
+func (w *Website) DeleteGeoRegion(id uint) (int64, error) {
+	if id == 0 || w.DB == nil {
+		return 0, errors.New("区域不存在")
+	}
+	if w.GetRegionById(id) == nil {
+		return 0, errors.New("区域不存在")
+	}
+	if children := w.CountRegionChildren(id); children > 0 {
+		return 0, errors.New("该区域下还有 " + strconv.FormatInt(children, 10) + " 个启用子级，请先删除子级")
+	}
+	var used int64
+	w.DB.Model(&model.Place{}).Where("`region_id` = ?", id).Count(&used)
+	if used > 0 {
+		return used, errors.New("该区域下还有分站，请先删除分站")
+	}
+	if err := w.DB.Where("`id` = ?", id).Delete(&model.GeoRegion{}).Error; err != nil {
+		return 0, err
+	}
+	w.DeleteCacheRegions()
+	return 0, nil
 }
 
 // CountRegionChildren 统计区域的启用子级数量（删除前的影响面）。
