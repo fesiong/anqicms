@@ -427,19 +427,11 @@ func (w *Website) BuildSinglePlaceCache(ctx iris.Context, place *model.Place) {
 		NavBar:   int64(place.Id),
 	}
 	newCtx.ViewData("webInfo", webInfo)
-	tplName := "place/detail.html"
-	//模板优先级：1、设置的template；2、存在分类id为名称的模板；3、继承的上级模板；4、默认模板，如果发现上一级不继承，则不需要处理
-	tmpName := fmt.Sprintf("place/detail-%d.html", place.Id)
-	if place.Template != "" {
-		tplName = place.Template
-	} else if ViewExists(newCtx, tmpName) {
-		tplName = tmpName
-	} else {
-		placeTemplate := w.GetPlaceTemplate(place)
-		if placeTemplate != "" {
-			tplName = placeTemplate
-		}
-	}
+	// 模板优先级链与直出页面共用 provider.ResolvePlaceTemplate：
+	// 缓存页与直出页必须渲染同一个模板，否则会出现「刷新一次换一套模板」。
+	tplName := w.ResolvePlaceTemplate(place, func(name string) bool {
+		return ViewExists(newCtx, name)
+	})
 	if !strings.HasSuffix(tplName, ".html") {
 		tplName += ".html"
 	}

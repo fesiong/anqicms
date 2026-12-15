@@ -1,7 +1,6 @@
 package controller
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/kataras/iris/v12"
@@ -46,19 +45,12 @@ func PlacePage(ctx iris.Context) {
 
 	ctx.ViewData("place", place)
 
-	tplName := "place/detail.html"
-	//模板优先级：1、设置的template；2、存在分类id为名称的模板；3、继承的上级模板；4、默认模板，如果发现上一级不继承，则不需要处理
-	tmpName := fmt.Sprintf("place/detail-%d.html", place.Id)
-	if place.Template != "" {
-		tplName = place.Template
-	} else if ViewExists(ctx, tmpName) {
-		tplName = tmpName
-	} else {
-		placeTemplate := currentSite.GetPlaceTemplate(place)
-		if placeTemplate != "" {
-			tplName = placeTemplate
-		}
-	}
+	// 模板优先级链统一由 provider.ResolvePlaceTemplate 维护，
+	// 直出页面与静态缓存（provider/htmlCache.go）必须用同一条链，
+	// 否则命中缓存时渲染的是另一个模板。
+	tplName := currentSite.ResolvePlaceTemplate(place, func(name string) bool {
+		return ViewExists(ctx, name)
+	})
 	if !strings.HasSuffix(tplName, ".html") {
 		tplName += ".html"
 	}

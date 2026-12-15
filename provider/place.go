@@ -3,6 +3,7 @@ package provider
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -390,6 +391,46 @@ func (w *Website) GetPlaceTemplate(place *model.Place) string {
 
 	//不存在，则返回空
 	return ""
+}
+
+// ResolvePlaceTemplate 解析分站详情页应使用的模板名（不含 mobile 前缀）。
+//
+// 这条优先级链此前在两处各写了一份：
+//   - controller/place.go 的 PlacePage（直出页面）
+//   - provider/htmlCache.go 的 BuildSinglePlaceCache（静态缓存）
+//
+// 两份一旦漂移，就会出现「缓存里的页面和直出页面不是同一个模板」的诡异现象，
+// 且这种不一致只在命中缓存时才显形，极难排查。现统一到本函数。
+//
+// 优先级：1、设置的 template；2、存在 place/detail-{id}.html 的模板；
+// 3、继承的上级模板；4、默认 place/detail.html。
+//
+// exists 由调用方注入，用于判断候选模板是否存在：controller 传移动端感知的版本
+// （ViewExists(ctx, …)），provider 缓存构建传磁盘版本（ViewExists(newCtx, …)），
+// 保证直出页与缓存页解析出同一个模板。
+func (w *Website) ResolvePlaceTemplate(place *model.Place, exists func(tplName string) bool) string {
+	const defaultTpl = "place/detail.html"
+	if place == nil {
+		return defaultTpl
+	}
+	if exists == nil {
+		exists = func(string) bool { return false }
+	}
+	// 1、后台显式指定的模板优先级最高，不做存在性校验（沿用历史行为：
+	// 指定了但不存在时由调用方的 TemplateExist 守卫转成 404）。
+	if place.Template != "" {
+		return place.Template
+	}
+	// 2、单个分站专属模板
+	if tpl := fmt.Sprintf("place/detail-%d.html", place.Id); exists(tpl) {
+		return tpl
+	}
+	// 3、继承的上级模板（上级不继承时返回空）
+	if tpl := w.GetPlaceTemplate(place); tpl != "" {
+		return tpl
+	}
+	// 4、默认模板
+	return defaultTpl
 }
 
 func (w *Website) GetParentPlaces(parentId uint) []*model.Place {
