@@ -56,6 +56,9 @@ func PluginPlaceRegionList(ctx iris.Context) {
 //
 // 批量建站向导用它决定「这个区域下面还有没有区县」，
 // 从而判断该区域是市级分站还是区县级分站。
+//
+// 参数说明：
+//   - 查询参数 "parent_id": 父级区域 ID，0 表示查省级下的市级区域。
 func PluginPlaceRegionCount(ctx iris.Context) {
 	currentSite := provider.CurrentSubSite(ctx)
 	parentId := uint(ctx.URLParamIntDefault("parent_id", 0))
@@ -141,6 +144,9 @@ func PluginPlaceBusinessList(ctx iris.Context) {
 }
 
 // PluginPlaceBusinessDetail 查询单个业务线。
+//
+// 参数说明：
+//   - 查询参数 "id": 业务线 ID，必填。
 func PluginPlaceBusinessDetail(ctx iris.Context) {
 	currentSite := provider.CurrentSubSite(ctx)
 	id := uint(ctx.URLParamIntDefault("id", 0))
