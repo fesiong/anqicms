@@ -234,11 +234,11 @@ func (w *Website) GetStatisticsSummary(exact bool) *response.Statistics {
 		// 安装时间
 		var installTime int64
 		_ = json.Unmarshal([]byte(w.GetSettingValue(InstallTimeKey)), &installTime)
-		// show guide 安装的第一天，还没设置站点名称，还没创建分类，没有发布文章，则show guide
+		// show guide 安装的前7天，还没设置站点名称，还没创建分类，没有发布文章，则show guide
 		// 这里的 ArchiveCount/CategoryCount 现在是全模型口径：旧实现只数产品模型，
 		// 纯文章站永远满足「没有发布文章」，接口每次都返回 show_guide=true
 		// （前端虽有 close_guide 本地标记能暂时压住，换浏览器/清缓存就又冒出来）。
-		result.ShowGuide = (installTime+86400) > time.Now().Unix() || result.CategoryCount == 0 || result.ArchiveCount.Total == 0 || len(w.System.SiteName) == 0
+		result.ShowGuide = (installTime+86400*7) > time.Now().Unix() || result.CategoryCount == 0 || result.ArchiveCount.Total == 0 || len(w.System.SiteName) == 0
 		result.Exact = exact
 		// 写入缓存，并缓存60秒
 		w.Cache.Set(cacheKey, result, 60)
