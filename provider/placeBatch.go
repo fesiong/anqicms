@@ -1,0 +1,753 @@
+package provider
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"net/url"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"kandaoni.com/anqicms/config"
+	"kandaoni.com/anqicms/model"
+	"kandaoni.com/anqicms/request"
+	"kandaoni.com/anqicms/response"
+)
+
+const (
+	// placeBatchSyncLimit 是同步执行的站点数上限。
+	// 超过这个量就转异步任务（R-313）：同步跑几百个站会让 HTTP 请求超时，
+	// 而超时之后前端根本不知道后台到底建了几个。
+	placeBatchSyncLimit = 100
+	// placeBatchLockKey 是站点级批量任务锁的缓存键（R-318）。
+	placeBatchLockKey = "place_batch_lock"
+	// placeBatchLockTTL 是批量任务锁的存活时间（秒）。
+	// 长任务执行期间会定期续期。
+	placeBatchLockTTL = 1800
+	// placeBatchPushRate 是批量推送的限速（条/分钟，R-316）。
+	placeBatchPushRate = 100
+)
+
+// placeBatchMutex 保护批量任务的"取锁"动作。
+//
+// 站点缓存的 Set 是无条件覆盖的，光靠"先 Get 再 Set"存在竞态：
+// 两个并发请求可能同时看到"没有锁"。这把进程内互斥锁补上，
+// 多实例部署时仍以缓存键为准（缓存键是跨进程的）。
+var placeBatchMutex sync.Mutex
+
+// batchPlan 是批量建站前的清单（DryRun 与实际执行共用同一份计算结果）。
+type batchPlan struct {
+	items    []*response.PlaceBatchItem
+	skipped  uint
+	warnings []string
+}
+
+// BatchGeneratePlaces 批量建站（区域 × 业务线）。
+//
+// 流程与规格 R-306~R-319 一致：
+//  1. 参数校验（区域/业务线必须存在且启用，否则整批拒绝并点名）；
+//  2. 按 (region_id, biz_id) 去重，已存在的算 skipped；
+//  3. 生成全局唯一的分站地址（拼音重名自动升级，冲突时沿用 -1 起后缀）；
+//  4. DryRun 只出清单不落库；
+//  5. 超过 100 站转异步任务，逐站一条事务，失败不中断整批。
+func (w *Website) BatchGeneratePlaces(req *request.PlaceBatchGenerateRequest) (*response.PlaceBatchResult, error) {
+	if req == nil {
+		return nil, errors.New("缺少请求参数")
+	}
+	if len(req.Regions) == 0 {
+		return nil, errors.New("请至少选择一个区域")
+	}
+	if len(req.BizIds) == 0 {
+		return nil, errors.New("请至少选择一条业务线")
+	}
+	if err := w.checkBatchDomainMode(req.DomainMode); err != nil {
+		return nil, err
+	}
+	regions, err := w.resolveBatchRegions(req.Regions)
+	if err != nil {
+		return nil, err
+	}
+	bizs, err := w.resolveBatchBusinesses(req.BizIds)
+	if err != nil {
+		return nil, err
+	}
+
+	plan, err := w.planBatchPlaces(regions, bizs)
+	if err != nil {
+		return nil, err
+	}
+
+	result := &response.PlaceBatchResult{
+		WillCreate: len(plan.items),
+		Items:      plan.items,
+		Warnings:   plan.warnings,
+	}
+	if req.DryRun {
+		result.Skipped = plan.skipped
+		return result, nil
+	}
+	if len(plan.items) == 0 {
+		result.Skipped = plan.skipped
+		return result, nil
+	}
+
+	lockId, err := w.acquirePlaceBatchLock()
+	if err != nil {
+		return nil, err
+	}
+	result.TaskId = lockId
+
+	if len(plan.items) > placeBatchSyncLimit {
+		// 异步：任务落库后由后台 goroutine 跑，前端拿 task_id 轮询进度。
+		if err := w.startPlaceGenTask(lockId, "generate", req, plan); err != nil {
+			w.releasePlaceBatchLock()
+			return nil, err
+		}
+		return result, nil
+	}
+
+	// 同步执行（≤100 站）
+	defer w.releasePlaceBatchLock()
+	w.executeBatchPlaces(plan, req, result, nil)
+	return result, nil
+}
+
+// BatchDeletePlaces 批量删除分站。
+//
+// confirm=false 只预览（R-321）；confirm=true 才真删。
+// 删除复用单条删除路径（provider.DeletePlace + 缓存清理），多语言子站同步删除。
+func (w *Website) BatchDeletePlaces(req *request.PlaceBatchDeleteRequest) (*response.PlaceBatchResult, error) {
+	if req == nil {
+		return nil, errors.New("缺少请求参数")
+	}
+	if len(req.Regions) == 0 && len(req.BizIds) == 0 {
+		return nil, errors.New("请至少选择一个区域或业务线")
+	}
+	places := w.findBatchPlaces(req.Regions, req.BizIds)
+	result := &response.PlaceBatchResult{
+		WillCreate: len(places),
+	}
+	for _, place := range places {
+		result.Items = append(result.Items, &response.PlaceBatchItem{
+			RegionId:   place.RegionId,
+			RegionName: w.regionNameOf(place.RegionId),
+			BizId:      place.BizId,
+			BizName:    w.bizNameOf(place.BizId),
+			UrlToken:   place.UrlToken,
+			Host:       w.placeHostOf(place),
+			Level:      place.Level,
+			ParentHint: place.ParentId,
+			PlaceId:    place.Id,
+			Frozen:     place.FrozenAt > 0,
+			Published:  place.PublishedAt > 0,
+		})
+	}
+	if !req.Confirm {
+		return result, nil
+	}
+	if len(places) == 0 {
+		return result, nil
+	}
+
+	lockId, err := w.acquirePlaceBatchLock()
+	if err != nil {
+		return nil, err
+	}
+	result.TaskId = lockId
+	defer w.releasePlaceBatchLock()
+
+	for _, place := range places {
+		if err := w.DeletePlace(place); err != nil {
+			result.Failed = append(result.Failed, &response.PlaceBatchFail{
+				RegionId: place.RegionId,
+				BizId:    place.BizId,
+				Error:    err.Error(),
+			})
+			continue
+		}
+		// 多语言：同步删除子语言站上的同一个分站（R-324）
+		w.deletePlaceInSubSites(place)
+		result.Deleted++
+	}
+	w.DeleteCachePlaces()
+	w.DeleteCacheIndex()
+	log.Printf("批量删除分站完成：共 %d 个，成功 %d 个，失败 %d 个",
+		len(places), result.Deleted, len(result.Failed))
+	return result, nil
+}
+
+// checkBatchDomainMode 校验域名模式与站点配置是否一致。
+//
+// 显式传入且与站点当前配置不一致时整批拒绝 —— 半程切换域名模式会让
+// 一批分站建在错误的位置上，比直接拒绝难收拾得多。
+func (w *Website) checkBatchDomainMode(mode string) error {
+	mode = strings.TrimSpace(mode)
+	if mode == "" {
+		return nil
+	}
+	if mode != config.PlaceUrlTypeDirectory && mode != config.PlaceUrlTypeSubdomain {
+		return errors.New("域名模式只能是 directory 或 subdomain")
+	}
+	current := w.PluginPlace.UrlType
+	if current == "" {
+		current = config.PlaceUrlTypeDirectory
+	}
+	if mode != current {
+		return fmt.Errorf("域名模式与站点当前配置不一致（当前=%s，请求=%s），请先修改分站设置", current, mode)
+	}
+	return nil
+}
+
+// resolveBatchRegions 校验并去重区域列表。
+//
+// 区域必须存在、自身启用、且父链全部启用（R-307）：
+// 停用的区域不静默跳过，而是整批拒绝并点名 —— 静默跳过会让用户以为
+// "这批都建好了"，实际少建了一半。
+func (w *Website) resolveBatchRegions(ids []uint) ([]*model.GeoRegion, error) {
+	result := make([]*model.GeoRegion, 0, len(ids))
+	seen := make(map[uint]bool, len(ids))
+	for _, id := range ids {
+		if id == 0 || seen[id] {
+			continue
+		}
+		seen[id] = true
+		region := w.GetRegionById(id)
+		if region == nil {
+			return nil, fmt.Errorf("区域不存在（id=%d）", id)
+		}
+		if region.Status != 1 {
+			return nil, fmt.Errorf("区域「%s」已停用，请先启用", region.Name)
+		}
+		for _, ancestor := range w.GetRegionPath(region.Id) {
+			if ancestor.Status != 1 {
+				return nil, fmt.Errorf("区域「%s」的上级「%s」已停用，请先启用", region.Name, ancestor.Name)
+			}
+		}
+		result = append(result, region)
+	}
+	if len(result) == 0 {
+		return nil, errors.New("请至少选择一个有效区域")
+	}
+	return result, nil
+}
+
+// resolveBatchBusinesses 校验并去重业务线列表（R-306：停用的业务线不参与建站）。
+func (w *Website) resolveBatchBusinesses(ids []uint) ([]*model.GeoBusiness, error) {
+	result := make([]*model.GeoBusiness, 0, len(ids))
+	seen := make(map[uint]bool, len(ids))
+	for _, id := range ids {
+		if id == 0 || seen[id] {
+			continue
+		}
+		seen[id] = true
+		biz := w.GetGeoBusinessById(id)
+		if biz == nil {
+			return nil, fmt.Errorf("业务线不存在（id=%d）", id)
+		}
+		if biz.Status != 1 {
+			return nil, fmt.Errorf("业务线「%s」已停用，请先启用", biz.Name)
+		}
+		result = append(result, biz)
+	}
+	if len(result) == 0 {
+		return nil, errors.New("请至少选择一条有效业务线")
+	}
+	return result, nil
+}
+
+// planBatchPlaces 计算建站清单（不写库）。
+//
+// 地址生成规则（R-309）：
+//   - 基础式 {区域拼音}-{业务码}；
+//   - 区域拼音用「全局唯一的最短后缀」，跨市同名区县自动升级为带父级拼音的形式；
+//   - 与既有分站重名时沿用 VerifyPlaceUrlToken 的 -1 起后缀；
+//   - 命中保留字则整批拒绝并点名（R-310）。
+func (w *Website) planBatchPlaces(regions []*model.GeoRegion, bizs []*model.GeoBusiness) (*batchPlan, error) {
+	plan := &batchPlan{}
+	existing := w.existingBatchPairs()
+	usedTokens := make(map[string]bool)
+	for _, region := range regions {
+		for _, biz := range bizs {
+			key := batchPairKey(region.Id, biz.Id)
+			if _, ok := existing[key]; ok {
+				plan.skipped++
+				continue
+			}
+			base := w.batchUrlToken(region, biz)
+			if err := CheckPlaceUrlToken(base); err != nil {
+				return nil, fmt.Errorf("区域「%s」与业务线「%s」生成的地址 %q 不可用：%w",
+					region.Name, biz.Name, base, err)
+			}
+			// 同一批内部也可能撞车（两个组合算出同一个地址）。
+			token := base
+			for i := 1; usedTokens[token]; i++ {
+				token = base + "-" + strconv.Itoa(i)
+			}
+			usedTokens[token] = true
+
+			level := w.placeLevelOfRegion(region.Id)
+			parentId := w.findParentPlaceId(biz.Id, region.Id)
+			if level == 2 && parentId == 0 {
+				plan.warnings = append(plan.warnings, fmt.Sprintf(
+					"区域「%s」没有找到同业务线的市级分站，将作为独立站建立", region.Name))
+			}
+			plan.items = append(plan.items, &response.PlaceBatchItem{
+				RegionId:   region.Id,
+				RegionName: region.Name,
+				BizId:      biz.Id,
+				BizName:    biz.Name,
+				UrlToken:   token,
+				Host:       w.batchHostOf(token),
+				Level:      level,
+				ParentHint: parentId,
+			})
+		}
+	}
+	// 先建市级再建区县级：区县级分站要挂到市级分站下（R-311）。
+	sortBatchItems(plan.items)
+	return plan, nil
+}
+
+// batchUrlToken 生成一个分站地址。
+func (w *Website) batchUrlToken(region *model.GeoRegion, biz *model.GeoBusiness) string {
+	regionToken := w.UniqueRegionToken(region)
+	if regionToken == "" {
+		regionToken = strings.ToLower(region.Pinyin)
+	}
+	bizCode := strings.ToLower(biz.PinyinCode)
+	if bizCode == "" {
+		bizCode = "site"
+	}
+	token := regionToken + "-" + bizCode
+	// 与既有分站重名 → 沿用 VerifyPlaceUrlToken 的 -1 起后缀（R-309）
+	return w.VerifyPlaceUrlToken(token, 0)
+}
+
+// existingBatchPairs 取出已存在的 (region_id, biz_id) 组合。
+//
+// 幂等键是 (region_id, biz_id)（R-308）：已存在（任意状态）都算 skipped。
+func (w *Website) existingBatchPairs() map[string]uint {
+	result := make(map[string]uint)
+	if w.DB == nil {
+		return result
+	}
+	var places []model.Place
+	if err := w.DB.Model(&model.Place{}).
+		Where("`region_id` > 0 AND `biz_id` > 0").
+		Find(&places).Error; err != nil {
+		return result
+	}
+	for _, p := range places {
+		result[batchPairKey(p.RegionId, p.BizId)] = p.Id
+	}
+	return result
+}
+
+// batchPairKey 是 (区域, 业务线) 的幂等键。
+func batchPairKey(regionId uint, bizId uint) string {
+	return strconv.FormatUint(uint64(regionId), 10) + ":" + strconv.FormatUint(uint64(bizId), 10)
+}
+
+// sortBatchItems 排序：先市级（level 小）再建区县级，同级按区域 id 升序。
+//
+// 顺序必须确定 —— 区县级分站要挂到市级分站下，顺序错了父子关系就断了。
+func sortBatchItems(items []*response.PlaceBatchItem) {
+	sort.SliceStable(items, func(i, j int) bool {
+		if items[i].Level != items[j].Level {
+			return items[i].Level < items[j].Level
+		}
+		return items[i].RegionId < items[j].RegionId
+	})
+}
+
+// batchHostOf 算出分站的主机名（子域名模式才有意义）。
+func (w *Website) batchHostOf(token string) string {
+	baseHost := w.baseHost()
+	if w.PluginPlace.UrlType != config.PlaceUrlTypeSubdomain || baseHost == "" {
+		return baseHost
+	}
+	return token + "." + baseHost
+}
+
+// placeHostOf 算已存在分站的主机名。
+func (w *Website) placeHostOf(place *model.Place) string {
+	if place == nil {
+		return w.baseHost()
+	}
+	return w.batchHostOf(place.UrlToken)
+}
+
+// baseHost 取站点的主域名。
+func (w *Website) baseHost() string {
+	frontUrl := w.System.BaseUrl
+	if w.System.FrontUrl != "" {
+		frontUrl = w.System.FrontUrl
+	}
+	if frontUrl == "" {
+		return ""
+	}
+	parsed, err := url.Parse(frontUrl)
+	if err != nil {
+		return ""
+	}
+	return parsed.Host
+}
+
+// regionNameOf 取区域名（取不到就回空串，不报错）。
+func (w *Website) regionNameOf(regionId uint) string {
+	if regionId == 0 {
+		return ""
+	}
+	if region := w.GetRegionById(regionId); region != nil {
+		return region.Name
+	}
+	return ""
+}
+
+// bizNameOf 取业务线名。
+func (w *Website) bizNameOf(bizId uint) string {
+	if bizId == 0 {
+		return ""
+	}
+	if biz := w.GetGeoBusinessById(bizId); biz != nil {
+		return biz.Name
+	}
+	return ""
+}
+
+// findBatchPlaces 找出符合（区域集合 × 业务线集合）的分站。
+//
+// 只给一组时按那一组过滤；两组都为空返回 nil（调用方已拦）。
+func (w *Website) findBatchPlaces(regionIds []uint, bizIds []uint) []*model.Place {
+	if w.DB == nil || (len(regionIds) == 0 && len(bizIds) == 0) {
+		return nil
+	}
+	var places []*model.Place
+	q := w.DB.Model(&model.Place{})
+	switch {
+	case len(regionIds) > 0 && len(bizIds) > 0:
+		q = q.Where("`region_id` IN ? AND `biz_id` IN ?", regionIds, bizIds)
+	case len(regionIds) > 0:
+		q = q.Where("`region_id` IN ?", regionIds)
+	default:
+		q = q.Where("`biz_id` IN ?", bizIds)
+	}
+	if err := q.Order("`id` asc").Find(&places).Error; err != nil {
+		return nil
+	}
+	return places
+}
+
+// deletePlaceInSubSites 同步删除多语言子站上的同一个分站（R-324）。
+func (w *Website) deletePlaceInSubSites(place *model.Place) {
+	if place == nil || !w.MultiLanguage.Open {
+		return
+	}
+	for _, sub := range w.MultiLanguage.SubSites {
+		if sub.Id == w.Id || sub.Id == 0 {
+			continue
+		}
+		subSite := GetWebsite(sub.Id)
+		if subSite == nil || !subSite.Initialed {
+			continue
+		}
+		subPlace, err := subSite.GetPlaceById(place.Id)
+		if err != nil {
+			continue
+		}
+		_ = subSite.DeletePlace(subPlace)
+	}
+}
+
+// acquirePlaceBatchLock 取站点级批量任务锁（R-318）。
+//
+// 第二个并发请求直接拒绝并回已有任务号，不排队 —— 排队会让用户以为
+// "再等等就好"，实际上两个批次叠在一起会把分站建乱。
+func (w *Website) acquirePlaceBatchLock() (string, error) {
+	placeBatchMutex.Lock()
+	defer placeBatchMutex.Unlock()
+	if w.Cache != nil {
+		var current string
+		if err := w.Cache.Get(placeBatchLockKey, &current); err == nil && current != "" {
+			return "", fmt.Errorf("已有批量任务在执行中（task_id=%s），请等它结束再试", current)
+		}
+	}
+	lockId := newPlaceBatchTaskId()
+	if w.Cache != nil {
+		if err := w.Cache.Set(placeBatchLockKey, lockId, placeBatchLockTTL); err != nil {
+			return "", err
+		}
+	}
+	return lockId, nil
+}
+
+// releasePlaceBatchLock 释放批量任务锁。
+func (w *Website) releasePlaceBatchLock() {
+	if w.Cache == nil {
+		return
+	}
+	w.Cache.Delete(placeBatchLockKey)
+}
+
+// refreshPlaceBatchLock 给长任务续期锁。
+func (w *Website) refreshPlaceBatchLock(lockId string) {
+	if w.Cache == nil {
+		return
+	}
+	_ = w.Cache.Set(placeBatchLockKey, lockId, placeBatchLockTTL)
+}
+
+// newPlaceBatchTaskId 生成任务号。
+func newPlaceBatchTaskId() string {
+	return fmt.Sprintf("pg%d", time.Now().UnixNano())
+}
+
+// executeBatchPlaces 执行建站（同步与异步共用）。
+//
+// 每站一条事务（R-319）：SavePlace 落库是单条语句，失败只影响这一站，
+// 不影响其它站（R-315：失败进 failed 组继续）。
+func (w *Website) executeBatchPlaces(plan *batchPlan, req *request.PlaceBatchGenerateRequest,
+	result *response.PlaceBatchResult, task *model.PlaceGenTask) {
+	result.Skipped = plan.skipped
+	publish := req != nil && req.Publish
+	theme := ""
+	if req != nil {
+		theme = strings.TrimSpace(req.Theme)
+	}
+	var links []string
+	for i, item := range plan.items {
+		if task != nil {
+			task.Current = item.RegionName + "·" + item.BizName
+		}
+		place, err := w.createBatchPlace(item, theme, publish)
+		if err != nil {
+			result.Failed = append(result.Failed, &response.PlaceBatchFail{
+				RegionId: item.RegionId,
+				BizId:    item.BizId,
+				Error:    err.Error(),
+			})
+		} else {
+			item.PlaceId = place.Id
+			result.Created++
+			links = append(links, place.Link)
+		}
+		if task != nil {
+			task.Done = i + 1
+			task.Created = int(result.Created)
+			task.Failed = len(result.Failed)
+			task.Skipped = int(result.Skipped)
+			w.updatePlaceGenTask(task)
+			if i%20 == 0 {
+				w.refreshPlaceBatchLock(task.TaskId)
+			}
+		}
+	}
+	w.DeleteCachePlaces()
+	w.DeleteCacheIndex()
+	// 只推送已发布的分站：草稿态的站还没对外，推给搜索引擎是噪声（R-316）。
+	if publish && len(links) > 0 {
+		w.pushBatchPlaces(links)
+	}
+	log.Printf("批量建站完成：新建 %d 个，跳过 %d 个，失败 %d 个",
+		result.Created, result.Skipped, len(result.Failed))
+}
+
+// createBatchPlace 建一个分站。
+//
+// 走 SavePlace（与后台手工保存同一条路径），字段全部显式给出：
+// 未传的字段保持零值（新建记录本来就是空的）。
+func (w *Website) createBatchPlace(item *response.PlaceBatchItem, theme string, publish bool) (*model.Place, error) {
+	title := item.RegionName + item.BizName
+	status := uint(config.ContentStatusDraft)
+	if publish {
+		status = config.ContentStatusOK
+	}
+	regionId := item.RegionId
+	bizId := item.BizId
+	level := item.Level
+	parentId := item.ParentHint
+	token := item.UrlToken
+	req := &request.PlaceRequest{
+		Title:    &title,
+		UrlToken: &token,
+		BizId:    &bizId,
+		RegionId: &regionId,
+		Level:    &level,
+		ParentId: &parentId,
+		Status:   &status,
+		// 批量建站由批量流程统一限速推送，这里抑制单条自动推送。
+		SuppressPush: true,
+	}
+	if theme != "" {
+		req.Theme = &theme
+	}
+	if publish {
+		now := time.Now().Unix()
+		req.PublishedAt = &now
+	}
+	place, err := w.SavePlace(req)
+	if err != nil {
+		return nil, err
+	}
+	place.Link = w.GetUrl("place", place, 0)
+	return place, nil
+}
+
+// pushBatchPlaces 限速推送新建的分站链接（R-316：100 条/分钟）。
+//
+// 推送放在后台跑：几百个站要推好几分钟，不能让建站请求一直等着。
+func (w *Website) pushBatchPlaces(links []string) {
+	if len(links) == 0 {
+		return
+	}
+	go func() {
+		const perMinute = placeBatchPushRate
+		for start := 0; start < len(links); start += perMinute {
+			end := start + perMinute
+			if end > len(links) {
+				end = len(links)
+			}
+			if err := w.PushArchives(links[start:end]); err != nil {
+				log.Printf("批量推送分站链接失败（第 %d-%d 条）：%v", start+1, end, err)
+			}
+			if end < len(links) {
+				time.Sleep(time.Minute)
+			}
+		}
+	}()
+}
+
+// ensurePlaceGenTaskTable 幂等补建批量任务表。
+//
+// 与区域库同理：AutoMigrateDB 只在版本变化时跑，
+// 老站升级后第一次启动必须把表补上，否则批量任务一写就报"表不存在"。
+func (w *Website) ensurePlaceGenTaskTable() error {
+	if w.DB == nil {
+		return nil
+	}
+	if w.DB.Migrator().HasTable(&model.PlaceGenTask{}) {
+		return nil
+	}
+	if err := w.DB.Set("gorm:table_options", "DEFAULT CHARSET=utf8mb4").AutoMigrate(&model.PlaceGenTask{}); err != nil {
+		log.Println("创建批量建站任务表失败：", err)
+		return err
+	}
+	return nil
+}
+
+// startPlaceGenTask 把批次交给后台任务执行，并落库进度。
+func (w *Website) startPlaceGenTask(taskId string, action string,
+	req *request.PlaceBatchGenerateRequest, plan *batchPlan) error {
+	if err := w.ensurePlaceGenTaskTable(); err != nil {
+		return err
+	}
+	params, _ := json.Marshal(req)
+	task := &model.PlaceGenTask{
+		TaskId:  taskId,
+		SiteId:  w.Id,
+		Action:  action,
+		Status:  "pending",
+		Total:   len(plan.items),
+		Skipped: int(plan.skipped),
+		Params:  string(params),
+	}
+	if err := w.DB.Create(task).Error; err != nil {
+		return err
+	}
+	go w.runPlaceGenTask(task, plan, req)
+	return nil
+}
+
+// runPlaceGenTask 后台执行批量建站任务。
+//
+// 进度每站写一次库：前端轮询状态端点就能看到"跑到第几个了"。
+func (w *Website) runPlaceGenTask(task *model.PlaceGenTask, plan *batchPlan,
+	req *request.PlaceBatchGenerateRequest) {
+	defer w.releasePlaceBatchLock()
+	task.Status = "running"
+	w.updatePlaceGenTask(task)
+
+	result := &response.PlaceBatchResult{
+		TaskId:     task.TaskId,
+		WillCreate: len(plan.items),
+		Items:      plan.items,
+		Warnings:   plan.warnings,
+	}
+	w.executeBatchPlaces(plan, req, result, task)
+
+	resultBytes, _ := json.Marshal(result)
+	task.Result = string(resultBytes)
+	task.Current = ""
+	task.Status = "done"
+	w.updatePlaceGenTask(task)
+	log.Printf("批量建站任务完成：task_id=%s，新建 %d 个，跳过 %d 个，失败 %d 个",
+		task.TaskId, result.Created, result.Skipped, len(result.Failed))
+}
+
+// updatePlaceGenTask 写回任务进度。
+func (w *Website) updatePlaceGenTask(task *model.PlaceGenTask) {
+	if w.DB == nil || task == nil {
+		return
+	}
+	if err := w.DB.Model(&model.PlaceGenTask{}).Where("`id` = ?", task.Id).Updates(map[string]any{
+		"status":  task.Status,
+		"total":   task.Total,
+		"done":    task.Done,
+		"created": task.Created,
+		"skipped": task.Skipped,
+		"failed":  task.Failed,
+		"current": task.Current,
+		"result":  task.Result,
+		"error":   task.Error,
+	}).Error; err != nil {
+		log.Printf("更新批量任务进度失败：%v", err)
+	}
+}
+
+// GetPlaceGenTask 按任务号取任务（进度端点用）。
+func (w *Website) GetPlaceGenTask(taskId string) *model.PlaceGenTask {
+	if taskId == "" || w.DB == nil {
+		return nil
+	}
+	var task model.PlaceGenTask
+	if err := w.DB.Where("`task_id` = ?", taskId).First(&task).Error; err != nil {
+		return nil
+	}
+	return &task
+}
+
+// PlaceGenTaskProgress 是任务进度（进度端点返回）。
+type PlaceGenTaskProgress struct {
+	TaskId  string `json:"task_id"`
+	Status  string `json:"status"`
+	Total   int    `json:"total"`
+	Done    int    `json:"done"`
+	Created int    `json:"created"`
+	Skipped int    `json:"skipped"`
+	Failed  int    `json:"failed"`
+	Current string `json:"current"`
+	Error   string `json:"error"`
+}
+
+// GetPlaceGenTaskProgress 取任务进度。
+func (w *Website) GetPlaceGenTaskProgress(taskId string) *PlaceGenTaskProgress {
+	task := w.GetPlaceGenTask(taskId)
+	if task == nil {
+		return nil
+	}
+	return &PlaceGenTaskProgress{
+		TaskId:  task.TaskId,
+		Status:  task.Status,
+		Total:   task.Total,
+		Done:    task.Done,
+		Created: task.Created,
+		Skipped: task.Skipped,
+		Failed:  task.Failed,
+		Current: task.Current,
+		Error:   task.Error,
+	}
+}

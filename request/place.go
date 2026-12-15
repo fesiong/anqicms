@@ -40,6 +40,12 @@ type PlaceRequest struct {
 	PublishedAt *int64  `json:"published_at"` // 发布时间戳，0=未发布
 	ExpireAt    *int64  `json:"expire_at"`    // 到期时间戳，0=永不过期
 
+	// SuppressPush 供批量建站内部使用：抑制单条保存时的自动推送，
+	// 由批量流程按 100 条/分钟统一限速推送（R-316）。
+	// 批量建站一次可能建几百个站，逐个立即推送会被推送接口限流，
+	// 而且几百个 goroutine 同时推会打乱推送顺序。
+	SuppressPush bool `json:"suppress_push" ast:"-"`
+
 	UpdateAll bool `json:"update_all" ast:"-"`
 	// Partial 走 PATCH 语义：只覆盖显式传入的字段，未传的一律保持原值。
 	// 与 UpdateAll 互为反向开关，且优先——控制器用 req.UpdateAll = !req.Partial 归一。

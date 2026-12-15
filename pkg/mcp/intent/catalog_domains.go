@@ -292,22 +292,26 @@ var domainIntentCatalog = append([]*IntentSpec{
 	// ───────────────────────── 内容域 ─────────────────────────
 	{
 		Name: "content_place", Title: "管理城市站", Domain: DomainContent, Risk: RiskWrite,
-		Desc: "城市站（分站）的增删查与配置。action: list/detail/save/delete/setting_get/setting_save。",
+		Desc: "城市站（分站）的增删查与配置。action: list/detail/save/delete/setting_get/setting_save；" +
+			"批量：batch_generate(区域×业务线批量建站，支持 dry_run 预览)/batch_delete(批量删站，confirm=true 才真删)/batch_status(查批量任务进度)。",
 		Params: map[string]ParamSpec{
-			"action": {Type: "string", Desc: "操作", Required: true, Enum: []string{"list", "detail", "save", "delete", "setting_get", "setting_save"}},
-			"id":     {Type: "integer", Desc: "城市站 ID"},
-			"values": {Type: "object", Desc: "城市站内容（save）/配置内容（setting 写操作）。save 时**未传的字段保持原值**，url_token 不传=不改链接、传空串=按标题重新生成"},
+			"action": {Type: "string", Desc: "操作", Required: true, Enum: []string{
+				"list", "detail", "save", "delete", "setting_get", "setting_save",
+				"batch_generate", "batch_delete", "batch_status"}},
+			"id":          {Type: "integer", Desc: "城市站 ID"},
+			"values":      {Type: "object", Desc: "城市站内容（save）/配置内容（setting 写操作）。save 时**未传的字段保持原值**，url_token 不传=不改链接、传空串=按标题重新生成"},
+			"regions":     {Type: "array", Items: "integer", Desc: "批量建站/删站：区域 ID 列表"},
+			"biz_ids":     {Type: "array", Items: "integer", Desc: "批量建站/删站：业务线 ID 列表"},
+			"theme":       {Type: "string", Desc: "批量建站：模板档位（place/theme/{theme}.html）"},
+			"publish":     {Type: "boolean", Desc: "批量建站：true=建站即发布"},
+			"dry_run":     {Type: "boolean", Desc: "批量建站：true=只出清单不落库"},
+			"domain_mode": {Type: "string", Desc: "批量建站：域名模式 directory/subdomain，与站点配置不一致会整批拒绝"},
+			"confirm":     {Type: "boolean", Desc: "批量删站：true=真删，缺省只预览清单"},
+			"task_id":     {Type: "string", Desc: "批量任务号（batch_status 查进度用）"},
 		},
 		Required: []string{"action"},
 		Caps:     []string{"api_invoke"},
-		Compose: invokeRoutes("content_place", map[string]string{
-			"list":         "GET /plugin/place/list",
-			"detail":       "GET /plugin/place/detail",
-			"save":         "POST /plugin/place/detail",
-			"delete":       "POST /plugin/place/delete",
-			"setting_get":  "GET /plugin/place/setting",
-			"setting_save": "POST /plugin/place/setting",
-		}),
+		Compose:  placeCompose(),
 	},
 
 	// ───────────────────────── SEO 域 ─────────────────────────

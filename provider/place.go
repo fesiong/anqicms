@@ -369,7 +369,7 @@ func (w *Website) SavePlace(req *request.PlaceRequest) (place *model.Place, err 
 		w.DB.Model(&model.Place{}).Where("`id` = ?", place.ParentId).UpdateColumn("status", config.ContentStatusOK)
 	}
 
-	if newPost && place.Status == config.ContentStatusOK {
+	if newPost && place.Status == config.ContentStatusOK && !req.SuppressPush {
 		link := w.GetUrl("place", place, 0)
 		go func() {
 			w.PushArchives([]string{link})

@@ -231,6 +231,7 @@ func AutoMigrateDB(db *gorm.DB, force bool) error {
 			&model.Place{},
 			&model.GeoRegion{},
 			&model.GeoBusiness{},
+			&model.PlaceGenTask{},
 			&model.Cart{},
 			&model.SearchLog{},
 			&model.WholesaleRule{},
@@ -465,6 +466,11 @@ func (w *Website) InitModelData() {
 	// AutoMigrateDB 只在版本变化时跑，老库必须在这里幂等补列。
 	if err := w.ensurePlaceColumns(); err != nil {
 		log.Printf("补建城市站站群字段失败（不影响启动）：%v", err)
+	}
+	// place_gen_tasks 是批量建站/删站的任务进度表。
+	// 同上：老站跑过当前版本后不会再迁移，缺表会让进度端点直接报 1146。
+	if err := w.ensurePlaceGenTaskTable(); err != nil {
+		log.Printf("补建批量建站任务表失败（不影响启动）：%v", err)
 	}
 	// json_ld 是自定义 JSON-LD（archives / archive_drafts / categories 三张表）。
 	// 同样不能只靠 AutoMigrateDB：跑过当前版本的站点不会再迁移。

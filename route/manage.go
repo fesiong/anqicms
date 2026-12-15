@@ -782,6 +782,10 @@ func manageRoute(app *iris.Application, systemFiles embed.FS) {
 				place.Get("/business/detail", manageController.PluginPlaceBusinessDetail)
 				place.Post("/business/form", manageController.PluginPlaceBusinessForm)
 				place.Post("/business/delete", manageController.PluginPlaceBusinessDelete)
+				// 站群：批量建站 / 批量删除
+				place.Post("/batch-generate", manageController.PluginPlaceBatchGenerate)
+				place.Get("/batch-generate/status", manageController.PluginPlaceBatchGenerateStatus)
+				place.Post("/batch-delete", manageController.PluginPlaceBatchDelete)
 			}
 
 			shipping := plugin.Party("/shipping")
