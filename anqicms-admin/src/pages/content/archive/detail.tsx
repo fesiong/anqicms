@@ -1449,6 +1449,36 @@ class ArchiveForm extends React.Component<intlProps> {
     }
   };
 
+  // FAQPage 结构化数据只从 schema_role=faq 的 texts 字段生成（后端 jsonLdFaqItems）。
+  // 模型没配这个字段时无法产出 FAQPage，FAQ 生成会降级为插入正文。
+  geoAiFaqField = (): any | null => {
+    const { module } = this.state;
+    const fields = module?.fields || [];
+    return (
+      fields.find(
+        (field: any) =>
+          field.type === 'texts' && field.schema_role === 'faq',
+      ) || null
+    );
+  };
+
+  // 有 faq 字段时按钮是「写入 FAQ 字段」，否则降级插正文。
+  geoAiOkTextId = () => {
+    if (
+      this.state.geoAiKind === 'faq' &&
+      this.geoAiFaqField()
+    ) {
+      return 'content.geo.ai.insert.field';
+    }
+    return 'content.geo.ai.insert';
+  };
+
+  // 跳到模型设置，定位到字段配置；用户加好 schema_role=faq 的 texts 字段后
+  // 回到文章页重新生成即可产出 FAQPage。
+  goGeoAiFaqConfig = () => {
+    history.push('/archive/module');
+  };
+
   openGeoAi = (kind: string) => {
     this.setState({
       geoAiVisible: true,
@@ -1483,16 +1513,79 @@ class ArchiveForm extends React.Component<intlProps> {
     });
   };
 
+  // FAQ 的场景所见即所得：用户核的就是写入 faq 字段的问答对本身。
+  onChangeGeoAiFaqItem = (idx: number, field: string, value: string) => {
+    const { geoAiResult } = this.state;
+    const items = [...(geoAiResult?.items || [])];
+    if (!items[idx]) {
+      return;
+    }
+    items[idx] = { ...items[idx], [field]: value };
+    this.setState({ geoAiResult: { ...geoAiResult, items } });
+  };
+
   insertGeoAi = () => {
     const { geoAiKind, geoAiResult, geoAiChecked, content, contentSetting } =
       this.state;
     if (!geoAiResult || !geoAiChecked) {
       return;
     }
+
+    // FAQ 优先写 schema_role=faq 的 texts 字段：正文里的问答不会产出
+    // FAQPage 结构化数据，写进字段才能让 AI 引擎读到。没有该字段时才降级插正文。
+    if (geoAiKind === 'faq') {
+      const faqField = this.geoAiFaqField();
+      if (faqField) {
+        const items = (geoAiResult.items || [])
+          .map((item: any) => ({
+            // texts 条目：key=问题、value=答案、type 留空表示历史纯文本格式；
+            // 与后端 jsonLdFaqItems 的「key=问题、value=答案」约定一致。
+            key: (item.question || '').trim(),
+            value: (item.answer || '').trim(),
+            values: [] as string[],
+            type: '' as const,
+          }))
+          .filter((item: any) => item.key && item.value);
+        if (items.length === 0) {
+          message.error(
+            this.props.intl.formatMessage({ id: 'content.geo.ai.empty' }),
+          );
+          return;
+        }
+        // 追加到已有问答后面，不覆盖人工已填的条目。
+        const existing = this.state.extraTexts?.[faqField.field_name] || [];
+        this.onChangeExtraTexts(faqField.field_name, [...existing, ...items]);
+        this.setState({ geoAiVisible: false });
+        message.success(
+          this.props.intl.formatMessage({ id: 'content.geo.ai.faq.field' }),
+        );
+        return;
+      }
+    }
+
     // Markdown 编辑器插 Markdown 原文；富文本/简洁编辑器插后端渲染好的 HTML。
-    // 富文本下不让编辑生成结果，就是为了避免「改了文字但 html 还是旧的」。
+    // FAQ 降级插正文时用编辑后的 items 现构造 block，避免「改了问答但插进去还是旧的」。
     const isMarkdown = contentSetting.editor === 'markdown';
-    const block = (isMarkdown ? geoAiResult.text : geoAiResult.html) || '';
+    let block = (isMarkdown ? geoAiResult.text : geoAiResult.html) || '';
+    if (geoAiKind === 'faq') {
+      const pairs = (geoAiResult.items || []).filter(
+        (item: any) => (item.question || '').trim() && (item.answer || '').trim(),
+      );
+      block = isMarkdown
+        ? pairs
+            .map(
+              (item: any) =>
+                `Q: ${item.question.trim()}\nA: ${item.answer.trim()}`,
+            )
+            .join('\n\n')
+        : pairs
+            .map(
+              (item: any) =>
+                `<p><strong>Q: ${item.question.trim()}</strong></p>` +
+                `<p>A: ${item.answer.trim()}</p>`,
+            )
+            .join('');
+    }
     if (!block.trim()) {
       message.error(
         this.props.intl.formatMessage({ id: 'content.geo.ai.empty' }),
@@ -3422,7 +3515,7 @@ class ArchiveForm extends React.Component<intlProps> {
             })}
             confirmLoading={geoAiLoading}
             okText={this.props.intl.formatMessage({
-              id: 'content.geo.ai.insert',
+              id: this.geoAiOkTextId(),
             })}
             cancelText={this.props.intl.formatMessage({
               id: 'content.geo.ai.cancel',
@@ -3439,6 +3532,28 @@ class ArchiveForm extends React.Component<intlProps> {
               </div>
             ) : (
               <>
+                {geoAiKind === 'faq' && !this.geoAiFaqField() && (
+                  <Alert
+                    type="warning"
+                    showIcon
+                    style={{ marginBottom: 12 }}
+                    message={this.props.intl.formatMessage({
+                      id: 'content.geo.ai.faq.nofield',
+                    })}
+                    description={
+                      <span>
+                        {this.props.intl.formatMessage({
+                          id: 'content.geo.ai.faq.nofield.desc',
+                        })}{' '}
+                        <a onClick={this.goGeoAiFaqConfig}>
+                          {this.props.intl.formatMessage({
+                            id: 'content.geo.ai.faq.nofield.link',
+                          })}
+                        </a>
+                      </span>
+                    }
+                  />
+                )}
                 <Alert
                   type="warning"
                   showIcon
@@ -3469,7 +3584,53 @@ class ArchiveForm extends React.Component<intlProps> {
                     )}
                   </Space>
                 )}
-                {contentSetting.editor === 'markdown' ? (
+                {geoAiKind === 'faq' ? (
+                  <div style={{ maxHeight: 360, overflow: 'auto' }}>
+                    {(geoAiResult?.items || []).map(
+                      (item: any, idx: number) => (
+                        <div
+                          key={idx}
+                          style={{
+                            border: '1px solid #f0f0f0',
+                            borderRadius: 6,
+                            padding: 12,
+                            marginBottom: 8,
+                          }}
+                        >
+                          <Input.TextArea
+                            value={item.question || ''}
+                            onChange={(e) =>
+                              this.onChangeGeoAiFaqItem(
+                                idx,
+                                'question',
+                                e.target.value,
+                              )
+                            }
+                            autoSize={{ minRows: 1, maxRows: 3 }}
+                            placeholder={this.props.intl.formatMessage({
+                              id: 'content.module.field.schema-role.faq.question',
+                            })}
+                          />
+                          <Input.TextArea
+                            value={item.answer || ''}
+                            onChange={(e) =>
+                              this.onChangeGeoAiFaqItem(
+                                idx,
+                                'answer',
+                                e.target.value,
+                              )
+                            }
+                            autoSize={{ minRows: 1, maxRows: 4 }}
+                            style={{ marginTop: 8 }}
+                            placeholder={this.props.intl.formatMessage({
+                              id: 'content.module.field.schema-role.faq.answer',
+                            })}
+                          />
+                        </div>
+                      ),
+                    )}
+                  </div>
+                ) : contentSetting.editor === 'markdown' ? (
                   <Input.TextArea
                     value={geoAiResult?.text || ''}
                     onChange={this.onChangeGeoAiText}

@@ -93,9 +93,12 @@ test('geo page supports tab deep links used by the baseline steps', () => {
       `geo 页未识别 tab=${tab}`,
     );
   }
+  // geo 页用 Card 的 tabs（activeTabKey/onTabChange），不是 antd Tabs 的 activeKey；
+  // 两者都能实现受控定位，断言按实际组件写法校验，避免功能正常却测试误报。
   assert.ok(
-    /<Tabs\s+activeKey=\{activeTab\}/.test(geoPageSrc),
-    'Tabs 未受控，?tab= 参数不会生效',
+    /activeTabKey=\{activeTab\}/.test(geoPageSrc) &&
+      /onTabChange=\{setActiveTab\}/.test(geoPageSrc),
+    '页签未受控（activeTabKey + onTabChange），?tab= 参数不会生效',
   );
 });
 
