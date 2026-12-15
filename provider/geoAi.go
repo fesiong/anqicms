@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -9,6 +10,7 @@ import (
 
 	"kandaoni.com/anqicms/config"
 	"kandaoni.com/anqicms/library"
+	"kandaoni.com/anqicms/pkg/ai/eino"
 	"kandaoni.com/anqicms/provider/geo"
 )
 
@@ -144,15 +146,39 @@ func (w *Website) GenerateGeoStructure(kind, title, content string) (*GeoAiResul
 	return result, nil
 }
 
-// geoAiComplete 调用站点当前配置的 AI 引擎。
+// geoAiUserCompleteFn / geoAiOfficialCompleteFn 是两个可注入的调用缝。
 //
-// 与翻译共用同一套引擎选择，但超时独立：翻译 60s，这里 90s。
+// 分两支是为了让「走哪条引擎」这件事可被测试：生产分别指向用户自配引擎
+// 与安企官方 AI，测试替换后只验证路由与错误传播，不碰真实网络与全局状态。
+var (
+	geoAiUserCompleteFn     = (*Website).geoAiCompleteByUserConfig
+	geoAiOfficialCompleteFn = geoAiCompleteByOfficial
+)
+
+// geoAiComplete 调用 AI 引擎补全 prompt，有两个分支：
+//
+//   - AiEngine != AiEngineDefault：站点「AI 生成设置」里用户自配的引擎
+//     （OpenAI / DeepSeek / Spark），走用户自己的 key；
+//   - AiEngine == AiEngineDefault（含空值）：安企官方 AI，与 /anqi/ai/chat
+//     的「官方模型 + purePromptMode」同源，走官方网关与官方凭证。
+//
+// 与翻译共用引擎选择逻辑，但超时独立：翻译 60s，这里 90s。
 // 不复用 SelfAiTranslate 是因为它会在 prompt 外包一层「翻译成 xx 语言」。
 func (w *Website) geoAiComplete(prompt string) (string, error) {
 	if w == nil || w.AiGenerateConfig == nil {
-		return "", errors.New("未配置 AI 引擎")
+		// 空配置等同 AiEngineDefault：官方 AI 不需要站点自配 key，
+		// 只依赖绑定的安企账号，因此仍可走官方分支。
+		return geoAiOfficialCompleteFn(prompt)
 	}
 	cfg := *w.AiGenerateConfig
+	if cfg.AiEngine != config.AiEngineDefault {
+		return geoAiUserCompleteFn(w, cfg, prompt)
+	}
+	return geoAiOfficialCompleteFn(prompt)
+}
+
+// geoAiCompleteByUserConfig 走站点自配的 OpenAI / DeepSeek / Spark 引擎。
+func (w *Website) geoAiCompleteByUserConfig(cfg config.AiGenerateConfig, prompt string) (string, error) {
 	switch cfg.AiEngine {
 	case config.AiEngineOpenAI, config.AiEngineDeepSeek:
 		if cfg.AiEngine == config.AiEngineOpenAI && !cfg.ApiValid {
@@ -178,6 +204,23 @@ func (w *Website) geoAiComplete(prompt string) (string, error) {
 	default:
 		return "", errors.New("未启用 AI 生成，请先在 AI 设置里选择引擎")
 	}
+}
+
+// geoAiCompleteByOfficial 走安企官方 AI。
+//
+// 用局部 eino client 而非全局 SetOfficialConfig，避免把 AI 助手正在使用的
+// 模型配置切走；超时用独立 context 而非全局 eino 的 120s 配置。
+func geoAiCompleteByOfficial(prompt string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), geoAiTimeout)
+	defer cancel()
+	output, err := eino.GenerateTextOfficial(ctx, "anqi-flash", prompt, 4096)
+	if err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(output) == "" {
+		return "", errors.New("AI 返回为空，请重试")
+	}
+	return output, nil
 }
 
 // geoAiPlainText 把正文转成纯文本给模型与事实校验用。

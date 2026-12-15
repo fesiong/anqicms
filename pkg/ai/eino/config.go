@@ -282,6 +282,51 @@ func GenerateText(ctx context.Context, prompt string, options ...GenerateOption)
 	return result, nil
 }
 
+// GenerateTextOfficial 用安企官方 AI 网关做一次文本补全。
+//
+// 与 SetOfficialConfig + GetClient 走同一条通道：官方网关 (AuthBase+/v1)、
+// 官方凭证 (AnqiUser.Token)、官方模型族 (anqi-flash/anqi-pro)，即站内
+// /anqi/ai/chat 端点「官方模型 + purePromptMode」的底层等价调用。那个端点
+// 经 HTTP + admin JWT 才能进入，provider 层没有请求上下文，无法直接复用。
+//
+// 关键差异：这里构造的是局部 client，不调用 SetOfficialConfig / SetGlobalConfig。
+// 全局配置被 AI 助手各会话与多站点共享，切走会把正在进行的自定义模型会话
+// 改成官方模型（见 AGENTS.md 的全局状态并发警告）。GEO 补结构是保存文章时
+// 触发的后台调用，绝不能干扰前台 AI 助手。
+func GenerateTextOfficial(ctx context.Context, model, prompt string, maxTokens int) (string, error) {
+	if config.AnqiUser.AuthId <= 0 {
+		return "", errors.New("请先绑定" + config.Brand().NameCN + "账号后再使用官方 AI")
+	}
+	token := config.AnqiUser.Token
+	if token == "" {
+		return "", errors.New("官方 AI 凭证不可用，请重新登录" + config.Brand().NameCN + "账号")
+	}
+	if model != "anqi-flash" && model != "anqi-pro" {
+		model = "anqi-flash"
+	}
+	if maxTokens <= 0 {
+		maxTokens = 4096
+	}
+
+	// ExtraFields 与 InitClient 的官方 (EnableReasoning) 分支保持一致，
+	// 否则官方网关对 reasoning 模型的调用形态会与 AI 助手那条路径漂移。
+	cli, err := einoOpenAI.NewChatModel(ctx, &einoOpenAI.ChatModelConfig{
+		BaseURL:     config.Brand().AuthBase + "/v1",
+		APIKey:      token,
+		Model:       model,
+		MaxTokens:   &maxTokens,
+		ExtraFields: map[string]any{"deepseek_reasoning": true},
+	})
+	if err != nil {
+		return "", err
+	}
+	msg, err := cli.Generate(ctx, []*schema.Message{schema.UserMessage(prompt)})
+	if err != nil {
+		return "", err
+	}
+	return msg.Content, nil
+}
+
 // GenerateStructured uses Eino ChatModel to generate structured JSON output.
 func GenerateStructured[T any](ctx context.Context, prompt string, systemPrompt string) (*T, error) {
 	client, err := GetClient()

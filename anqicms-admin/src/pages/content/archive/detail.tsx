@@ -1576,6 +1576,11 @@ class ArchiveForm extends React.Component<intlProps> {
       searchUsers,
       categories,
       placeSetting,
+      geoAiVisible,
+      geoAiLoading,
+      geoAiResult,
+      geoAiChecked,
+      geoAiKind,
       newKey,
     } = this.state;
     return (
@@ -2922,7 +2927,7 @@ class ArchiveForm extends React.Component<intlProps> {
                       )}
                     </CollapseItem>
                   )}
-                  <Space wrap size={8} className="mb-normal">
+                  <Space wrap size={8} className="mt-normal mb-normal">
                     <span style={{ color: '#999' }}>
                       <FormattedMessage id="content.geo.ai.label" />
                     </span>
