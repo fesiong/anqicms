@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -728,9 +730,16 @@ func (w *Website) GetAndCacheHtmlData(urlPath string, isMobile bool) error {
 }
 
 func (w *Website) GetHtmlDataByLocal(urlPath string, lang string, isMobile bool) ([]byte, error) {
+	// 绝对 URL 可能指向城市分站的子域（如 http://siming.example.com/），
+	// 这时必须把原 host 传给内部请求：否则会被当成主域请求，
+	// 渲染出主站首页并写进分站的缓存位（分站缓存里其实是主站内容）。
+	linkHost := ""
 	if strings.HasPrefix(urlPath, "http") {
 		parsed, err := url.Parse(urlPath)
 		if err == nil {
+			if parsed.Host != "" {
+				linkHost = parsed.Host
+			}
 			urlPath = parsed.Path
 			if len(parsed.RawQuery) > 0 {
 				urlPath += "?" + parsed.RawQuery
@@ -744,6 +753,9 @@ func (w *Website) GetHtmlDataByLocal(urlPath string, lang string, isMobile bool)
 			return nil, errors.New(w.Tr("MobileDomainNameResolutionFailed"))
 		}
 		host = mobileUrl.Hostname()
+	}
+	if linkHost != "" {
+		host = linkHost
 	}
 	ua := library.GetUserAgent(isMobile)
 	baseUrl := fmt.Sprintf("http://127.0.0.1:%d", config.Server.Server.Port)
@@ -773,13 +785,101 @@ func (w *Website) GetHtmlDataByLocal(urlPath string, lang string, isMobile bool)
 	return content, nil
 }
 
-func (w *Website) CacheHtmlData(oriPath, oriQuery string, isMobile bool, body []byte) error {
-	cachePath := w.CachePath
-	if isMobile {
-		cachePath += "mobile"
-	} else {
-		cachePath += "pc"
+// cacheHostDir 返回该 host 对应的页面缓存子目录名。
+//
+// 背景：缓存路径此前只有「站点 + pc/mobile + 请求路径」三个维度，没有 host。
+// 城市分站走子域名时，主站首页（/）与分站首页（/）会落到同一个文件
+// cache/pc/index.html —— 后写的那份覆盖先写的那份，两边互相污染。
+//
+// 口径：
+//   - 主域与移动主域返回空串 → 路径与历史完全一致，存量缓存不失效；
+//   - 其它 host（城市分站子域）返回 "<清洗名>-<短哈希>"，短哈希防止清洗后撞名
+//     （a_b.com 与 a-b.com 清洗后同名）。
+func (w *Website) cacheHostDir(host string) string {
+	host = strings.ToLower(strings.TrimSpace(host))
+	if host == "" || host == "localhost" {
+		return ""
 	}
+	if w != nil {
+		if w.Host != "" && host == strings.ToLower(library.HostWithoutPort(w.Host)) {
+			return ""
+		}
+		if w.System != nil && w.System.MobileUrl != "" {
+			if mobileHost := urlHostOf(w.System.MobileUrl); mobileHost != "" &&
+				host == strings.ToLower(library.HostWithoutPort(mobileHost)) {
+				return ""
+			}
+		}
+	}
+	safe := hostCacheSafeName(host)
+	sum := sha256.Sum256([]byte(host))
+	return safe + "-" + hex.EncodeToString(sum[:])[:6]
+}
+
+// urlHostOf 从 URL 里取 host（含端口），不是 URL 则原样返回。
+func urlHostOf(rawUrl string) string {
+	rawUrl = strings.TrimSpace(rawUrl)
+	if rawUrl == "" {
+		return ""
+	}
+	if !strings.Contains(rawUrl, "://") {
+		return rawUrl
+	}
+	parsed, err := url.Parse(rawUrl)
+	if err != nil {
+		return ""
+	}
+	return parsed.Host
+}
+
+// hostCacheSafeName 把 host 清洗成可用的目录名（只保留字母数字与 . - _）。
+func hostCacheSafeName(host string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(host) {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9', r == '.', r == '-', r == '_':
+			b.WriteRune(r)
+		default:
+			b.WriteRune('-')
+		}
+	}
+	out := strings.Trim(b.String(), "-.")
+	if out == "" {
+		out = "host"
+	}
+	if len(out) > 60 {
+		out = out[:60]
+	}
+	return out
+}
+
+// cacheDirPath 返回页面缓存的目录前缀（不含请求路径）。
+// 注意：末尾不带分隔符 —— 请求路径（transToLocalPath 的结果）自带前导 "/"。
+func (w *Website) cacheDirPath(isMobile bool, host string) string {
+	dir := w.CachePath
+	if isMobile {
+		dir += "mobile"
+	} else {
+		dir += "pc"
+	}
+	if hostDir := w.cacheHostDir(host); hostDir != "" {
+		dir += "/" + hostDir
+	}
+	return dir
+}
+
+// cacheFilePath 组装缓存文件的完整路径（含 host 维度）。
+func (w *Website) cacheFilePath(isMobile bool, host string, localPath string) string {
+	return w.cacheDirPath(isMobile, host) + localPath
+}
+
+// htmlCacheMemKey 页面缓存的内存键（含 host 维度）。
+func htmlCacheMemKey(isMobile bool, hostDir string, localPath string) string {
+	return fmt.Sprintf("html-%v-%s-%s", isMobile, hostDir, localPath)
+}
+
+func (w *Website) CacheHtmlData(oriPath, oriQuery string, isMobile bool, body []byte, host string) error {
+	cachePath := w.cacheDirPath(isMobile, host)
 	localPath := transToLocalPath(oriPath, oriQuery)
 	cacheFile := cachePath + localPath
 	if len(oriQuery) > 0 {
@@ -843,18 +943,16 @@ func (w *Website) LoadCachedHtml(ctx iris.Context) (cacheData []byte, ok bool) {
 		return nil, false
 	}
 
-	cachePath := w.CachePath
-	// 根据实际情况读取缓存
+	// host 维度：城市分站子域与主域的请求路径相同（/），必须落到不同文件，
+	// 否则两个站点的首页缓存互相覆盖。
 	mobileTemplate := ctx.Values().GetBoolDefault("mobileTemplate", false)
-	if mobileTemplate {
-		cachePath += "mobile"
-	} else {
-		cachePath += "pc"
-	}
+	host := library.GetHost(ctx)
+	hostDir := w.cacheHostDir(host)
+	cachePath := w.cacheDirPath(mobileTemplate, host)
 	localPath := transToLocalPath(ctx.RequestPath(false), ctx.Request().URL.RawQuery)
 	cacheFile := cachePath + localPath
 	// 优先读取内存缓存
-	memCacheKey := fmt.Sprintf("html-%v-%s", mobileTemplate, localPath)
+	memCacheKey := htmlCacheMemKey(mobileTemplate, hostDir, localPath)
 	err := w.Cache.Get(memCacheKey, &cacheData)
 	if err == nil {
 		buf := bytes.NewBuffer(cacheData)
@@ -866,7 +964,7 @@ func (w *Website) LoadCachedHtml(ctx iris.Context) (cacheData []byte, ok bool) {
 		// 关于缓存的引用
 		if bytes.HasPrefix(cacheData, []byte{'/'}) && len(ctx.Request().URL.RawQuery) > 0 {
 			cacheFile = cachePath + string(cacheData)
-			memCacheKey = fmt.Sprintf("html-%v-%s", mobileTemplate, string(cacheData))
+			memCacheKey = htmlCacheMemKey(mobileTemplate, hostDir, string(cacheData))
 			err = w.Cache.Get(memCacheKey, &cacheData)
 			if err == nil {
 				buf = bytes.NewBuffer(cacheData)
@@ -894,7 +992,7 @@ func (w *Website) LoadCachedHtml(ctx iris.Context) (cacheData []byte, ok bool) {
 		}
 		if bytes.HasPrefix(tmpData, []byte{'/'}) {
 			cacheFile = cachePath + string(tmpData)
-			memCacheKey = fmt.Sprintf("html-%v-%s", mobileTemplate, string(tmpData))
+			memCacheKey = htmlCacheMemKey(mobileTemplate, hostDir, string(tmpData))
 			info, err = os.Stat(cacheFile)
 			if err != nil {
 				return nil, false
@@ -942,9 +1040,12 @@ func (w *Website) RemoveHtmlCache(oriPaths ...string) {
 			oriPath = transToLocalPath(oriPath, "")
 			_ = os.Remove(cacheFilePc + oriPath)
 			_ = os.Remove(cacheFileMobile + oriPath)
-			memCacheKey := fmt.Sprintf("html-%v-%s", true, oriPath)
+			// 内存键带 host 维度：这里删的是主域（hostDir 为空）的那一份。
+			// 子域（城市分站）的内存缓存由分站缓存失效逻辑单独处理，
+			// 它的 TTL 只有 300 秒，最长半分钟后自愈。
+			memCacheKey := htmlCacheMemKey(true, "", oriPath)
 			w.Cache.Delete(memCacheKey)
-			memCacheKey = fmt.Sprintf("html-%v-%s", false, oriPath)
+			memCacheKey = htmlCacheMemKey(false, "", oriPath)
 			w.Cache.Delete(memCacheKey)
 		}
 	} else {

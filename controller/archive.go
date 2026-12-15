@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/kataras/iris/v12"
+	"kandaoni.com/anqicms/library"
 	"kandaoni.com/anqicms/model"
 	"kandaoni.com/anqicms/provider"
 	"kandaoni.com/anqicms/response"
@@ -265,7 +266,7 @@ func ArchiveDetail(ctx iris.Context) {
 		// 带密码的链接不缓存
 		if currentSite.PluginHtmlCache.Open && currentSite.PluginHtmlCache.DetailCache > 0 && archive.Password == "" {
 			mobileTemplate := ctx.Values().GetBoolDefault("mobileTemplate", false)
-			_ = currentSite.CacheHtmlData(ctx.RequestPath(false), ctx.Request().URL.RawQuery, mobileTemplate, recorder.Body())
+			_ = currentSite.CacheHtmlData(ctx.RequestPath(false), ctx.Request().URL.RawQuery, mobileTemplate, recorder.Body(), library.GetHost(ctx))
 		}
 	}
 }
@@ -320,7 +321,7 @@ func ArchiveIndex(ctx iris.Context) {
 	} else {
 		if currentSite.PluginHtmlCache.Open && currentSite.PluginHtmlCache.ListCache > 0 {
 			mobileTemplate := ctx.Values().GetBoolDefault("mobileTemplate", false)
-			_ = currentSite.CacheHtmlData(ctx.RequestPath(false), ctx.Request().URL.RawQuery, mobileTemplate, recorder.Body())
+			_ = currentSite.CacheHtmlData(ctx.RequestPath(false), ctx.Request().URL.RawQuery, mobileTemplate, recorder.Body(), library.GetHost(ctx))
 		}
 	}
 }
