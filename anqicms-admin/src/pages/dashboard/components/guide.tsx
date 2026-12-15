@@ -31,6 +31,42 @@ type GuideProps = {
   onClose: () => void;
 };
 
+// GEO 基线五步：顺序即引导顺序，路径与后台菜单路由一一对应。
+// 实体与首次审计落到 geo 页的不同 tab，靠 ?tab= 定位（见 pages/plugin/geo/index.tsx）。
+const geoBaselineSteps = [
+  {
+    path: '/plugin/seo/geo?tab=setting',
+    labelId: 'dashboard.guide.geo.step.entity',
+  },
+  { path: '/plugin/seo/robots', labelId: 'dashboard.guide.geo.step.robots' },
+  { path: '/plugin/seo/jsonld', labelId: 'dashboard.guide.geo.step.jsonld' },
+  { path: '/plugin/seo/llms', labelId: 'dashboard.guide.geo.step.llms' },
+  {
+    path: '/plugin/seo/geo?tab=audit',
+    labelId: 'dashboard.guide.geo.step.audit',
+  },
+];
+
+const GeoBaselineSteps: React.FC<Pick<GuideProps, 'onJump'>> = ({ onJump }) => (
+  <div className="guide-geo-baseline" style={{ marginTop: 16 }}>
+    <h2>
+      <FormattedMessage id="dashboard.guide.geo.title" />
+    </h2>
+    <div style={{ color: '#777', marginBottom: 8 }}>
+      <FormattedMessage id="dashboard.guide.geo.hint" />
+    </div>
+    <Row gutter={[12, 8]}>
+      {geoBaselineSteps.map((step, idx) => (
+        <Col xs={24} sm={12} md={8} lg={4} key={step.path}>
+          <span className="link" onClick={() => onJump(step.path)}>
+            {idx + 1}. <FormattedMessage id={step.labelId} />
+          </span>
+        </Col>
+      ))}
+    </Row>
+  </div>
+);
+
 /** 普通内容模式：来自合并前 main 分支的原始引导，链接换成当前有效路由 */
 const NormalGuide: React.FC<Omit<GuideProps, 'shopMode'>> = ({
   onJump,
@@ -228,6 +264,7 @@ const NormalGuide: React.FC<Omit<GuideProps, 'shopMode'>> = ({
         </div>
       </Col>
     </Row>
+    <GeoBaselineSteps onJump={onJump} />
   </Card>
 );
 
@@ -474,6 +511,7 @@ const ShopGuide: React.FC<Omit<GuideProps, 'shopMode'>> = ({
         </div>
       </Col>
     </Row>
+    <GeoBaselineSteps onJump={onJump} />
   </Card>
 );
 

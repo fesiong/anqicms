@@ -1,3 +1,4 @@
+import NewContainer from '@/components/NewContainer';
 import {
   pluginApplyGeoSeed,
   pluginGeoAudit,
@@ -16,7 +17,7 @@ import {
   ProFormText,
   ProFormTextArea,
 } from '@ant-design/pro-components';
-import { FormattedMessage, useIntl } from '@umijs/max';
+import { FormattedMessage, useIntl, useSearchParams } from '@umijs/max';
 import {
   Alert,
   Badge,
@@ -83,7 +84,19 @@ const PluginGeo: React.FC<any> = () => {
   const [auditStatus, setAuditStatus] = useState<any>(null);
   const [report, setReport] = useState<any>(null);
   const [auditing, setAuditing] = useState<boolean>(false);
+  const [newKey, setNewKey] = useState<string>('');
   const intl = useIntl();
+
+  // 建站向导通过 ?tab=setting / ?tab=audit 直接落到实体配置或审计页签。
+  // 只在挂载时取一次 query，之后用户手动切换 tab 不受 URL 干扰（与 setting/ai.tsx 一致）。
+  const [searchParams] = useSearchParams();
+  const requestedTab = searchParams.get('tab');
+  const deepLinkTab = ['seed', 'setting', 'manual', 'audit'].includes(
+    requestedTab || '',
+  )
+    ? requestedTab
+    : 'seed';
+  const [activeTab, setActiveTab] = useState<string>(deepLinkTab as string);
 
   const t = (id: string, defaultMessage?: string) =>
     intl.formatMessage({ id, defaultMessage });
@@ -121,6 +134,12 @@ const PluginGeo: React.FC<any> = () => {
     const res = await pluginGetGeoSetting();
     setSetting(res.data || {});
     setFetched(true);
+  };
+
+  const onTabChange = (key: string) => {
+    getSetting().then(() => {
+      setNewKey(key);
+    });
   };
 
   // 迁移候选：三份旧配置对同一字段的各自主张。默认勾推荐项，管理员可以改。
@@ -322,14 +341,17 @@ const PluginGeo: React.FC<any> = () => {
   ];
 
   return (
-    <Card>
-      <Tabs
-        items={[
+    <NewContainer onTabChange={(key) => onTabChange(key)}>
+      <Card
+        key={newKey}
+        activeTabKey={activeTab}
+        onTabChange={setActiveTab}
+        tabList={[
           {
             key: 'seed',
             label: t('plugin.geo.tab.seed'),
             children: (
-              <>
+              <div className='mt-normal mb-normal'>
                 <Alert
                   type="info"
                   showIcon
@@ -362,14 +384,14 @@ const PluginGeo: React.FC<any> = () => {
                     {t('plugin.geo.seed.warning')}
                   </span>
                 </Space>
-              </>
+              </div>
             ),
           },
           {
             key: 'setting',
             label: t('plugin.geo.tab.setting'),
             children: fetched ? (
-              <>
+              <div className='mt-normal mb-normal'>
                 <Alert
                   type="info"
                   showIcon
@@ -647,14 +669,14 @@ const PluginGeo: React.FC<any> = () => {
                     </Col>
                   </Row>
                 </ProForm>
-              </>
+              </div>
             ) : null,
           },
           {
             key: 'manual',
             label: t('plugin.geo.tab.manual'),
             children: (
-              <>
+              <div className='mt-normal mb-normal'>
                 <Alert
                   type="warning"
                   showIcon
@@ -675,7 +697,7 @@ const PluginGeo: React.FC<any> = () => {
                       key={id}
                       size="small"
                       style={{ marginBottom: 12 }}
-                      title={`${id} ${checkTitle(id)}`}
+                      title={`${checkTitle(id)}`}
                     >
                       <ProFormRadio.Group
                         name={['manual', id, 'verdict']}
@@ -699,14 +721,14 @@ const PluginGeo: React.FC<any> = () => {
                     </Card>
                   ))}
                 </ProForm>
-              </>
+              </div>
             ),
           },
           {
             key: 'audit',
             label: t('plugin.geo.tab.audit'),
             children: (
-              <>
+              <div className='mt-normal mb-normal'>
                 <Space style={{ marginBottom: 16 }}>
                   <Button type="primary" loading={auditing} onClick={startAudit}>
                     {t('plugin.geo.audit.start')}
@@ -875,12 +897,13 @@ const PluginGeo: React.FC<any> = () => {
                     }
                   />
                 )}
-              </>
+              </div>
             ),
           },
         ]}
-      />
-    </Card>
+      >
+      </Card>
+    </NewContainer>
   );
 };
 

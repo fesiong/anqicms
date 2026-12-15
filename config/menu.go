@@ -455,6 +455,12 @@ var DefaultMenuGroups = []*MenuGroup{
 				Backend:  "/plugin/llms",
 			},
 			{
+				Path:     "/plugin/seo/geo",
+				GroupKey: "plugin",
+				Name:     "GEO 就绪度",
+				Backend:  "/plugin/geo",
+			},
+			{
 				Path:     "/plugin/subscriber",
 				GroupKey: "plugin",
 				Name:     "邮件订阅",
