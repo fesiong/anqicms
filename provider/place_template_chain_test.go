@@ -36,6 +36,35 @@ func readFuncSourceByName(t *testing.T, file string, funcName string) string {
 	return ""
 }
 
+// readTypeSourceByName 提取指定文件里某个类型声明（struct）的源码文本。
+func readTypeSourceByName(t *testing.T, file string, typeName string) string {
+	t.Helper()
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, file, nil, parser.ParseComments)
+	if err != nil {
+		t.Fatalf("解析 %s 失败：%v", file, err)
+	}
+	for _, decl := range f.Decls {
+		gen, ok := decl.(*ast.GenDecl)
+		if !ok || gen.Tok != token.TYPE {
+			continue
+		}
+		for _, spec := range gen.Specs {
+			ts, ok := spec.(*ast.TypeSpec)
+			if !ok || ts.Name.Name != typeName {
+				continue
+			}
+			data, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatalf("读取 %s 失败：%v", file, err)
+			}
+			return string(data[fset.Position(ts.Pos()).Offset:fset.Position(ts.End()).Offset])
+		}
+	}
+	t.Fatalf("%s 里找不到类型 %s，断言失效", file, typeName)
+	return ""
+}
+
 // TestPlaceTemplateChainLivesInOnePlace 锁定「分站模板优先级链只有一份」。
 //
 // 这条链此前在 controller/place.go 与 provider/htmlCache.go 各写了一遍：

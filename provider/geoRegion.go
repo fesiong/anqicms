@@ -1,0 +1,441 @@
+package provider
+
+import (
+	"errors"
+	"log"
+	"regexp"
+	"strings"
+
+	"gorm.io/gorm/clause"
+	"kandaoni.com/anqicms/config"
+	"kandaoni.com/anqicms/library"
+	"kandaoni.com/anqicms/model"
+	"kandaoni.com/anqicms/request"
+)
+
+// geoRegionIndex 是区域库的内存索引（站点级）。
+//
+// 为什么要索引：GetRegionPath（取父链）在生成 TDK、拼 llms.txt 时会被高频调用，
+// 每次递归查库在 3000+ 条的表上会把分站页面的渲染拖垮。
+// 索引挂站点缓存（w.Cache），不是进程级单例 —— 多站点各改各的，互不串。
+type geoRegionIndex struct {
+	byId     map[uint]*model.GeoRegion
+	byParent map[uint][]uint
+}
+
+// regionNameSuffixes 是行政后缀，用于算 URL 用短拼音。
+// 「思明区」→ 思明 → siming；「厦门市」→ 厦门 → xiamen。
+var regionNameSuffixes = []string{"特别行政区", "自治区", "省", "市", "区", "县", "旗", "盟", "州"}
+
+// regionPinyin 计算区域的短拼音与首字母。
+func regionPinyin(name string) (string, string) {
+	base := strings.TrimSpace(name)
+	for _, suffix := range regionNameSuffixes {
+		if strings.HasSuffix(base, suffix) && len([]rune(base)) > len([]rune(suffix)) {
+			base = strings.TrimSuffix(base, suffix)
+			break
+		}
+	}
+	full := strings.ReplaceAll(library.GetPinyin(base, false), "-", "")
+	abbr := library.GetPinyin(base, true)
+	return full, abbr
+}
+
+// ensureGeoRegionTables 幂等补建区域库与业务线两张表。
+//
+// AutoMigrateDB 只在版本变化时跑，跑过当前版本的站点不会再迁移，
+// 所以新表必须在站点初始化时无条件补一次（与 ensureGeoAuditTable 同理）。
+func (w *Website) ensureGeoRegionTables() error {
+	if w.DB == nil {
+		return nil
+	}
+	for _, m := range []interface{}{&model.GeoRegion{}, &model.GeoBusiness{}} {
+		if w.DB.Migrator().HasTable(m) {
+			continue
+		}
+		if err := w.DB.Set("gorm:table_options", "DEFAULT CHARSET=utf8mb4").AutoMigrate(m); err != nil {
+			log.Println("创建区域库表失败：", err)
+			return err
+		}
+	}
+	return nil
+}
+
+// ImportRegionSeeds 导入内置区域种子。
+//
+// 幂等：只补缺失的 id，绝不覆盖已存在的行 —— 用户在后台改过的区域名、
+// 停用过的区域，都必须原样保留。重复调用只会多一次存在性查询。
+func (w *Website) ImportRegionSeeds() (int, error) {
+	if w.DB == nil {
+		return 0, errors.New("db not ready")
+	}
+	seed, err := config.RegionSeeds()
+	if err != nil {
+		return 0, err
+	}
+
+	var existingIds []uint
+	if err := w.DB.Model(&model.GeoRegion{}).Pluck("id", &existingIds).Error; err != nil {
+		return 0, err
+	}
+	exists := make(map[uint]bool, len(existingIds))
+	for _, id := range existingIds {
+		exists[id] = true
+	}
+
+	rows := make([]model.GeoRegion, 0, len(seed.Regions))
+	for _, item := range seed.Regions {
+		id := uint(item.Id)
+		if exists[id] {
+			continue
+		}
+		full, abbr := regionPinyin(item.Name)
+		// 种子自带拼音（用多音字正确的字典离线生成），优先用它；
+		// 种子没带时才用内置拼音库兜底（多音字默认读音可能不对）。
+		if item.Pinyin != "" {
+			full = item.Pinyin
+		}
+		if item.PinyinAbbr != "" {
+			abbr = item.PinyinAbbr
+		}
+		rows = append(rows, model.GeoRegion{
+			Id:          id,
+			ParentId:    uint(item.ParentId),
+			Name:        item.Name,
+			Code:        item.Code,
+			Pinyin:      full,
+			PinyinAbbr:  abbr,
+			Level:       uint(item.Level),
+			IsCity:      uint(item.IsCity),
+			MergerName:  item.MergerName,
+			CountryCode: seed.CountryCode,
+			Sort:        uint(item.Sort),
+			Status:      1,
+		})
+	}
+	if len(rows) == 0 {
+		return 0, nil
+	}
+	// OnConflict DoNothing：并发启动（多实例）时以先到者为准，不报冲突。
+	if err := w.DB.Clauses(clause.OnConflict{DoNothing: true}).CreateInBatches(&rows, 500).Error; err != nil {
+		return 0, err
+	}
+	log.Printf("区域种子导入：新增 %d 条（来源：%s）", len(rows), seed.Source)
+	w.DeleteCacheRegions()
+	return len(rows), nil
+}
+
+// DeleteCacheRegions 清掉区域索引缓存（写操作后必须调用）。
+func (w *Website) DeleteCacheRegions() {
+	w.Cache.Delete("geo_regions_index")
+}
+
+// regionIndex 返回区域索引，缺失或过期时重建。
+func (w *Website) regionIndex() *geoRegionIndex {
+	if w.DB == nil {
+		return nil
+	}
+	var cached geoRegionIndex
+	if err := w.Cache.Get("geo_regions_index", &cached); err == nil && len(cached.byId) > 0 {
+		return &cached
+	}
+	var regions []*model.GeoRegion
+	if err := w.DB.Model(&model.GeoRegion{}).Order("`id` asc").Find(&regions).Error; err != nil {
+		log.Println("加载区域库失败：", err)
+		return nil
+	}
+	index := &geoRegionIndex{
+		byId:     make(map[uint]*model.GeoRegion, len(regions)),
+		byParent: make(map[uint][]uint),
+	}
+	for _, r := range regions {
+		index.byId[r.Id] = r
+		index.byParent[r.ParentId] = append(index.byParent[r.ParentId], r.Id)
+	}
+	// 300 秒过期：后台改了区域名，最多 5 分钟后自愈；
+	// 写端点会主动 DeleteCacheRegions，正常情况下立即生效。
+	_ = w.Cache.Set("geo_regions_index", index, 300)
+	return index
+}
+
+// GetRegionById 按 id 取区域（含已停用的行，调用方自行判断 Status）。
+func (w *Website) GetRegionById(id uint) *model.GeoRegion {
+	if id == 0 {
+		return nil
+	}
+	index := w.regionIndex()
+	if index == nil {
+		return nil
+	}
+	return index.byId[id]
+}
+
+// GetRegionChildren 取直接下级（只返回启用的，按 sort、id 排序）。
+func (w *Website) GetRegionChildren(parentId uint) []*model.GeoRegion {
+	index := w.regionIndex()
+	if index == nil {
+		return nil
+	}
+	ids := index.byParent[parentId]
+	regions := make([]*model.GeoRegion, 0, len(ids))
+	for _, id := range ids {
+		r := index.byId[id]
+		if r == nil || r.Status != 1 {
+			continue
+		}
+		regions = append(regions, r)
+	}
+	return regions
+}
+
+// GetRegionPath 返回从根到自身的父链（省 → 市 → 区县）。
+//
+// 只走内存索引，不递归查库；父链成环时截断并记 ERROR（脏数据不至于死循环）。
+func (w *Website) GetRegionPath(id uint) []*model.GeoRegion {
+	index := w.regionIndex()
+	if index == nil {
+		return nil
+	}
+	var path []*model.GeoRegion
+	visited := make(map[uint]bool)
+	current := id
+	for depth := 0; depth < 8 && current != 0; depth++ {
+		if visited[current] {
+			log.Printf("区域库父链成环，已截断（起始 id=%d）", id)
+			break
+		}
+		visited[current] = true
+		r := index.byId[current]
+		if r == nil {
+			break
+		}
+		path = append(path, r)
+		current = r.ParentId
+	}
+	// 反转成「根 → 自身」
+	for i, j := 0, len(path)-1; i < j; i, j = i+1, j-1 {
+		path[i], path[j] = path[j], path[i]
+	}
+	return path
+}
+
+// HasEnabledChildren 判断区域下是否还有启用的下级。
+func (w *Website) HasEnabledChildren(id uint) bool {
+	return len(w.GetRegionChildren(id)) > 0
+}
+
+// SaveGeoRegion 保存区域（新建或更新），返回保存后的行。
+//
+// 种子行只允许改名称/拼音/排序/状态：行政区划代码与父子关系是系统骨架，
+// 允许后台改会直接破坏父链。
+func (w *Website) SaveGeoRegion(req *request.GeoRegionRequest) (*model.GeoRegion, error) {
+	if req == nil {
+		return nil, errors.New("empty request")
+	}
+	region := &model.GeoRegion{}
+	if req.Id > 0 {
+		found := w.GetRegionById(req.Id)
+		if found == nil {
+			return nil, errors.New("区域不存在")
+		}
+		region = found
+	} else {
+		if req.Id == 0 {
+			// 自定义区域 id 从 1000000 起，与种子 id 段隔开
+			region.Id = 1000000
+		}
+	}
+
+	if req.Name != nil {
+		name := strings.TrimSpace(*req.Name)
+		if name == "" {
+			return nil, errors.New("区域名称不能为空")
+		}
+		region.Name = name
+	}
+	if req.Pinyin != nil {
+		region.Pinyin = strings.ToLower(strings.TrimSpace(*req.Pinyin))
+	}
+	if req.PinyinAbbr != nil {
+		region.PinyinAbbr = strings.ToLower(strings.TrimSpace(*req.PinyinAbbr))
+	}
+	if req.Sort != nil {
+		region.Sort = *req.Sort
+	}
+	if req.Status != nil {
+		region.Status = *req.Status
+	}
+	if region.Pinyin == "" {
+		full, abbr := regionPinyin(region.Name)
+		region.Pinyin = full
+		if region.PinyinAbbr == "" {
+			region.PinyinAbbr = abbr
+		}
+	}
+
+	if req.Id > 0 {
+		if err := w.DB.Model(&model.GeoRegion{}).Where("`id` = ?", region.Id).
+			Updates(map[string]interface{}{
+				"name":        region.Name,
+				"pinyin":      region.Pinyin,
+				"pinyin_abbr": region.PinyinAbbr,
+				"sort":        region.Sort,
+				"status":      region.Status,
+			}).Error; err != nil {
+			return nil, err
+		}
+	} else {
+		// 自定义区域：id 自增段 + 层级由父级推导
+		region.ParentId = req.ParentId
+		region.Level = w.regionLevelOf(region.ParentId)
+		region.CountryCode = "CN"
+		region.Status = 1
+		if req.Status != nil {
+			region.Status = *req.Status
+		}
+		if err := w.DB.Create(region).Error; err != nil {
+			return nil, err
+		}
+	}
+	w.DeleteCacheRegions()
+	return region, nil
+}
+
+// regionLevelOf 按父级推导层级（父是市 → 本级是区县；父是省 → 本级是市）。
+func (w *Website) regionLevelOf(parentId uint) uint {
+	if parentId == 0 {
+		return 1
+	}
+	parent := w.GetRegionById(parentId)
+	if parent == nil {
+		return 1
+	}
+	if parent.Level >= 3 {
+		return 3
+	}
+	return parent.Level + 1
+}
+
+// CountRegionChildren 统计区域的启用子级数量（删除前的影响面）。
+func (w *Website) CountRegionChildren(id uint) int64 {
+	if w.DB == nil {
+		return 0
+	}
+	var count int64
+	w.DB.Model(&model.GeoRegion{}).Where("`parent_id` = ? AND `status` = 1", id).Count(&count)
+	return count
+}
+
+// ensurePlaceColumns 幂等补建 places 的站群字段。
+//
+// AutoMigrateDB 只在版本变化时跑（见 provider/dao.go），跑过当前版本的站点
+// 不会再迁移；而 places 是热点表，缺列会让每一次分站保存直接报 1054。
+// 因此这里无条件补一次（已存在则跳过）。
+func (w *Website) ensurePlaceColumns() error {
+	if w.DB == nil || !w.DB.Migrator().HasTable(&model.Place{}) {
+		return nil
+	}
+	columns := []struct {
+		name string
+		ddl  string
+	}{
+		{"biz_id", "int(10) unsigned not null default 0"},
+		{"region_id", "int(10) unsigned not null default 0"},
+		{"level", "tinyint(1) unsigned not null default 0"},
+		{"theme", "varchar(100) not null default ''"},
+		{"siblings_json", "text default null"},
+		{"content_version", "bigint(20) not null default 0"},
+		{"published_at", "bigint(20) not null default 0"},
+		{"expire_at", "bigint(20) not null default 0"},
+		{"frozen_at", "bigint(20) not null default 0"},
+	}
+	for _, col := range columns {
+		if w.DB.Migrator().HasColumn(&model.Place{}, col.name) {
+			continue
+		}
+		ddl := "ALTER TABLE `places` ADD COLUMN `" + col.name + "` " + col.ddl
+		if err := w.DB.Exec(ddl).Error; err != nil {
+			log.Printf("添加 places.%s 列失败：%v", col.name, err)
+			return err
+		}
+		log.Printf("places.%s 列已补齐", col.name)
+	}
+	// 索引单独补（HasIndex 在部分驱动上不可靠，用 information_schema 判断）
+	for _, idx := range []struct {
+		name   string
+		column string
+	}{
+		{"idx_place_biz_id", "biz_id"},
+		{"idx_place_region_id", "region_id"},
+	} {
+		var count int64
+		if err := w.DB.Raw(
+			"SELECT COUNT(*) FROM information_schema.STATISTICS "+
+				"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'places' AND INDEX_NAME = ?", idx.name).
+			Row().Scan(&count); err != nil {
+			continue
+		}
+		if count > 0 {
+			continue
+		}
+		_ = w.DB.Exec("ALTER TABLE `places` ADD INDEX `" + idx.name + "` (`" + idx.column + "`)").Error
+	}
+	return nil
+}
+
+// GetGeoRegionByCode 按行政区划代码取区域。
+func (w *Website) GetGeoRegionByCode(code string) *model.GeoRegion {
+	if code == "" || w.DB == nil {
+		return nil
+	}
+	var region model.GeoRegion
+	if err := w.DB.Where("`code` = ?", code).First(&region).Error; err != nil {
+		return nil
+	}
+	return &region
+}
+
+// placeThemePattern 校验分站模板档位：只允许小写字母、数字与连字符。
+// 档位会拼进模板路径（place/theme/{theme}.html），必须限定字符集。
+var placeThemePattern = regexp.MustCompile(`^[a-z0-9-]{1,50}$`)
+
+// placeLevelOfRegion 由区域层级推导分站层级：
+// 区域是「市」→ 分站层级 1；区域是「区县」→ 分站层级 2；
+// 区域是「省」或直辖市 → 分站层级 1（省级本身不建站）。
+func (w *Website) placeLevelOfRegion(regionId uint) uint {
+	region := w.GetRegionById(regionId)
+	if region == nil {
+		return 0
+	}
+	switch region.Level {
+	case 2:
+		return 1
+	case 3:
+		return 2
+	default:
+		return 1
+	}
+}
+
+// findParentPlaceId 找出同一业务线下、覆盖该区域的上级分站。
+//
+// 区县分站的父级应该是「同市」的市级分站，找不到就挂 0（独立站）。
+func (w *Website) findParentPlaceId(bizId uint, regionId uint) uint {
+	if bizId == 0 || regionId == 0 || w.DB == nil {
+		return 0
+	}
+	path := w.GetRegionPath(regionId)
+	if len(path) < 2 {
+		return 0
+	}
+	// 父链的倒数第二个（区县 → 市；直辖市区县 → 市本身）
+	parentRegion := path[len(path)-2]
+	var parent model.Place
+	err := w.DB.Model(&model.Place{}).
+		Where("`biz_id` = ? AND `region_id` = ? AND `status` = 1", bizId, parentRegion.Id).
+		Order("`id` asc").First(&parent).Error
+	if err != nil {
+		return 0
+	}
+	return parent.Id
+}

@@ -107,6 +107,25 @@ func (w *Website) SavePlace(req *request.PlaceRequest) (place *model.Place, err 
 	library.Assign(&place.Latitude, req.Latitude, force)
 	library.Assign(&place.Longitude, req.Longitude, force)
 	library.Assign(&place.Timezone, req.Timezone, force)
+	// 站群字段：与其它字段同一条 PATCH 语义（不传=保持原值）。
+	library.Assign(&place.BizId, req.BizId, force)
+	library.Assign(&place.RegionId, req.RegionId, force)
+	library.Assign(&place.Level, req.Level, force)
+	library.Assign(&place.PublishedAt, req.PublishedAt, force)
+	library.Assign(&place.ExpireAt, req.ExpireAt, force)
+	if req.Theme != nil {
+		theme := strings.TrimSpace(*req.Theme)
+		// 模板档位会拼进模板路径，必须限定字符集（防路径穿越）。
+		if theme != "" && !placeThemePattern.MatchString(theme) {
+			return nil, errors.New("模板档位只能包含小写字母、数字与连字符")
+		}
+		place.Theme = theme
+	}
+	// 区域变了，层级与上级分站跟着重算（层级来自区域，不接受外部随意指定）。
+	if req.RegionId != nil && *req.RegionId > 0 {
+		place.Level = w.placeLevelOfRegion(*req.RegionId)
+		place.ParentId = w.findParentPlaceId(place.BizId, *req.RegionId)
+	}
 	// Status 的 0 是合法值（停用）。原实现先给新建记录 Status=1，紧接着被
 	// `place.Status = req.Status`（未传时为 0）覆盖，于是新建的城市站在前台
 	// 默认是停用的——后台看得见、用户打不开，且不报错。
@@ -449,15 +468,22 @@ func (w *Website) ResolvePlaceTemplate(place *model.Place, exists func(tplName s
 	if place.Template != "" {
 		return place.Template
 	}
-	// 2、单个分站专属模板
+	// 2、模板档位：place/theme/{theme}.html（档位模板不存在时静默跳过）
+	if place.Theme != "" {
+		themeTpl := fmt.Sprintf("place/theme/%s.html", place.Theme)
+		if exists(themeTpl) {
+			return themeTpl
+		}
+	}
+	// 3、单个分站专属模板
 	if tpl := fmt.Sprintf("place/detail-%d.html", place.Id); exists(tpl) {
 		return tpl
 	}
-	// 3、继承的上级模板（上级不继承时返回空）
+	// 4、继承的上级模板（上级不继承时返回空）
 	if tpl := w.GetPlaceTemplate(place); tpl != "" {
 		return tpl
 	}
-	// 4、默认模板
+	// 5、默认模板
 	return defaultTpl
 }
 

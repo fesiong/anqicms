@@ -32,6 +32,13 @@ type PlaceRequest struct {
 	Longitude   *float64        `json:"longitude"`       // 经度
 	Timezone    *string         `json:"timezone"`        // 时区
 	Status      *uint           `json:"status"`          // 启用状态：0=停用，1=启用
+	// 站群相关字段（批量建站产生）：
+	BizId       *uint   `json:"biz_id"`       // 业务线 ID
+	RegionId    *uint   `json:"region_id"`    // 区域（省/市/区县）ID
+	Level       *uint   `json:"level"`        // 分站层级：1=市级，2=区县级
+	Theme       *string `json:"theme"`        // 模板档位
+	PublishedAt *int64  `json:"published_at"` // 发布时间戳，0=未发布
+	ExpireAt    *int64  `json:"expire_at"`    // 到期时间戳，0=永不过期
 
 	UpdateAll bool `json:"update_all" ast:"-"`
 	// Partial 走 PATCH 语义：只覆盖显式传入的字段，未传的一律保持原值。
