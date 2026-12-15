@@ -425,9 +425,17 @@ func (w *Website) BuildSinglePlaceCache(ctx iris.Context, place *model.Place) {
 	newCtx.ViewData("pageName", "placeDetail")
 	webInfo := &response.WebInfo{
 		Title:    place.Title,
-		PageName: "placeDetail",
-		NavBar:   int64(place.Id),
+		Keywords: place.Keywords,
+		// 描述不能留空：静态缓存页要自己带上 description，
+		// 否则缓存出来的分站页没有 meta description（直出页有、缓存页没有）。
+		Description: place.Description,
+		PageName:    "placeDetail",
+		NavBar:      int64(place.Id),
 	}
+	// 分站 TDK 与直出页共用 provider.ParsePlaceTdk：
+	// 缓存页与直出页的标题/关键词/描述必须一致，
+	// 否则会出现「刷新一次换一套标题」。
+	w.ParsePlaceTdk(place, webInfo)
 	newCtx.ViewData("webInfo", webInfo)
 	// 模板优先级链与直出页面共用 provider.ResolvePlaceTemplate：
 	// 缓存页与直出页必须渲染同一个模板，否则会出现「刷新一次换一套模板」。

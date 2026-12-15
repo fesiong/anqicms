@@ -32,12 +32,10 @@ func PlacePage(ctx iris.Context) {
 	}
 
 	if webInfo, ok := ctx.Value("webInfo").(*response.WebInfo); ok {
-		webInfo.Title = place.Title
-		if place.SeoTitle != "" {
-			webInfo.Title = place.SeoTitle
-		}
-		webInfo.Keywords = place.Keywords
-		webInfo.Description = place.Description
+		// 分站 TDK 统一走 provider.ParsePlaceTdk（唯一解析入口）：
+		// 标题/关键词/描述的回落链与变量替换都在那里，
+		// 直出页、静态缓存、模板标签三处必须得到同一份结果。
+		currentSite.ParsePlaceTdk(place, webInfo)
 		webInfo.NavBar = int64(place.Id)
 		webInfo.PageName = "placeDetail"
 		webInfo.CanonicalUrl = place.Link

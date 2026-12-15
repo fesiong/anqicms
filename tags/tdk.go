@@ -43,6 +43,17 @@ func (node *tagTdkNode) Execute(ctx *pongo2.ExecutionContext, writer pongo2.Temp
 		return nil
 	}
 
+	// 分站页：先解析分站 TDK（唯一入口 provider.ParsePlaceTdk），再取字段。
+	//
+	// 顺序不能反 —— content 是 webInfo 的快照，先取快照再解析，
+	// 输出的就是解析前的旧标题（"思明区{keyword}" 这种半成品）。
+	// 三处联动里的第三处：控制器与静态缓存都已解析过，这里是兜底
+	// （例如模板里自己拼的 title 标签、其它渲染入口）。
+	place, _ := ctx.Public["place"].(*model.Place)
+	if place != nil {
+		currentSite.ParsePlaceTdk(place, webInfo)
+	}
+
 	var content string
 	switch fieldName {
 	case "Title":
@@ -133,6 +144,10 @@ func (node *tagTdkNode) Execute(ctx *pongo2.ExecutionContext, writer pongo2.Temp
 			currentItem, _ = ctx.Public["page"].(*model.Category)
 		case "tag":
 			currentItem, _ = ctx.Public["tag"].(*model.Tag)
+		case "placeDetail", "placeIndex":
+			// 分站：模板里可以用分站自身的字段（title/keywords/…），
+			// 与其它页面类型保持同一套取数方式。
+			currentItem, _ = ctx.Public["place"].(*model.Place)
 		}
 
 		content = parseTdkParams(content, currentSite, ctx, currentItem)

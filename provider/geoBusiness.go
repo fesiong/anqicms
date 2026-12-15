@@ -17,14 +17,17 @@ var businessPinyinPattern = regexp.MustCompile(`^[a-z0-9-]{1,32}$`)
 //
 // 变量口径与分站 TDK 解析一致：{province}{city}{district} {keyword} {business}
 // {phone} {company} {districts} {updated}。
+//
+// 默认文案按规格 R-411 的表取值（存值，用户可改：这里存的是**当时**的默认，
+// 用户改过就不该被后续版本覆盖）。
 var businessTplPresets = struct {
 	Title    string
 	Keywords string
 	Desc     string
 }{
-	Title:    "{city}{district}公司_主营业务/{keyword}|公司电话|联系方式推荐|{company}服务{city}:{districts}-{company}(更新时间：{updated})",
-	Keywords: "{province}{city}{district}公司,{company}服务地区{city}{district},{company}公司电话,{company}联系方式,{keyword}",
-	Desc:     "{company}的主营业务是{keyword}，服务地区覆盖{province}{city}{district}，联系方式：{phone}，是{city}{district}一家专业的{business}公司",
+	Title:    "{district}{keyword}_{city}{keyword}厂家_{siteName}",
+	Keywords: "{district}{keyword},{city}{keyword},{keyword}厂家,{keyword}价格",
+	Desc:     "{city}{district}{keyword}厂家直供，主营{business}，联系电话{phone}，服务{region}及周边地区。",
 }
 
 // GetGeoBusinesses 取业务线列表（按 id 升序）。
