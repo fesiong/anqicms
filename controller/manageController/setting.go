@@ -2,6 +2,7 @@ package manageController
 
 import (
 	"encoding/json"
+	"log"
 	"os"
 	"strings"
 	"time"
@@ -149,6 +150,10 @@ func SettingSystemForm(ctx iris.Context) {
 	if req.FrontUrl != "" {
 		req.FrontUrl = strings.TrimRight(req.FrontUrl, "/")
 	}
+	// 记录变更前的默认 robots 内容：保存后若本地 robots.txt 正是这份自动生成
+	// 内容（用户未自定义），需要跟随新的按类别拦截/站点网址同步重写。
+	oldAutoRobots := provider.BuildAutoRobots(currentSite)
+
 	currentSite.System.SiteName = req.SiteName
 	currentSite.System.SiteLogo = req.SiteLogo
 	currentSite.System.SiteIcp = req.SiteIcp
@@ -186,6 +191,13 @@ func SettingSystemForm(ctx iris.Context) {
 			"msg":  err.Error(),
 		})
 		return
+	}
+	// 按类别拦截蜘蛛、站点网址等变化会改变默认 robots 内容，同步已保存的
+	// 自动生成版 robots.txt（用户自定义内容不动）。
+	if provider.BuildAutoRobots(currentSite) != oldAutoRobots {
+		if err := currentSite.SyncAutoRobots(oldAutoRobots); err != nil {
+			log.Printf("site %d: sync robots after setting change failed: %v", currentSite.Id, err)
+		}
 	}
 	if currentSite.MultiLanguage != nil {
 		currentSite.MultiLanguage.DefaultLanguage = currentSite.System.Language

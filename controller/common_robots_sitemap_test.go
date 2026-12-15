@@ -152,6 +152,47 @@ func TestCheckSitemapDirectiveCatchesLegacyOutput(t *testing.T) {
 	}
 }
 
+// TestFileServeBlankRobotsFallsBackToAuto 锁住「清空 robots 后线上不返回空」：
+// 历史上清空保存会留下 0 字节/空白 robots.txt，静态分发必须跳过它，
+// 否则自动生成分支永远走不到，前台 robots.txt 一直是空内容。
+func TestFileServeBlankRobotsFallsBackToAuto(t *testing.T) {
+	for _, blank := range []string{"", "  \n"} {
+		dir := t.TempDir()
+		public := filepath.Join(dir, "public")
+		if err := os.Mkdir(public, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(public, "robots.txt"), []byte(blank), 0600); err != nil {
+			t.Fatal(err)
+		}
+		site := &provider.Website{
+			RootPath:      dir + string(os.PathSeparator),
+			PublicPath:    public + string(os.PathSeparator),
+			BaseURI:       "",
+			System:        &config.SystemConfig{BaseUrl: "https://example.com"},
+			PluginSitemap: &config.PluginSitemapConfig{Type: "xml"},
+		}
+		app := iris.New()
+		app.Get("/{path:path}", func(ctx iris.Context) {
+			if !fileServe(ctx, site) {
+				ctx.StatusCode(http.StatusNotFound)
+			}
+		})
+		if err := app.Build(); err != nil {
+			t.Fatal(err)
+		}
+		rec := httptest.NewRecorder()
+		app.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/robots.txt", nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("空白文件 %q 应回退到自动生成，status=%d", blank, rec.Code)
+		}
+		body := rec.Body.String()
+		if want := provider.BuildAutoRobots(site); body != want {
+			t.Fatalf("空白文件 %q 应返回默认生成内容，got %q want %q", blank, body, want)
+		}
+	}
+}
+
 // TestAutoRobotsSitemapAddressSkipsUnknownFormat 钉住"拿不到合法地址就不写"。
 // PluginSitemap.Type 在 LoadSitemapSetting 里会被规整成 xml/txt，这里防的是
 // 后续绕过该入口直接构造站点时输出 "sitemap." 这种半截文件名。
@@ -160,10 +201,7 @@ func TestAutoRobotsSitemapAddressSkipsUnknownFormat(t *testing.T) {
 		System:        &config.SystemConfig{BaseUrl: "https://example.com"},
 		PluginSitemap: &config.PluginSitemapConfig{Type: ""},
 	}
-	if got := autoRobotsSitemapAddress(site); got != "" {
-		t.Fatalf("未知格式应返回空地址，实际 %q", got)
-	}
-	body := buildAutoRobots(site)
+	body := provider.BuildAutoRobots(site)
 	if _, ok := sitemapDirective(body); ok {
 		t.Fatalf("未知格式不应输出 Sitemap 指令: %q", body)
 	}
@@ -174,7 +212,7 @@ func TestAutoRobotsSitemapAddressSkipsUnknownFormat(t *testing.T) {
 		{},
 		{System: &config.SystemConfig{BaseUrl: "https://example.com"}},
 	} {
-		if got := buildAutoRobots(nilSite); !strings.Contains(got, "Disallow: /system") {
+		if got := provider.BuildAutoRobots(nilSite); !strings.Contains(got, "Disallow: /system") {
 			t.Fatalf("站点信息缺失时仍应输出默认规则: %q", got)
 		}
 	}

@@ -60,7 +60,7 @@ func wantRules(t *testing.T, groups map[string][]string, ua string, want ...stri
 // TestBuildAutoRobotsExplicitSearchBots 钉住「默认逐个点名检索类、训练类不出现」。
 // 训练类默认没有独立分组，靠 * 兜底（等价于允许），不能被写成 Disallow。
 func TestBuildAutoRobotsExplicitSearchBots(t *testing.T) {
-	body := buildAutoRobots(testRobotsSite(0))
+	body := provider.BuildAutoRobots(testRobotsSite(0))
 	groups := parseRobotsGroups(body)
 
 	for _, ua := range []string{"Googlebot", "bingbot", "Baiduspider", "OAI-SearchBot", "Claude-SearchBot", "PerplexityBot"} {
@@ -81,7 +81,7 @@ func TestBuildAutoRobotsExplicitSearchBots(t *testing.T) {
 // TestBuildAutoRobotsBansTrainingOnly 是主场景：只拦训练类，检索类必须照常来。
 // 若哪天把「拦训练」写成整站 Disallow: /，检索类那几条断言立刻红。
 func TestBuildAutoRobotsBansTrainingOnly(t *testing.T) {
-	body := buildAutoRobots(testRobotsSite(0, library.SpiderKindTrain))
+	body := provider.BuildAutoRobots(testRobotsSite(0, library.SpiderKindTrain))
 	groups := parseRobotsGroups(body)
 
 	for _, ua := range []string{"GPTBot", "ClaudeBot", "CCBot", "Google-Extended", "Applebot-Extended", "meta-externalagent", "Amazonbot"} {
@@ -98,19 +98,19 @@ func TestBuildAutoRobotsBansTrainingOnly(t *testing.T) {
 // TestBuildAutoRobotsBansUserFetch 覆盖「拦用户触发抓取」与「拦未识别」，
 // 以及 ban_spider=1 的兼容分支（旧配置仍表示拦全部）。
 func TestBuildAutoRobotsBansUserFetch(t *testing.T) {
-	groups := parseRobotsGroups(buildAutoRobots(testRobotsSite(0, library.SpiderKindUser)))
+	groups := parseRobotsGroups(provider.BuildAutoRobots(testRobotsSite(0, library.SpiderKindUser)))
 	for _, ua := range []string{"ChatGPT-User", "Claude-User", "Perplexity-User", "MistralAI-User", "DuckAssistBot"} {
 		wantRules(t, groups, ua, "Disallow: /")
 	}
 	wantRules(t, groups, "Googlebot", "Allow: /", "Disallow: /system", "Disallow: /static")
 
 	// 拦未识别：* 组整体 Disallow，已显式登记的检索组不受影响。
-	groups = parseRobotsGroups(buildAutoRobots(testRobotsSite(0, library.SpiderKindOther)))
+	groups = parseRobotsGroups(provider.BuildAutoRobots(testRobotsSite(0, library.SpiderKindOther)))
 	wantRules(t, groups, "*", "Disallow: /")
 	wantRules(t, groups, "Googlebot", "Allow: /", "Disallow: /system", "Disallow: /static")
 
 	// 兼容旧配置：只有一条 Disallow: /，不再输出任何分组。
-	body := buildAutoRobots(testRobotsSite(1))
+	body := provider.BuildAutoRobots(testRobotsSite(1))
 	groups = parseRobotsGroups(body)
 	if len(groups) != 1 {
 		t.Fatalf("ban_spider=1 时不应再有独立分组: %v", groups)

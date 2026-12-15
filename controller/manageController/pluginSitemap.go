@@ -2,6 +2,8 @@ package manageController
 
 import (
 	"encoding/json"
+	"log"
+
 	"github.com/kataras/iris/v12"
 	"kandaoni.com/anqicms/config"
 	"kandaoni.com/anqicms/library"
@@ -76,6 +78,7 @@ func PluginSitemapForm(ctx iris.Context) {
 	if req.Type != "xml" {
 		req.Type = "txt"
 	}
+	oldAutoRobots := provider.BuildAutoRobots(currentSite)
 	oldType := currentSite.PluginSitemap.Type
 	currentSite.PluginSitemap.AutoBuild = req.AutoBuild
 	currentSite.PluginSitemap.Type = req.Type
@@ -98,6 +101,12 @@ func PluginSitemapForm(ctx iris.Context) {
 	// 当新旧Sitemap不一致的时候，就清理Sitemap
 	if oldType != req.Type {
 		currentSite.DeleteSitemap(oldType)
+	}
+	// sitemap 格式变化会改变默认 robots 里的 Sitemap 地址，同步已保存的自动生成版。
+	if provider.BuildAutoRobots(currentSite) != oldAutoRobots {
+		if err := currentSite.SyncAutoRobots(oldAutoRobots); err != nil {
+			log.Printf("site %d: sync robots after sitemap change failed: %v", currentSite.Id, err)
+		}
 	}
 
 	currentSite.AddAdminLog(ctx, ctx.Tr("UpdateSitemapConfiguration"))

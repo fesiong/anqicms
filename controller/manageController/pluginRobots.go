@@ -8,6 +8,7 @@ import (
 )
 
 // PluginRobots 获取当前站点的 robots.txt 内容。
+// 文件不存在或内容为空时返回按配置自动生成的默认内容。
 func PluginRobots(ctx iris.Context) {
 	currentSite := provider.CurrentSubSite(ctx)
 	robots := currentSite.GetRobots()
@@ -43,5 +44,9 @@ func PluginRobotsForm(ctx iris.Context) {
 	ctx.JSON(iris.Map{
 		"code": config.StatusOK,
 		"msg":  ctx.Tr("ConfigurationUpdated"),
+		"data": iris.Map{
+			// 清空保存会回退到按配置自动生成的默认 robots，回传实际内容供表单回填。
+			"robots": currentSite.GetRobots(),
+		},
 	})
 }

@@ -1,15 +1,20 @@
 import NewContainer from '@/components/NewContainer';
 import { pluginGetRobots, pluginSaveRobots } from '@/services/plugin/robots';
-import { ProForm, ProFormTextArea } from '@ant-design/pro-components';
+import {
+  ProForm,
+  ProFormInstance,
+  ProFormTextArea,
+} from '@ant-design/pro-components';
 import { FormattedMessage, useIntl, useModel } from '@umijs/max';
 import { Alert, Button, Card, message } from 'antd';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 const PluginRobots: React.FC<any> = () => {
   const { initialState, setInitialState } = useModel('@@initialState');
   const [pushSetting, setPushSetting] = useState<any>({});
   const [fetched, setFetched] = useState<boolean>(false);
   const [newKey, setNewKey] = useState<string>('');
+  const formRef = useRef<ProFormInstance>();
   const intl = useIntl();
 
   const getSetting = async () => {
@@ -37,6 +42,12 @@ const PluginRobots: React.FC<any> = () => {
     pluginSaveRobots(values)
       .then((res) => {
         message.success(res.msg);
+        // 清空保存时后端会回退到按配置自动生成的默认 robots，回填表单让所见即所得。
+        const savedRobots = res.data?.robots;
+        if (typeof savedRobots === 'string') {
+          setPushSetting((prev: any) => ({ ...prev, robots: savedRobots }));
+          formRef.current?.setFieldsValue({ robots: savedRobots });
+        }
       })
       .catch((err) => {
         console.log(err);
@@ -85,7 +96,11 @@ const PluginRobots: React.FC<any> = () => {
         />
         <div className="mt-normal">
           {fetched && (
-            <ProForm onFinish={onSubmit} initialValues={pushSetting}>
+            <ProForm
+              formRef={formRef}
+              onFinish={onSubmit}
+              initialValues={pushSetting}
+            >
               <ProFormTextArea
                 name="robots"
                 fieldProps={{

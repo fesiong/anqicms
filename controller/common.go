@@ -361,35 +361,6 @@ func Inspect(ctx iris.Context) {
 	ctx.Next()
 }
 
-// autoRobotsSitemapAddress 返回当前站点 sitemap 的绝对地址。
-//
-// 取值口径与 sitemap 文件里 Loc 一致（见 provider/sitemap.go）：优先前台网址
-// （CDN / 前后端分离），未设置则回落到站点网址。配置缺失或格式非法时返回空串
-// —— robots.txt 的 Sitemap 必须是绝对地址，写相对路径或写一个 404 地址都不如
-// 不写，所以这里宁可返回空也不拼半条指令出来。
-func autoRobotsSitemapAddress(currentSite *provider.Website) string {
-	// 未初始化站点会留 System == nil（见 provider/website.go 的 DB == nil 分支），
-	// 裸解引用会直接打崩进程。
-	if currentSite == nil || currentSite.System == nil || currentSite.PluginSitemap == nil {
-		return ""
-	}
-	kind := currentSite.PluginSitemap.Type
-	// 只有这两种格式真正对外提供（见本文件上方的 sitemap 分发分支）。
-	if kind != "xml" && kind != "txt" {
-		return ""
-	}
-	frontUrl := currentSite.System.BaseUrl
-	if currentSite.System.FrontUrl != "" {
-		frontUrl = currentSite.System.FrontUrl
-	}
-	frontUrl = strings.TrimRight(strings.TrimSpace(frontUrl), "/")
-	if frontUrl == "" {
-		return ""
-	}
-
-	return frontUrl + "/sitemap." + kind
-}
-
 // spiderBanKind 判断该 UA 是否被站点配置拦截，并返回命中的类别。
 //
 // 兼容旧配置：ban_spider=1 仍是「拦截全部爬虫」，此时类别返回空串。
@@ -418,116 +389,6 @@ func spiderBanKind(system *config.SystemConfig, ua string) (string, bool) {
 	return kind, false
 }
 
-// 自动生成的 robots.txt 里逐个点名的检索类爬虫。
-//
-// 为什么不只写 `User-agent: *`：`*` 只是兜底，无法表达「这些是希望来的」；
-// 显式分组还能让「检索类放行、训练类可拦」这两件事分开配置。
-var robotsExplicitSearchBots = []string{
-	"Googlebot",
-	"bingbot",
-	"Baiduspider",
-	"OAI-SearchBot",
-	"Claude-SearchBot",
-	"PerplexityBot",
-}
-
-// robotsTrainingBots 是抓语料训练模型的爬虫，只在开启「拦截训练类」时成组输出
-// Disallow: /。拦它们不影响搜索收录，这是 GEO 场景最常见的组合。
-var robotsTrainingBots = []string{
-	"GPTBot",
-	"ClaudeBot",
-	"CCBot",
-	"Google-Extended",
-	"Applebot-Extended",
-	"meta-externalagent",
-	"Amazonbot",
-}
-
-// robotsUserFetchers 是用户当场触发抓取的 AI 浏览器 UA，只在开启
-// 「拦截用户触发抓取」时成组输出。
-var robotsUserFetchers = []string{
-	"ChatGPT-User",
-	"Claude-User",
-	"Perplexity-User",
-	"MistralAI-User",
-	"DuckAssistBot",
-}
-
-// writeRobotsGroup 输出一个 User-agent 分组。allowed=false 时整组 Disallow: /。
-func writeRobotsGroup(builder *strings.Builder, agents []string, allowed bool) {
-	for _, agent := range agents {
-		builder.WriteString("User-agent: ")
-		builder.WriteString(agent)
-		builder.WriteString("\n")
-	}
-	if allowed {
-		builder.WriteString("Allow: /\n")
-		builder.WriteString("Disallow: /system\n")
-		builder.WriteString("Disallow: /static\n")
-	} else {
-		builder.WriteString("Disallow: /\n")
-	}
-	builder.WriteString("\n")
-}
-
-// buildAutoRobots 生成默认 robots.txt。
-//
-// 背景（2026-12-12）：这里原本是写死的
-// "User-agent: *\nDisallow: /system\nDisallow: /static\nSitemap: "，
-// 末尾那条 Sitemap 指令后面没有任何地址 —— 注释里说要接站点 URL，代码始终
-// 没写。结果是自动生成的 robots.txt 等于没声明 sitemap，爬虫不会顺着它去抓。
-// 现在地址由 autoRobotsSitemapAddress 拼；拿不到合法地址时整条指令省略，
-// 而不是留一个空值。
-//
-// 背景（2026-12-14）：只有一条 `User-agent: *` 时，后台「禁止蜘蛛抓取」开关
-// 和 robots 完全脱钩，而且无法表达「检索类可以来、训练类别来」。现在按
-// spider_ban_kinds 分类输出，与 HTTP 层的 403 判定共用同一份类别定义。
-func buildAutoRobots(currentSite *provider.Website) string {
-	var builder strings.Builder
-
-	banAll := false
-	banKinds := make(map[string]bool, len(library.SpiderKinds))
-	if currentSite != nil && currentSite.System != nil {
-		banAll = currentSite.System.BanSpider == 1
-		for _, kind := range currentSite.System.SpiderBanKinds {
-			banKinds[strings.ToLower(strings.TrimSpace(kind))] = true
-		}
-	}
-
-	// 全量拦截：其余分组已无意义，一条 Disallow: / 就是全部策略。
-	if banAll {
-		builder.WriteString("User-agent: *\nDisallow: /\n")
-		return builder.String()
-	}
-
-	// 检索类默认显式放行；开启「拦截检索类」时整组 Disallow: /，
-	// 与 HTTP 层的 403 保持一致。
-	writeRobotsGroup(&builder, robotsExplicitSearchBots, !banKinds[library.SpiderKindSearch])
-	if banKinds[library.SpiderKindTrain] {
-		writeRobotsGroup(&builder, robotsTrainingBots, false)
-	}
-	if banKinds[library.SpiderKindUser] {
-		writeRobotsGroup(&builder, robotsUserFetchers, false)
-	}
-
-	// 兜底组。拦「未识别」时 Disallow: /，已显式登记的分组不受影响
-	// （robots 协议里具体分组覆盖 *）。
-	builder.WriteString("User-agent: *\n")
-	if banKinds[library.SpiderKindOther] {
-		builder.WriteString("Disallow: /\n")
-	} else {
-		builder.WriteString("Disallow: /system\nDisallow: /static\n")
-	}
-
-	if address := autoRobotsSitemapAddress(currentSite); address != "" {
-		builder.WriteString("\nSitemap: ")
-		builder.WriteString(address)
-	}
-	builder.WriteString("\n")
-
-	return builder.String()
-}
-
 func FileServe(ctx iris.Context) bool {
 	return fileServe(ctx, provider.CurrentSite(ctx))
 }
@@ -538,6 +399,14 @@ func fileServe(ctx iris.Context, currentSite *provider.Website) bool {
 	if (strings.HasPrefix(uri, "/archive") || strings.HasPrefix(uri, "/tag") || strings.HasPrefix(uri, "/category")) && (strings.HasSuffix(uri, ".xml") || strings.HasSuffix(uri, ".txt")) {
 		uri = "/sitemap-" + strings.TrimPrefix(uri, "/")
 	}
+	// 空白 robots.txt 等同未配置：不能当静态文件直接返回，否则旧的 0 字节文件
+	// 会把下方按配置自动生成的默认 robots 永远遮住（2026-12-15 实测）。
+	blankRobots := false
+	if strings.HasSuffix(uri, "robots.txt") && currentSite != nil && currentSite.PublicPath != "" {
+		if data, err := os.ReadFile(currentSite.PublicPath + "robots.txt"); err == nil && strings.TrimSpace(string(data)) == "" {
+			blankRobots = true
+		}
+	}
 	if uri != currentSite.BaseURI && !strings.HasSuffix(uri, "/") {
 		baseDir := currentSite.RootPath + "public"
 		uriFile := baseDir + strings.TrimPrefix(uri, strings.TrimRight(currentSite.BaseURI, "/"))
@@ -545,7 +414,7 @@ func fileServe(ctx iris.Context, currentSite *provider.Website) bool {
 		uriFile = filepath.Clean(uriFile)
 		if strings.HasPrefix(uriFile, baseDir) {
 			info, err := os.Stat(uriFile)
-			if err == nil && !info.IsDir() {
+			if err == nil && !info.IsDir() && !blankRobots {
 				ctx.ServeFile(uriFile)
 				return true
 			}
@@ -559,7 +428,7 @@ func fileServe(ctx iris.Context, currentSite *provider.Website) bool {
 				uriFile2 = filepath.Clean(uriFile2)
 				if strings.HasPrefix(uriFile2, baseDir2) {
 					info2, err2 := os.Stat(uriFile2)
-					if err2 == nil && !info2.IsDir() {
+					if err2 == nil && !info2.IsDir() && !blankRobots {
 						ctx.ServeFile(uriFile2)
 						return true
 					}
@@ -572,7 +441,7 @@ func fileServe(ctx iris.Context, currentSite *provider.Website) bool {
 					uriFile = filepath.Clean(uriFile)
 					if strings.HasPrefix(uriFile, baseDir) {
 						info3, err3 := os.Stat(uriFile)
-						if err3 == nil && !info3.IsDir() {
+						if err3 == nil && !info3.IsDir() && !blankRobots {
 							_ = ctx.ServeFile(uriFile)
 							return true
 						}
@@ -613,7 +482,7 @@ func fileServe(ctx iris.Context, currentSite *provider.Website) bool {
 	}
 	// 自动生成robots.txt
 	if strings.HasSuffix(uri, "robots.txt") && !ctx.Values().GetBoolDefault("robots", false) {
-		robots := buildAutoRobots(currentSite)
+		robots := provider.BuildAutoRobots(currentSite)
 		//	_ = currentSite.SaveRobots(robots)
 		ctx.Values().Set("robots", true)
 		//return FileServe(ctx)

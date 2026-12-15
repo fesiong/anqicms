@@ -240,13 +240,15 @@ func (w *Website) GetLastPushList() ([]response.PushLog, error) {
 	return pushLogs, nil
 }
 
+// GetRobots 返回站点 robots.txt 内容。
+//
+// 文件不存在或内容为空时返回按当前配置自动生成的默认内容，保证后台看到的就是
+// 前台实际返回的（见 fileServe 的自动生成分支）。
 func (w *Website) GetRobots() string {
-	//robots 是一个文件，所以直接读取文件
 	robotsPath := w.PublicPath + "robots.txt"
 	robots, err := os.ReadFile(robotsPath)
-	if err != nil {
-		//文件不存在
-		return ""
+	if err != nil || strings.TrimSpace(string(robots)) == "" {
+		return BuildAutoRobots(w)
 	}
 
 	return string(robots)
@@ -259,8 +261,22 @@ func (w *Website) GetRobots() string {
 // 截掉尾部可能让某条 Disallow 变成半句或整条消失，等于静默改了抓取策略（G-01）。
 const maxRobotsTxtBytes = 500 * 1024
 
+// SaveRobots 保存站点自定义 robots.txt。
+//
+// 内容为空（或只有空白）表示恢复默认：删除本地自定义文件，让站点重新按
+// 「系统设置 → 按类别拦截蜘蛛」自动生成，而不是写一个 0 字节文件把默认内容
+// 永远遮住（2026-12-15 实测：清空保存后线上 robots.txt 一直是空文件）。
 func (w *Website) SaveRobots(robots string) error {
 	robotsPath := w.PublicPath + "robots.txt"
+
+	if strings.TrimSpace(robots) == "" {
+		if err := os.Remove(robotsPath); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		// 静态服务器上可能还留着旧文件，用默认内容覆盖，避免 CDN 继续吐旧规则。
+		w.pushRobotsToStorage(BuildAutoRobots(w))
+		return nil
+	}
 
 	if err := w.saveRobotsFile(robots, maxRobotsTxtBytes); err != nil {
 		return err
