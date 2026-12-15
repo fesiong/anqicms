@@ -143,6 +143,85 @@ func buildAggregateRating(r *ArchiveRating) iris.Map {
 	}
 }
 
+// buildJsonLdReviews 生成详情页 JSON-LD 的 review 数组（最多 5 条）。
+//
+// 数据源优先级与评分聚合一致：
+//  1. 商城订单评价（order_reviews，status=1）——优先；
+//  2. 没有订单评价时回退到评论（comments，status=1）。
+//
+// 两者不混合：一篇文章有订单评价就只输出订单评价。
+func (w *Website) buildJsonLdReviews(archiveId int64) []interface{} {
+	// 1. 订单评价优先
+	var orderReviews []*model.OrderReview
+	err := w.DB.Where("archive_id = ? AND status = ?", archiveId, model.StatusOk).
+		Order("id desc").Limit(5).Find(&orderReviews).Error
+	if err == nil && len(orderReviews) > 0 {
+		reviews := make([]interface{}, 0, len(orderReviews))
+		for _, r := range orderReviews {
+			if r == nil {
+				continue
+			}
+			review := iris.Map{
+				"@type":         "Review",
+				"reviewBody":    r.Content,
+				"datePublished": time.Unix(r.CreatedTime, 0).Format("2006-01-02T15:04:05+08:00"),
+				"author": iris.Map{
+					"@type": "Person",
+					"name":  r.UserName,
+				},
+			}
+			if r.Score > 0 {
+				review["reviewRating"] = iris.Map{
+					"@type":       "Rating",
+					"ratingValue": r.Score,
+					"bestRating":  5,
+					"worstRating": 1,
+				}
+			}
+			if len(r.Images) > 0 {
+				review["image"] = []string(r.Images)
+			}
+			reviews = append(reviews, review)
+		}
+		if len(reviews) > 0 {
+			return reviews
+		}
+	}
+
+	// 2. 评论兜底
+	var comments []*model.Comment
+	if err := w.DB.Where("archive_id = ? AND status = ?", archiveId, model.StatusOk).
+		Order("id desc").Limit(5).Find(&comments).Error; err != nil {
+		return nil
+	}
+	var reviews []interface{}
+	for _, comment := range comments {
+		if comment == nil {
+			continue
+		}
+		review := iris.Map{
+			"@type":         "Review",
+			"reviewBody":    comment.Content,
+			"datePublished": time.Unix(comment.CreatedTime, 0).Format("2006-01-02T15:04:05+08:00"),
+			"author": iris.Map{
+				"@type": "Person",
+				"name":  comment.UserName,
+			},
+		}
+		if comment.Rating > 0 {
+			// 评分只取用户实际填写的分数，不再用点赞数换算。
+			review["reviewRating"] = iris.Map{
+				"@type":       "Rating",
+				"ratingValue": comment.Rating,
+				"bestRating":  5,
+				"worstRating": 1,
+			}
+		}
+		reviews = append(reviews, review)
+	}
+	return reviews
+}
+
 func (w *Website) buildHomepageJsonLd() iris.Map {
 	setting := w.GetJsonLdSetting()
 
@@ -698,41 +777,10 @@ func (w *Website) buildDetailJsonLd(schemaType string, archive *model.Archive, w
 		}
 	}
 
-	// 评论
+	// 评价/评论：优先订单评价（/product/review），没有订单评价时回退评论。
 	if setting.IncludeComments {
-		comments, _, _ := w.GetCommentList(archive.Id, 0, "id desc", 1, 10, 0)
-		if len(comments) > 0 {
-			var reviews []interface{}
-			for _, comment := range comments {
-				if comment.Status != 1 {
-					continue
-				}
-				review := iris.Map{
-					"@type":         "Review",
-					"reviewBody":    comment.Content,
-					"datePublished": time.Unix(comment.CreatedTime, 0).Format("2006-01-02T15:04:05+08:00"),
-					"author": iris.Map{
-						"@type": "Person",
-						"name":  comment.UserName,
-					},
-				}
-				if comment.Rating > 0 {
-					// 评分只取用户实际填写的分数，不再用点赞数换算。
-					review["reviewRating"] = iris.Map{
-						"@type":       "Rating",
-						"ratingValue": comment.Rating,
-						"bestRating":  5,
-						"worstRating": 1,
-					}
-				}
-				reviews = append(reviews, review)
-				if len(reviews) >= 5 {
-					break
-				}
-			}
-			if len(reviews) > 0 {
-				jsonLd["review"] = reviews
-			}
+		if reviews := w.buildJsonLdReviews(archive.Id); len(reviews) > 0 {
+			jsonLd["review"] = reviews
 		}
 	}
 

@@ -92,8 +92,8 @@ func (w *Website) GetCommentById(id uint) (*model.Comment, error) {
 	return &comment, nil
 }
 
-// ArchiveRating 是文章真实评分的聚合结果。只统计已通过审核且填写了评分的评论，
-// 避免把点赞数、评论数换算成"评分"这类编造字段。
+// ArchiveRating 是文章真实评分的聚合结果。只统计已通过审核且填写了评分的
+// 订单评价或评论，避免把点赞数、评论数换算成"评分"这类编造字段。
 type ArchiveRating struct {
 	ArchiveId int64
 	Count     int64
@@ -102,25 +102,68 @@ type ArchiveRating struct {
 
 // GetArchiveRatings 批量取多篇文章的真实评分聚合，一次查询避免列表页 N+1。
 // 没有评分的文章不会出现在返回的 map 里。
+//
+// 数据源优先级：
+//  1. 商城订单评价（order_reviews，status=1 且有评分）——优先；
+//  2. 没有订单评价的文档回退到评论（comments，status=1 且 rating>0）。
+//
+// 一篇文章只取其中一个来源，两者不混合：同一用户/同一批交易在两边都会出现，
+// 合并计数会把评价数重复放大。
 func (w *Website) GetArchiveRatings(archiveIds []int64) map[int64]*ArchiveRating {
 	result := make(map[int64]*ArchiveRating)
 	if len(archiveIds) == 0 {
 		return result
 	}
-	var rows []struct {
+
+	// 1. 订单评价优先
+	var orderRows []struct {
 		ArchiveId int64
 		Cnt       int64
 		Avg       float64
 	}
-	err := w.DB.Model(&model.Comment{}).
-		Select("archive_id, COUNT(*) AS cnt, AVG(rating) AS avg").
-		Where("archive_id IN ? AND status = ? AND rating > 0", archiveIds, model.StatusOk).
+	err := w.DB.Model(&model.OrderReview{}).
+		Select("archive_id, COUNT(*) AS cnt, AVG(score) AS avg").
+		Where("archive_id IN ? AND status = ? AND score > 0", archiveIds, model.StatusOk).
 		Group("archive_id").
-		Scan(&rows).Error
+		Scan(&orderRows).Error
+	if err == nil {
+		for _, row := range orderRows {
+			if row.Cnt <= 0 {
+				continue
+			}
+			result[row.ArchiveId] = &ArchiveRating{
+				ArchiveId: row.ArchiveId,
+				Count:     row.Cnt,
+				Average:   row.Avg,
+			}
+		}
+	}
+
+	// 2. 只有没有订单评价的文档才回退查评论
+	fallbackIds := make([]int64, 0, len(archiveIds))
+	for _, id := range archiveIds {
+		if _, ok := result[id]; !ok {
+			fallbackIds = append(fallbackIds, id)
+		}
+	}
+	if len(fallbackIds) == 0 {
+		return result
+	}
+
+	var commentRows []struct {
+		ArchiveId int64
+		Cnt       int64
+		Avg       float64
+	}
+	err = w.DB.Model(&model.Comment{}).
+		Select("archive_id, COUNT(*) AS cnt, AVG(rating) AS avg").
+		Where("archive_id IN ? AND status = ? AND rating > 0", fallbackIds, model.StatusOk).
+		Group("archive_id").
+		Scan(&commentRows).Error
 	if err != nil {
 		return result
 	}
-	for _, row := range rows {
+	for _, row := range commentRows {
 		if row.Cnt <= 0 {
 			continue
 		}

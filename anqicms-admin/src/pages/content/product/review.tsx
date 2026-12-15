@@ -1,7 +1,7 @@
 import NewContainer from '@/components/NewContainer';
 import AttachmentSelect from '@/components/attachment';
 import {
-  deleteArchive,
+  pluginDeleteOrderReview,
   pluginGetOrderReviews,
   pluginSaveOrderReview,
 } from '@/services';
@@ -13,6 +13,7 @@ import {
   ProFormDigit,
   ProFormInstance,
   ProFormRadio,
+  ProFormText,
   ProFormTextArea,
   ProTable,
 } from '@ant-design/pro-components';
@@ -40,6 +41,7 @@ const ProductReview: React.FC = () => {
   const [currentItem, setCurrentItem] = useState<any>({});
   const [newKey, setNewKey] = useState<string>('');
   const intl = useIntl();
+  const isCreate = !currentItem?.id;
 
   const onTabChange = (key: string) => {
     setNewKey(key);
@@ -58,7 +60,7 @@ const ProductReview: React.FC = () => {
         if (!selectedRowKeys) return true;
         try {
           for (let item of selectedRowKeys) {
-            await deleteArchive({
+            await pluginDeleteOrderReview({
               id: item,
             });
           }
@@ -78,7 +80,12 @@ const ProductReview: React.FC = () => {
   };
 
   const handleEditReview = async (record: any) => {
-    setCurrentItem(record);
+    setCurrentItem({ ...record, images: record.images || [] });
+    setEditVisible(true);
+  };
+
+  const handleCreateReview = () => {
+    setCurrentItem({ status: 1, images: [] });
     setEditVisible(true);
   };
 
@@ -114,23 +121,15 @@ const ProductReview: React.FC = () => {
   };
 
   const handleSelectImages = (rows: any) => {
+    const images = [...(currentItem.images || [])];
     for (const row of rows) {
-      let exists = false;
-      for (let i in currentItem.images) {
-        if (currentItem.images[i] === row.file_path) {
-          exists = true;
-          break;
-        }
-      }
-      if (!exists) {
-        currentItem.images.push(row.file_path);
+      if (!images.includes(row.file_path)) {
+        images.push(row.file_path);
       }
     }
     setCurrentItem((prev: any) => ({
       ...prev,
-      images: {
-        ...currentItem.images,
-      },
+      images,
     }));
     message.success(
       intl.formatMessage({ id: 'setting.system.upload-success' }),
@@ -139,12 +138,11 @@ const ProductReview: React.FC = () => {
 
   const handleCleanImages = (index: number, e: any) => {
     e.stopPropagation();
-    currentItem.images.splice(index, 1);
+    const images = [...(currentItem.images || [])];
+    images.splice(index, 1);
     setCurrentItem((prev: any) => ({
       ...prev,
-      images: {
-        ...currentItem.images,
-      },
+      images,
     }));
   };
 
@@ -256,7 +254,11 @@ const ProductReview: React.FC = () => {
         form={{
           initialValues: lastParams,
         }}
-        toolBarRender={() => []}
+        toolBarRender={() => [
+          <Button key="create" type="primary" onClick={handleCreateReview}>
+            <FormattedMessage id="plugin.review.add" />
+          </Button>,
+        ]}
         columnsState={{
           persistenceKey: 'archive-table',
           persistenceType: 'localStorage',
@@ -324,19 +326,42 @@ const ProductReview: React.FC = () => {
       {editVisible && (
         <ModalForm
           open={editVisible}
+          title={
+            isCreate
+              ? intl.formatMessage({ id: 'plugin.review.add' })
+              : intl.formatMessage({ id: 'plugin.review.edit' })
+          }
           onOpenChange={setEditVisible}
           initialValues={currentItem}
           onFinish={onSubmit}
         >
+          {isCreate && (
+            <ProFormDigit
+              name="archive_id"
+              label={intl.formatMessage({ id: 'plugin.review.archive-id' })}
+              min={1}
+              fieldProps={{ precision: 0 }}
+              rules={[{ required: true }]}
+            />
+          )}
+          {isCreate && (
+            <ProFormText
+              name="user_name"
+              label={intl.formatMessage({ id: 'plugin.review.user.name' })}
+              rules={[{ required: true }]}
+            />
+          )}
           <ProFormTextArea
             name="content"
             label={intl.formatMessage({ id: 'plugin.review.content.name' })}
+            rules={isCreate ? [{ required: true }] : undefined}
           />
           <ProFormDigit
             name="score"
             label={intl.formatMessage({ id: 'plugin.review.score' })}
             min={1}
             max={5}
+            rules={isCreate ? [{ required: true }] : undefined}
           />
           <ProFormRadio.Group
             name="status"
