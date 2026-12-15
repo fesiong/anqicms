@@ -21,6 +21,19 @@ import (
 type geoRegionIndex struct {
 	byId     map[uint]*model.GeoRegion
 	byParent map[uint][]uint
+	// pinyinSuffixCount 统计「拼音路径后缀」出现的次数。
+	//
+	// 用途：分站子域名用区域拼音，但全国有 297 处同拼音（朝阳区在北京、长春、
+	// 辽宁都有）。因此 token 必须取「唯一的最短后缀」：
+	// 思明区 → siming（全国唯一）；朝阳区 → beijing-zhaoyang（zhaoyang 不唯一）。
+	// 不做这一步，两个城市的朝阳区会抢同一个子域名。
+	pinyinSuffixCount map[string]int
+	// suffixMembers 记录「后缀仍然不唯一」的那些候选里都有哪些区域。
+	//
+	// 少数区域整条拼音路径都一样（云安区/郁南县、临夏市/临夏县、和田市/和田县、
+	// 伊宁市/伊宁县），再往上加前缀也区分不开，只能靠行政区划代码消歧。
+	// 只存 count>1 的候选，其余不入索引 —— 避免给 3000+ 条区域各存一份切片。
+	suffixMembers map[string][]uint
 }
 
 // regionNameSuffixes 是行政后缀，用于算 URL 用短拼音。
@@ -144,17 +157,45 @@ func (w *Website) regionIndex() *geoRegionIndex {
 		log.Println("加载区域库失败：", err)
 		return nil
 	}
+	index := buildGeoRegionIndex(regions)
+	// 300 秒过期：后台改了区域名，最多 5 分钟后自愈；
+	// 写端点会主动 DeleteCacheRegions，正常情况下立即生效。
+	_ = w.Cache.Set("geo_regions_index", index, 300)
+	return index
+}
+
+// buildGeoRegionIndex 构建区域内存索引（纯函数，便于单测直接喂种子数据）。
+//
+// 除了父子关系表，还统计「拼音路径后缀」的出现次数 ——
+// 分站子域名要用全局唯一的区域拼音 token，统计口径必须与 UniqueRegionToken 一致。
+func buildGeoRegionIndex(regions []*model.GeoRegion) *geoRegionIndex {
 	index := &geoRegionIndex{
-		byId:     make(map[uint]*model.GeoRegion, len(regions)),
-		byParent: make(map[uint][]uint),
+		byId:              make(map[uint]*model.GeoRegion, len(regions)),
+		byParent:          make(map[uint][]uint),
+		pinyinSuffixCount: make(map[string]int),
+		suffixMembers:     make(map[string][]uint),
 	}
 	for _, r := range regions {
 		index.byId[r.Id] = r
 		index.byParent[r.ParentId] = append(index.byParent[r.ParentId], r.Id)
 	}
-	// 300 秒过期：后台改了区域名，最多 5 分钟后自愈；
-	// 写端点会主动 DeleteCacheRegions，正常情况下立即生效。
-	_ = w.Cache.Set("geo_regions_index", index, 300)
+	// 统计拼音路径后缀的出现次数（用于挑唯一的最短后缀）
+	for _, r := range regions {
+		segs := index.pinyinPath(r)
+		for i := 0; i < len(segs); i++ {
+			index.pinyinSuffixCount[strings.Join(segs[i:], "-")]++
+		}
+	}
+	// 只为「仍然不唯一」的候选记录成员（用于代码消歧）
+	for _, r := range regions {
+		segs := index.pinyinPath(r)
+		for i := 0; i < len(segs); i++ {
+			cand := strings.Join(segs[i:], "-")
+			if index.pinyinSuffixCount[cand] > 1 {
+				index.suffixMembers[cand] = append(index.suffixMembers[cand], r.Id)
+			}
+		}
+	}
 	return index
 }
 
@@ -222,6 +263,114 @@ func (w *Website) GetRegionPath(id uint) []*model.GeoRegion {
 // HasEnabledChildren 判断区域下是否还有启用的下级。
 func (w *Website) HasEnabledChildren(id uint) bool {
 	return len(w.GetRegionChildren(id)) > 0
+}
+
+// pinyinPath 返回区域从根到自身的拼音片段（索引内部用）。
+func (index *geoRegionIndex) pinyinPath(region *model.GeoRegion) []string {
+	var segs []string
+	current := region
+	for depth := 0; depth < 8 && current != nil; depth++ {
+		if current.Pinyin != "" {
+			segs = append([]string{current.Pinyin}, segs...)
+		}
+		if current.ParentId == 0 {
+			break
+		}
+		current = index.byId[current.ParentId]
+	}
+	return segs
+}
+
+// UniqueRegionToken 返回该区域在全局唯一的最短拼音后缀。
+func (w *Website) UniqueRegionToken(region *model.GeoRegion) string {
+	if region == nil {
+		return ""
+	}
+	index := w.regionIndex()
+	if index == nil {
+		return region.Pinyin
+	}
+	return uniqueRegionToken(index, region)
+}
+
+// uniqueRegionToken 是 UniqueRegionToken 的纯函数实现（给定索引即可算）。
+//
+// 背景：全国有 297 处同拼音区域（朝阳区在北京、长春、辽宁…），
+// 直接用短拼音生成子域名会撞车。规则：从短到长取第一个「全局唯一」的后缀：
+//
+//	思明区 → siming（全国唯一）
+//	朝阳区 → beijing-zhaoyang（zhaoyang 有 5 处，再带上父级就唯一了）
+//
+// 极少数区域整条拼音路径都一样（云安区/郁南县、临夏市/临夏县、
+// 和田市/和田县、伊宁市/伊宁县），再往上加前缀也区分不开，
+// 这时用行政区划代码的区分性后缀收尾：yunfu-yunan-03 / yunfu-yunan-22。
+func uniqueRegionToken(index *geoRegionIndex, region *model.GeoRegion) string {
+	if region == nil {
+		return ""
+	}
+	segs := index.pinyinPath(region)
+	if len(segs) == 0 {
+		if region.Pinyin != "" {
+			return region.Pinyin
+		}
+		return ""
+	}
+	for i := len(segs) - 1; i >= 0; i-- {
+		cand := strings.Join(segs[i:], "-")
+		if index.pinyinSuffixCount[cand] <= 1 {
+			return cand
+		}
+	}
+	// 整条路径都不唯一：靠行政区划代码消歧
+	full := strings.Join(segs, "-")
+	members := index.suffixMembers[full]
+	if len(members) <= 1 {
+		return full
+	}
+	return full + "-" + regionCodeDiscriminator(index, region, members)
+}
+
+// regionCodeDiscriminator 用行政区划代码的尾部片段把同拼音区域区分开。
+//
+// 取「能区分开这一组的最短代码后缀」，且至少 2 位（1 位太容易撞）；
+// 极端情况（省级 140000 与 610000）会退到完整 6 位代码。
+func regionCodeDiscriminator(index *geoRegionIndex, region *model.GeoRegion, members []uint) string {
+	codes := make([]string, 0, len(members))
+	for _, id := range members {
+		if r := index.byId[id]; r != nil {
+			codes = append(codes, r.Code)
+		}
+	}
+	if len(codes) == 0 {
+		return ""
+	}
+	k := 1
+	for ; k <= 6; k++ {
+		seen := make(map[string]bool, len(codes))
+		dup := false
+		for _, code := range codes {
+			if len(code) < k {
+				dup = true
+				break
+			}
+			tail := code[len(code)-k:]
+			if seen[tail] {
+				dup = true
+				break
+			}
+			seen[tail] = true
+		}
+		if !dup {
+			break
+		}
+	}
+	if k < 2 {
+		k = 2
+	}
+	if len(region.Code) < k {
+		return region.Code
+	}
+	return region.Code[len(region.Code)-k:]
 }
 
 // SaveGeoRegion 保存区域（新建或更新），返回保存后的行。
