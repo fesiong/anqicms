@@ -463,6 +463,25 @@ func (w *Website) siteRelativePath(path string) string {
 	return path
 }
 
+// placeLlmsPathWithin 校验目标路径位于 base 根目录内（防路径穿越）。
+func placeLlmsPathWithin(base, target string) bool {
+	if base == "" || target == "" {
+		return false
+	}
+	cleanedBase := filepath.Clean(base)
+	cleanedTarget := filepath.Clean(target)
+	rel, err := filepath.Rel(cleanedBase, cleanedTarget)
+	if err != nil || filepath.IsAbs(rel) {
+		return false
+	}
+	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+// placeLlmsPathAllowed 判断路径是否落在允许落盘的两个根目录（PublicPath / CachePath）内。
+func (w *Website) placeLlmsPathAllowed(path string) bool {
+	return placeLlmsPathWithin(w.PublicPath, path) || placeLlmsPathWithin(w.CachePath, path)
+}
+
 // PlaceLlmsPath 返回分站 llms.txt 的落盘路径（R-502）。
 //
 // directory 模式：PublicPath/{url_token}/llms.txt
@@ -484,9 +503,17 @@ func (w *Website) PlaceLlmsPath(place *model.Place) string {
 		if host == "" {
 			return ""
 		}
-		return filepath.Join(w.cacheDirPath(false, host), "llms.txt")
+		path := filepath.Join(w.cacheDirPath(false, host), "llms.txt")
+		if !placeLlmsPathWithin(w.CachePath, path) {
+			return ""
+		}
+		return path
 	}
-	return filepath.Join(w.PublicPath, token, "llms.txt")
+	path := filepath.Join(w.PublicPath, token, "llms.txt")
+	if !placeLlmsPathWithin(w.PublicPath, path) {
+		return ""
+	}
+	return path
 }
 
 // placeLlmsCandidatePaths 列出该分站可能存在的 llms.txt 路径。
@@ -498,9 +525,16 @@ func (w *Website) placeLlmsCandidatePaths(place *model.Place) []string {
 	if token == "" {
 		return nil
 	}
-	paths := []string{filepath.Join(w.PublicPath, token, "llms.txt")}
+	publicPath := filepath.Join(w.PublicPath, token, "llms.txt")
+	paths := make([]string, 0, 2)
+	if placeLlmsPathWithin(w.PublicPath, publicPath) {
+		paths = append(paths, publicPath)
+	}
 	if host := w.placeSubdomainHost(place); host != "" {
-		paths = append(paths, filepath.Join(w.cacheDirPath(false, host), "llms.txt"))
+		cachePath := filepath.Join(w.cacheDirPath(false, host), "llms.txt")
+		if placeLlmsPathWithin(w.CachePath, cachePath) {
+			paths = append(paths, cachePath)
+		}
 	}
 	return paths
 }
@@ -588,7 +622,14 @@ func (w *Website) WritePlaceLlms(place *model.Place) error {
 		}
 		return errors.New("分站地址不合法，无法确定 llms.txt 落盘路径")
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+	if !w.placeLlmsPathAllowed(path) {
+		return errors.New("分站 llms.txt 落盘路径越界")
+	}
+	dir := filepath.Dir(path)
+	if !w.placeLlmsPathAllowed(dir) {
+		return errors.New("分站 llms.txt 目录越界")
+	}
+	if err := os.MkdirAll(dir, 0755); err != nil {
 		return err
 	}
 	if err := writeFileAtomic(path, []byte(content)); err != nil {
@@ -679,7 +720,7 @@ func (w *Website) RemovePlaceLlms(place *model.Place) error {
 	}
 	var firstErr error
 	for _, path := range w.placeLlmsCandidatePaths(place) {
-		if path == "" {
+		if path == "" || !w.placeLlmsPathAllowed(path) {
 			continue
 		}
 		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
@@ -692,8 +733,9 @@ func (w *Website) RemovePlaceLlms(place *model.Place) error {
 		// 顺手清掉空目录：分站删了却留一个空壳目录，public/ 下会越积越多。
 		// 只清 public 下的目录 —— 缓存目录里还有该 host 的 HTML 缓存，不能动。
 		// 目录里还有别的文件时 os.Remove 会失败，忽略即可（不是错误）。
-		if strings.HasPrefix(path, w.PublicPath) {
-			_ = os.Remove(filepath.Dir(path))
+		dir := filepath.Dir(path)
+		if placeLlmsPathWithin(w.PublicPath, dir) && filepath.Clean(dir) != filepath.Clean(w.PublicPath) {
+			_ = os.Remove(dir)
 		}
 	}
 	return firstErr

@@ -429,3 +429,94 @@ func firstLine(s string) string {
 	}
 	return s
 }
+
+// TestPlaceLlmsPathSafety 护栏：分站 llms.txt 的落盘/清理路径必须落在允许根目录内（防路径穿越）。
+func TestPlaceLlmsPathSafety(t *testing.T) {
+	env := newPlaceLlmsTestEnv(t)
+	w := env.w
+	oldPlace := w.PluginPlace
+	oldHost := w.Host
+	oldPublic := w.PublicPath
+	oldCache := w.CachePath
+	t.Cleanup(func() {
+		w.PluginPlace = oldPlace
+		w.Host = oldHost
+		w.PublicPath = oldPublic
+		w.CachePath = oldCache
+	})
+	if w.PluginPlace == nil {
+		w.PluginPlace = &config.PluginPlaceConfig{}
+	}
+	w.PluginPlace.UrlType = config.PlaceUrlTypeDirectory
+
+	if !placeLlmsPathWithin(w.PublicPath, filepath.Join(w.PublicPath, "tok", "llms.txt")) {
+		t.Fatal("PublicPath 内的 llms.txt 路径应通过包含性校验")
+	}
+	if placeLlmsPathWithin(w.PublicPath, filepath.Join(w.PublicPath, "..", "escape-llms", "llms.txt")) {
+		t.Fatal("上级目录路径应被包含性校验拒绝")
+	}
+	if placeLlmsPathWithin(w.PublicPath, "/etc/passwd") {
+		t.Fatal("目录外绝对路径应被包含性校验拒绝")
+	}
+	if placeLlmsPathWithin("", filepath.Join(w.PublicPath, "tok", "llms.txt")) {
+		t.Fatal("空根目录应被包含性校验拒绝")
+	}
+
+	// 脏 token 不得产生可落盘路径
+	bad := &model.Place{
+		UrlToken:    "../escape-llms",
+		Title:       "脏 token 分站",
+		Level:       1,
+		BizId:       1,
+		Status:      config.ContentStatusOK,
+		PublishedAt: time.Now().Unix(),
+	}
+	if got := w.PlaceLlmsPath(bad); got != "" {
+		t.Fatalf("脏 token 应返回空路径，实际 %q", got)
+	}
+	if got := w.placeLlmsCandidatePaths(bad); len(got) != 0 {
+		t.Fatalf("脏 token 不应产生候选路径：%v", got)
+	}
+	if err := w.WritePlaceLlms(bad); err == nil {
+		t.Fatal("脏 token 写 llms.txt 应失败")
+	}
+
+	// 清理时不得删除根目录外的同名目标
+	parent := t.TempDir() + string(filepath.Separator)
+	victim := filepath.Join(parent, "escape-llms", "llms.txt")
+	if err := os.MkdirAll(filepath.Dir(victim), 0755); err != nil {
+		t.Fatalf("准备越界目标失败：%v", err)
+	}
+	if err := os.WriteFile(victim, []byte("keep"), 0600); err != nil {
+		t.Fatalf("准备越界目标失败：%v", err)
+	}
+	w.PublicPath = filepath.Join(parent, "public") + string(filepath.Separator)
+	if err := os.MkdirAll(w.PublicPath, 0755); err != nil {
+		t.Fatalf("准备 PublicPath 失败：%v", err)
+	}
+	if err := w.RemovePlaceLlms(bad); err != nil {
+		t.Fatalf("清理脏 token 返回错误：%v", err)
+	}
+	if _, err := os.Stat(victim); err != nil {
+		t.Fatalf("根目录外文件被删除：%v", err)
+	}
+
+	// 子域名模式：脏 Host 也不得让落盘路径越出 CachePath
+	w.CachePath = filepath.Join(parent, "cache") + string(filepath.Separator)
+	w.Host = "../../escape-llms.example"
+	w.PluginPlace.UrlType = config.PlaceUrlTypeSubdomain
+	if p := w.PlaceLlmsPath(env.place); p != "" && !placeLlmsPathWithin(w.CachePath, p) {
+		t.Fatalf("子域名 llms.txt 路径越出 CachePath：%q", p)
+	}
+
+	// 正常分站两种模式的路径均落在允许根目录内
+	w.Host = oldHost
+	w.PublicPath = oldPublic
+	w.CachePath = oldCache
+	w.PluginPlace.UrlType = config.PlaceUrlTypeDirectory
+	for _, p := range w.placeLlmsCandidatePaths(env.place) {
+		if !w.placeLlmsPathAllowed(p) {
+			t.Fatalf("正常分站候选路径未落在允许根目录内：%q", p)
+		}
+	}
+}
