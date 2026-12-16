@@ -108,6 +108,8 @@ func (w *Website) SavePlace(req *request.PlaceRequest) (place *model.Place, err 
 	oldLevel := place.Level
 	oldUrlToken := place.UrlToken
 	oldRegionId := place.RegionId
+	oldTheme := place.Theme
+	oldTemplate := place.Template
 
 	library.Assign(&place.Title, req.Title, force)
 	library.Assign(&place.SeoTitle, req.SeoTitle, force)
@@ -154,6 +156,13 @@ func (w *Website) SavePlace(req *request.PlaceRequest) (place *model.Place, err 
 			place.Level = 0
 			place.ParentId = 0
 		}
+	}
+	// R-227：只改业务线（PATCH 未传 region_id）时，上级分站也必须按新业务线重算，
+	// 否则区县分站会继续挂在旧业务线的市级分站下（siblings 分组、枢纽父子链、
+	// llms 互链段都会串线）。
+	if req.RegionId == nil && req.BizId != nil && oldBizId != place.BizId && place.RegionId > 0 {
+		place.Level = w.placeLevelOfRegion(place.RegionId)
+		place.ParentId = w.findParentPlaceId(place.BizId, place.RegionId)
 	}
 	// Status 的 0 是合法值（停用）。原实现先给新建记录 Status=1，紧接着被
 	// `place.Status = req.Status`（未传时为 0）覆盖，于是新建的城市站在前台
@@ -336,9 +345,11 @@ func (w *Website) SavePlace(req *request.PlaceRequest) (place *model.Place, err 
 		Description: place.Description,
 		Content:     place.Content,
 	})
-	// R-227：改区域会改变分站的层级与上级分站（展示位置/互链），也推进内容版本。
-	regionChanged := !newPost && (oldRegionId != place.RegionId || oldLevel != place.Level || oldParentId != place.ParentId)
-	if contentChanged || regionChanged {
+	// R-227：改区域或改业务线都会改变分站的层级与上级分站（展示位置/互链），也推进内容版本。
+	regionChanged := !newPost && (oldRegionId != place.RegionId || oldLevel != place.Level || oldParentId != place.ParentId || oldBizId != place.BizId)
+	// 模板档位/模板变化改变页面渲染结果，同样推进版本，避免旧 ETag/旧 HTML 缓存继续命中。
+	templateChanged := !newPost && (oldTheme != place.Theme || oldTemplate != place.Template)
+	if contentChanged || regionChanged || templateChanged {
 		// R-940：冻结分站允许纠错修改，但返回确认级警告（不阻断），
 		// 且照常推进 ContentVersion 让 ETag / 缓存 / llms 实体同步刷新。
 		if contentChanged && place.FrozenAt > 0 {

@@ -162,16 +162,24 @@ func (w *Website) AllocatePlaceTitle(req *request.PlaceTitleAllocateRequest) (*m
 
 	var plan *model.AiArticlePlan
 	err = w.DB.Transaction(func(tx *gorm.DB) error {
+		now := time.Now().Unix()
 		if kwErr != nil {
 			keyword = &model.Keyword{Title: title, Status: 1}
 			if err := tx.Create(keyword).Error; err != nil {
-				return err
+				// 并发下另一请求先建了同名关键词（title 唯一索引），本次视为已被分配。
+				return errors.New("该标题已被分配")
 			}
 		}
-		now := time.Now().Unix()
-		if err := tx.Model(&model.Keyword{}).Where("`id` = ?", keyword.Id).
-			UpdateColumn("last_time", now).Error; err != nil {
-			return err
+		// 占用权用条件更新抢占（last_time=0 → now）：全站唯一性靠这一条 CAS 闭合，
+		// 而不是事务外的 Count 预检——两个请求可能同时通过预检。
+		res := tx.Model(&model.Keyword{}).
+			Where("`id` = ? AND `last_time` = 0", keyword.Id).
+			UpdateColumn("last_time", now)
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			return errors.New("该标题已被分配")
 		}
 		plan = &model.AiArticlePlan{
 			Type:    config.AiArticleTypeGenerate,

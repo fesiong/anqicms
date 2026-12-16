@@ -136,11 +136,21 @@ func (w *Website) SaveGeoBusiness(req *request.GeoBusinessRequest) (*model.GeoBu
 		if biz.DescTpl == "" {
 			biz.DescTpl = businessTplPresets.Desc
 		}
-		if biz.Status == 0 {
+		// 新建默认启用；但显式传 status=0（停用）必须落库，不能被默认值覆盖。
+		if req.Status == nil {
 			biz.Status = 1
 		}
 		if err := w.DB.Create(biz).Error; err != nil {
 			return nil, err
+		}
+		// status 列带 default:1，GORM 的 Create 会把零值字段交给数据库默认值填成 1；
+		// 显式传 0（停用）时补一次更新，把真正的 0 落库。
+		if req.Status != nil && *req.Status == 0 {
+			if err := w.DB.Model(&model.GeoBusiness{}).Where("`id` = ?", biz.Id).
+				UpdateColumn("status", 0).Error; err != nil {
+				return nil, err
+			}
+			biz.Status = 0
 		}
 		return biz, nil
 	}

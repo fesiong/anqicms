@@ -140,9 +140,19 @@ func (w *Website) ImportRegionSeeds() (int, error) {
 	return len(rows), nil
 }
 
+// geoRegionCacheKey 是区域行列表的缓存键。
+//
+// 缓存内容必须是可 JSON 往返的结构（[]*model.GeoRegion，字段全部导出）：
+// geoRegionIndex 里的 map 与小写字段在 FileCache（JSON 序列化）下会整体丢失，
+// 曾经导致 file 缓存站点每次调用都回源全表扫描。
+const geoRegionCacheKey = "geo_regions_rows"
+
 // DeleteCacheRegions 清掉区域索引缓存（写操作后必须调用）。
 func (w *Website) DeleteCacheRegions() {
-	w.Cache.Delete("geo_regions_index")
+	if w == nil || w.Cache == nil {
+		return
+	}
+	w.Cache.Delete(geoRegionCacheKey)
 }
 
 // regionIndex 返回区域索引，缺失或过期时重建。
@@ -150,9 +160,11 @@ func (w *Website) regionIndex() *geoRegionIndex {
 	if w.DB == nil {
 		return nil
 	}
-	var cached geoRegionIndex
-	if err := w.Cache.Get("geo_regions_index", &cached); err == nil && len(cached.byId) > 0 {
-		return &cached
+	if w.Cache != nil {
+		var cached []*model.GeoRegion
+		if err := w.Cache.Get(geoRegionCacheKey, &cached); err == nil && len(cached) > 0 {
+			return buildGeoRegionIndex(cached)
+		}
 	}
 	var regions []*model.GeoRegion
 	if err := w.DB.Model(&model.GeoRegion{}).Order("`id` asc").Find(&regions).Error; err != nil {
@@ -162,7 +174,9 @@ func (w *Website) regionIndex() *geoRegionIndex {
 	index := buildGeoRegionIndex(regions)
 	// 300 秒过期：后台改了区域名，最多 5 分钟后自愈；
 	// 写端点会主动 DeleteCacheRegions，正常情况下立即生效。
-	_ = w.Cache.Set("geo_regions_index", index, 300)
+	if w.Cache != nil {
+		_ = w.Cache.Set(geoRegionCacheKey, regions, 300)
+	}
 	return index
 }
 

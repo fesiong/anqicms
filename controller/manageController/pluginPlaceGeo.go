@@ -133,7 +133,7 @@ func PluginPlaceRegionDelete(ctx iris.Context) {
 // PluginPlaceBusinessList 查询业务线列表。
 //
 // 参数说明：
-//   - 查询参数 "status": 1=启用、2=停用、0=全部。
+//   - 查询参数 "status": 1=启用、0=停用、-1 或缺省=全部（与 GetGeoBusinesses 的过滤口径一致）。
 func PluginPlaceBusinessList(ctx iris.Context) {
 	currentSite := provider.CurrentSubSite(ctx)
 	status := ctx.URLParamIntDefault("status", -1)

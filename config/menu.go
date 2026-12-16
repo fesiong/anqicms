@@ -168,6 +168,12 @@ var DefaultMenuGroups = []*MenuGroup{
 				Backend:  "/plugin/place/batch",
 			},
 			{
+				Path:     "/archive/place/publish",
+				GroupKey: "archive",
+				Name:     "定量发布",
+				Backend:  "/plugin/place/publish-task",
+			},
+			{
 				Path:     "/archive/place",
 				GroupKey: "archive",
 				Name:     "城市分站管理",

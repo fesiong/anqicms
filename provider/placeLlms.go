@@ -669,8 +669,17 @@ func (w *Website) RefreshPlaceLlms(places ...*model.Place) {
 		ids = append(ids, id)
 	}
 	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	// 目标集合里可能混着已经删除的分站（例如批量删除时在删除前收集的兄弟站旧对象）。
+	// 只看结构体字段会把已删分站当成"仍已发布"重新写回 llms.txt，所以必须回库确认。
+	exists := w.existingPlaceIDSet(ids)
 	for _, id := range ids {
 		target := targets[id]
+		if exists != nil && !exists[id] {
+			if err := w.RemovePlaceLlms(target); err != nil {
+				slog.Error("清理已删除分站 llms.txt 失败", "place_id", target.Id, "error", err)
+			}
+			continue
+		}
 		if !w.placeLlmsEnabled(target) {
 			// 不再满足生成条件（例如被取消发布、被降级成手工分站）：
 			// 旧文件必须删掉，否则对外还挂着一份没人维护的索引文件。
@@ -683,6 +692,24 @@ func (w *Website) RefreshPlaceLlms(places ...*model.Place) {
 			slog.Error("重建分站 llms.txt 失败", "place_id", target.Id, "title", target.Title, "error", err)
 		}
 	}
+}
+
+// existingPlaceIDSet 返回 ids 中仍存在于数据库的分站 id 集合。
+//
+// DB 不可用（或查询失败）时返回 nil，表示调用方不做存在性过滤（fail open）。
+func (w *Website) existingPlaceIDSet(ids []uint) map[uint]bool {
+	if w == nil || w.DB == nil || len(ids) == 0 {
+		return nil
+	}
+	var found []uint
+	if err := w.DB.Model(&model.Place{}).Where("`id` IN ?", ids).Pluck("`id`", &found).Error; err != nil {
+		return nil
+	}
+	set := make(map[uint]bool, len(found))
+	for _, id := range found {
+		set[id] = true
+	}
+	return set
 }
 
 // BuildPlaceLlmsAsync 异步生成分站 llms.txt。

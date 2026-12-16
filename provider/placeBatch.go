@@ -191,6 +191,17 @@ func (w *Website) BatchDeletePlaces(req *request.PlaceBatchDeleteRequest) (*resp
 	// 版本推进与 HTML 缓存失效在 recalc 内部完成（R-625 ④）。
 	w.recalcPlaceSiblingsForBatch(toRecalc)
 	// 重建受影响的兄弟站 llms.txt：它们原来列着这些已删的分站。
+	// affected 是在删除前收集的，同批被删的兄弟/上级分站也在里面，
+	// 必须先剔除已不存在的分站，否则会把已删分站的 llms.txt 重新写回磁盘。
+	if exists := w.existingPlaceIDSet(placeIDsOf(affected)); exists != nil {
+		kept := affected[:0]
+		for _, item := range affected {
+			if item != nil && exists[item.Id] {
+				kept = append(kept, item)
+			}
+		}
+		affected = kept
+	}
 	w.RefreshPlaceLlms(affected...)
 	// 分站 sitemap 分片重建（R-602）：整批删完统一重建一次。
 	if err := w.RebuildPlaceSitemap(); err != nil {
@@ -502,6 +513,17 @@ func (w *Website) deletePlaceInSubSites(place *model.Place) {
 	}
 }
 
+// placeIDsOf 提取分站 id 列表（忽略 nil，供批量存在性过滤使用）。
+func placeIDsOf(places []*model.Place) []uint {
+	ids := make([]uint, 0, len(places))
+	for _, place := range places {
+		if place != nil && place.Id > 0 {
+			ids = append(ids, place.Id)
+		}
+	}
+	return ids
+}
+
 // acquirePlaceBatchLock 取站点级批量任务锁（R-318）。
 //
 // 第二个并发请求直接拒绝并回已有任务号，不排队 —— 排队会让用户以为
@@ -575,6 +597,8 @@ func (w *Website) executeBatchPlaces(plan *batchPlan, req *request.PlaceBatchGen
 			// 实际落库的上级分站才是准的（预览时市级分站还没建，parent_hint 是 0）
 			item.ParentHint = place.ParentId
 			item.Published = place.PublishedAt > 0
+			// R-317：开启多语言时，为每个子语言站点按同一 (region_id, biz_id) 各建一条。
+			w.createBatchPlaceInSubSites(place, item, theme, publish)
 			result.Created++
 			links = append(links, place.Link)
 			created = append(created, place)
@@ -620,6 +644,17 @@ func (w *Website) executeBatchPlaces(plan *batchPlan, req *request.PlaceBatchGen
 // 走 SavePlace（与后台手工保存同一条路径），字段全部显式给出：
 // 未传的字段保持零值（新建记录本来就是空的）。
 func (w *Website) createBatchPlace(item *response.PlaceBatchItem, theme string, publish bool) (*model.Place, error) {
+	req := batchPlaceRequest(item, theme, publish)
+	place, err := w.SavePlace(req)
+	if err != nil {
+		return nil, err
+	}
+	place.Link = w.GetUrl("place", place, 0)
+	return place, nil
+}
+
+// batchPlaceRequest 构造批量建站单个分站的保存请求（主站与子语言站点共用）。
+func batchPlaceRequest(item *response.PlaceBatchItem, theme string, publish bool) *request.PlaceRequest {
 	title := item.RegionName + item.BizName
 	status := uint(config.ContentStatusDraft)
 	if publish {
@@ -652,12 +687,32 @@ func (w *Website) createBatchPlace(item *response.PlaceBatchItem, theme string, 
 		now := time.Now().Unix()
 		req.PublishedAt = &now
 	}
-	place, err := w.SavePlace(req)
-	if err != nil {
-		return nil, err
+	return req
+}
+
+// createBatchPlaceInSubSites 为多语言子站同步建立同一 (region_id, biz_id) 的分站（R-317）。
+//
+// 与删除侧 deletePlaceInSubSites 对称：主站建成功后，在各已初始化的子语言站点
+// 以同一个主键（沿用 PlaceDetailForm 多语言同步的 id 对齐约定）与同一个 url_token 建一条。
+// 失败只记日志不中断主流程（与批量建站 R-315 单站失败不影响其它站的口径一致）。
+func (w *Website) createBatchPlaceInSubSites(place *model.Place, item *response.PlaceBatchItem, theme string, publish bool) {
+	if place == nil || w.MultiLanguage == nil || !w.MultiLanguage.Open {
+		return
 	}
-	place.Link = w.GetUrl("place", place, 0)
-	return place, nil
+	for _, sub := range w.MultiLanguage.SubSites {
+		if sub.Id == w.Id || sub.Id == 0 {
+			continue
+		}
+		subSite := GetWebsite(sub.Id)
+		if subSite == nil || !subSite.Initialed || subSite.DB == nil {
+			continue
+		}
+		subReq := batchPlaceRequest(item, theme, publish)
+		subReq.Id = place.Id
+		if _, err := subSite.SavePlace(subReq); err != nil {
+			log.Printf("批量建站：子语言站点 %d 同步建立分站失败（place_id=%d）：%v", sub.Id, place.Id, err)
+		}
+	}
 }
 
 // pushBatchPlaces 限速推送新建的分站链接（R-316：100 条/分钟）。

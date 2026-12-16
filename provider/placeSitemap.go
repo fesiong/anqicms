@@ -340,9 +340,9 @@ func (w *Website) removePlaceSitemapShards(keep int) error {
 		}
 		return err
 	}
-	sitemapType := placeSitemapSafeType(w)
-	pattern := regexp.MustCompile(`^` + regexp.QuoteMeta(placeSitemapFilePrefix) + `(\d+)\.` +
-		regexp.QuoteMeta(sitemapType) + `$`)
+	// 同时匹配 xml 与 txt：站点切换 sitemap 类型后，旧类型的 sitemap-place-N.<旧类型>
+	// 也必须被清掉，否则会长期滞留在 PublicPath 里。
+	pattern := regexp.MustCompile(`^` + regexp.QuoteMeta(placeSitemapFilePrefix) + `(\d+)\.(xml|txt)$`)
 	for _, entry := range entries {
 		if entry.IsDir() {
 			continue
@@ -417,8 +417,44 @@ func (w *Website) RebuildPlaceSitemap() error {
 		for _, shard := range shards {
 			indexFile.AddIndex(baseUrl + "/" + shard)
 		}
-		return indexFile.Save()
+		if err := indexFile.Save(); err != nil {
+			return err
+		}
+		// 切换 sitemap 类型（xml ↔ txt）后，另一种格式的 index 里还残留着
+		// 指向已删除旧分片的条目，一并摘掉。
+		w.stripPlaceEntriesFromOtherSitemapIndexes(sitemapType, baseUrl)
+		return nil
 	})
+}
+
+// stripPlaceEntriesFromOtherSitemapIndexes 清掉另一种格式 sitemap index 里残留的分站分片条目。
+func (w *Website) stripPlaceEntriesFromOtherSitemapIndexes(currentType, baseUrl string) {
+	for _, other := range []string{"xml", "txt"} {
+		if other == currentType {
+			continue
+		}
+		otherIndex := filepath.Join(w.PublicPath, fmt.Sprintf("sitemap.%s", other))
+		if _, err := os.Stat(otherIndex); err != nil {
+			continue
+		}
+		gen := NewSitemapIndexGenerator(w, other, otherIndex, baseUrl, true)
+		kept := make([]SitemapUrl, 0, len(gen.Sitemaps))
+		changed := false
+		for _, item := range gen.Sitemaps {
+			if strings.Contains(item.Loc, placeSitemapFilePrefix) {
+				changed = true
+				continue
+			}
+			kept = append(kept, item)
+		}
+		if !changed {
+			continue
+		}
+		gen.Sitemaps = kept
+		if err := gen.Save(); err != nil {
+			slog.Error("清理旧格式 sitemap index 中的分站条目失败", "file", otherIndex, "error", err)
+		}
+	}
 }
 
 // rebuildPlaceSitemapAsync 异步重建分站 sitemap 分片。

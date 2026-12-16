@@ -11,6 +11,7 @@ func TestPlaceStationMenuPathsRegistered(t *testing.T) {
 		"/archive/place/region":   "/plugin/place/region",
 		"/archive/place/business": "/plugin/place/business",
 		"/archive/place/batch":    "/plugin/place/batch",
+		"/archive/place/publish":  "/plugin/place/publish-task",
 	}
 	found := map[string]*Menu{}
 	var archiveMenus []*Menu
