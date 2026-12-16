@@ -9,7 +9,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"time"
 
 	"gorm.io/gorm"
 	"kandaoni.com/anqicms/config"
@@ -374,19 +373,48 @@ func (w *Website) SavePlace(req *request.PlaceRequest) (place *model.Place, err 
 		link := w.GetUrl("place", place, 0)
 		go func() {
 			w.PushArchives([]string{link})
-			if w.PluginSitemap.AutoBuild == 1 {
-				_ = w.AddonSitemap("category", link, time.Unix(place.UpdatedTime, 0).Format("2006-01-02"), place)
-			}
 		}()
 	}
 	place.GetThumb(w.PluginStorage.StorageUrl, w.GetDefaultThumb(int(place.Id)))
 	w.DeleteCachePlaces()
 	w.DeleteCacheIndex()
 
+	// 分站 sitemap 分片重建（R-601/R-602）。
+	//
+	// 分站集合变了（新建、停用、改 URL）就要重建分片：sitemap 里留着
+	// 一个已停用分站的地址，搜索引擎会反复去抓一个打不开的页面。
+	//
+	// 这里不走 AutoBuild 开关 —— AutoBuild 管的是"发布时增量追加一条"，
+	// 分站分片是整体重建，漏一次就是对外多一条死链。
+	//
+	// 批量建站由批量流程统一重建一次（request 的 SuppressSitemap），
+	// 否则几百个站会触发几百次全量重建。
+	if !req.SuppressSitemap {
+		w.rebuildPlaceSitemapAsync()
+	}
+
 	return
 }
 
 func (w *Website) DeletePlace(place *model.Place) (err error) {
+	if err = w.deletePlaceData(place); err != nil {
+		return
+	}
+	// 分站 sitemap 分片重建（R-602）。
+	//
+	// 删除后必须重建：sitemap 生成器没有逐条删除的能力，
+	// 留着旧条目就等于对外挂着一个已删分站的地址。
+	// 不走 AutoBuild 开关 —— 删除属于"必须清理"，不是"发布时增量更新"。
+	w.rebuildPlaceSitemapAsync()
+
+	return
+}
+
+// deletePlaceData 只删库与落盘文件，不触发分站 sitemap 重建。
+//
+// 批量删除时用它：批量流程统一重建一次，避免每个站都重建一遍
+// （几百个站就是几百次全量重建）。
+func (w *Website) deletePlaceData(place *model.Place) (err error) {
 	err = w.DB.Delete(place).Error
 	if err != nil {
 		return

@@ -166,7 +166,9 @@ func (w *Website) BatchDeletePlaces(req *request.PlaceBatchDeleteRequest) (*resp
 		// 先收集受影响的兄弟站：删完之后就算不出"谁的互链名单变了"。
 		// 批量删除时统一在循环外重建一次，避免每个站都重建一遍全体兄弟（O(n²)）。
 		affected = append(affected, w.PlaceSiblings(place)...)
-		if err := w.DeletePlace(place); err != nil {
+		// 这里只删库与落盘文件，不重建 sitemap 分片：
+		// 整批删完统一重建一次（下面），逐个重建就是几百次全量重建。
+		if err := w.deletePlaceData(place); err != nil {
 			result.Failed = append(result.Failed, &response.PlaceBatchFail{
 				RegionId: place.RegionId,
 				BizId:    place.BizId,
@@ -182,6 +184,10 @@ func (w *Website) BatchDeletePlaces(req *request.PlaceBatchDeleteRequest) (*resp
 	w.DeleteCacheIndex()
 	// 重建受影响的兄弟站 llms.txt：它们原来列着这些已删的分站。
 	w.RefreshPlaceLlms(affected...)
+	// 分站 sitemap 分片重建（R-602）：整批删完统一重建一次。
+	if err := w.RebuildPlaceSitemap(); err != nil {
+		log.Printf("批量删除分站后重建分站 sitemap 分片失败：%v", err)
+	}
 	log.Printf("批量删除分站完成：共 %d 个，成功 %d 个，失败 %d 个",
 		len(places), result.Deleted, len(result.Failed))
 	return result, nil
@@ -585,6 +591,11 @@ func (w *Website) executeBatchPlaces(plan *batchPlan, req *request.PlaceBatchGen
 	// 互链名单要在全部站建完之后才算得准（区县站的兄弟是同批建的其它区县），
 	// 所以这里统一在尾部生成，不在建站循环里逐个生成。
 	w.buildPlaceLlmsBatch(created)
+	// 分站 sitemap 分片重建（R-601/R-602）：整批建完统一重建一次。
+	// 单条保存时的重建已被 SuppressSitemap 抑制（逐个重建就是几百次全量重建）。
+	if err := w.RebuildPlaceSitemap(); err != nil {
+		log.Printf("批量建站后重建分站 sitemap 分片失败：%v", err)
+	}
 	// 只推送已发布的分站：草稿态的站还没对外，推给搜索引擎是噪声（R-316）。
 	if publish && len(links) > 0 {
 		w.pushBatchPlaces(links)
@@ -618,6 +629,8 @@ func (w *Website) createBatchPlace(item *response.PlaceBatchItem, theme string, 
 		Status:   &status,
 		// 批量建站由批量流程统一限速推送，这里抑制单条自动推送。
 		SuppressPush: true,
+		// 分站 sitemap 分片由批量流程统一重建一次（R-601/R-602）。
+		SuppressSitemap: true,
 	}
 	if theme != "" {
 		req.Theme = &theme

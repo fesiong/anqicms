@@ -192,7 +192,14 @@ func (w *Website) GetUrl(match string, data interface{}, page int, args ...inter
 			// 如果是subdomain，则拼接域名
 			if w.PluginPlace.UrlType == config.PlaceUrlTypeSubdomain {
 				//
-				topDomain := strings.SplitN(w.Host, ".", 2)[1]
+				// topDomain 的推导与 placeSubdomainHost（provider/placeLlms.go）保持一致。
+				// 原来的写法 strings.SplitN(w.Host, ".", 2)[1] 在 host 里没有点时
+				// （localhost、站点还没绑 host 的初始化期）会下标越界 —— 一次请求
+				// 把整个进程带崩。
+				topDomain := w.Host
+				if parts := strings.SplitN(w.Host, ".", 2); len(parts) == 2 {
+					topDomain = parts[1]
+				}
 				if strings.Count(w.Host, ".") == 1 {
 					topDomain = w.Host
 				}

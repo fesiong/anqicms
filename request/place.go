@@ -46,6 +46,16 @@ type PlaceRequest struct {
 	// 而且几百个 goroutine 同时推会打乱推送顺序。
 	SuppressPush bool `json:"suppress_push" ast:"-"`
 
+	// SuppressSitemap 供批量建站内部使用：抑制单条保存时的分站 sitemap 重建，
+	// 由批量流程在全部建完之后统一重建一次。
+	//
+	// 每次重建都会把所有已发布分站连同它们绑定的文章重新算一遍并写盘；
+	// 一次批量建几百个站，逐个重建就是几百次全量重建。
+	//
+	// json:"-"：这是内部开关，不接受外部传入（外部传了也没意义，
+	// 反而会让人以为"批量建站不更新 sitemap"）。
+	SuppressSitemap bool `json:"-" ast:"-"`
+
 	UpdateAll bool `json:"update_all" ast:"-"`
 	// Partial 走 PATCH 语义：只覆盖显式传入的字段，未传的一律保持原值。
 	// 与 UpdateAll 互为反向开关，且优先——控制器用 req.UpdateAll = !req.Partial 归一。

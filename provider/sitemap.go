@@ -72,6 +72,19 @@ func (w *Website) DeleteSitemap(sitemapType string) {
 
 var sitemapGenerationLocks sync.Map
 
+// withSitemapLock 串行化对某个 sitemap 文件的写入。
+//
+// 用于「读 → 改 → 写回」的路径（分站分片重建就是这种）：
+// 两个并发请求各读一次旧 index、各改各的，后写的会把先写的改动覆盖掉
+// —— index 里少一条分站条目，对外就是少一个可被抓到的地址。
+func withSitemapLock(path string, fn func() error) error {
+	value, _ := sitemapGenerationLocks.LoadOrStore(filepath.Clean(path), &sync.Mutex{})
+	mu := value.(*sync.Mutex)
+	mu.Lock()
+	defer mu.Unlock()
+	return fn()
+}
+
 func ensureSitemapFile(path string, build func() error) error {
 	value, _ := sitemapGenerationLocks.LoadOrStore(filepath.Clean(path), &sync.Mutex{})
 	mu := value.(*sync.Mutex)
@@ -103,16 +116,27 @@ func (w *Website) EnsureSitemap() error {
 	return ensureSitemapFile(path, w.BuildSitemap)
 }
 
+// sitemapBaseUrl 取 sitemap 用的站点根地址。
+//
+// FrontUrl 优先：正式域名与后台配置的域名不一致时，sitemap 里必须是正式域名。
+func (w *Website) sitemapBaseUrl() string {
+	if w == nil || w.System == nil {
+		return ""
+	}
+	baseUrl := w.System.BaseUrl
+	if w.System.FrontUrl != "" {
+		baseUrl = w.System.FrontUrl
+	}
+	return baseUrl
+}
+
 // BuildSitemap 手动生成sitemap
 func (w *Website) BuildSitemap() error {
 	//每一个sitemap包含50000条记录
 	//当所有数量少于50000的时候，生成到sitemap.txt文件中
 	//如果所有数量多于50000，则按种类生成。
 	//sitemap将包含首页、分类首页、文章页、产品页
-	baseUrl := w.System.BaseUrl
-	if w.System.FrontUrl != "" {
-		baseUrl = w.System.FrontUrl
-	}
+	baseUrl := w.sitemapBaseUrl()
 	multiLang := false
 	var multiLangSiteType string
 	var multiLangSites []config.MultiLangSite
@@ -122,7 +146,10 @@ func (w *Website) BuildSitemap() error {
 			mainId = w.Id
 		}
 		mainSite := GetWebsite(mainId)
-		if mainSite.MultiLanguage.Open == true {
+		// mainSite 可能是 nil：站点从注册表里被移除后（多语言子站删除、
+		// 站点重载的间隙）就会取不到。原来这里直接解引用，
+		// 一条 sitemap 请求能把整个进程带崩。
+		if mainSite != nil && mainSite.MultiLanguage.Open == true {
 			multiLang = true
 			multiLangSiteType = mainSite.MultiLanguage.SiteType
 			multiLangSites = w.GetMultiLangSites(mainId, false)
@@ -142,6 +169,27 @@ func (w *Website) BuildSitemap() error {
 	if len(w.PluginSitemap.ExcludeModuleIds) > 0 {
 		categoryBuilder = categoryBuilder.Where("module_id not in (?)", w.PluginSitemap.ExcludeModuleIds)
 		archiveBuilder = archiveBuilder.Where("module_id not in (?)", w.PluginSitemap.ExcludeModuleIds)
+	}
+
+	// 分站分片（R-601）：本次要收录的分站。
+	//
+	// 只有 directory 模式产出；subdomain 模式下分站 URL 在别的 host 上，
+	// 收进主域 sitemap 就是跨 host 违规（R-604）。
+	placePlaces, err := w.placeSitemapPlacesForBuild()
+	if err != nil {
+		return err
+	}
+	if placeIds := placeSitemapIds(placePlaces); len(placeIds) > 0 && w.archivePlaceColumnReady() {
+		// 绑定到这些分站的文章改由分站分片收录。
+		//
+		// 同一篇文章在两个分片里各出现一次，等于告诉搜索引擎"这两个地址是同一篇"，
+		// canonical 被稀释；而且分站分片里的地址才是它对外的 canonical
+		// （GetUrl 对绑定分站的文章会挂分站前缀）。
+		//
+		// 固定链接（fixed_link）的文章除外：它的 canonical 是那个固定地址，
+		// 不在分站分片里，留在文章分片才对。
+		archiveBuilder = archiveBuilder.Where(
+			"(`place_id` NOT IN (?) OR (`fixed_link` IS NOT NULL AND `fixed_link` != ''))", placeIds)
 	}
 
 	//index 和 category 存放在同一个文件，文章单独一个文件
@@ -350,7 +398,26 @@ func (w *Website) BuildSitemap() error {
 	if err := categoryFile.Save(); err != nil {
 		return err
 	}
-	if err := indexFile.Save(); err != nil {
+	// 写分站分片并挂进 index（R-601）。
+	//
+	// 放在 index 保存之前：index 是最后落盘的那一份，
+	// 分片先写完再挂条目，避免出现"index 指向一个还没写的文件"。
+	//
+	// 连同 index 的落盘一起进锁：分站重建是"读 index → 改 → 写回"，
+	// 与全量生成并发时会互相覆盖（一个写全量、一个改增量）。
+	// 锁键与 ensureSitemapFile 用的不是同一个（那边锁的是 sitemap.{type} 本身），
+	// 否则 EnsureSitemap → BuildSitemap 会自己锁自己。
+	indexPath := fmt.Sprintf("%ssitemap.%s", w.PublicPath, w.PluginSitemap.Type)
+	if err := withSitemapLock(indexPath+".index", func() error {
+		placeShards, err := w.buildPlaceSitemapShards(placePlaces)
+		if err != nil {
+			return err
+		}
+		for _, shard := range placeShards {
+			indexFile.AddIndex(fmt.Sprintf("%s/%s", baseUrl, shard))
+		}
+		return indexFile.Save()
+	}); err != nil {
 		return err
 	}
 	return w.UpdateSitemapTime()
@@ -367,7 +434,8 @@ func (w *Website) AddonSitemap(itemType string, link string, lastmod string, dat
 			mainId = w.Id
 		}
 		mainSite := GetWebsite(mainId)
-		if mainSite.MultiLanguage.Open == true {
+		// 同 BuildSitemap：取不到主站时不能解引用（见那里的说明）。
+		if mainSite != nil && mainSite.MultiLanguage.Open == true {
 			multiLang = true
 			multiLangSiteType = mainSite.MultiLanguage.SiteType
 			multiLangSites = w.GetMultiLangSites(mainId, false)
@@ -379,6 +447,19 @@ func (w *Website) AddonSitemap(itemType string, link string, lastmod string, dat
 	}
 	//index 和 category 存放在同一个文件，文章单独一个文件
 	if itemType == "category" {
+		// category 分片只收栏目（R-601）。
+		//
+		// 过去 SavePlace 会调 AddonSitemap("category", 分站链接, ..., place)，
+		// 把分站 URL 塞进栏目分片 —— 栏目分片的语义被挪用，
+		// 分站 URL 与分站分片重复。现在分站走独立的分站分片，
+		// 这里加一道类型校验：传进来的不是栏目就直接拒绝，
+		// 免得以后又有人拿"category"这个槽位塞别的东西。
+		// 校验放在建生成器之前：早退时不该把栏目分片重写一遍。
+		if data != nil {
+			if _, ok := data.(*model.Category); !ok {
+				return fmt.Errorf("category 分片只接受栏目数据，收到 %T", data)
+			}
+		}
 		categoryPath := fmt.Sprintf("%ssitemap-category.%s", w.PublicPath, w.PluginSitemap.Type)
 		_, err := os.Stat(categoryPath)
 		if err != nil {
