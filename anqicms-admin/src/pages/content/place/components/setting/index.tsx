@@ -3,8 +3,10 @@ import {
   ActionType,
   ModalForm,
   ProColumns,
+  ProFormDigit,
   ProFormInstance,
   ProFormRadio,
+  ProFormSwitch,
   ProFormText,
   ProFormTextArea,
   ProTable,
@@ -12,6 +14,7 @@ import {
 import { FormattedMessage, useIntl } from '@umijs/max';
 import { Button, Modal, Space, message } from 'antd';
 import React, { useEffect, useRef, useState } from 'react';
+import { mergePlaceSettingPayload } from '../../utils';
 
 export type PlaceSettingProps = {
   onCancel: (flag?: boolean) => void;
@@ -32,7 +35,11 @@ const PlaceSetting: React.FC<PlaceSettingProps> = (props) => {
 
   const getSetting = async () => {
     const res = await getPlaceSetting({});
-    let setting = res.data || { fields: [] };
+    let setting = {
+      fields: [],
+      subsite_json_ld: true,
+      ...(res.data || {}),
+    };
 
     formRef.current?.setFieldsValue(setting);
     setSetting(setting);
@@ -97,10 +104,8 @@ const PlaceSetting: React.FC<PlaceSettingProps> = (props) => {
       0,
     );
 
-    let postData = {
-      ...setting,
-      ...values,
-    };
+    const formValues = formRef.current?.getFieldsValue(true) || {};
+    let postData = mergePlaceSettingPayload(setting, formValues, values);
 
     savePlaceSetting(postData)
       .then((res) => {
@@ -282,6 +287,64 @@ const PlaceSetting: React.FC<PlaceSettingProps> = (props) => {
               ]}
               extra={intl.formatMessage({
                 id: 'content.place.setting.content-type.description',
+              })}
+            />
+            <ProFormText
+              name="batch_theme"
+              label={intl.formatMessage({
+                id: 'content.place.setting.batch-theme',
+              })}
+              extra={intl.formatMessage({
+                id: 'content.place.setting.batch-theme.extra',
+              })}
+            />
+            <ProFormSwitch
+              name="subsite_json_ld"
+              label={intl.formatMessage({
+                id: 'content.place.setting.subsite-json-ld',
+              })}
+              extra={intl.formatMessage({
+                id: 'content.place.setting.subsite-json-ld.extra',
+              })}
+            />
+            <ProFormSwitch
+              name="subsite_llms"
+              label={intl.formatMessage({
+                id: 'content.place.setting.subsite-llms',
+              })}
+              extra={intl.formatMessage({
+                id: 'content.place.setting.subsite-llms.extra',
+              })}
+            />
+            <ProFormSwitch
+              name="area_sites_page"
+              label={intl.formatMessage({
+                id: 'content.place.setting.area-sites-page',
+              })}
+              extra={intl.formatMessage({
+                id: 'content.place.setting.area-sites-page.extra',
+              })}
+            />
+            <ProFormDigit
+              name="expiry_noindex"
+              min={0}
+              fieldProps={{ precision: 0 }}
+              label={intl.formatMessage({
+                id: 'content.place.setting.expiry-noindex',
+              })}
+              extra={intl.formatMessage({
+                id: 'content.place.setting.expiry-noindex.extra',
+              })}
+            />
+            <ProFormDigit
+              name="expiry_gone"
+              min={0}
+              fieldProps={{ precision: 0 }}
+              label={intl.formatMessage({
+                id: 'content.place.setting.expiry-gone',
+              })}
+              extra={intl.formatMessage({
+                id: 'content.place.setting.expiry-gone.extra',
               })}
             />
             <ProTable<any>

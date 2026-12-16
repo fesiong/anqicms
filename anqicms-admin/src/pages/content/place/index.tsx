@@ -1,7 +1,11 @@
 import NewContainer from '@/components/NewContainer';
 import { useVipModal } from '@/components/vipModal';
-import { deleteCategory } from '@/services';
-import { getPlaces, getPlaceSetting } from '@/services/place';
+import {
+  deletePlace,
+  getGeoBusinessList,
+  getPlaces,
+  getPlaceSetting,
+} from '@/services/place';
 import {
   ActionType,
   ProColumns,
@@ -9,9 +13,10 @@ import {
   ProTable,
 } from '@ant-design/pro-components';
 import { FormattedMessage, history, useIntl } from '@umijs/max';
-import { Button, Empty, message, Modal, Space } from 'antd';
-import React, { useEffect, useRef, useState } from 'react';
+import { Button, Empty, message, Modal, Space, Tag } from 'antd';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import MultiPlaceAdd from './components/multi';
+import RegionSearchSelect from './components/regionSearchSelect';
 import PlaceSetting from './components/setting';
 import './index.less';
 
@@ -29,12 +34,58 @@ const PlaceList: React.FC = () => {
   const [multiVisible, setMultiVisible] = useState<boolean>(false);
   const [newKey, setNewKey] = useState<string>('');
   const [isSubSite, setIsSubSite] = useState<boolean>(false);
+  const [businesses, setBusinesses] = useState<any[]>([]);
   const intl = useIntl();
 
   const getSetting = async () => {
     const res = await getPlaceSetting({});
     let setting = res.data || { fields: [] };
     setSetting(setting);
+  };
+
+  const loadBusinesses = async () => {
+    const res = await getGeoBusinessList({ status: -1 });
+    if (res.code === 0) {
+      setBusinesses(res.data || []);
+    }
+  };
+
+  const businessOptions = useMemo(
+    () =>
+      businesses.map((item: any) => ({
+        label: `${item.name} (${item.pinyin_code})`,
+        value: item.id,
+      })),
+    [businesses],
+  );
+
+  const businessName = (record: any) => {
+    if (record.biz_name) {
+      return record.biz_name;
+    }
+    if (!record.biz_id) {
+      return '-';
+    }
+    const found = businesses.find((item: any) => item.id === record.biz_id);
+    return found ? found.name : `#${record.biz_id}`;
+  };
+
+  const regionName = (record: any) => {
+    if (record.region_path) {
+      return record.region_path;
+    }
+    if (record.region_name) {
+      return record.region_name;
+    }
+    if (!record.region_id) {
+      return '-';
+    }
+    return `#${record.region_id}`;
+  };
+
+  const levelLabel = (level: number) => {
+    const safe = level === 1 || level === 2 ? level : 0;
+    return intl.formatMessage({ id: `content.place.level.${safe}` });
   };
 
   const onTabChange = (key: string, isSubSite: boolean) => {
@@ -45,6 +96,7 @@ const PlaceList: React.FC = () => {
 
   useEffect(() => {
     getSetting();
+    loadBusinesses();
   }, []);
 
   const beforeSearch = (searchParams: any) => {
@@ -74,18 +126,24 @@ const PlaceList: React.FC = () => {
         if (!selectedRowKeys) return true;
         try {
           for (let item of selectedRowKeys) {
-            await deleteCategory({
+            const res = await deletePlace({
               id: item,
             });
+            if (res.code !== 0) {
+              throw new Error(res.msg);
+            }
           }
           hide();
           message.success(intl.formatMessage({ id: 'content.delete.success' }));
           setSelectedRowKeys([]);
           actionRef.current?.reloadAndRest?.();
           return true;
-        } catch (error) {
+        } catch (error: any) {
           hide();
-          message.error(intl.formatMessage({ id: 'content.delete.failure' }));
+          message.error(
+            error?.message ||
+              intl.formatMessage({ id: 'content.delete.failure' }),
+          );
           return true;
         }
       },
@@ -130,6 +188,75 @@ const PlaceList: React.FC = () => {
       title: intl.formatMessage({ id: 'content.sort.name' }),
       dataIndex: 'sort',
       hideInSearch: true,
+    },
+    {
+      title: intl.formatMessage({ id: 'content.place.biz' }),
+      dataIndex: 'biz_id',
+      valueType: 'select',
+      fieldProps: {
+        options: businessOptions,
+        showSearch: true,
+        allowClear: true,
+        optionFilterProp: 'label',
+      },
+      render: (_, record) => businessName(record),
+    },
+    {
+      title: intl.formatMessage({ id: 'content.place.region' }),
+      dataIndex: 'region_id',
+      renderFormItem: () => (
+        <RegionSearchSelect
+          status={0}
+          placeholder={intl.formatMessage({
+            id: 'content.place.region.keyword.placeholder',
+          })}
+        />
+      ),
+      render: (_, record) => regionName(record),
+    },
+    {
+      title: intl.formatMessage({ id: 'content.place.level' }),
+      dataIndex: 'level',
+      valueEnum: {
+        0: { text: intl.formatMessage({ id: 'content.place.level.0' }) },
+        1: { text: intl.formatMessage({ id: 'content.place.level.1' }) },
+        2: { text: intl.formatMessage({ id: 'content.place.level.2' }) },
+      },
+      render: (_, record) => (
+        <Tag>{levelLabel(Number(record.level || 0))}</Tag>
+      ),
+    },
+    {
+      title: intl.formatMessage({ id: 'content.place.publish-status' }),
+      dataIndex: 'published',
+      valueEnum: {
+        1: {
+          text: intl.formatMessage({ id: 'content.place.publish-status.1' }),
+          status: 'Success',
+        },
+        0: {
+          text: intl.formatMessage({ id: 'content.place.publish-status.0' }),
+          status: 'Default',
+        },
+      },
+      render: (_, record) => (
+        <Space size={4}>
+          {Number(record.published_at || 0) > 0 ? (
+            <Tag color="green">
+              {intl.formatMessage({ id: 'content.place.publish-status.1' })}
+            </Tag>
+          ) : (
+            <Tag>
+              {intl.formatMessage({ id: 'content.place.publish-status.0' })}
+            </Tag>
+          )}
+          {Number(record.frozen_at || 0) > 0 && (
+            <Tag color="orange">
+              {intl.formatMessage({ id: 'content.place.frozen' })}
+            </Tag>
+          )}
+        </Space>
+      ),
     },
     {
       title: intl.formatMessage({ id: 'content.place.title' }),
@@ -246,6 +373,33 @@ const PlaceList: React.FC = () => {
             }}
           >
             <FormattedMessage id="content.place.setting" />
+          </Button>,
+          <Button
+            type="default"
+            key="region"
+            onClick={() => {
+              history.push('/archive/place/region');
+            }}
+          >
+            {intl.formatMessage({ id: 'content.place.region.title' })}
+          </Button>,
+          <Button
+            type="default"
+            key="business"
+            onClick={() => {
+              history.push('/archive/place/business');
+            }}
+          >
+            {intl.formatMessage({ id: 'content.place.business.title' })}
+          </Button>,
+          <Button
+            type="default"
+            key="batch"
+            onClick={() => {
+              history.push('/archive/place/batch');
+            }}
+          >
+            {intl.formatMessage({ id: 'content.place.batch.title' })}
           </Button>,
           !isSubSite && (
             <Button

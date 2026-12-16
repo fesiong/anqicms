@@ -508,6 +508,8 @@ type PluginPlaceConfig struct {
 	UrlType     string        `json:"url_type"`     // URL形式，subdomain|directory,默认：directory
 	ContentType string        `json:"content_type"` // 默认=内容需要绑定分站，full=全站复用
 	Fields      []CustomField `json:"fields"`       // 城市站自定义字段
+	// BatchTheme 是批量建站向导默认填入的模板档位（R-430）。
+	BatchTheme string `json:"batch_theme"`
 	// AreaSitesPage 是否在枢纽页（/cities）渲染互链区块（R-430 默认 false）。
 	// 关闭时 /cities 仍返回 200，但不输出互链区块（R-703）。
 	AreaSitesPage bool `json:"area_sites_page"`

@@ -172,4 +172,7 @@ export default {
   'menu.customer.group': 'Customer Groups',
   'menu.customer.guestbook': 'Customer Messages',
   'menu.customer.wishlist': 'Wishlist',
+  'menu.archive.placeRegion': 'Region library',
+  'menu.archive.placeBusiness': 'Business lines',
+  'menu.archive.placeBatch': 'Batch builder',
 };

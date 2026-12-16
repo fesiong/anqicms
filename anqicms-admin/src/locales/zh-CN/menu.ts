@@ -179,4 +179,7 @@ export default {
   'menu.customer.group': '顾客分组',
   'menu.customer.guestbook': '顾客留言',
   'menu.customer.wishlist': '愿望清单',
+  'menu.archive.placeRegion': '区域库管理',
+  'menu.archive.placeBusiness': '业务线管理',
+  'menu.archive.placeBatch': '批量建站',
 };

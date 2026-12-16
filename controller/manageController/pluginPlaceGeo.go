@@ -1,6 +1,8 @@
 package manageController
 
 import (
+	"strconv"
+
 	"github.com/kataras/iris/v12"
 	"kandaoni.com/anqicms/config"
 	"kandaoni.com/anqicms/model"
@@ -14,21 +16,27 @@ import (
 //   - 查询参数 "parent_id": 按父级区域 ID 查询，0 表示查顶级（省级）。
 //   - 查询参数 "keyword": 按区域名模糊搜索（跨级搜索）。
 //   - 查询参数 "level": 按层级过滤，1=省、2=市、3=区县，0=不限。
-//   - 查询参数 "status": 1=启用、2=停用、0=不限。
+//   - 查询参数 "status": 1=启用、2=停用、0=不限；缺省只列启用。
 func PluginPlaceRegionList(ctx iris.Context) {
 	currentSite := provider.CurrentSubSite(ctx)
 	parentId := uint(ctx.URLParamIntDefault("parent_id", 0))
 	keyword := ctx.URLParam("keyword")
 	level := uint(ctx.URLParamIntDefault("level", 0))
-	status := uint(ctx.URLParamIntDefault("status", 0))
+	status := uint(1)
+	if raw := ctx.URLParam("status"); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n >= 0 {
+			status = uint(n)
+		}
+	}
 
 	var regions []*model.GeoRegion
 	if keyword != "" {
 		regions = currentSite.SearchRegions(keyword, level, status)
 	} else {
-		regions = currentSite.GetRegionChildren(parentId)
+		// 管理端需要看到停用行（status=0 不限 / status=2 只看停用），
+		// 不能用只返回启用项的 GetRegionChildren。
+		regions = currentSite.ListRegionChildren(parentId, status)
 	}
-	// GetRegionChildren 只回启用项；显式要停用项时才不过滤。
 	list := make([]*model.GeoRegion, 0, len(regions))
 	for _, r := range regions {
 		if level > 0 && r.Level != level {
@@ -36,12 +44,6 @@ func PluginPlaceRegionList(ctx iris.Context) {
 		}
 		if status > 0 && r.Status != status {
 			continue
-		}
-		if r.Status != 1 && status == 0 {
-			// 默认视图只给启用项（停用项要在管理列表里显式要）
-			if keyword == "" {
-				continue
-			}
 		}
 		list = append(list, r)
 	}

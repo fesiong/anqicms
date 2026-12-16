@@ -144,6 +144,29 @@ var DefaultMenuGroups = []*MenuGroup{
 				Name:     "图片资源管理",
 				Backend:  "/attachment",
 			},
+			// 分站站群子页面：Path 同时是管理员分组权限 KEY。
+			// Backend 必须比通用 /plugin/place 更具体且排在它前面，
+			// 否则 AdminMenuPathForURI 按前缀先命中 /archive/place，
+			// 新页面就永远拿不到独立的权限项（既有分组的 /archive/place
+			// 权限仍按前缀覆盖这些子路径）。
+			{
+				Path:     "/archive/place/region",
+				GroupKey: "archive",
+				Name:     "区域库管理",
+				Backend:  "/plugin/place/region",
+			},
+			{
+				Path:     "/archive/place/business",
+				GroupKey: "archive",
+				Name:     "业务线管理",
+				Backend:  "/plugin/place/business",
+			},
+			{
+				Path:     "/archive/place/batch",
+				GroupKey: "archive",
+				Name:     "批量建站",
+				Backend:  "/plugin/place/batch",
+			},
 			{
 				Path:     "/archive/place",
 				GroupKey: "archive",

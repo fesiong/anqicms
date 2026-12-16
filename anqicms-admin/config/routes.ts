@@ -346,6 +346,21 @@ export default [
         component: '@/pages/content/place/index',
       },
       {
+        path: '/archive/place/region',
+        name: 'placeRegion',
+        component: '@/pages/content/place/region',
+      },
+      {
+        path: '/archive/place/business',
+        name: 'placeBusiness',
+        component: '@/pages/content/place/business',
+      },
+      {
+        path: '/archive/place/batch',
+        name: 'placeBatch',
+        component: '@/pages/content/place/batch',
+      },
+      {
         hideInMenu: true,
         path: '/archive/place/detail',
         component: '@/pages/content/place/detail',

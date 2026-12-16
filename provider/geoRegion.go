@@ -215,6 +215,14 @@ func (w *Website) GetRegionById(id uint) *model.GeoRegion {
 
 // GetRegionChildren 取直接下级（只返回启用的，按 sort、id 排序）。
 func (w *Website) GetRegionChildren(parentId uint) []*model.GeoRegion {
+	return w.ListRegionChildren(parentId, 1)
+}
+
+// ListRegionChildren 取直接下级，status=0 时不过滤（含停用行）。
+//
+// 管理端区域库需要展示并重新启用已停用的行，因此单独给一个可指定状态的入口；
+// 前台/建站流程仍走 GetRegionChildren（只认启用项）。
+func (w *Website) ListRegionChildren(parentId uint, status uint) []*model.GeoRegion {
 	index := w.regionIndex()
 	if index == nil {
 		return nil
@@ -223,11 +231,20 @@ func (w *Website) GetRegionChildren(parentId uint) []*model.GeoRegion {
 	regions := make([]*model.GeoRegion, 0, len(ids))
 	for _, id := range ids {
 		r := index.byId[id]
-		if r == nil || r.Status != 1 {
+		if r == nil {
+			continue
+		}
+		if status > 0 && r.Status != status {
 			continue
 		}
 		regions = append(regions, r)
 	}
+	sort.SliceStable(regions, func(i, j int) bool {
+		if regions[i].Sort != regions[j].Sort {
+			return regions[i].Sort < regions[j].Sort
+		}
+		return regions[i].Id < regions[j].Id
+	})
 	return regions
 }
 
@@ -391,8 +408,18 @@ func (w *Website) SaveGeoRegion(req *request.GeoRegionRequest) (*model.GeoRegion
 		}
 		region = found
 	} else {
-		if req.Id == 0 {
-			// 自定义区域 id 从 1000000 起，与种子 id 段隔开
+		// 自定义区域 id 从 1000000 起，按现有最大值递增，避免多次新建撞主键
+		var maxId struct {
+			MaxId uint
+		}
+		if err := w.DB.Model(&model.GeoRegion{}).
+			Where("`id` >= ?", 1000000).
+			Select("COALESCE(MAX(`id`), 999999) AS max_id").
+			Scan(&maxId).Error; err != nil {
+			return nil, err
+		}
+		region.Id = maxId.MaxId + 1
+		if region.Id < 1000000 {
 			region.Id = 1000000
 		}
 	}

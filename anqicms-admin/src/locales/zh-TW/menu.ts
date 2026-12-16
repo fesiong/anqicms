@@ -172,4 +172,7 @@ export default {
   'menu.customer.group': '顧客分組',
   'menu.customer.guestbook': '顧客留言',
   'menu.customer.wishlist': '願望清單',
+  'menu.archive.placeRegion': '區域庫管理',
+  'menu.archive.placeBusiness': '業務線管理',
+  'menu.archive.placeBatch': '批次建站',
 };

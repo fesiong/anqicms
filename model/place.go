@@ -55,6 +55,10 @@ type Place struct {
 	// Warnings 是本次保存产生的确认级警告（R-940：冻结分站改 TDK/正文），
 	// 仅随响应返回，不落库。
 	Warnings []string `json:"warnings,omitempty" gorm:"-"`
+	// 列表展示用的关联名称（仅后台列表响应填充，不落库）。
+	BizName    string `json:"biz_name,omitempty" gorm:"-"`
+	RegionName string `json:"region_name,omitempty" gorm:"-"`
+	RegionPath string `json:"region_path,omitempty" gorm:"-"`
 
 	Children []*Place `json:"children,omitempty" gorm:"-"`
 }

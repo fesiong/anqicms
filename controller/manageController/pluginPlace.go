@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"strings"
 
 	"github.com/kataras/iris/v12"
@@ -118,18 +119,29 @@ func PluginSavePlaceSetting(ctx iris.Context) {
 	})
 }
 
-// PluginPlaceList 查询城市站（分站）列表，支持按父级ID与名称筛选。
+// PluginPlaceList 查询城市站（分站）列表，支持按父级ID、名称、业务线、区域、层级与发布状态筛选。
 //
 // 参数说明：
 //   - 查询参数 "parent_id": 按父级城市站 ID 筛选，0 表示不限。
 //   - 查询参数 "show_type": 0=tree，1=Node节点，2=列表
 //   - 查询参数 "title": 按城市站名称模糊搜索。
+//   - 查询参数 "biz_id": 按业务线筛选（走 idx_place_biz_id）。
+//   - 查询参数 "region_id": 按区域筛选（走 idx_place_region_id）。
+//   - 查询参数 "level": 按层级筛选，0=手工站、1=市级、2=区县级，缺省不限。
+//   - 查询参数 "status": 分站启用状态 0=停用、1=启用，缺省不限。
+//   - 查询参数 "published": 1=已发布、0=未发布，缺省不限。
 func PluginPlaceList(ctx iris.Context) {
 	currentSite := provider.CurrentSubSite(ctx)
 	showType := ctx.URLParamIntDefault("show_type", 0)
 	parentId := uint(ctx.URLParamIntDefault("parent_id", 0))
 	title := ctx.URLParam("title")
+	bizId := uint(ctx.URLParamIntDefault("biz_id", 0))
+	regionId := uint(ctx.URLParamIntDefault("region_id", 0))
+	level, hasLevel := parseOptionalIntParam(ctx.URLParam("level"))
+	status, hasStatus := parseOptionalIntParam(ctx.URLParam("status"))
+	published, hasPublished := parseOptionalIntParam(ctx.URLParam("published"))
 
+	hasFilter := title != "" || bizId > 0 || regionId > 0 || hasLevel || hasStatus || hasPublished
 	var places []*model.Place
 	var err error
 	var ops func(tx *gorm.DB) *gorm.DB
@@ -138,10 +150,29 @@ func PluginPlaceList(ctx iris.Context) {
 		if title != "" {
 			tx = tx.Where("`title` like ?", "%"+title+"%")
 		}
+		if bizId > 0 {
+			tx = tx.Where("`biz_id` = ?", bizId)
+		}
+		if regionId > 0 {
+			tx = tx.Where("`region_id` = ?", regionId)
+		}
+		if hasLevel && level >= 0 {
+			tx = tx.Where("`level` = ?", level)
+		}
+		if hasStatus && status >= 0 {
+			tx = tx.Where("`status` = ?", status)
+		}
+		if hasPublished && published >= 0 {
+			if published == 1 {
+				tx = tx.Where("`published_at` > 0")
+			} else {
+				tx = tx.Where("`published_at` = 0")
+			}
+		}
 		return tx
 	}
-	// 搜索模式下，不构建tree
-	if title != "" {
+	// 搜索/筛选模式下，不构建tree
+	if hasFilter {
 		showType = config.CategoryShowTypeList
 	}
 	places, err = currentSite.GetPlaces(ops, parentId, showType)
@@ -153,8 +184,29 @@ func PluginPlaceList(ctx iris.Context) {
 		return
 	}
 
+	// 列表展示用：补业务线与区域名称/路径（仅响应字段，不落库）。
+	bizNames := make(map[uint]string)
+	for _, biz := range currentSite.GetGeoBusinesses(-1) {
+		if biz != nil {
+			bizNames[biz.Id] = biz.Name
+		}
+	}
 	for i := range places {
 		places[i].Link = currentSite.GetUrl("place", places[i], 0)
+		if places[i].BizId > 0 {
+			places[i].BizName = bizNames[places[i].BizId]
+		}
+		if places[i].RegionId > 0 {
+			if region := currentSite.GetRegionById(places[i].RegionId); region != nil {
+				places[i].RegionName = region.Name
+				path := currentSite.GetRegionPath(region.Id)
+				names := make([]string, 0, len(path))
+				for _, node := range path {
+					names = append(names, node.Name)
+				}
+				places[i].RegionPath = strings.Join(names, " / ")
+			}
+		}
 		// 计算template
 		if places[i].Template == "" {
 			places[i].Template = ctx.Tr("(Default)") + "place/detail.html"
@@ -173,6 +225,20 @@ func PluginPlaceList(ctx iris.Context) {
 		"msg":  "",
 		"data": places,
 	})
+}
+
+// parseOptionalIntParam 解析可缺省的整数查询参数，返回 (值, 是否传了合法整数)。
+// 用于区分「没传」与「显式传 0」（例如 level=0 表示手工站）。
+func parseOptionalIntParam(raw string) (int, bool) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return 0, false
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil {
+		return 0, false
+	}
+	return n, true
 }
 
 // PlaceDetail 查询单个城市站的详情及其自定义字段。
