@@ -1,6 +1,7 @@
 package manageController
 
 import (
+	"strconv"
 	"time"
 
 	"github.com/jinzhu/now"
@@ -422,30 +423,47 @@ func GetStatisticArchive(ctx iris.Context) {
 //   - 查询参数 "days": 天数，1-30，默认 30。
 //   - 查询参数 "vendor": 按厂商过滤，如 GPTBot；为空不过滤。
 //   - 查询参数 "kind": 按用途类别过滤：search/train/user/other；为空不过滤。
+//   - 查询参数 "place_id": 按分站过滤，0 表示主站汇总行；不传不过滤。
 func GeoCrawlDaily(ctx iris.Context) {
 	currentSite := provider.CurrentSubSite(ctx)
 	days := ctx.URLParamIntDefault("days", 30)
 	vendor := ctx.URLParam("vendor")
 	kind := ctx.URLParam("kind")
+	var placeId *uint
+	if raw := ctx.URLParam("place_id"); raw != "" {
+		parsed, err := strconv.ParseUint(raw, 10, 64)
+		if err != nil {
+			ctx.JSON(iris.Map{
+				"code": config.StatusFailed,
+				"msg":  "invalid place_id",
+				"data": nil,
+			})
+			return
+		}
+		id := uint(parsed)
+		placeId = &id
+	}
 
 	ctx.JSON(iris.Map{
 		"code": config.StatusOK,
 		"msg":  "",
-		"data": currentSite.GeoCrawlDailyRows(days, vendor, kind),
+		"data": currentSite.GeoCrawlDailyRows(days, vendor, kind, placeId),
 	})
 }
 
-// GeoCrawlDetail 返回某天某厂商某类别的抓取路径与返回码明细。
+// GeoCrawlDetail 返回某天某厂商某类别某分站的抓取路径与返回码明细。
 //
 // 参数说明：
 //   - 查询参数 "date": 日期，格式 YYYY-MM-DD，必填。
 //   - 查询参数 "vendor": 厂商名，必填。
 //   - 查询参数 "kind": 用途类别：search/train/user/other，必填。
+//   - 查询参数 "place_id": 分站 ID，0 表示主站汇总行，默认 0。
 func GeoCrawlDetail(ctx iris.Context) {
 	currentSite := provider.CurrentSubSite(ctx)
 	date := ctx.URLParam("date")
 	vendor := ctx.URLParam("vendor")
 	kind := ctx.URLParam("kind")
+	placeId := uint(ctx.URLParamIntDefault("place_id", 0))
 	if date == "" || vendor == "" || kind == "" {
 		ctx.JSON(iris.Map{
 			"code": config.StatusFailed,
@@ -458,7 +476,7 @@ func GeoCrawlDetail(ctx iris.Context) {
 	ctx.JSON(iris.Map{
 		"code": config.StatusOK,
 		"msg":  "",
-		"data": currentSite.GeoCrawlDetail(date, vendor, kind),
+		"data": currentSite.GeoCrawlDetail(date, vendor, kind, placeId),
 	})
 }
 

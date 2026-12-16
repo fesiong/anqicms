@@ -1,4 +1,5 @@
 import NewContainer from '@/components/NewContainer';
+import { getPlaces } from '@/services/place';
 import {
   getGeoCrawlDaily,
   getGeoCrawlDetail,
@@ -6,14 +7,17 @@ import {
 } from '@/services/statistic';
 import { ProColumns, ProTable } from '@ant-design/pro-components';
 import { useIntl } from '@umijs/max';
-import { Drawer, Space, Table, Tabs, Tag } from 'antd';
+import { Drawer, Select, Space, Table, Tabs, Tag } from 'antd';
 import dayjs from 'dayjs';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
 type CrawlRow = {
   statistic_date: string;
   vendor: string;
   kind: string;
+  place_id: number;
+  place_title?: string;
+  place_link?: string;
   requests: number;
   bytes: number;
   codes: Record<string, number>;
@@ -23,6 +27,12 @@ type CrawlRow = {
     bytes: number;
     codes: Record<string, number>;
   }>;
+};
+
+type PlaceOption = {
+  id: number;
+  title: string;
+  link?: string;
 };
 
 type ReferrerRow = {
@@ -52,6 +62,18 @@ const StatisticAI: React.FC = () => {
   const [detail, setDetail] = useState<CrawlRow | null>(null);
   const [detailDate, setDetailDate] = useState(dayjs().format('YYYYMMDD'));
   const [referrerDate, setReferrerDate] = useState(dayjs().format('YYYYMMDD'));
+  const [places, setPlaces] = useState<PlaceOption[]>([]);
+  const [placeFilter, setPlaceFilter] = useState<string>('');
+
+  useEffect(() => {
+    getPlaces({ show_type: 2 })
+      .then((res) => {
+        if (Array.isArray(res.data)) {
+          setPlaces(res.data as PlaceOption[]);
+        }
+      })
+      .catch(() => undefined);
+  }, []);
 
   const kindLabel = (kind: string) =>
     intl.formatMessage({
@@ -63,6 +85,15 @@ const StatisticAI: React.FC = () => {
       id: `statistic.ai.source.${source}`,
       defaultMessage: source,
     });
+  const placeLabel = (row: CrawlRow | null) => {
+    if (!row) {
+      return '';
+    }
+    if (!row.place_id) {
+      return intl.formatMessage({ id: 'statistic.ai.place.main' });
+    }
+    return row.place_title || `#${row.place_id}`;
+  };
 
   const openDetail = (row: CrawlRow) => {
     const date = dayjs(row.statistic_date).format('YYYYMMDD');
@@ -72,6 +103,7 @@ const StatisticAI: React.FC = () => {
       date: row.statistic_date,
       vendor: row.vendor,
       kind: row.kind,
+      place_id: row.place_id,
     })
       .then((res) => {
         if (res.data) {
@@ -86,6 +118,12 @@ const StatisticAI: React.FC = () => {
       title: intl.formatMessage({ id: 'statistic.ai.date' }),
       dataIndex: 'statistic_date',
       width: 130,
+    },
+    {
+      title: intl.formatMessage({ id: 'statistic.ai.place' }),
+      dataIndex: 'place_id',
+      width: 160,
+      render: (_, row) => placeLabel(row),
     },
     {
       title: intl.formatMessage({ id: 'statistic.ai.vendor' }),
@@ -184,15 +222,51 @@ const StatisticAI: React.FC = () => {
             children: (
               <ProTable<CrawlRow>
                 rowKey={(row) =>
-                  `${row.statistic_date}-${row.vendor}-${row.kind}`
+                  `${row.statistic_date}-${row.vendor}-${row.kind}-${row.place_id}`
                 }
                 search={false}
                 headerTitle={intl.formatMessage({
                   id: 'statistic.ai.crawl.tips',
                 })}
                 columns={crawlColumns}
-                request={async () => {
-                  const res = await getGeoCrawlDaily({ days: 30 });
+                params={{
+                  place_id: placeFilter === '' ? undefined : Number(placeFilter),
+                }}
+                toolBarRender={() => [
+                  <Select
+                    key="place"
+                    style={{ width: 220 }}
+                    value={placeFilter}
+                    options={[
+                      {
+                        label: intl.formatMessage({
+                          id: 'statistic.ai.place.all',
+                        }),
+                        value: '',
+                      },
+                      {
+                        label: intl.formatMessage({
+                          id: 'statistic.ai.place.main',
+                        }),
+                        value: '0',
+                      },
+                      ...places.map((place) => ({
+                        label: place.title,
+                        value: String(place.id),
+                      })),
+                    ]}
+                    onChange={(value) => setPlaceFilter(value)}
+                  />,
+                ]}
+                request={async (params) => {
+                  const query: Record<string, any> = { days: 30 };
+                  if (
+                    params?.place_id !== undefined &&
+                    params?.place_id !== null
+                  ) {
+                    query.place_id = params.place_id;
+                  }
+                  const res = await getGeoCrawlDaily(query);
                   return { data: res.data || [], total: (res.data || []).length, success: true };
                 }}
                 pagination={{ pageSize: 20, showSizeChanger: true }}
@@ -237,6 +311,14 @@ const StatisticAI: React.FC = () => {
         title={`${detail?.vendor || ''} · ${detail ? kindLabel(detail.kind) : ''} · ${detailDate}`}
         width={720}
       >
+        <Space style={{ marginBottom: 12 }}>
+          <span>{placeLabel(detail)}</span>
+          {detail?.place_id && detail.place_link ? (
+            <a href={detail.place_link} target="_blank" rel="noreferrer">
+              {detail.place_link}
+            </a>
+          ) : null}
+        </Space>
         <Table
           rowKey="path"
           size="small"

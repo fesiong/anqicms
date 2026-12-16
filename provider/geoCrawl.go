@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/url"
 	"os"
 	"sort"
@@ -14,6 +15,7 @@ import (
 	"github.com/jinzhu/now"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
+	"kandaoni.com/anqicms/config"
 	"kandaoni.com/anqicms/library"
 	"kandaoni.com/anqicms/model"
 	"kandaoni.com/anqicms/response"
@@ -31,18 +33,83 @@ type geoCrawlPathAgg struct {
 type geoCrawlAgg struct {
 	vendor   string
 	kind     string
+	placeId  uint
 	requests int
 	bytes    int64
 	codes    map[string]int
 	paths    map[string]*geoCrawlPathAgg
 }
 
+// firstHostLabel 取 Host 的第一段子域名（去掉端口并转小写）。
+// Host 不带点（localhost、纯 IP）时没有子域名，返回空串，避免误归因。
+func firstHostLabel(host string) string {
+	host = strings.TrimSpace(host)
+	if host == "" {
+		return ""
+	}
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	host = strings.ToLower(host)
+	idx := strings.IndexByte(host, '.')
+	if idx <= 0 {
+		return ""
+	}
+	return host[:idx]
+}
+
+// firstPathSegment 取 Path 的第一段（去掉查询串/片段与多余斜杠）。
+func firstPathSegment(p string) string {
+	if i := strings.IndexAny(p, "?#"); i >= 0 {
+		p = p[:i]
+	}
+	p = strings.TrimLeft(p, "/")
+	if p == "" {
+		return ""
+	}
+	if i := strings.IndexByte(p, '/'); i >= 0 {
+		p = p[:i]
+	}
+	return p
+}
+
+// resolvePlaceFromRecord 把一条访问日志归因到分站（R-1102）。
+//   - subdomain 模式：Host 第一段查分站；
+//   - directory 模式：Path 第一段查分站；
+//   - 只读分站缓存，不查库；未命中或分站功能未开启返回 0（主站/未归因）。
+//
+// 旧日志没有 Host 时，directory 模式仍可按 Path 归因；subdomain 模式归 0（R-1105）。
+func (w *Website) resolvePlaceFromRecord(rec *Statistic) uint {
+	if w == nil || rec == nil || w.PluginPlace == nil || !w.PluginPlace.Open {
+		return 0
+	}
+	var token string
+	switch w.PluginPlace.UrlType {
+	case config.PlaceUrlTypeSubdomain:
+		token = firstHostLabel(rec.Host)
+	case config.PlaceUrlTypeDirectory:
+		token = firstPathSegment(rec.Path)
+	default:
+		return 0
+	}
+	if token == "" {
+		return 0
+	}
+	place := w.GetPlaceFromCacheByToken(token)
+	if place == nil {
+		return 0
+	}
+	return place.Id
+}
+
 // aggregateAICrawls 是纯函数，便于用固定日志行测试归类口径。
 // 只统计 AICrawlers 登记过的厂商：传统搜索引擎继续走 SpiderCount，
 // 两个口径互不覆盖，也不改 statistic_logs.spider_count 的列宽。
-func aggregateAICrawls(records []Statistic, date string) []*model.GeoCrawlDaily {
+// resolvePlace 为 nil 时全部归到 place_id=0（主站行）。
+func aggregateAICrawls(records []Statistic, date string, resolvePlace func(rec *Statistic) uint) []*model.GeoCrawlDaily {
 	buckets := make(map[string]*geoCrawlAgg)
-	for _, rec := range records {
+	for i := range records {
+		rec := &records[i]
 		if !library.IsAICrawlerVendor(rec.Spider) {
 			continue
 		}
@@ -55,14 +122,19 @@ func aggregateAICrawls(records []Statistic, date string) []*model.GeoCrawlDaily 
 		if kind == "" {
 			kind = library.SpiderKindOther
 		}
-		key := rec.Spider + "\x00" + kind
+		placeId := uint(0)
+		if resolvePlace != nil {
+			placeId = resolvePlace(rec)
+		}
+		key := rec.Spider + "\x00" + kind + "\x00" + strconv.FormatUint(uint64(placeId), 10)
 		bucket, ok := buckets[key]
 		if !ok {
 			bucket = &geoCrawlAgg{
-				vendor: rec.Spider,
-				kind:   kind,
-				codes:  make(map[string]int),
-				paths:  make(map[string]*geoCrawlPathAgg),
+				vendor:  rec.Spider,
+				kind:    kind,
+				placeId: placeId,
+				codes:   make(map[string]int),
+				paths:   make(map[string]*geoCrawlPathAgg),
 			}
 			buckets[key] = bucket
 		}
@@ -129,6 +201,7 @@ func aggregateAICrawls(records []Statistic, date string) []*model.GeoCrawlDaily 
 			StatisticDate: date,
 			Vendor:        b.vendor,
 			Kind:          b.kind,
+			PlaceId:       b.placeId,
 			Requests:      b.requests,
 			Bytes:         b.bytes,
 			Codes:         string(codes),
@@ -173,7 +246,7 @@ func (s *StatisticLog) CalcGeoCrawlDaily(lt time.Time) ([]*model.GeoCrawlDaily, 
 	if err != nil {
 		return nil, err
 	}
-	return aggregateAICrawls(records, lt.Format("2006-01-02")), nil
+	return aggregateAICrawls(records, lt.Format("2006-01-02"), s.placeResolver), nil
 }
 
 // storeGeoCrawlDaily 用当天日志重算结果覆盖旧聚合。
@@ -194,7 +267,9 @@ func (s *StatisticLog) storeGeoCrawlDaily(db *gorm.DB, lt time.Time) {
 	tx.Where("`statistic_date` = ?", date).Delete(&model.GeoCrawlDaily{})
 	if len(rows) > 0 {
 		tx.Clauses(clause.OnConflict{
-			Columns:   []clause.Column{{Name: "statistic_date"}, {Name: "vendor"}, {Name: "kind"}},
+			Columns: []clause.Column{
+				{Name: "statistic_date"}, {Name: "vendor"}, {Name: "kind"}, {Name: "place_id"},
+			},
 			UpdateAll: true,
 		}).Create(&rows)
 	}
@@ -206,6 +281,7 @@ func geoCrawlRowToResponse(row *model.GeoCrawlDaily) response.GeoCrawlDailyRow {
 		StatisticDate: row.StatisticDate,
 		Vendor:        row.Vendor,
 		Kind:          row.Kind,
+		PlaceId:       row.PlaceId,
 		Requests:      row.Requests,
 		Bytes:         row.Bytes,
 		Codes:         make(map[string]int),
@@ -216,8 +292,22 @@ func geoCrawlRowToResponse(row *model.GeoCrawlDaily) response.GeoCrawlDailyRow {
 	return result
 }
 
+// fillGeoCrawlPlaceInfo 用分站缓存补齐分站标题与链接，仅用于展示（R-1104）。
+func (w *Website) fillGeoCrawlPlaceInfo(row *response.GeoCrawlDailyRow) {
+	if row == nil || row.PlaceId == 0 || w == nil || w.Cache == nil {
+		return
+	}
+	place := w.GetPlaceFromCache(row.PlaceId)
+	if place == nil {
+		return
+	}
+	row.PlaceTitle = place.Title
+	row.PlaceLink = place.Link
+}
+
 // GeoCrawlDailyRows 返回最近 days 天的 AI 抓取聚合，供后台列表使用。
-func (w *Website) GeoCrawlDailyRows(days int, vendor, kind string) []response.GeoCrawlDailyRow {
+// placeId 为 nil 表示不过滤；非 nil 时按分站过滤，0 表示主站汇总行（R-329）。
+func (w *Website) GeoCrawlDailyRows(days int, vendor, kind string, placeId *uint) []response.GeoCrawlDailyRow {
 	result := make([]response.GeoCrawlDailyRow, 0)
 	if w.DB == nil {
 		return result
@@ -233,27 +323,33 @@ func (w *Website) GeoCrawlDailyRows(days int, vendor, kind string) []response.Ge
 	if kind != "" {
 		builder = builder.Where("`kind` = ?", kind)
 	}
+	if placeId != nil {
+		builder = builder.Where("`place_id` = ?", *placeId)
+	}
 	var rows []*model.GeoCrawlDaily
-	builder.Order("`statistic_date` DESC, `requests` DESC, `vendor` ASC").Find(&rows)
+	builder.Order("`statistic_date` DESC, `requests` DESC, `vendor` ASC, `place_id` ASC").Find(&rows)
 	for _, row := range rows {
-		result = append(result, geoCrawlRowToResponse(row))
+		item := geoCrawlRowToResponse(row)
+		w.fillGeoCrawlPlaceInfo(&item)
+		result = append(result, item)
 	}
 	return result
 }
 
-// GeoCrawlDetail 返回某天某厂商某类别的路径明细。
-func (w *Website) GeoCrawlDetail(date, vendor, kind string) *response.GeoCrawlDailyRow {
+// GeoCrawlDetail 返回某天某厂商某类别某分站的路径明细。
+func (w *Website) GeoCrawlDetail(date, vendor, kind string, placeId uint) *response.GeoCrawlDailyRow {
 	if w.DB == nil {
 		return nil
 	}
 	var row model.GeoCrawlDaily
 	err := w.DB.Model(&model.GeoCrawlDaily{}).
-		Where("`statistic_date` = ? AND `vendor` = ? AND `kind` = ?", date, vendor, kind).
+		Where("`statistic_date` = ? AND `vendor` = ? AND `kind` = ? AND `place_id` = ?", date, vendor, kind, placeId).
 		Take(&row).Error
 	if err != nil {
 		return nil
 	}
 	result := geoCrawlRowToResponse(&row)
+	w.fillGeoCrawlPlaceInfo(&result)
 	return &result
 }
 

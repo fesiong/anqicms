@@ -14,8 +14,11 @@ type GeoCrawlDaily struct {
 	StatisticDate string `json:"statistic_date" gorm:"column:statistic_date;type:varchar(10) not null;default:'';uniqueIndex:idx_geo_crawl_day_vendor_kind"`
 	Vendor        string `json:"vendor" gorm:"column:vendor;type:varchar(64) not null;default:'';uniqueIndex:idx_geo_crawl_day_vendor_kind"`
 	Kind          string `json:"kind" gorm:"column:kind;type:varchar(16) not null;default:'';uniqueIndex:idx_geo_crawl_day_vendor_kind"`
-	Requests      int    `json:"requests" gorm:"column:requests;type:int(10) unsigned not null;default:0"`
-	Bytes         int64  `json:"bytes" gorm:"column:bytes;type:bigint(20) not null;default:0"`
+	// PlaceId 是归因到的分站 ID，0 表示主站/未归因（R-1103）。
+	// 与日期、厂商、类别一起构成唯一键，同一厂商同一类别可按分站分行。
+	PlaceId  uint  `json:"place_id" gorm:"column:place_id;type:int(10) unsigned;not null;default:0;uniqueIndex:idx_geo_crawl_day_vendor_kind"`
+	Requests int   `json:"requests" gorm:"column:requests;type:int(10) unsigned not null;default:0"`
+	Bytes    int64 `json:"bytes" gorm:"column:bytes;type:bigint(20) not null;default:0"`
 	// Codes 是 HTTP 状态码计数 JSON，如 {"200":12,"404":1}。
 	Codes string `json:"codes" gorm:"column:codes;type:text;comment:状态码计数JSON"`
 	// Paths 是 Top 路径明细 JSON：[{"path":"/p.html","requests":3,"bytes":9000,"codes":{"200":3}}]。

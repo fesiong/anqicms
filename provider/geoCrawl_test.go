@@ -26,7 +26,7 @@ func TestAggregateAICrawls(t *testing.T) {
 		// 旧字段 Url 里是 referrer，不能被当成抓取路径。
 		{Spider: "ClaudeBot", SpiderKind: library.SpiderKindTrain, Url: "https://chatgpt.com/", HttpCode: 200, Bytes: 60},
 	}
-	rows := aggregateAICrawls(records, "2026-12-14")
+	rows := aggregateAICrawls(records, "2026-12-14", nil)
 	if len(rows) != 5 {
 		t.Fatalf("应有 5 行（GPTBot 三类 + DoubaoBot/ClaudeBot 各一类），实际 %d: %+v", len(rows), rows)
 	}
@@ -80,7 +80,7 @@ func TestAggregateAICrawlPathsRanked(t *testing.T) {
 		{Spider: "GPTBot", SpiderKind: library.SpiderKindTrain, Path: "/many", HttpCode: 200, Bytes: 10},
 		{Spider: "GPTBot", SpiderKind: library.SpiderKindTrain, Path: "/many", HttpCode: 500, Bytes: 20},
 	}
-	rows := aggregateAICrawls(records, "2026-12-14")
+	rows := aggregateAICrawls(records, "2026-12-14", nil)
 	if len(rows) != 1 {
 		t.Fatalf("应有 1 行，实际 %d", len(rows))
 	}
@@ -105,7 +105,7 @@ func TestAggregateAICrawlsReverseControl(t *testing.T) {
 	records := []Statistic{
 		{Spider: "baidu", SpiderKind: library.SpiderKindSearch, Path: "/e.html", HttpCode: 200},
 	}
-	if got := aggregateAICrawls(records, "2026-12-14"); len(got) != 0 {
+	if got := aggregateAICrawls(records, "2026-12-14", nil); len(got) != 0 {
 		t.Fatalf("搜索引擎不该进 AI 聚合，实际 %+v", got)
 	}
 }

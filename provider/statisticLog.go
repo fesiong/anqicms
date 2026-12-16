@@ -48,6 +48,9 @@ type StatisticLog struct {
 	buffer   []*Statistic // 缓冲区
 	ticker   *time.Ticker // 定时器
 	quit     chan bool    // 退出信号
+	// placeResolver 把单条访问日志归因到分站（B14 R-1102）。
+	// 由 InitStatistic 绑定到所属站点；单独构造的 StatisticLog 为 nil 时按主站处理。
+	placeResolver func(rec *Statistic) uint
 }
 
 func NewStatisticLog(path string) (*StatisticLog, error) {
@@ -521,6 +524,7 @@ func (w *Website) InitStatistic() {
 		fmt.Println("InitStatisticLog error:", err)
 		return
 	}
+	w.StatisticLog.placeResolver = w.resolvePlaceFromRecord
 	w.ShopCountLog, err = NewShopCountCache(w.RootPath + "data/statistic/")
 	if err != nil {
 		fmt.Println("InitShopCountLog error:", err)

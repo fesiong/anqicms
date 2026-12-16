@@ -826,19 +826,74 @@ func (w *Website) ensureGeoAuditTable() error {
 // ensureGeoCrawlDailyTable 幂等补建 AI 抓取日聚合表。
 // 不碰 statistic_logs.spider_count：那是固定宽度的「蜘蛛名→次数」JSON，
 // 承载不了路径/返回码/字节数，改它只会引入写入失败面。
+//
+// 老表（B14 之前建的表）没有 place_id 列，唯一索引也只有三列：
+// AutoMigrateDB 只在版本变化时重跑，所以升级必须在每次初始化时幂等补齐，
+// 否则聚合写入会报 1054/1062。DDL 全部写成完整字面量，不做字符串拼接。
 func (w *Website) ensureGeoCrawlDailyTable() error {
 	if w.DB == nil {
 		return nil
 	}
-	if w.DB.Migrator().HasTable(&model.GeoCrawlDaily{}) {
+	if !w.DB.Migrator().HasTable(&model.GeoCrawlDaily{}) {
+		if err := w.DB.Set("gorm:table_options", "DEFAULT CHARSET=utf8mb4").
+			AutoMigrate(&model.GeoCrawlDaily{}); err != nil {
+			log.Println("创建 geo_crawl_daily 表失败：", err)
+			return err
+		}
+		log.Println("geo_crawl_daily 表已补齐")
 		return nil
 	}
-	if err := w.DB.Set("gorm:table_options", "DEFAULT CHARSET=utf8mb4").
-		AutoMigrate(&model.GeoCrawlDaily{}); err != nil {
-		log.Println("创建 geo_crawl_daily 表失败：", err)
+	var colCount int64
+	if err := w.DB.Raw(
+		"SELECT COUNT(*) FROM information_schema.COLUMNS " +
+			"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'geo_crawl_daily' AND COLUMN_NAME = 'place_id'").
+		Row().Scan(&colCount); err != nil {
+		log.Printf("检查 geo_crawl_daily.place_id 列失败：%v", err)
 		return err
 	}
-	log.Println("geo_crawl_daily 表已补齐")
+	if colCount == 0 {
+		if err := w.DB.Exec(
+			"ALTER TABLE `geo_crawl_daily` ADD COLUMN `place_id` int(10) unsigned NOT NULL DEFAULT 0").Error; err != nil {
+			log.Printf("添加 geo_crawl_daily.place_id 列失败：%v", err)
+			return err
+		}
+		log.Println("geo_crawl_daily.place_id 列已补齐")
+	}
+	var idxCount int64
+	if err := w.DB.Raw(
+		"SELECT COUNT(*) FROM information_schema.STATISTICS " +
+			"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'geo_crawl_daily' " +
+			"AND INDEX_NAME = 'idx_geo_crawl_day_vendor_kind' AND COLUMN_NAME = 'place_id'").
+		Row().Scan(&idxCount); err != nil {
+		log.Printf("检查 geo_crawl_daily 唯一索引失败：%v", err)
+		return err
+	}
+	if idxCount > 0 {
+		return nil
+	}
+	var oldIdxCount int64
+	if err := w.DB.Raw(
+		"SELECT COUNT(*) FROM information_schema.STATISTICS " +
+			"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'geo_crawl_daily' " +
+			"AND INDEX_NAME = 'idx_geo_crawl_day_vendor_kind'").
+		Row().Scan(&oldIdxCount); err != nil {
+		log.Printf("检查 geo_crawl_daily 旧索引失败：%v", err)
+		return err
+	}
+	if oldIdxCount > 0 {
+		if err := w.DB.Exec(
+			"ALTER TABLE `geo_crawl_daily` DROP INDEX `idx_geo_crawl_day_vendor_kind`").Error; err != nil {
+			log.Printf("删除 geo_crawl_daily 旧索引失败：%v", err)
+			return err
+		}
+	}
+	if err := w.DB.Exec(
+		"ALTER TABLE `geo_crawl_daily` ADD UNIQUE INDEX `idx_geo_crawl_day_vendor_kind` " +
+			"(`statistic_date`, `vendor`, `kind`, `place_id`)").Error; err != nil {
+		log.Printf("重建 geo_crawl_daily 唯一索引失败：%v", err)
+		return err
+	}
+	log.Println("geo_crawl_daily 唯一索引已纳入 place_id")
 	return nil
 }
 
