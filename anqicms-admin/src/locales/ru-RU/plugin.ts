@@ -2597,4 +2597,6 @@ export default {
   'plugin.geo.seed.field.geo_longitude': 'Долгота',
   'plugin.geo.setting.banned-phrases': 'Запрещённые выражения в статьях',
   'plugin.geo.setting.banned-phrases.extra': 'Показывается при сохранении статьи, не блокирует публикацию. Отдельно от словаря «Модерации контента»; поддерживаются слова и {регулярные выражения}, при совпадении редактор сам решает, исправлять ли.',
+  'plugin.coupon.edit': 'Редактировать купон',
+  'plugin.order.communication.status.rejected': 'Отклонено',
 };
