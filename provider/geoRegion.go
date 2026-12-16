@@ -551,22 +551,22 @@ func (w *Website) ensurePlaceColumns() error {
 		name string
 		ddl  string
 	}{
-		{"biz_id", "int(10) unsigned not null default 0"},
-		{"region_id", "int(10) unsigned not null default 0"},
-		{"level", "tinyint(1) unsigned not null default 0"},
-		{"theme", "varchar(100) not null default ''"},
-		{"siblings_json", "text default null"},
-		{"content_version", "bigint(20) not null default 0"},
-		{"published_at", "bigint(20) not null default 0"},
-		{"expire_at", "bigint(20) not null default 0"},
-		{"frozen_at", "bigint(20) not null default 0"},
+		{"biz_id", "ALTER TABLE `places` ADD COLUMN `biz_id` int(10) unsigned not null default 0"},
+		{"region_id", "ALTER TABLE `places` ADD COLUMN `region_id` int(10) unsigned not null default 0"},
+		{"level", "ALTER TABLE `places` ADD COLUMN `level` tinyint(1) unsigned not null default 0"},
+		{"theme", "ALTER TABLE `places` ADD COLUMN `theme` varchar(100) not null default ''"},
+		{"siblings_json", "ALTER TABLE `places` ADD COLUMN `siblings_json` text default null"},
+		{"content_version", "ALTER TABLE `places` ADD COLUMN `content_version` bigint(20) not null default 0"},
+		{"published_at", "ALTER TABLE `places` ADD COLUMN `published_at` bigint(20) not null default 0"},
+		{"expire_at", "ALTER TABLE `places` ADD COLUMN `expire_at` bigint(20) not null default 0"},
+		{"frozen_at", "ALTER TABLE `places` ADD COLUMN `frozen_at` bigint(20) not null default 0"},
 	}
 	for _, col := range columns {
 		if w.DB.Migrator().HasColumn(&model.Place{}, col.name) {
 			continue
 		}
-		ddl := "ALTER TABLE `places` ADD COLUMN `" + col.name + "` " + col.ddl
-		if err := w.DB.Exec(ddl).Error; err != nil {
+		// 只执行上方写死的完整 DDL 字面量，不做字符串拼接。
+		if err := w.DB.Exec(col.ddl).Error; err != nil {
 			log.Printf("添加 places.%s 列失败：%v", col.name, err)
 			return err
 		}
@@ -574,11 +574,11 @@ func (w *Website) ensurePlaceColumns() error {
 	}
 	// 索引单独补（HasIndex 在部分驱动上不可靠，用 information_schema 判断）
 	for _, idx := range []struct {
-		name   string
-		column string
+		name string
+		ddl  string
 	}{
-		{"idx_place_biz_id", "biz_id"},
-		{"idx_place_region_id", "region_id"},
+		{"idx_place_biz_id", "ALTER TABLE `places` ADD INDEX `idx_place_biz_id` (`biz_id`)"},
+		{"idx_place_region_id", "ALTER TABLE `places` ADD INDEX `idx_place_region_id` (`region_id`)"},
 	} {
 		var count int64
 		if err := w.DB.Raw(
@@ -590,7 +590,8 @@ func (w *Website) ensurePlaceColumns() error {
 		if count > 0 {
 			continue
 		}
-		_ = w.DB.Exec("ALTER TABLE `places` ADD INDEX `" + idx.name + "` (`" + idx.column + "`)").Error
+		// 同上：DDL 为写死的完整字面量。
+		_ = w.DB.Exec(idx.ddl).Error
 	}
 	return nil
 }

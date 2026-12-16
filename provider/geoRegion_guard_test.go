@@ -1,6 +1,9 @@
 package provider
 
 import (
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"strings"
 	"testing"
 )
@@ -79,5 +82,40 @@ func TestPlaceRequestStationFieldsArePointers(t *testing.T) {
 		if !strings.Contains(line, "*") {
 			t.Errorf("字段 %s 必须是指针类型（PATCH 语义）：%s", field, strings.TrimSpace(line))
 		}
+	}
+}
+
+// TestGeoRegionSQLIsNotConcatenated 锁定 DDL 不得用字符串拼接后交给 Exec（防 SQL 注入告警回潮）。
+//
+// ensurePlaceColumns 的列/索引 DDL 必须是完整字面量；一旦写成
+// "ALTER TABLE ... " + col.name + ... 这类拼接，哪怕来源是内部常量，
+// 也会被静态扫描判为 SQL 注入。这里的护栏直接看 AST 的 Exec 调用参数。
+func TestGeoRegionSQLIsNotConcatenated(t *testing.T) {
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, "geoRegion.go", nil, 0)
+	if err != nil {
+		t.Fatalf("解析 geoRegion.go 失败：%v", err)
+	}
+	execCalls := 0
+	ast.Inspect(file, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok || len(call.Args) == 0 {
+			return true
+		}
+		sel, ok := call.Fun.(*ast.SelectorExpr)
+		if !ok || sel.Sel.Name != "Exec" {
+			return true
+		}
+		execCalls++
+		ast.Inspect(call.Args[0], func(arg ast.Node) bool {
+			if bin, ok := arg.(*ast.BinaryExpr); ok && bin.Op == token.ADD {
+				t.Errorf("geoRegion.go 第 %d 行：Exec 的 SQL 不得用字符串拼接构造，请写成完整字面量", fset.Position(bin.Pos()).Line)
+			}
+			return true
+		})
+		return true
+	})
+	if execCalls == 0 {
+		t.Fatal("geoRegion.go 里找不到 Exec 调用：断言目标消失，护栏失效")
 	}
 }
