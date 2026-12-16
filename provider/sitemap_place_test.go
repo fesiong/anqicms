@@ -701,3 +701,76 @@ func TestWithSitemapLockNoLostUpdate(t *testing.T) {
 		t.Errorf("锁内读改写丢了更新：计数应为 50，实际 %d", counter)
 	}
 }
+
+// TestPlaceSitemapPathSafety 护栏：sitemap 文件类型收口 + 路径包含性校验（防路径穿越）。
+func TestPlaceSitemapPathSafety(t *testing.T) {
+	env := newPlaceSitemapTestEnv(t)
+	w := env.w
+
+	for _, in := range []string{"xml", "txt", "", "../evil", "xml/../../x"} {
+		w.PluginSitemap.Type = in
+		got := placeSitemapSafeType(w)
+		if in == "xml" {
+			if got != "xml" {
+				t.Fatalf("placeSitemapSafeType(%q) = %q, want xml", in, got)
+			}
+		} else if got != "txt" {
+			t.Fatalf("placeSitemapSafeType(%q) = %q, want txt", in, got)
+		}
+	}
+	if got := placeSitemapSafeType(nil); got != "txt" {
+		t.Fatalf("placeSitemapSafeType(nil) = %q, want txt", got)
+	}
+
+	base := env.dir
+	if !sitemapPathWithinBase(base, filepath.Join(base, "sitemap-place-1.txt")) {
+		t.Fatal("PublicPath 内的分片路径应通过包含性校验")
+	}
+	if sitemapPathWithinBase(base, filepath.Join(base, "..", "escape.txt")) {
+		t.Fatal("上级目录路径应被包含性校验拒绝")
+	}
+	if sitemapPathWithinBase(base, "/etc/passwd") {
+		t.Fatal("目录外绝对路径应被包含性校验拒绝")
+	}
+	if sitemapPathWithinBase("", filepath.Join(base, "sitemap-place-1.txt")) {
+		t.Fatal("空根目录应被包含性校验拒绝")
+	}
+
+	// 脏 Type 下生成分片仍落在 PublicPath 内，且扩展名只能是 txt。
+	w.PluginSitemap.Type = "../../escape"
+	shards, err := w.buildPlaceSitemapShards(env.places)
+	if err != nil {
+		t.Fatalf("脏 Type 生成分站分片失败：%v", err)
+	}
+	if len(shards) == 0 {
+		t.Fatal("应生成至少一个分站分片")
+	}
+	for _, name := range shards {
+		if strings.ContainsAny(name, `/\`) || strings.Contains(name, "..") {
+			t.Fatalf("分片文件名含路径分隔符：%q", name)
+		}
+		if !strings.HasSuffix(name, ".txt") {
+			t.Fatalf("分片扩展名应为 txt，实际 %q", name)
+		}
+		full := filepath.Join(base, name)
+		if !sitemapPathWithinBase(base, full) {
+			t.Fatalf("分片路径越界：%s", full)
+		}
+		if _, err := os.Stat(full); err != nil {
+			t.Fatalf("分片未落在 PublicPath 内：%v", err)
+		}
+	}
+	if parentEntries, err := os.ReadDir(filepath.Dir(filepath.Clean(base))); err == nil {
+		for _, entry := range parentEntries {
+			if strings.Contains(entry.Name(), "escape") {
+				t.Fatalf("PublicPath 上级出现越界文件：%s", entry.Name())
+			}
+		}
+	}
+	if err := w.removePlaceSitemapShards(0); err != nil {
+		t.Fatalf("脏 Type 清理分片失败：%v", err)
+	}
+	if files := env.placeShardFiles(t); len(files) != 0 {
+		t.Fatalf("清理后仍有分片残留：%v", files)
+	}
+}

@@ -56,6 +56,31 @@ func (w *Website) placeSitemapEnabled() bool {
 	return w.PluginPlace.UrlType == config.PlaceUrlTypeDirectory
 }
 
+// placeSitemapSafeType 返回可安全用作 sitemap 文件扩展名的类型（仅 xml/txt）。
+//
+// PluginSitemap.Type 来自站点设置，虽然加载/保存时已规整，但拼文件名前仍收口一次，
+// 避免脏配置（如 "../x" 或带路径分隔符）造成路径穿越。
+func placeSitemapSafeType(w *Website) string {
+	if w != nil && w.PluginSitemap != nil && w.PluginSitemap.Type == "xml" {
+		return "xml"
+	}
+	return "txt"
+}
+
+// sitemapPathWithinBase 校验目标路径位于 base 根目录内（防路径穿越/Slip）。
+func sitemapPathWithinBase(base, target string) bool {
+	if base == "" || target == "" {
+		return false
+	}
+	cleanedBase := filepath.Clean(base)
+	cleanedTarget := filepath.Clean(target)
+	rel, err := filepath.Rel(cleanedBase, cleanedTarget)
+	if err != nil || filepath.IsAbs(rel) {
+		return false
+	}
+	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
 // placeSitemapPlaces 取本次要收录进 sitemap 的分站（R-601 的收录条件）。
 //
 // 三件套缺一不可：启用（status=1）、已发布（published_at>0）、
@@ -264,13 +289,18 @@ func (w *Website) buildPlaceSitemapShards(places []*model.Place) ([]string, erro
 		pageSize = placeSitemapDefaultPageSize
 	}
 	shards := make([]string, 0, 1)
+	sitemapType := placeSitemapSafeType(w)
 	for start := 0; start < len(entries); start += pageSize {
 		end := start + pageSize
 		if end > len(entries) {
 			end = len(entries)
 		}
-		name := fmt.Sprintf("%s%d.%s", placeSitemapFilePrefix, len(shards)+1, w.PluginSitemap.Type)
-		file := NewSitemapGenerator(w, filepath.Join(w.PublicPath, name), baseUrl, false)
+		name := fmt.Sprintf("%s%d.%s", placeSitemapFilePrefix, len(shards)+1, sitemapType)
+		shardPath := filepath.Join(w.PublicPath, name)
+		if !sitemapPathWithinBase(w.PublicPath, shardPath) {
+			return nil, fmt.Errorf("分站 sitemap 分片路径越界：%s", name)
+		}
+		file := NewSitemapGenerator(w, shardPath, baseUrl, false)
 		for _, entry := range entries[start:end] {
 			file.AddLoc(entry.Loc, entry.LastMod, nil)
 		}
@@ -301,8 +331,9 @@ func (w *Website) removePlaceSitemapShards(keep int) error {
 		}
 		return err
 	}
+	sitemapType := placeSitemapSafeType(w)
 	pattern := regexp.MustCompile(`^` + regexp.QuoteMeta(placeSitemapFilePrefix) + `(\d+)\.` +
-		regexp.QuoteMeta(w.PluginSitemap.Type) + `$`)
+		regexp.QuoteMeta(sitemapType) + `$`)
 	for _, entry := range entries {
 		if entry.IsDir() {
 			continue
@@ -316,6 +347,9 @@ func (w *Website) removePlaceSitemapShards(keep int) error {
 			continue
 		}
 		path := filepath.Join(w.PublicPath, entry.Name())
+		if !sitemapPathWithinBase(w.PublicPath, path) {
+			continue
+		}
 		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 			slog.Error("删除多余的分站 sitemap 分片失败", "file", path, "error", err)
 		}
@@ -335,7 +369,11 @@ func (w *Website) RebuildPlaceSitemap() error {
 		return nil
 	}
 	baseUrl := w.sitemapBaseUrl()
-	indexPath := filepath.Join(w.PublicPath, fmt.Sprintf("sitemap.%s", w.PluginSitemap.Type))
+	sitemapType := placeSitemapSafeType(w)
+	indexPath := filepath.Join(w.PublicPath, fmt.Sprintf("sitemap.%s", sitemapType))
+	if !sitemapPathWithinBase(w.PublicPath, indexPath) {
+		return fmt.Errorf("sitemap index 路径越界：%s", indexPath)
+	}
 	// 整段（查分站 → 写分片 → 改 index → 落盘）都在同一把锁里：
 	// 与全量生成并发时，两个进程各写各的分片文件、各改各的 index，
 	// 后写的会把先写的覆盖掉 —— index 里少一条分站条目，
@@ -358,7 +396,7 @@ func (w *Website) RebuildPlaceSitemap() error {
 		if err != nil {
 			return err
 		}
-		indexFile := NewSitemapIndexGenerator(w, w.PluginSitemap.Type, indexPath, baseUrl, true)
+		indexFile := NewSitemapIndexGenerator(w, sitemapType, indexPath, baseUrl, true)
 		kept := make([]SitemapUrl, 0, len(indexFile.Sitemaps))
 		for _, item := range indexFile.Sitemaps {
 			if strings.Contains(item.Loc, placeSitemapFilePrefix) {
