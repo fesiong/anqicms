@@ -64,4 +64,13 @@ export default {
   'dashboard.component.soso': 'Soso',
   'dashboard.component.bing': 'Bing',
   'dashboard.component.google': 'Google',
+  'dashboard.guide.name': 'AnQiCMS',
+  'dashboard.guide.product': 'Add your first product',
+  'dashboard.guide.product.tips': 'Start adding a product and configure its parameters and variant attributes',
+  'dashboard.guide.product.start': 'Add product',
+  'dashboard.guide.design.tips': 'Choose or create a custom theme and configure layout, colors, and images',
+  'dashboard.guide.design.start': 'Customize theme',
+  'dashboard.guide.set-payment': 'Set up your payment methods',
+  'dashboard.guide.shipping': 'Set up shipping and delivery',
+  'dashboard.guide.category': 'Product categories',
 };

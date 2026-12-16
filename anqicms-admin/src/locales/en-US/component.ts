@@ -224,4 +224,5 @@ export default {
   'component.placeCascader.required': 'Please select a region',
   'component.attachment.video-unsupport':
     'Your browser does not support the video tag.',
+  'component.right-content.download-prefix': 'This feature is part of AnQi Box. For more VIP features, please download',
 };

@@ -12,7 +12,7 @@
 "PublishSuccessfully": "با موفقیت پست شد"
 "ClickToContinue": "برای ادامه کلیک کنید"
 "LikeSuccessfully": "با موفقیت لایک کنید"
-"CommentShow%s": "نظرات"
+"CommentShow%s": "نظرات: %s"
 "TheOrderIsNotOperational": "دستور عملیاتی نیست"
 "OrderCanceled": "سفارش لغو شد"
 "RefundApplicationSubmitted": "درخواست بازپرداخت ارسال شده است"

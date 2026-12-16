@@ -63,4 +63,13 @@ export default {
   'dashboard.component.soso': '搜搜',
   'dashboard.component.bing': '必應',
   'dashboard.component.google': '谷歌',
+  'dashboard.guide.name': '安企CMS',
+  'dashboard.guide.product': '新增您的第一個產品',
+  'dashboard.guide.product.tips': '開始新增產品，並設定產品參數與變體屬性',
+  'dashboard.guide.product.start': '新增產品',
+  'dashboard.guide.design.tips': '選擇或建立自訂主題，設定版面、顏色與圖片',
+  'dashboard.guide.design.start': '自訂主題',
+  'dashboard.guide.set-payment': '設定您的付款方式',
+  'dashboard.guide.shipping': '設定您的物流配送',
+  'dashboard.guide.category': '產品分類',
 };

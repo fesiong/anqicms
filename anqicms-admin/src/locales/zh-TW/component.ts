@@ -205,4 +205,5 @@ export default {
   'component.placeCascader.placeholder': '請選擇省/市/區',
   'component.placeCascader.required': '請選擇地區',
   'component.attachment.video-unsupport': '您的瀏覽器不支援 video 標籤。',
+  'component.right-content.download-prefix': '此功能為安企盒子功能。如需使用更多 VIP 功能，請下載',
 };

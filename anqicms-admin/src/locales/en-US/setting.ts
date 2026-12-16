@@ -440,4 +440,7 @@ export default {
     'Mall menus and frontend shop APIs will be enabled or disabled as a whole. Existing data is not affected. Continue?',
   'setting.system.shop-mode.confirm-ok': 'Switch',
   'setting.system.shop-mode.confirm-cancel': 'Cancel',
+  'setting.shop.delivery-latitude': 'Shipping address latitude',
+  'setting.shop.delivery-longitude': 'Shipping address longitude',
+  'setting.shop.delivery-longitude-description': 'Longitude and latitude can be obtained from Google Maps or https://lbs.qq.com/getPoint/',
 };
