@@ -508,6 +508,9 @@ type PluginPlaceConfig struct {
 	UrlType     string        `json:"url_type"`     // URL形式，subdomain|directory,默认：directory
 	ContentType string        `json:"content_type"` // 默认=内容需要绑定分站，full=全站复用
 	Fields      []CustomField `json:"fields"`       // 城市站自定义字段
+	// AreaSitesPage 是否在枢纽页（/cities）渲染互链区块（R-430 默认 false）。
+	// 关闭时 /cities 仍返回 200，但不输出互链区块（R-703）。
+	AreaSitesPage bool `json:"area_sites_page"`
 	// SubsiteLLMs 是否为分站生成 llms.txt（R-430 默认 false）。
 	//
 	// 关闭时必须删掉已落盘的分站 llms.txt（R-432/R-507）：

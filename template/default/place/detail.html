@@ -27,6 +27,18 @@
                     {% endfor %}
                     {% endarchiveList %}
                 </ul>
+                {% placeSiblings siblings %}
+                {% if siblings %}
+                <div class="area-sites" data-area-sites="siblings">
+                    <div class="single-content-title">服务地区</div>
+                    <ul class="area-sites-grid">
+                        {% for item in siblings %}
+                        <li><a href="{{ item.Link }}">{{ item.Title }}</a></li>
+                        {% endfor %}
+                    </ul>
+                </div>
+                {% endif %}
+                {% endplaceSiblings %}
                 {% include "partial/pagination.html" %}
             </div>
             <!-- content -->

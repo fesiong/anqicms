@@ -56,9 +56,11 @@ func PluginSavePlaceSetting(ctx iris.Context) {
 	}
 	oldSubsiteLLMs := false
 	oldSubsiteJsonLd := true
+	oldAreaSitesPage := false
 	if currentSite.PluginPlace != nil {
 		oldSubsiteLLMs = currentSite.PluginPlace.SubsiteLLMs
 		oldSubsiteJsonLd = currentSite.PluginPlace.SubsiteJsonLd
+		oldAreaSitesPage = currentSite.PluginPlace.AreaSitesPage
 		req = *currentSite.PluginPlace
 	} else if _, ok := payload["subsite_json_ld"]; !ok {
 		// 与 LoadPlaceSetting 的默认值保持一致：存量/未初始化配置默认开启。
@@ -93,6 +95,11 @@ func PluginSavePlaceSetting(ctx iris.Context) {
 	// 关闭（或重新开启）SubsiteJsonLd 都要清掉已缓存的分站页面（R-432）：
 	// 缓存页里嵌着开关切换前渲染出的 JSON-LD，不清会继续对外输出旧 schema。
 	if oldSubsiteJsonLd != req.SubsiteJsonLd {
+		currentSite.RemoveHtmlCache()
+	}
+	// 关闭（或重新开启）枢纽页互链开关同样要清理已缓存页面（R-432）：
+	// /cities 与分站页缓存里嵌着开关切换前渲染出的互链区块。
+	if oldAreaSitesPage != req.AreaSitesPage {
 		currentSite.RemoveHtmlCache()
 	}
 

@@ -22,6 +22,18 @@
                     {% endfor %}
                     {% endplaceList%}
                 </ul>
+                {% if areaSitesPage %}
+                <div class="area-sites" data-area-sites="hub">
+                    <div class="single-content-title">服务地区</div>
+                    {% if areaSites %}
+                    <ul class="area-sites-grid">
+                        {% for item in areaSites %}
+                        <li><a href="{{ item.Link }}">{{ item.Title }}</a></li>
+                        {% endfor %}
+                    </ul>
+                    {% endif %}
+                </div>
+                {% endif %}
                 {% include "partial/pagination.html" %}
             </div>
             <!-- content -->

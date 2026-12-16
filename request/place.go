@@ -56,6 +56,10 @@ type PlaceRequest struct {
 	// 反而会让人以为"批量建站不更新 sitemap"）。
 	SuppressSitemap bool `json:"-" ast:"-"`
 
+	// SuppressSiblings 供批量建站内部使用：抑制单条保存时的同市互链重算，
+	// 由批量流程在全部建完之后按城市统一重算一次（R-701）。
+	SuppressSiblings bool `json:"-" ast:"-"`
+
 	UpdateAll bool `json:"update_all" ast:"-"`
 	// Partial 走 PATCH 语义：只覆盖显式传入的字段，未传的一律保持原值。
 	// 与 UpdateAll 互为反向开关，且优先——控制器用 req.UpdateAll = !req.Partial 归一。

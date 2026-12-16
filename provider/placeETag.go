@@ -174,6 +174,37 @@ func (w *Website) dropStalePlaceCache(cacheFile string) {
 	_ = os.Remove(metaPath)
 }
 
+// placeCacheFileFresh 判断指定分站缓存文件是否仍是当前版本的新鲜缓存。
+//
+// 与 placeCacheMetaValid 的区别：这里要求缓存文件与 .etag 元数据同时存在，
+// 且 place_id/content_version 与当前分站完全一致。
+// 批量缓存构建（BuildPlaceCache）用它跳过未变更的分站页面（P3 D3）；
+// 没有元数据的普通页面缓存不算分站缓存，返回 false 以便每次重建。
+func (w *Website) placeCacheFileFresh(cacheFile string, place *model.Place) bool {
+	if place == nil || cacheFile == "" || !w.cachePathWithinRoot(cacheFile) {
+		return false
+	}
+	if _, err := os.Stat(cacheFile); err != nil {
+		return false
+	}
+	metaPath := placeCacheMetaPath(cacheFile)
+	if !w.cachePathWithinRoot(metaPath) {
+		return false
+	}
+	data, err := os.ReadFile(metaPath)
+	if err != nil {
+		return false
+	}
+	var meta placeCacheMeta
+	if err := json.Unmarshal(data, &meta); err != nil {
+		return false
+	}
+	if meta.PlaceId != place.Id {
+		return false
+	}
+	return meta.ContentVersion == placeETagVersion(place)
+}
+
 // RemovePlaceHtmlCache 清理某个分站的全部页面缓存（含元数据）与内存缓存。
 //
 // 内容版本推进后必须调用：否则缓存页会以新版本号继续吐旧正文。

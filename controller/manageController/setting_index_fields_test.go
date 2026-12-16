@@ -55,6 +55,35 @@ func TestPluginSavePlaceSettingClearsCacheOnSubsiteJsonLdChange(t *testing.T) {
 	}
 }
 
+// 切换 /cities 枢纽页互链开关（AreaSitesPage）同样要清理已缓存页面（R-432/R-703）。
+func TestPluginSavePlaceSettingClearsCacheOnAreaSitesPageChange(t *testing.T) {
+	src, err := os.ReadFile("pluginPlace.go")
+	if err != nil {
+		t.Fatalf("读取 pluginPlace.go 失败：%v", err)
+	}
+	text := string(src)
+	snapshotAt := strings.Index(text, "oldAreaSitesPage = currentSite.PluginPlace.AreaSitesPage")
+	mergeAt := strings.Index(text, "library.MergeJSONPayload(payload, &req)")
+	changeAt := strings.Index(text, "if oldAreaSitesPage != req.AreaSitesPage {")
+	if snapshotAt < 0 {
+		t.Fatal("PluginSavePlaceSetting 未记录切换前的 AreaSitesPage 值（无法判断是否变化）")
+	}
+	if mergeAt < 0 || changeAt < 0 {
+		t.Fatal("PluginSavePlaceSetting 缺少 AreaSitesPage 变化判定或 MergeJSONPayload 锚点")
+	}
+	if snapshotAt > mergeAt {
+		t.Fatal("oldAreaSitesPage 必须在 MergeJSONPayload 之前快照，否则会拿合并后的新值比较")
+	}
+	if changeAt < mergeAt {
+		t.Fatal("AreaSitesPage 变化判定必须在合并请求体之后")
+	}
+	tail := text[changeAt:]
+	closeAt := strings.Index(tail, "}")
+	if closeAt < 0 || !strings.Contains(tail[:closeAt], "currentSite.RemoveHtmlCache()") {
+		t.Fatal("PluginSavePlaceSetting 在 AreaSitesPage 变化时未清理已缓存页面（R-432/R-703）")
+	}
+}
+
 func configJSONFields(t *testing.T, path, structName string) []configField {
 	t.Helper()
 	file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)

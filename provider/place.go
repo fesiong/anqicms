@@ -102,6 +102,11 @@ func (w *Website) SavePlace(req *request.PlaceRequest) (place *model.Place, err 
 		Description: place.Description,
 		Content:     place.Content,
 	}
+	// 互链重算（R-701）需要旧分组定位：
+	// 改上级/业务线时旧城市也要重算，否则旧兄弟的名单里会留着已移走的站。
+	oldBizId, oldParentId := place.BizId, place.ParentId
+	oldLevel := place.Level
+	oldUrlToken := place.UrlToken
 
 	library.Assign(&place.Title, req.Title, force)
 	library.Assign(&place.SeoTitle, req.SeoTitle, force)
@@ -308,6 +313,7 @@ func (w *Website) SavePlace(req *request.PlaceRequest) (place *model.Place, err 
 	}
 	// R-625 ①：TDK/正文实际变更时推进内容版本（ETag 不陈旧）。
 	// 仅编辑状态/排序等非内容字段不推进，避免无意义的缓存失效。
+	selfBumped := false
 	if !newPost && beforeContent != (placeContentSnapshot{
 		Title:       place.Title,
 		SeoTitle:    place.SeoTitle,
@@ -319,6 +325,7 @@ func (w *Website) SavePlace(req *request.PlaceRequest) (place *model.Place, err 
 			slog.Error("保存分站后推进内容版本失败", "place_id", place.Id, "error", bumpErr)
 		} else {
 			place.ContentVersion++
+			selfBumped = true
 		}
 	}
 	// 自动提取远程图片改成保存后处理
@@ -417,12 +424,33 @@ func (w *Website) SavePlace(req *request.PlaceRequest) (place *model.Place, err 
 		w.rebuildPlaceSitemapAsync()
 	}
 
+	// R-701：分站增删改后同市互链名单异步去抖重算（5 秒窗口合并）。
+	// 标题/URL/层级变化会让兄弟站网格文案变化（id 数组不变），需要整组失效；
+	// 源分站本身若已在上面的 R-625 ① 推进过版本，则跳过一次避免重复 +1。
+	if !req.SuppressSiblings && !isManualPlace(place) {
+		gridChanged := !newPost && (beforeContent.Title != place.Title ||
+			oldUrlToken != place.UrlToken || oldLevel != place.Level)
+		skipBumpId := uint(0)
+		if selfBumped {
+			skipBumpId = place.Id
+		}
+		w.schedulePlaceSiblingsRecalc(place.BizId, place.ParentId, gridChanged, skipBumpId)
+	}
+	if !newPost && (oldBizId != place.BizId || oldParentId != place.ParentId) &&
+		(oldBizId != 0 || oldLevel != 0) {
+		w.schedulePlaceSiblingsRecalc(oldBizId, oldParentId, true, 0)
+	}
+
 	return
 }
 
 func (w *Website) DeletePlace(place *model.Place) (err error) {
 	if err = w.deletePlaceData(place); err != nil {
 		return
+	}
+	// R-701：删除分站后同市剩余兄弟的互链名单需要重算。
+	if !isManualPlace(place) {
+		w.schedulePlaceSiblingsRecalc(place.BizId, place.ParentId, false, 0)
 	}
 	// 分站 sitemap 分片重建（R-602）。
 	//

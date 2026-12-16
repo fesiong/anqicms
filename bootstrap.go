@@ -200,6 +200,7 @@ func (bootstrap *Bootstrap) Init() {
 	_ = pugEngine.RegisterTag("jsonLd", tags.TagJsonLdParser)
 	_ = pugEngine.RegisterTag("placeList", tags.TagPlaceListParser)
 	_ = pugEngine.RegisterTag("placeDetail", tags.TagPlaceDetailParser)
+	_ = pugEngine.RegisterTag("placeSiblings", tags.TagPlaceSiblingsParser)
 	_ = pugEngine.RegisterTag("attachment", tags.TagAttachmentParser)
 	_ = pugEngine.ReplaceTag("set", tags.TagSetParser)
 	_ = pugEngine.RegisterTag("jump", tags.TagJumpParser)

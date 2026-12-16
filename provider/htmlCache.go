@@ -98,6 +98,8 @@ func (w *Website) BuildHtmlCache(ctx iris.Context) {
 	w.BuildTagIndexCache(ctx)
 	w.BuildTagCache(ctx)
 	w.BuildArchiveCache()
+	// 分站静态缓存（P3 D3）：覆盖全部分站详情页与分站下列表页；未变更的跳过。
+	w.BuildPlaceCache(ctx)
 	if w.HtmlCacheStatus != nil {
 		w.HtmlCacheStatus.Current = w.Tr("AllGenerated")
 		w.HtmlCacheStatus.FinishedTime = time.Now().Unix()
@@ -395,6 +397,131 @@ func (w *Website) BuildSingleCategoryCache(ctx iris.Context, category *model.Cat
 				}
 			}
 		}
+	}
+}
+
+// placeCacheFilePathForLink 按内部自请求的寻址规则推导分站页面的缓存文件路径。
+//
+// 必须与 GetHtmlDataByLocal 的 host 解析保持一致：绝对 URL 取 URL 的 host，
+// 相对路径取当前站点 host；移动端独立模板在相对路径时改用移动域名。
+func (w *Website) placeCacheFilePathForLink(link string, isMobile bool) string {
+	host := w.Host
+	pathPart := link
+	query := ""
+	if isMobile && w.System != nil && w.System.TemplateType == config.TemplateTypeSeparate {
+		if mobileUrl, err := url.Parse(w.System.MobileUrl); err == nil && mobileUrl.Host != "" {
+			host = mobileUrl.Hostname()
+		}
+	}
+	if strings.HasPrefix(link, "http") {
+		if parsed, err := url.Parse(link); err == nil {
+			if parsed.Host != "" {
+				host = parsed.Host
+			}
+			pathPart = parsed.Path
+			query = parsed.RawQuery
+		}
+	} else if i := strings.IndexByte(link, '?'); i >= 0 {
+		pathPart = link[:i]
+		query = link[i+1:]
+	}
+	return w.cacheFilePath(isMobile, host, transToLocalPath(pathPart, query))
+}
+
+// BuildPlaceCache 生成全部分站的静态缓存（P3 D3 / R-314）。
+//
+// 覆盖范围：启用、已发布、且绑定文章栏目存在内容的批量分站，
+// 每个分站生成「详情页」+「分站下绑定栏目列表页」（R-601 同一口径）。
+// 二次构建时按缓存旁的 .etag 元数据比对 content_version：
+// 已新鲜的分站页面直接跳过，不重复发起内部渲染请求。
+func (w *Website) BuildPlaceCache(ctx iris.Context) {
+	if w == nil || w.PluginPlace == nil || !w.PluginPlace.Open {
+		return
+	}
+	if w.HtmlCacheStatus == nil {
+		w.HtmlCacheStatus = &HtmlCacheStatus{StartTime: time.Now().Unix()}
+	}
+	places, err := w.placeSitemapPlaces()
+	if err != nil {
+		log.Printf("[htmlCache] 查询分站列表失败 site=%d err=%v", w.Id, err)
+		return
+	}
+	for _, place := range places {
+		if place == nil {
+			continue
+		}
+		place.Link = w.GetUrl("place", place, 0)
+		if place.Link == "" {
+			continue
+		}
+		w.buildPlaceDetailCacheIfStale(ctx, place)
+		for _, category := range w.placeBoundCategories(place) {
+			if category == nil {
+				continue
+			}
+			link := w.placeCategoryLink(place, category)
+			if link == "" {
+				continue
+			}
+			w.buildPlaceListCacheIfStale(ctx, place, link)
+		}
+	}
+}
+
+// buildPlaceDetailCacheIfStale 分站详情页缓存构建（未变更跳过）。
+func (w *Website) buildPlaceDetailCacheIfStale(ctx iris.Context, place *model.Place) {
+	link := w.GetUrl("place", place, 0)
+	if link == "" {
+		return
+	}
+	pcFresh := w.placeCacheFileFresh(w.placeCacheFilePathForLink(link, false), place)
+	if pcFresh {
+		needMobile := w.System != nil && w.System.TemplateType != config.TemplateTypeAuto
+		if !needMobile || w.placeCacheFileFresh(w.placeCacheFilePathForLink(link, true), place) {
+			return
+		}
+	}
+	if w.HtmlCacheStatus != nil {
+		w.HtmlCacheStatus.Total += 1
+	}
+	w.BuildSinglePlaceCache(ctx, place)
+}
+
+// buildPlaceListCacheIfStale 分站下列表页缓存构建（未变更跳过）。
+func (w *Website) buildPlaceListCacheIfStale(ctx iris.Context, place *model.Place, link string) {
+	if w.HtmlCacheStatus != nil {
+		w.HtmlCacheStatus.Current = w.Tr("GeneratingPlacesLog", place.Title)
+	}
+	pcFresh := w.placeCacheFileFresh(w.placeCacheFilePathForLink(link, false), place)
+	if !pcFresh {
+		if w.HtmlCacheStatus != nil {
+			w.HtmlCacheStatus.Total += 1
+		}
+		if err := w.GetAndCacheHtmlData(link, false); err != nil {
+			if w.HtmlCacheStatus != nil {
+				w.HtmlCacheStatus.ErrorMsg = w.Tr("GeneratingPlaceFailed", place.Title, err.Error())
+			}
+			log.Printf("[htmlCache] 生成分站列表页缓存失败 site=%d place=%d link=%s err=%v", w.Id, place.Id, link, err)
+		} else if w.HtmlCacheStatus != nil {
+			w.HtmlCacheStatus.FinishedCount += 1
+		}
+	}
+	if w.System == nil || w.System.TemplateType == config.TemplateTypeAuto {
+		return
+	}
+	if w.placeCacheFileFresh(w.placeCacheFilePathForLink(link, true), place) {
+		return
+	}
+	if w.HtmlCacheStatus != nil {
+		w.HtmlCacheStatus.Total += 1
+	}
+	if err := w.GetAndCacheHtmlData(link, true); err != nil {
+		if w.HtmlCacheStatus != nil {
+			w.HtmlCacheStatus.ErrorMsg = w.Tr("GeneratingPlaceFailed", place.Title, err.Error())
+		}
+		log.Printf("[htmlCache] 生成分站列表页移动缓存失败 site=%d place=%d link=%s err=%v", w.Id, place.Id, link, err)
+	} else if w.HtmlCacheStatus != nil {
+		w.HtmlCacheStatus.FinishedCount += 1
 	}
 }
 

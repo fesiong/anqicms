@@ -95,6 +95,20 @@ func PlaceIndex(ctx iris.Context) {
 		webInfo.CanonicalUrl = currentSite.GetUrl("placeIndex", nil, 0)
 		ctx.ViewData("webInfo", webInfo)
 	}
+	// R-703：/cities 枢纽页的互链区块由 AreaSitesPage 开关控制。
+	// 关闭时页面仍正常 200，但不渲染互链区块。
+	areaSitesPage := currentSite.PluginPlace != nil && currentSite.PluginPlace.AreaSitesPage
+	ctx.ViewData("areaSitesPage", areaSitesPage)
+	areaSites := make([]model.Place, 0, 16)
+	if areaSitesPage {
+		for _, item := range currentSite.PlaceHubPlaces() {
+			if item == nil {
+				continue
+			}
+			areaSites = append(areaSites, *item)
+		}
+	}
+	ctx.ViewData("areaSites", areaSites)
 
 	tplName := "place/index.html"
 	// 同 PlacePage：模板没实现城市站列表页时按 404 处理，不能吐模板错误页。

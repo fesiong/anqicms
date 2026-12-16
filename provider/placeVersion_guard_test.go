@@ -31,12 +31,13 @@ var placeVersionGuardAllowedWriters = map[string]string{
 
 // placeVersionGuardExpectedCallers 是 BumpPlaceContentVersion 的调用点白名单。
 //
-// 当前已实现 R-625 ①（SavePlace）与 ③（分站下文章保存/删除，统一走
-// bumpArchivePlaceVersion）；②（定量发布绑定，R-811）与 ④（siblings 重算）
-// 分别随 B13 / B12 落地，落地时必须把新调用点登记到这里。
+// 当前已实现 R-625 ①（SavePlace）、③（分站下文章保存/删除，统一走
+// bumpArchivePlaceVersion）与 ④（siblings 重算，recalcPlaceSiblingsCity）；
+// ②（定量发布绑定，R-811）随 B13 落地，落地时必须把新调用点登记到这里。
 var placeVersionGuardExpectedCallers = map[string]bool{
 	"SavePlace":               true, // R-625 ①
 	"bumpArchivePlaceVersion": true, // R-625 ③（SaveArchive / DeleteArchive）
+	"recalcPlaceSiblingsCity": true, // R-625 ④（B12 siblings 重算）
 }
 
 func unquoteBasicLit(lit *ast.BasicLit) (string, bool) {

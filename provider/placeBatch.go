@@ -162,10 +162,15 @@ func (w *Website) BatchDeletePlaces(req *request.PlaceBatchDeleteRequest) (*resp
 
 	// affected 收集"因为这些分站被删而需要重建 llms.txt"的兄弟站。
 	affected := make([]*model.Place, 0, len(places))
+	// 记录受影响的 (biz, 上级分站) 城市集合：删完后统一重算互链名单（R-701）。
+	toRecalc := make([]*model.Place, 0, len(places))
 	for _, place := range places {
 		// 先收集受影响的兄弟站：删完之后就算不出"谁的互链名单变了"。
 		// 批量删除时统一在循环外重建一次，避免每个站都重建一遍全体兄弟（O(n²)）。
 		affected = append(affected, w.PlaceSiblings(place)...)
+		if !isManualPlace(place) {
+			toRecalc = append(toRecalc, place)
+		}
 		// 这里只删库与落盘文件，不重建 sitemap 分片：
 		// 整批删完统一重建一次（下面），逐个重建就是几百次全量重建。
 		if err := w.deletePlaceData(place); err != nil {
@@ -182,6 +187,9 @@ func (w *Website) BatchDeletePlaces(req *request.PlaceBatchDeleteRequest) (*resp
 	}
 	w.DeleteCachePlaces()
 	w.DeleteCacheIndex()
+	// 互链名单重算（R-701）：删完后再算，剩余兄弟站的新名单才准确；
+	// 版本推进与 HTML 缓存失效在 recalc 内部完成（R-625 ④）。
+	w.recalcPlaceSiblingsForBatch(toRecalc)
 	// 重建受影响的兄弟站 llms.txt：它们原来列着这些已删的分站。
 	w.RefreshPlaceLlms(affected...)
 	// 分站 sitemap 分片重建（R-602）：整批删完统一重建一次。
@@ -584,6 +592,9 @@ func (w *Website) executeBatchPlaces(plan *batchPlan, req *request.PlaceBatchGen
 	}
 	w.DeleteCachePlaces()
 	w.DeleteCacheIndex()
+	// R-701：批量建站尾部统一重算同市互链名单（整批建完才算得准）。
+	// 放在 llms.txt 之前：互链名单落库后再生成 Customer Area Sites 段。
+	w.recalcPlaceSiblingsForBatch(created)
 	// 分站 llms.txt（R-501）：批量任务尾部是它的另一个触发点。
 	// 放在建站之后、推送之前：先让文件落地，再把链接推给搜索引擎，
 	// 免得爬虫拿到的是还没有 llms.txt 的站。
@@ -631,6 +642,8 @@ func (w *Website) createBatchPlace(item *response.PlaceBatchItem, theme string, 
 		SuppressPush: true,
 		// 分站 sitemap 分片由批量流程统一重建一次（R-601/R-602）。
 		SuppressSitemap: true,
+		// 互链重算由批量流程在全部建完之后按城市统一重算一次（R-701）。
+		SuppressSiblings: true,
 	}
 	if theme != "" {
 		req.Theme = &theme
