@@ -29,6 +29,7 @@ const pageFiles = [
   'region.tsx',
   'index.tsx',
   'detail.tsx',
+  'publishTask.tsx',
   'utils.ts',
   'components/setting/index.tsx',
   'components/regionPicker/index.tsx',
@@ -566,22 +567,37 @@ const routeModule = compileTs(path.join(adminRoot, 'config/routes.ts'));
 const allRoutes = flattenRoutes(routeModule.default);
 const placeRoutes = [
   {
+    path: '/archive/place/list',
+    name: 'list',
+    component: '@/pages/content/place/index',
+    menuKey: 'menu.archive.place.list',
+    menuPath: '/archive/place',
+    backend: '/plugin/place',
+  },
+  {
     path: '/archive/place/region',
-    name: 'placeRegion',
+    name: 'region',
     component: '@/pages/content/place/region',
-    menuKey: 'menu.archive.placeRegion',
+    menuKey: 'menu.archive.place.region',
   },
   {
     path: '/archive/place/business',
-    name: 'placeBusiness',
+    name: 'business',
     component: '@/pages/content/place/business',
-    menuKey: 'menu.archive.placeBusiness',
+    menuKey: 'menu.archive.place.business',
   },
   {
     path: '/archive/place/batch',
-    name: 'placeBatch',
+    name: 'batch',
     component: '@/pages/content/place/batch',
-    menuKey: 'menu.archive.placeBatch',
+    menuKey: 'menu.archive.place.batch',
+  },
+  {
+    path: '/archive/place/publish',
+    name: 'publish',
+    component: '@/pages/content/place/publishTask',
+    menuKey: 'menu.archive.place.publish',
+    backend: '/plugin/place/publish-task',
   },
 ];
 
@@ -592,6 +608,22 @@ function checkRoutesAndMenu(routes, routeModuleDefault, menuSrc, menuLocaleMap) 
   };
   void routeModuleDefault;
   const flat = flattenRoutes(routes);
+  const archive = routes.find((r) => r.path === '/archive');
+  const placeGroup = archive?.routes?.find(
+    (r) => r.path === '/archive/place' && r.name === 'place',
+  );
+  expect(!!placeGroup, 'missing /archive/place menu group');
+  expect(
+    Array.isArray(placeGroup?.routes),
+    '/archive/place must contain child routes',
+  );
+  const legacyRedirect = archive?.routes?.find(
+    (r) => r.path === '/archive/place' && r.redirect,
+  );
+  expect(
+    legacyRedirect?.redirect === '/archive/place/list',
+    'legacy /archive/place must redirect to /archive/place/list',
+  );
   for (const item of placeRoutes) {
     const route = flat.find((r) => r.path === item.path);
     expect(!!route, `missing route ${item.path}`);
@@ -603,8 +635,13 @@ function checkRoutesAndMenu(routes, routeModuleDefault, menuSrc, menuLocaleMap) 
       expect(fs.existsSync(file), `missing page file for ${item.path}: ${file}`);
     }
     expect(
-      new RegExp(`Path:\\s*"${item.path}"`).test(menuSrc),
-      `config/menu.go missing Path ${item.path}`,
+      !!placeGroup?.routes?.some((r) => r.path === item.path),
+      `${item.path} must be nested under /archive/place, not a direct child of /archive`,
+    );
+    const menuPath = item.menuPath || item.path;
+    expect(
+      new RegExp(`Path:\\s*"${menuPath}"`).test(menuSrc),
+      `config/menu.go missing Path ${menuPath}`,
     );
     expect(
       new RegExp(`Backend:\\s*"${item.backend || `/plugin${item.path.replace('/archive', '')}`}"`).test(menuSrc),
@@ -622,10 +659,14 @@ function checkRoutesAndMenu(routes, routeModuleDefault, menuSrc, menuLocaleMap) 
   expect(!!parentMatch, 'config/menu.go missing /archive/place');
   if (parentMatch) {
     for (const item of placeRoutes) {
-      const match = new RegExp(`Path:\\s*"${item.path}"`).exec(menuSrc);
+      const menuPath = item.menuPath || item.path;
+      if (menuPath === '/archive/place') {
+        continue; // 分站列表复用城市分站管理自身的权限 KEY
+      }
+      const match = new RegExp(`Path:\\s*"${menuPath}"`).exec(menuSrc);
       expect(
         !!match && match.index < parentMatch.index,
-        `${item.path} must be declared before /archive/place`,
+        `${menuPath} must be declared before /archive/place`,
       );
     }
   }
@@ -662,7 +703,7 @@ test('new place routes, menu permission keys and menu locales stay aligned', () 
   );
   const missingLocale = {
     ...menuLocales,
-    'en-US': { ...menuLocales['en-US'], 'menu.archive.placeBatch': undefined },
+    'en-US': { ...menuLocales['en-US'], 'menu.archive.place.batch': undefined },
   };
   assert.ok(
     checkRoutesAndMenu(routeModule.default, routeModule.default, menuGoSrc, missingLocale)

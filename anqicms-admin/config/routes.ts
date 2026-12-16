@@ -341,29 +341,48 @@ export default [
         component: '@/pages/content/attachment/index',
       },
       {
+        // 旧地址（原城市分站列表页）重定向到分站列表子页，保证旧书签仍可用。
+        hideInMenu: true,
+        path: '/archive/place',
+        redirect: '/archive/place/list',
+      },
+      {
+        // 城市分站管理：分站列表 + 区域库/业务线/批量建站/定量发布统一作为其子菜单，
+        // 不再与文档列表等并排挂在内容管理下。
         path: '/archive/place',
         name: 'place',
-        component: '@/pages/content/place/index',
-      },
-      {
-        path: '/archive/place/region',
-        name: 'placeRegion',
-        component: '@/pages/content/place/region',
-      },
-      {
-        path: '/archive/place/business',
-        name: 'placeBusiness',
-        component: '@/pages/content/place/business',
-      },
-      {
-        path: '/archive/place/batch',
-        name: 'placeBatch',
-        component: '@/pages/content/place/batch',
-      },
-      {
-        hideInMenu: true,
-        path: '/archive/place/detail',
-        component: '@/pages/content/place/detail',
+        routes: [
+          {
+            path: '/archive/place/list',
+            name: 'list',
+            component: '@/pages/content/place/index',
+          },
+          {
+            path: '/archive/place/region',
+            name: 'region',
+            component: '@/pages/content/place/region',
+          },
+          {
+            path: '/archive/place/business',
+            name: 'business',
+            component: '@/pages/content/place/business',
+          },
+          {
+            path: '/archive/place/batch',
+            name: 'batch',
+            component: '@/pages/content/place/batch',
+          },
+          {
+            path: '/archive/place/publish',
+            name: 'publish',
+            component: '@/pages/content/place/publishTask',
+          },
+          {
+            hideInMenu: true,
+            path: '/archive/place/detail',
+            component: '@/pages/content/place/detail',
+          },
+        ],
       },
     ],
   },

@@ -416,7 +416,7 @@ const PlaceList: React.FC = () => {
     <NewContainer onTabChange={onTabChange}>
       <ProTable<any>
         key={newKey}
-        headerTitle={intl.formatMessage({ id: 'menu.archive.place' })}
+        headerTitle={intl.formatMessage({ id: 'menu.archive.place.list' })}
         actionRef={actionRef}
         rowKey="id"
         search={{
@@ -464,6 +464,15 @@ const PlaceList: React.FC = () => {
             }}
           >
             {intl.formatMessage({ id: 'content.place.batch.title' })}
+          </Button>,
+          <Button
+            type="default"
+            key="publish"
+            onClick={() => {
+              history.push('/archive/place/publish');
+            }}
+          >
+            {intl.formatMessage({ id: 'content.place.publish-task.title' })}
           </Button>,
           !isSubSite && (
             <Button

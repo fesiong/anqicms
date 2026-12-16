@@ -180,3 +180,58 @@ export async function batchDeletePlaces(
     options,
   });
 }
+
+export async function getPlaceTitlePool(
+  params?: any,
+  options?: { [key: string]: any },
+) {
+  return get({
+    url: '/plugin/place/title-pool',
+    params,
+    options,
+  });
+}
+
+export async function allocatePlaceTitle(
+  body: any,
+  options?: { [key: string]: any },
+) {
+  return post({
+    url: '/plugin/place/title/allocate',
+    body,
+    options,
+  });
+}
+
+export async function getPlacePublishTasks(
+  params?: any,
+  options?: { [key: string]: any },
+) {
+  return get({
+    url: '/plugin/place/publish-task/list',
+    params,
+    options,
+  });
+}
+
+export async function savePlacePublishTask(
+  body: any,
+  options?: { [key: string]: any },
+) {
+  return post({
+    url: '/plugin/place/publish-task/form',
+    body,
+    options,
+  });
+}
+
+export async function deletePlacePublishTask(
+  body: any,
+  options?: { [key: string]: any },
+) {
+  return post({
+    url: '/plugin/place/publish-task/delete',
+    body,
+    options,
+  });
+}
