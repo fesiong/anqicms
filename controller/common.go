@@ -633,6 +633,16 @@ func ReRouteContext(ctx iris.Context) {
 	// 注入 getUrl
 	ctx.ViewData("getUrl", currentSite.GetUrl)
 
+	// R-623：分站下列表/详情页的 ETag 判定必须发生在进入 handler、读取 HTML 缓存之前。
+	// 分站详情页（PatternPlace）由 PlacePage 自己处理（它需要先解析出分站）。
+	if params["match"] != "notfound" && params["match"] != provider.PatternPlace {
+		if place := requestPlace(ctx); place != nil {
+			if applyPlaceETag(ctx, currentSite.PlaceETag(place, placeETagRequestPath(ctx))) {
+				return
+			}
+		}
+	}
+
 	switch params["match"] {
 	case "notfound":
 		// 走到 not Found

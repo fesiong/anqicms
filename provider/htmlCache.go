@@ -981,9 +981,21 @@ func (w *Website) LoadCachedHtml(ctx iris.Context) (cacheData []byte, ok bool) {
 					cacheData, _ = io.ReadAll(gzr)
 					_ = gzr.Close()
 				}
+				// R-626：元数据标记的版本与当前分站版本不一致时，缓存页视为过期。
+				if !w.placeCacheMetaValid(cacheFile) {
+					w.Cache.Delete(memCacheKey)
+					dropStalePlaceCache(cacheFile)
+					return nil, false
+				}
 				return cacheData, true
 			}
 		} else {
+			// R-626：同上，命中内存缓存也要校验元数据。
+			if !w.placeCacheMetaValid(cacheFile) {
+				w.Cache.Delete(memCacheKey)
+				dropStalePlaceCache(cacheFile)
+				return nil, false
+			}
 			return cacheData, true
 		}
 	}
@@ -1017,6 +1029,12 @@ func (w *Website) LoadCachedHtml(ctx iris.Context) (cacheData []byte, ok bool) {
 			return nil, false
 		}
 	} else if info.ModTime().Before(time.Now().Add(time.Duration(-w.PluginHtmlCache.ListCache) * time.Second)) {
+		return nil, false
+	}
+	// R-626：磁盘缓存的元数据版本落后于当前分站版本 → 丢弃旧缓存重新渲染。
+	if !w.placeCacheMetaValid(cacheFile) {
+		w.Cache.Delete(memCacheKey)
+		dropStalePlaceCache(cacheFile)
 		return nil, false
 	}
 	// 重新缓存一份到内存,5分钟，详情页和tag不缓存到内存

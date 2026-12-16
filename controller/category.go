@@ -7,7 +7,6 @@ import (
 
 	"github.com/kataras/iris/v12"
 	"kandaoni.com/anqicms/config"
-	"kandaoni.com/anqicms/library"
 	"kandaoni.com/anqicms/model"
 	"kandaoni.com/anqicms/provider"
 	"kandaoni.com/anqicms/response"
@@ -121,8 +120,7 @@ func CategoryPage(ctx iris.Context) {
 		ctx.Values().Set("message", err.Error())
 	} else {
 		if currentSite.PluginHtmlCache.Open && currentSite.PluginHtmlCache.ListCache > 0 {
-			mobileTemplate := ctx.Values().GetBoolDefault("mobileTemplate", false)
-			_ = currentSite.CacheHtmlData(ctx.RequestPath(false), ctx.Request().URL.RawQuery, mobileTemplate, recorder.Body(), library.GetHost(ctx))
+			cacheRenderedHtml(ctx, currentSite, recorder.Body())
 		}
 	}
 }
@@ -201,8 +199,7 @@ func SearchPage(ctx iris.Context) {
 		ctx.Values().Set("message", err.Error())
 	} else {
 		if currentSite.PluginHtmlCache.Open && currentSite.PluginHtmlCache.ListCache > 0 {
-			mobileTemplate := ctx.Values().GetBoolDefault("mobileTemplate", false)
-			_ = currentSite.CacheHtmlData(ctx.RequestPath(false), ctx.Request().URL.RawQuery, mobileTemplate, recorder.Body(), library.GetHost(ctx))
+			cacheRenderedHtml(ctx, currentSite, recorder.Body())
 		}
 	}
 }

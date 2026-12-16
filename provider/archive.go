@@ -714,6 +714,8 @@ func (w *Website) SaveArchive(req *request.Archive) (*model.Archive, error) {
 	// 写路径自己保证商品属性读到了：读闸门关掉时（内容模式 / 文章模型）上面拿到的
 	// 现值里商品字段全是零值，PATCH 未传的字段会被零值覆盖，侧表行随后被删。
 	w.loadArchiveProducts(&draft.Archive)
+	// R-625 ③：记住保存前的绑定分站，绑定变了旧分站的页面也要失效。
+	oldPlaceId := draft.PlaceId
 	// createdTime
 	if req.CreatedTime > 0 {
 		draft.CreatedTime = req.CreatedTime
@@ -824,6 +826,8 @@ func (w *Website) SaveArchive(req *request.Archive) (*model.Archive, error) {
 		_ = TriggerHook(hookCtx)
 		if isReleased {
 			err = w.SuccessReleaseArchive(&draft.Archive, newPost)
+			// R-625 ③：编辑分站下已发布文章后推进该分站内容版本（ETag 不陈旧）。
+			w.bumpArchivePlaceVersion(oldPlaceId, draft.PlaceId)
 		}
 		// 返回结果
 		return &draft.Archive, nil
@@ -1428,8 +1432,29 @@ func (w *Website) SaveArchive(req *request.Archive) (*model.Archive, error) {
 	} else {
 		draft.Link += "?preview=true"
 	}
+	// R-625 ③：分站下文章内容变更（发布/改绑/撤回发布）都要推进分站版本。
+	// 仅新建且仍是草稿（从未发布、旧绑定也为空）时不产生可见变化，跳过。
+	if isReleased || oldPlaceId > 0 {
+		w.bumpArchivePlaceVersion(oldPlaceId, draft.PlaceId)
+	}
 
 	return &draft.Archive, nil
+}
+
+// bumpArchivePlaceVersion 在分站下文章保存/删除后推进受影响分站的内容版本（R-625 ③）。
+//
+// 旧绑定与新绑定都推进：文章从 A 改挂到 B，A 的列表/FAQ 也变了。
+func (w *Website) bumpArchivePlaceVersion(oldPlaceId, newPlaceId uint) {
+	if oldPlaceId > 0 && oldPlaceId != newPlaceId {
+		if err := w.BumpPlaceContentVersion(oldPlaceId); err != nil {
+			slog.Error("文章改绑分站后推进旧分站内容版本失败", "place_id", oldPlaceId, "error", err)
+		}
+	}
+	if newPlaceId > 0 {
+		if err := w.BumpPlaceContentVersion(newPlaceId); err != nil {
+			slog.Error("保存分站下文章后推进内容版本失败", "place_id", newPlaceId, "error", err)
+		}
+	}
 }
 
 // SuccessReleaseArchive
@@ -1611,6 +1636,8 @@ func (w *Website) DeleteArchive(archive *model.Archive) error {
 	// 删除列表缓存
 	w.Cache.CleanAll("archive-list")
 	w.RemoveHtmlCache(w.GetUrl("archive", archive, 0))
+	// R-625 ③：删除分站下文章同样改变分站可见内容（列表/FAQ），推进版本。
+	w.bumpArchivePlaceVersion(0, archive.PlaceId)
 	w.RemoveFulltextIndex(fulltext.TinyArchive{Id: archive.Id, Type: fulltext.ArchiveType})
 	// 每次删除文档，都清理一次Sitemap
 	if w.PluginSitemap.AutoBuild == 1 {

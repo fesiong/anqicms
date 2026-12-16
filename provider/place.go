@@ -93,6 +93,15 @@ func (w *Website) SavePlace(req *request.PlaceRequest) (place *model.Place, err 
 		newPost = true
 	}
 	force := req.UpdateAll && !req.Partial
+	// R-625 ①：SavePlace 只有在 TDK/正文实际变更时才推进 content_version。
+	// 快照必须在字段赋值之前取，否则永远是「改后 == 改后」。
+	beforeContent := placeContentSnapshot{
+		Title:       place.Title,
+		SeoTitle:    place.SeoTitle,
+		Keywords:    place.Keywords,
+		Description: place.Description,
+		Content:     place.Content,
+	}
 
 	library.Assign(&place.Title, req.Title, force)
 	library.Assign(&place.SeoTitle, req.SeoTitle, force)
@@ -297,6 +306,21 @@ func (w *Website) SavePlace(req *request.PlaceRequest) (place *model.Place, err 
 	if err != nil {
 		return
 	}
+	// R-625 ①：TDK/正文实际变更时推进内容版本（ETag 不陈旧）。
+	// 仅编辑状态/排序等非内容字段不推进，避免无意义的缓存失效。
+	if !newPost && beforeContent != (placeContentSnapshot{
+		Title:       place.Title,
+		SeoTitle:    place.SeoTitle,
+		Keywords:    place.Keywords,
+		Description: place.Description,
+		Content:     place.Content,
+	}) {
+		if bumpErr := w.BumpPlaceContentVersion(place.Id); bumpErr != nil {
+			slog.Error("保存分站后推进内容版本失败", "place_id", place.Id, "error", bumpErr)
+		} else {
+			place.ContentVersion++
+		}
+	}
 	// 自动提取远程图片改成保存后处理
 	if w.Content.RemoteDownload == 1 {
 		hasChangeImg := false
@@ -443,9 +467,29 @@ func (w *Website) BumpPlaceContentVersion(placeId uint) error {
 	if placeId == 0 || w.DB == nil {
 		return nil
 	}
-	return w.DB.Model(&model.Place{}).
+	if err := w.DB.Model(&model.Place{}).
 		Where("`id` = ?", placeId).
-		UpdateColumn("content_version", gorm.Expr("content_version + 1")).Error
+		UpdateColumn("content_version", gorm.Expr("content_version + 1")).Error; err != nil {
+		return err
+	}
+	// 版本号推进后：分站内存缓存与页面缓存（含 .etag 元数据）都必须失效，
+	// 否则下一次请求仍会命中旧缓存、输出旧正文与新 ETag 的错配。
+	w.DeleteCachePlaces()
+	var place model.Place
+	if err := w.DB.Select("id", "url_token").Where("`id` = ?", placeId).Take(&place).Error; err == nil {
+		w.RemovePlaceHtmlCache(&place)
+	}
+	return nil
+}
+
+// placeContentSnapshot 是分站可见内容（TDK + 正文）的快照，用于判断
+// SavePlace 是否真的改了内容（R-625 ①）。
+type placeContentSnapshot struct {
+	Title       string
+	SeoTitle    string
+	Keywords    string
+	Description string
+	Content     string
 }
 
 // GetPlaceTemplate 获取模板，如果检测到不继承，则停止获取

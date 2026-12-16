@@ -4,7 +4,6 @@ import (
 	"strings"
 
 	"github.com/kataras/iris/v12"
-	"kandaoni.com/anqicms/library"
 	"kandaoni.com/anqicms/model"
 	"kandaoni.com/anqicms/provider"
 	"kandaoni.com/anqicms/response"
@@ -16,20 +15,32 @@ func PlacePage(ctx iris.Context) {
 		NotFound(ctx)
 		return
 	}
+	urlToken := ctx.Params().GetString("filename")
+	var place *model.Place
+	place = currentSite.GetPlaceFromCacheByToken(urlToken)
+	if place == nil {
+		if p, ok := ctx.Values().Get("place").(*model.Place); ok {
+			place = p
+		}
+	}
+	if place == nil {
+		NotFound(ctx)
+		return
+	}
+
+	// R-623：分站详情页的 ETag 判定必须在读取 HTML 缓存之前完成。
+	// 命中 If-None-Match 直接 304；命中缓存也要带 ETag，所以先算 ETag 再读缓存。
+	if applyPlaceETag(ctx, currentSite.PlaceETag(place, placeETagRequestPath(ctx))) {
+		return
+	}
+
 	cacheFile, ok := currentSite.LoadCachedHtml(ctx)
 	if ok {
 		writeCachedHTML(ctx, cacheFile)
 		return
 	}
 
-	urlToken := ctx.Params().GetString("filename")
-
-	var place *model.Place
-	place = currentSite.GetPlaceFromCacheByToken(urlToken)
-	if place == nil {
-		NotFound(ctx)
-		return
-	}
+	ctx.Values().Set("place", place)
 
 	if webInfo, ok := ctx.Value("webInfo").(*response.WebInfo); ok {
 		// 分站 TDK 统一走 provider.ParsePlaceTdk（唯一解析入口）：
@@ -67,8 +78,7 @@ func PlacePage(ctx iris.Context) {
 		ctx.Values().Set("message", err.Error())
 	} else {
 		if currentSite.PluginHtmlCache.Open && currentSite.PluginHtmlCache.ListCache > 0 {
-			mobileTemplate := ctx.Values().GetBoolDefault("mobileTemplate", false)
-			_ = currentSite.CacheHtmlData(ctx.RequestPath(false), ctx.Request().URL.RawQuery, mobileTemplate, recorder.Body(), library.GetHost(ctx))
+			cacheRenderedHtml(ctx, currentSite, recorder.Body())
 		}
 	}
 }
