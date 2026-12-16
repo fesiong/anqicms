@@ -1,11 +1,12 @@
 package provider
 
 import (
-	"crypto/sha1"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"kandaoni.com/anqicms/config"
@@ -16,7 +17,7 @@ import (
 //
 // 设计要点：
 //   - ETag 是弱 ETag：W/"{place_id}-{content_version}-{pathHash}"；
-//   - pathHash 取「请求路径(+query)」的 sha1 前 8 位，不同页面/查询串互不冲突；
+//   - pathHash 取「请求路径(+query)」的 sha256 前 8 位，不同页面/查询串互不冲突；
 //   - 手工分站（Level=0 && BizId=0）不输出 ETag（R-901 / R-221）；
 //   - 缓存页同目录落盘 .etag 元数据（JSON），避免每次请求回查分站版本；
 //   - content_version 为 0 时按 R-625 兜底取 UpdatedTime（老数据未初始化版本）。
@@ -36,6 +37,22 @@ type placeCacheMeta struct {
 // placeCacheMetaPath 返回缓存文件对应的元数据文件路径。
 func placeCacheMetaPath(cacheFile string) string {
 	return cacheFile + placeCacheMetaSuffix
+}
+
+// cachePathWithinRoot 校验目标路径是否位于站点缓存根目录之内（防路径穿越）。
+//
+// 缓存文件路径由请求路径/query 拼接而来，必须确保清理或写入不会落到 CachePath 之外。
+func (w *Website) cachePathWithinRoot(target string) bool {
+	if w == nil || w.CachePath == "" || target == "" {
+		return false
+	}
+	root := filepath.Clean(w.CachePath)
+	cleaned := filepath.Clean(target)
+	rel, err := filepath.Rel(root, cleaned)
+	if err != nil || filepath.IsAbs(rel) {
+		return false
+	}
+	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 // isManualPlace 判断是否为存量手工分站（非批量站群站点）。
@@ -71,7 +88,7 @@ func PlaceETagFor(place *model.Place, path string) string {
 	if isManualPlace(place) {
 		return ""
 	}
-	sum := sha1.Sum([]byte(path))
+	sum := sha256.Sum256([]byte(path))
 	pathHash := hex.EncodeToString(sum[:])[:8]
 	return fmt.Sprintf(`W/"%d-%d-%s"`, place.Id, placeETagVersion(place), pathHash)
 }
@@ -96,6 +113,13 @@ func (w *Website) CachePlaceHtmlData(oriPath, oriQuery string, isMobile bool, bo
 		return nil
 	}
 	cacheFile := w.cacheFilePath(isMobile, host, transToLocalPath(oriPath, oriQuery))
+	if !w.cachePathWithinRoot(cacheFile) {
+		return fmt.Errorf("缓存路径越界")
+	}
+	metaPath := placeCacheMetaPath(cacheFile)
+	if !w.cachePathWithinRoot(metaPath) {
+		return fmt.Errorf("缓存元数据路径越界")
+	}
 	meta := placeCacheMeta{
 		PlaceId:        place.Id,
 		ContentVersion: placeETagVersion(place),
@@ -104,7 +128,7 @@ func (w *Website) CachePlaceHtmlData(oriPath, oriQuery string, isMobile bool, bo
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(placeCacheMetaPath(cacheFile), buf, os.ModePerm)
+	return os.WriteFile(metaPath, buf, os.ModePerm)
 }
 
 // placeCacheMetaValid 判断缓存文件的元数据是否仍然新鲜。
@@ -113,7 +137,14 @@ func (w *Website) CachePlaceHtmlData(oriPath, oriQuery string, isMobile bool, bo
 //   - 没有元数据文件：不是分站缓存（或老版本缓存），保持原有行为（返回 true）；
 //   - 有元数据但解析失败 / 分站已不存在 / 版本号不一致：视为过期（返回 false）。
 func (w *Website) placeCacheMetaValid(cacheFile string) bool {
-	data, err := os.ReadFile(placeCacheMetaPath(cacheFile))
+	if !w.cachePathWithinRoot(cacheFile) {
+		return false
+	}
+	metaPath := placeCacheMetaPath(cacheFile)
+	if !w.cachePathWithinRoot(metaPath) {
+		return false
+	}
+	data, err := os.ReadFile(metaPath)
 	if err != nil {
 		return true
 	}
@@ -129,9 +160,18 @@ func (w *Website) placeCacheMetaValid(cacheFile string) bool {
 }
 
 // dropStalePlaceCache 删除已过期的分站缓存文件与元数据。
-func dropStalePlaceCache(cacheFile string) {
+//
+// 只允许删除缓存根目录内的文件，越界路径直接忽略。
+func (w *Website) dropStalePlaceCache(cacheFile string) {
+	if !w.cachePathWithinRoot(cacheFile) {
+		return
+	}
+	metaPath := placeCacheMetaPath(cacheFile)
+	if !w.cachePathWithinRoot(metaPath) {
+		return
+	}
 	_ = os.Remove(cacheFile)
-	_ = os.Remove(placeCacheMetaPath(cacheFile))
+	_ = os.Remove(metaPath)
 }
 
 // RemovePlaceHtmlCache 清理某个分站的全部页面缓存（含元数据）与内存缓存。
@@ -152,7 +192,11 @@ func (w *Website) RemovePlaceHtmlCache(place *model.Place) {
 			return
 		}
 		for _, kind := range []string{"pc", "mobile"} {
-			_ = os.RemoveAll(w.CachePath + kind + "/" + hostDir)
+			targetDir := w.CachePath + kind + "/" + hostDir
+			if !w.cachePathWithinRoot(targetDir) {
+				continue
+			}
+			_ = os.RemoveAll(targetDir)
 		}
 		if w.Cache != nil {
 			w.Cache.CleanAll(htmlCacheMemKey(false, hostDir, ""))
@@ -166,7 +210,11 @@ func (w *Website) RemovePlaceHtmlCache(place *model.Place) {
 		return
 	}
 	for _, kind := range []string{"pc", "mobile"} {
-		_ = os.RemoveAll(w.CachePath + kind + "/" + token)
+		targetDir := w.CachePath + kind + "/" + token
+		if !w.cachePathWithinRoot(targetDir) {
+			continue
+		}
+		_ = os.RemoveAll(targetDir)
 	}
 	if w.Cache != nil {
 		prefix := "/" + token + "/"

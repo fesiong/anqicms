@@ -890,10 +890,16 @@ func (w *Website) CacheHtmlData(oriPath, oriQuery string, isMobile bool, body []
 	cachePath := w.cacheDirPath(isMobile, host)
 	localPath := transToLocalPath(oriPath, oriQuery)
 	cacheFile := cachePath + localPath
+	if !w.cachePathWithinRoot(cacheFile) {
+		return fmt.Errorf("缓存路径越界：%s", localPath)
+	}
 	if len(oriQuery) > 0 {
 		// 有查询，判断是否无效查询
 		tmpLocalPath := transToLocalPath(oriPath, "")
 		cacheNoQueryFile := cachePath + tmpLocalPath
+		if !w.cachePathWithinRoot(cacheNoQueryFile) {
+			return fmt.Errorf("缓存路径越界：%s", tmpLocalPath)
+		}
 		_, err := os.Stat(cacheNoQueryFile)
 		if err == nil {
 			// 对比文件内容是否一致，一致则引用
@@ -959,6 +965,9 @@ func (w *Website) LoadCachedHtml(ctx iris.Context) (cacheData []byte, ok bool) {
 	cachePath := w.cacheDirPath(mobileTemplate, host)
 	localPath := transToLocalPath(ctx.RequestPath(false), ctx.Request().URL.RawQuery)
 	cacheFile := cachePath + localPath
+	if !w.cachePathWithinRoot(cacheFile) {
+		return nil, false
+	}
 	// 优先读取内存缓存
 	memCacheKey := htmlCacheMemKey(mobileTemplate, hostDir, localPath)
 	err := w.Cache.Get(memCacheKey, &cacheData)
@@ -972,6 +981,9 @@ func (w *Website) LoadCachedHtml(ctx iris.Context) (cacheData []byte, ok bool) {
 		// 关于缓存的引用
 		if bytes.HasPrefix(cacheData, []byte{'/'}) && len(ctx.Request().URL.RawQuery) > 0 {
 			cacheFile = cachePath + string(cacheData)
+			if !w.cachePathWithinRoot(cacheFile) {
+				return nil, false
+			}
 			memCacheKey = htmlCacheMemKey(mobileTemplate, hostDir, string(cacheData))
 			err = w.Cache.Get(memCacheKey, &cacheData)
 			if err == nil {
@@ -984,7 +996,7 @@ func (w *Website) LoadCachedHtml(ctx iris.Context) (cacheData []byte, ok bool) {
 				// R-626：元数据标记的版本与当前分站版本不一致时，缓存页视为过期。
 				if !w.placeCacheMetaValid(cacheFile) {
 					w.Cache.Delete(memCacheKey)
-					dropStalePlaceCache(cacheFile)
+					w.dropStalePlaceCache(cacheFile)
 					return nil, false
 				}
 				return cacheData, true
@@ -993,7 +1005,7 @@ func (w *Website) LoadCachedHtml(ctx iris.Context) (cacheData []byte, ok bool) {
 			// R-626：同上，命中内存缓存也要校验元数据。
 			if !w.placeCacheMetaValid(cacheFile) {
 				w.Cache.Delete(memCacheKey)
-				dropStalePlaceCache(cacheFile)
+				w.dropStalePlaceCache(cacheFile)
 				return nil, false
 			}
 			return cacheData, true
@@ -1012,6 +1024,9 @@ func (w *Website) LoadCachedHtml(ctx iris.Context) (cacheData []byte, ok bool) {
 		}
 		if bytes.HasPrefix(tmpData, []byte{'/'}) {
 			cacheFile = cachePath + string(tmpData)
+			if !w.cachePathWithinRoot(cacheFile) {
+				return nil, false
+			}
 			memCacheKey = htmlCacheMemKey(mobileTemplate, hostDir, string(tmpData))
 			info, err = os.Stat(cacheFile)
 			if err != nil {
@@ -1034,10 +1049,13 @@ func (w *Website) LoadCachedHtml(ctx iris.Context) (cacheData []byte, ok bool) {
 	// R-626：磁盘缓存的元数据版本落后于当前分站版本 → 丢弃旧缓存重新渲染。
 	if !w.placeCacheMetaValid(cacheFile) {
 		w.Cache.Delete(memCacheKey)
-		dropStalePlaceCache(cacheFile)
+		w.dropStalePlaceCache(cacheFile)
 		return nil, false
 	}
 	// 重新缓存一份到内存,5分钟，详情页和tag不缓存到内存
+	if !w.cachePathWithinRoot(cacheFile) {
+		return nil, false
+	}
 	body, _ := os.ReadFile(cacheFile)
 	if match != "archive" && match != "tag" {
 		buf := bytes.NewBuffer(nil)

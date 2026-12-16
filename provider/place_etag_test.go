@@ -1,7 +1,7 @@
 package provider
 
 import (
-	"crypto/sha1"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -21,14 +21,14 @@ import (
 
 // B11 护栏：分站 ETag（R-623）、缓存元数据（R-626）与版本推进（R-625）。
 
-func sha1Prefix8(s string) string {
-	sum := sha1.Sum([]byte(s))
+func sha256Prefix8(s string) string {
+	sum := sha256.Sum256([]byte(s))
 	return hex.EncodeToString(sum[:])[:8]
 }
 
 func TestPlaceETagFormatAndRules(t *testing.T) {
 	place := &model.Place{Id: 12, ContentVersion: 5, Level: 1, BizId: 3}
-	want := fmt.Sprintf(`W/"12-5-%s"`, sha1Prefix8("/siming/article/1"))
+	want := fmt.Sprintf(`W/"12-5-%s"`, sha256Prefix8("/siming/article/1"))
 	if got := PlaceETagFor(place, "/siming/article/1"); got != want {
 		t.Fatalf("PlaceETagFor = %q, want %q", got, want)
 	}
@@ -66,7 +66,7 @@ func TestPlaceETagFormatAndRules(t *testing.T) {
 
 	// R-625：content_version 为 0 时兜底取 UpdatedTime
 	zero := &model.Place{Id: 4, Level: 1, BizId: 1, ContentVersion: 0, UpdatedTime: 1700000000}
-	wantZero := fmt.Sprintf(`W/"4-1700000000-%s"`, sha1Prefix8("/siming"))
+	wantZero := fmt.Sprintf(`W/"4-1700000000-%s"`, sha256Prefix8("/siming"))
 	if got := PlaceETagFor(zero, "/siming"); got != wantZero {
 		t.Errorf("0 版本兜底 ETag = %q, want %q", got, wantZero)
 	}
@@ -362,5 +362,64 @@ func TestSaveArchiveBumpsBoundPlaceVersion(t *testing.T) {
 	}
 	if after := versionOf(); after != before+1 {
 		t.Errorf("编辑分站下文章后分站版本 = %d, want %d", after, before+1)
+	}
+}
+
+// TestCachePathTraversalRejected 护栏：缓存读写删路径必须落在 CachePath 根目录内。
+func TestCachePathTraversalRejected(t *testing.T) {
+	w := newZeroValueTestSite(t)
+	oldCache := w.CachePath
+	oldHtml := w.PluginHtmlCache
+	oldPlace := w.PluginPlace
+	root := t.TempDir() + string(filepath.Separator)
+	w.CachePath = root
+	w.PluginHtmlCache = &config.PluginHtmlCache{Open: true, ListCache: 3600, DetailCache: 3600}
+	w.PluginPlace = &config.PluginPlaceConfig{Open: true, UrlType: config.PlaceUrlTypeDirectory}
+	t.Cleanup(func() {
+		w.CachePath = oldCache
+		w.PluginHtmlCache = oldHtml
+		w.PluginPlace = oldPlace
+	})
+
+	if w.cachePathWithinRoot(root+"pc/index.html") != true {
+		t.Fatal("缓存根目录内路径应通过包含性校验")
+	}
+	if w.cachePathWithinRoot(root+"pc/../../escape.html") != false {
+		t.Fatal("向上越界的路径应被包含性校验拒绝")
+	}
+	if w.cachePathWithinRoot("/etc/passwd") != false {
+		t.Fatal("根目录外的绝对路径应被包含性校验拒绝")
+	}
+
+	outside := filepath.Dir(filepath.Clean(root)) + "/b11-escape-target.html"
+	_ = os.Remove(outside)
+	_ = os.Remove(outside + ".etag")
+	t.Cleanup(func() {
+		_ = os.Remove(outside)
+		_ = os.Remove(outside + ".etag")
+	})
+
+	badPath := "/../../b11-escape-target.html"
+	if err := w.CacheHtmlData(badPath, "", false, []byte("escaped"), "example.com"); err == nil {
+		t.Fatal("越界路径写缓存应返回错误")
+	}
+	place := &model.Place{Id: 7, ContentVersion: 1, Level: 1, BizId: 1}
+	if err := w.CachePlaceHtmlData(badPath, "", false, []byte("escaped"), "example.com", place); err == nil {
+		t.Fatal("越界路径写分站缓存应返回错误")
+	}
+	if _, err := os.Stat(outside); !os.IsNotExist(err) {
+		t.Fatalf("越界缓存文件被写出：%v", err)
+	}
+
+	// 根目录外已有文件：元数据校验不得读取、清理不得删除。
+	if err := os.WriteFile(outside, []byte("keep"), 0600); err != nil {
+		t.Fatalf("准备根目录外文件失败：%v", err)
+	}
+	if w.placeCacheMetaValid(outside) {
+		t.Fatal("根目录外路径的元数据校验应为 false")
+	}
+	w.dropStalePlaceCache(outside)
+	if _, err := os.Stat(outside); err != nil {
+		t.Fatalf("根目录外文件被清理逻辑删除：%v", err)
 	}
 }

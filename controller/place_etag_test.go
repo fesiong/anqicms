@@ -1,7 +1,7 @@
 package controller
 
 import (
-	"crypto/sha1"
+	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
 	"net/http"
@@ -76,7 +76,7 @@ func TestPlaceETag304Flow(t *testing.T) {
 	}
 
 	// 期望的 ETag 独立按规格算出来，不复用实现里的哈希函数。
-	sum := sha1.Sum([]byte("/place?x=1"))
+	sum := sha256.Sum256([]byte("/place?x=1"))
 	wantETag := fmt.Sprintf(`W/"9-3-%s"`, hex.EncodeToString(sum[:])[:8])
 
 	first := do("/place?x=1", "")
