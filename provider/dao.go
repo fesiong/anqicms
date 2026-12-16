@@ -232,6 +232,7 @@ func AutoMigrateDB(db *gorm.DB, force bool) error {
 			&model.GeoRegion{},
 			&model.GeoBusiness{},
 			&model.PlaceGenTask{},
+			&model.PlacePublishTask{},
 			&model.Cart{},
 			&model.SearchLog{},
 			&model.WholesaleRule{},
@@ -471,6 +472,14 @@ func (w *Website) InitModelData() {
 	// 同上：老站跑过当前版本后不会再迁移，缺表会让进度端点直接报 1146。
 	if err := w.ensurePlaceGenTaskTable(); err != nil {
 		log.Printf("补建批量建站任务表失败（不影响启动）：%v", err)
+	}
+	// place_publish_tasks 是内容工厂定量发布任务表（R-810）。
+	if err := w.ensurePlacePublishTaskTable(); err != nil {
+		log.Printf("补建定量发布任务表失败（不影响启动）：%v", err)
+	}
+	// ai_article_plans.place_id 与唯一键 (type, keyword, place_id)（R-801）。
+	if err := w.ensureAiArticlePlanPlaceColumn(); err != nil {
+		log.Printf("补建写作计划 place 维度失败（不影响启动）：%v", err)
 	}
 	// json_ld 是自定义 JSON-LD（archives / archive_drafts / categories 三张表）。
 	// 同样不能只靠 AutoMigrateDB：跑过当前版本的站点不会再迁移。

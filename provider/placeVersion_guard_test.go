@@ -38,6 +38,7 @@ var placeVersionGuardExpectedCallers = map[string]bool{
 	"SavePlace":               true, // R-625 ①
 	"bumpArchivePlaceVersion": true, // R-625 ③（SaveArchive / DeleteArchive）
 	"recalcPlaceSiblingsCity": true, // R-625 ④（B12 siblings 重算）
+	"publishPlaceDraft":       true, // R-625 ②（B13 定量发布绑定）
 }
 
 func unquoteBasicLit(lit *ast.BasicLit) (string, bool) {

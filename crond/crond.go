@@ -76,6 +76,8 @@ func hourly10MinuteTask() {
 func minutelyTask() {
 	// 每分钟检查一次需要发布的文章
 	PublishPlanContents()
+	// 每分钟检查一次定量发布任务（R-811）
+	PlacePublishTasks()
 	// 每分钟提现
 	CheckWithdrawToWechat()
 	// 每分钟定期检查订单
@@ -129,6 +131,22 @@ func PublishPlanContents() {
 		go func(w2 *provider.Website) {
 			defer func() { <-ch }()
 			w2.PublishPlanArchives()
+		}(w)
+	}
+}
+
+// PlacePublishTasks 站点级并发通道执行定量发布任务（R-811），不新起调度器。
+func PlacePublishTasks() {
+	websites := provider.GetWebsites()
+	var ch = make(chan bool, 5)
+	for _, w := range websites {
+		if !w.Initialed {
+			continue
+		}
+		ch <- true
+		go func(w2 *provider.Website) {
+			defer func() { <-ch }()
+			w2.RunPlacePublishTasks()
 		}(w)
 	}
 }

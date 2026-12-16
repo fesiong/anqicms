@@ -974,7 +974,11 @@ func (w *Website) LoadAiSetting(value string) *eino.Configs {
 func (w *Website) LoadPlaceSetting(value string) {
 	// SubsiteJsonLd 默认 true（R-430）：先放默认值再反序列化，
 	// 存量站点库里没有该键时保持开启；显式存成 false 才会关闭。
-	w.PluginPlace = &config.PluginPlaceConfig{SubsiteJsonLd: true}
+	// PublishBannedWords 同理先放 R-820 默认禁用词表。
+	w.PluginPlace = &config.PluginPlaceConfig{
+		SubsiteJsonLd:      true,
+		PublishBannedWords: config.DefaultPlacePublishBannedWords(),
+	}
 	if value == "" {
 		return
 	}

@@ -62,9 +62,15 @@ func PluginSavePlaceSetting(ctx iris.Context) {
 		oldSubsiteJsonLd = currentSite.PluginPlace.SubsiteJsonLd
 		oldAreaSitesPage = currentSite.PluginPlace.AreaSitesPage
 		req = *currentSite.PluginPlace
-	} else if _, ok := payload["subsite_json_ld"]; !ok {
-		// 与 LoadPlaceSetting 的默认值保持一致：存量/未初始化配置默认开启。
-		req.SubsiteJsonLd = true
+	} else {
+		if _, ok := payload["subsite_json_ld"]; !ok {
+			// 与 LoadPlaceSetting 的默认值保持一致：存量/未初始化配置默认开启。
+			req.SubsiteJsonLd = true
+		}
+		if _, ok := payload["publish_banned_words"]; !ok {
+			// 与 LoadPlaceSetting 的默认值保持一致：未传时使用 R-820 默认禁用词表。
+			req.PublishBannedWords = config.DefaultPlacePublishBannedWords()
+		}
 	}
 	if err := library.MergeJSONPayload(payload, &req); err != nil {
 		ctx.JSON(iris.Map{

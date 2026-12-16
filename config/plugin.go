@@ -520,6 +520,10 @@ type PluginPlaceConfig struct {
 	// 关闭时不得注入任何分站 schema（含 FAQPage，R-613）。
 	// 加载配置时先置默认 true 再反序列化，存量站点缺该键时保持开启。
 	SubsiteJsonLd bool `json:"subsite_json_ld"`
+	// PublishBannedWords 是内容工厂定量发布质检的禁用词表（R-820）。
+	// 加载配置时先置默认值（config.DefaultPlacePublishBannedWords），
+	// 存量站点缺键时保持默认；显式保存空数组表示不启用该检查。
+	PublishBannedWords []string `json:"publish_banned_words"`
 }
 
 // PluginGoogleMerchantConfig 是「商品同步到 Google Merchant Center」的站点配置。

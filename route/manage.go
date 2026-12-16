@@ -786,6 +786,12 @@ func manageRoute(app *iris.Application, systemFiles embed.FS) {
 				place.Post("/batch-generate", manageController.PluginPlaceBatchGenerate)
 				place.Get("/batch-generate/status", manageController.PluginPlaceBatchGenerateStatus)
 				place.Post("/batch-delete", manageController.PluginPlaceBatchDelete)
+				// 内容工厂：标题池 / 写作计划 place 维度 / 定量发布任务（B13）
+				place.Get("/title-pool", manageController.PluginPlaceTitlePool)
+				place.Post("/title/allocate", manageController.PluginPlaceTitleAllocate)
+				place.Get("/publish-task/list", manageController.PluginPlacePublishTaskList)
+				place.Post("/publish-task/form", manageController.PluginPlacePublishTaskForm)
+				place.Post("/publish-task/delete", manageController.PluginPlacePublishTaskDelete)
 			}
 
 			shipping := plugin.Party("/shipping")
