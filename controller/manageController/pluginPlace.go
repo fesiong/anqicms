@@ -3,6 +3,7 @@ package manageController
 import (
 	"encoding/json"
 	"fmt"
+	"log/slog"
 
 	"github.com/kataras/iris/v12"
 	"gorm.io/gorm"
@@ -53,7 +54,9 @@ func PluginSavePlaceSetting(ctx iris.Context) {
 		})
 		return
 	}
+	oldSubsiteLLMs := false
 	if currentSite.PluginPlace != nil {
+		oldSubsiteLLMs = currentSite.PluginPlace.SubsiteLLMs
 		req = *currentSite.PluginPlace
 	}
 	if err := library.MergeJSONPayload(payload, &req); err != nil {
@@ -73,6 +76,14 @@ func PluginSavePlaceSetting(ctx iris.Context) {
 			"msg":  err.Error(),
 		})
 		return
+	}
+	// 关闭即清理（R-432/R-507）：开关关了却留着已落盘的 llms.txt，
+	// 等于对外还挂着一份没人维护的索引文件。
+	// 清理失败不阻断保存（配置已经存下去了），但必须留日志。
+	if oldSubsiteLLMs && !req.SubsiteLLMs {
+		if err := currentSite.RemoveAllPlaceLlms(); err != nil {
+			slog.Error("关闭分站 llms.txt 开关后清理旧文件失败", "site_id", currentSite.Id, "error", err)
+		}
 	}
 
 	currentSite.AddAdminLog(ctx, currentSite.Tr("UpdatePlaceConfiguration"))
@@ -279,6 +290,10 @@ func PlaceDetailForm(ctx iris.Context) {
 	go func() {
 		currentSite.BuildModuleCache(ctx)
 		currentSite.BuildSinglePlaceCache(ctx, place)
+		// 分站 llms.txt（R-501）：单条保存是它的两个触发点之一。
+		// 放这里而不是请求主流程里：生成要查实体、业务线、绑定文档与互链名单，
+		// 不能让保存接口等它。
+		currentSite.BuildPlaceLlmsAsync(place)
 		// 上传到静态服务器
 		_ = currentSite.SyncHtmlCacheToStorage("", "")
 	}()
@@ -312,6 +327,9 @@ func PlaceDelete(ctx iris.Context) {
 		return
 	}
 
+	// 先收集受影响的兄弟站：删完之后就算不出"谁的互链名单变了"。
+	affected := currentSite.PlaceSiblings(place)
+
 	err = currentSite.DeletePlace(place)
 	if err != nil {
 		ctx.JSON(iris.Map{
@@ -339,6 +357,8 @@ func PlaceDelete(ctx iris.Context) {
 
 	currentSite.DeleteCachePlaces()
 	currentSite.DeleteCacheIndex()
+	// 兄弟站的 llms.txt 里还列着这个已删的分站，要一并重建（死链不能留在对外文件里）。
+	currentSite.RefreshPlaceLlms(affected...)
 
 	ctx.JSON(iris.Map{
 		"code": config.StatusOK,

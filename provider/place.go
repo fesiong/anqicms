@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -389,6 +390,12 @@ func (w *Website) DeletePlace(place *model.Place) (err error) {
 	err = w.DB.Delete(place).Error
 	if err != nil {
 		return
+	}
+	// 落盘文件清理（R-322/R-507）：只删库不删文件，public 目录里会留下
+	// 一份指向已删分站的 llms.txt，对外仍可访问。
+	// 失败必须留 ERROR 日志，不能静默（否则没人知道旧文件还挂着）。
+	if err := w.RemovePlaceLlms(place); err != nil {
+		slog.Error("删除分站时清理 llms.txt 失败", "place_id", place.Id, "error", err)
 	}
 
 	return

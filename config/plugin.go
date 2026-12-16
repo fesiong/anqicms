@@ -508,6 +508,11 @@ type PluginPlaceConfig struct {
 	UrlType     string        `json:"url_type"`     // URL形式，subdomain|directory,默认：directory
 	ContentType string        `json:"content_type"` // 默认=内容需要绑定分站，full=全站复用
 	Fields      []CustomField `json:"fields"`       // 城市站自定义字段
+	// SubsiteLLMs 是否为分站生成 llms.txt（R-430 默认 false）。
+	//
+	// 关闭时必须删掉已落盘的分站 llms.txt（R-432/R-507）：
+	// "关掉开关但文件还在"等于对外仍暴露一份没人维护的索引文件。
+	SubsiteLLMs bool `json:"subsite_llms"`
 }
 
 // PluginGoogleMerchantConfig 是「商品同步到 Google Merchant Center」的站点配置。

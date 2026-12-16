@@ -91,10 +91,21 @@ func writeFileAtomic(path string, data []byte) error {
 // llmsTrimToBudget 把 llms.txt 正文裁到预算内：只在整行边界切（切点必为 ASCII 换行，
 // 不会截断多字节字符），收尾提示整体保留。返回裁剪后的内容与被省略的字节数。
 func llmsTrimToBudget(content string, budget int) (string, int) {
+	return llmsTrimToBudgetWithMarker(content, budget, llmsTxtTruncatedMarker)
+}
+
+// llmsTrimToBudgetWithMarker 是 llmsTrimToBudget 的可复用实现，收尾提示可自定义。
+//
+// 为什么要有这个变体：主站的提示语指向 llms-full.txt（那个文件真的存在），
+// 分站 llms.txt 没有 full 文件，硬套主站的提示会让模型去抓一个 404 ——
+// 比不写提示更糟（模型会以为站点坏了）。所以分站传自己的提示语。
+//
+// 裁剪规则与主站完全一致：整行切、提示整体保留、返回被省略的字节数。
+func llmsTrimToBudgetWithMarker(content string, budget int, marker string) (string, int) {
 	if len(content) <= budget {
 		return content, 0
 	}
-	keep := budget - len(llmsTxtTruncatedMarker)
+	keep := budget - len(marker)
 	if keep < 0 {
 		keep = 0
 	}
@@ -105,7 +116,7 @@ func llmsTrimToBudget(content string, budget int) (string, int) {
 		cut = ""
 	}
 	cut = llmsTrimDanglingHeadings(cut)
-	return cut + llmsTxtTruncatedMarker, len(content) - len(cut)
+	return cut + marker, len(content) - len(cut)
 }
 
 // llmsTrimDanglingHeadings 去掉尾部空行与没有条目的分组标题，

@@ -160,7 +160,12 @@ func (w *Website) BatchDeletePlaces(req *request.PlaceBatchDeleteRequest) (*resp
 	result.TaskId = lockId
 	defer w.releasePlaceBatchLock()
 
+	// affected 收集"因为这些分站被删而需要重建 llms.txt"的兄弟站。
+	affected := make([]*model.Place, 0, len(places))
 	for _, place := range places {
+		// 先收集受影响的兄弟站：删完之后就算不出"谁的互链名单变了"。
+		// 批量删除时统一在循环外重建一次，避免每个站都重建一遍全体兄弟（O(n²)）。
+		affected = append(affected, w.PlaceSiblings(place)...)
 		if err := w.DeletePlace(place); err != nil {
 			result.Failed = append(result.Failed, &response.PlaceBatchFail{
 				RegionId: place.RegionId,
@@ -175,6 +180,8 @@ func (w *Website) BatchDeletePlaces(req *request.PlaceBatchDeleteRequest) (*resp
 	}
 	w.DeleteCachePlaces()
 	w.DeleteCacheIndex()
+	// 重建受影响的兄弟站 llms.txt：它们原来列着这些已删的分站。
+	w.RefreshPlaceLlms(affected...)
 	log.Printf("批量删除分站完成：共 %d 个，成功 %d 个，失败 %d 个",
 		len(places), result.Deleted, len(result.Failed))
 	return result, nil
@@ -537,6 +544,7 @@ func (w *Website) executeBatchPlaces(plan *batchPlan, req *request.PlaceBatchGen
 		theme = strings.TrimSpace(req.Theme)
 	}
 	var links []string
+	created := make([]*model.Place, 0, len(plan.items))
 	for i, item := range plan.items {
 		if task != nil {
 			task.Current = item.RegionName + "·" + item.BizName
@@ -555,6 +563,7 @@ func (w *Website) executeBatchPlaces(plan *batchPlan, req *request.PlaceBatchGen
 			item.Published = place.PublishedAt > 0
 			result.Created++
 			links = append(links, place.Link)
+			created = append(created, place)
 		}
 		if task != nil {
 			task.Done = i + 1
@@ -569,6 +578,13 @@ func (w *Website) executeBatchPlaces(plan *batchPlan, req *request.PlaceBatchGen
 	}
 	w.DeleteCachePlaces()
 	w.DeleteCacheIndex()
+	// 分站 llms.txt（R-501）：批量任务尾部是它的另一个触发点。
+	// 放在建站之后、推送之前：先让文件落地，再把链接推给搜索引擎，
+	// 免得爬虫拿到的是还没有 llms.txt 的站。
+	//
+	// 互链名单要在全部站建完之后才算得准（区县站的兄弟是同批建的其它区县），
+	// 所以这里统一在尾部生成，不在建站循环里逐个生成。
+	w.buildPlaceLlmsBatch(created)
 	// 只推送已发布的分站：草稿态的站还没对外，推给搜索引擎是噪声（R-316）。
 	if publish && len(links) > 0 {
 		w.pushBatchPlaces(links)
