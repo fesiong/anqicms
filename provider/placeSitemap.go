@@ -105,7 +105,16 @@ func (w *Website) placeSitemapPlaces() ([]*model.Place, error) {
 	if err != nil {
 		return nil, err
 	}
-	return places, nil
+	// R-920：到期进入 410（Gone）的分站从 sitemap 移除；noindex 仍保留 200 因此保留。
+	now := time.Now()
+	kept := places[:0]
+	for _, place := range places {
+		if place == nil || w.PlacePublishState(place, now) == PlaceStateGone {
+			continue
+		}
+		kept = append(kept, place)
+	}
+	return kept, nil
 }
 
 // placeSitemapPlacesForBuild 取本次要收录的分站；不产出分片时返回 nil。

@@ -314,13 +314,19 @@ func (w *Website) SavePlace(req *request.PlaceRequest) (place *model.Place, err 
 	// R-625 ①：TDK/正文实际变更时推进内容版本（ETag 不陈旧）。
 	// 仅编辑状态/排序等非内容字段不推进，避免无意义的缓存失效。
 	selfBumped := false
-	if !newPost && beforeContent != (placeContentSnapshot{
+	contentChanged := !newPost && beforeContent != (placeContentSnapshot{
 		Title:       place.Title,
 		SeoTitle:    place.SeoTitle,
 		Keywords:    place.Keywords,
 		Description: place.Description,
 		Content:     place.Content,
-	}) {
+	})
+	if contentChanged {
+		// R-940：冻结分站允许纠错修改，但返回确认级警告（不阻断），
+		// 且照常推进 ContentVersion 让 ETag / 缓存 / llms 实体同步刷新。
+		if place.FrozenAt > 0 {
+			place.Warnings = append(place.Warnings, "分站已冻结：本次修改了 TDK/正文，请确认是纠错修改")
+		}
 		if bumpErr := w.BumpPlaceContentVersion(place.Id); bumpErr != nil {
 			slog.Error("保存分站后推进内容版本失败", "place_id", place.Id, "error", bumpErr)
 		} else {

@@ -50,3 +50,56 @@ func TestPluginRobotsFormReturnsActualRobots(t *testing.T) {
 		t.Errorf("PluginRobotsForm 响应未回传保存后的实际 robots 内容")
 	}
 }
+
+// checkSettingRobotsPresetGuard 校验预设端点：快照在改动之前取、改完落库、
+// 默认 robots 变化才同步已保存文件（手写内容由 SyncAutoRobots 自己保护）。
+func checkSettingRobotsPresetGuard(body string) []string {
+	var errs []string
+	snapshot := strings.Index(body, "oldAutoRobots := provider.BuildAutoRobots(currentSite)")
+	apply := strings.Index(body, "provider.ApplyRobotsPreset(currentSite.System, req.Preset)")
+	if snapshot < 0 || apply < 0 {
+		errs = append(errs, "SettingRobotsPreset 缺少旧默认值快照或 ApplyRobotsPreset 调用")
+	} else if snapshot > apply {
+		errs = append(errs, "SettingRobotsPreset 的旧 robots 快照取在 ApplyRobotsPreset 之后，比较基准已失效")
+	}
+	if !strings.Contains(body, "currentSite.SaveSettingValue(provider.SystemSettingKey, currentSite.System)") {
+		errs = append(errs, "SettingRobotsPreset 没有把预设改动写回 system 设置")
+	}
+	if !strings.Contains(body, "if provider.BuildAutoRobots(currentSite) != oldAutoRobots {") {
+		errs = append(errs, "SettingRobotsPreset 未在默认 robots 确实变化时触发同步")
+	}
+	if !strings.Contains(body, "currentSite.SyncAutoRobots(oldAutoRobots)") {
+		errs = append(errs, "SettingRobotsPreset 未调用 SyncAutoRobots 同步已保存的 robots 文件")
+	}
+	return errs
+}
+
+// TestSettingRobotsPresetSyncsAndPersists 源码护栏 + 反向对照（R-1001/R-1003）。
+func TestSettingRobotsPresetSyncsAndPersists(t *testing.T) {
+	src := loadControllerSources(t)
+	body, ok := src["SettingRobotsPreset"]
+	if !ok {
+		t.Fatal("SettingRobotsPreset 不存在")
+	}
+	if errs := checkSettingRobotsPresetGuard(body); len(errs) > 0 {
+		t.Fatalf("SettingRobotsPreset 接线异常：\n- %s", strings.Join(errs, "\n- "))
+	}
+	for _, mutation := range []struct {
+		name     string
+		old, new string
+	}{
+		{"去掉快照", "oldAutoRobots := provider.BuildAutoRobots(currentSite)", ""},
+		{"去掉落库", "currentSite.SaveSettingValue(provider.SystemSettingKey, currentSite.System)", ""},
+		{"去掉同步", "currentSite.SyncAutoRobots(oldAutoRobots)", ""},
+	} {
+		t.Run("反向对照-"+mutation.name, func(t *testing.T) {
+			bad := strings.Replace(body, mutation.old, mutation.new, 1)
+			if bad == body {
+				t.Fatal("反向对照锚点失效：源码里找不到可替换的片段，请同步更新断言")
+			}
+			if errs := checkSettingRobotsPresetGuard(bad); len(errs) == 0 {
+				t.Fatal("反向对照失效：破坏实现后仍判定合格")
+			}
+		})
+	}
+}

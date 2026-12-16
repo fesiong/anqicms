@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 
 	"kandaoni.com/anqicms/config"
 	"kandaoni.com/anqicms/model"
@@ -603,7 +604,9 @@ func (w *Website) placeLlmsEnabled(place *model.Place) bool {
 	if place.Level == 0 && place.BizId == 0 {
 		return false
 	}
-	if place.PublishedAt <= 0 {
+	// R-920：未发布/停用/到期 410 都不再生成 llms.txt（Gone 会由 RefreshPlaceLlms 清理旧文件）。
+	state := w.PlacePublishState(place, time.Now())
+	if state == PlaceStateUnpublished || state == PlaceStateDisabled || state == PlaceStateGone {
 		return false
 	}
 	return true

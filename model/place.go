@@ -52,6 +52,9 @@ type Place struct {
 	Thumb          string           `json:"thumb" gorm:"-"`
 	IsCurrent      bool             `json:"is_current" gorm:"-"`
 	Parents        []ParentCategory `json:"parents" gorm:"-"`
+	// Warnings 是本次保存产生的确认级警告（R-940：冻结分站改 TDK/正文），
+	// 仅随响应返回，不落库。
+	Warnings []string `json:"warnings,omitempty" gorm:"-"`
 
 	Children []*Place `json:"children,omitempty" gorm:"-"`
 }

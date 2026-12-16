@@ -524,6 +524,10 @@ type PluginPlaceConfig struct {
 	// 加载配置时先置默认值（config.DefaultPlacePublishBannedWords），
 	// 存量站点缺键时保持默认；显式保存空数组表示不启用该检查。
 	PublishBannedWords []string `json:"publish_banned_words"`
+	// ExpiryNoindex 到期后保留天数，超过后输出 noindex（R-920，R-430 默认 0）。
+	ExpiryNoindex int `json:"expiry_noindex"`
+	// ExpiryGone 到期后保留天数，超过后返回 410 并从 sitemap/llms/枢纽页移除（R-920，R-430 默认 0）。
+	ExpiryGone int `json:"expiry_gone"`
 }
 
 // PluginGoogleMerchantConfig 是「商品同步到 Google Merchant Center」的站点配置。

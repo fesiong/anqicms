@@ -1,9 +1,12 @@
 package provider
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"strings"
 
+	"kandaoni.com/anqicms/config"
 	"kandaoni.com/anqicms/library"
 )
 
@@ -36,39 +39,70 @@ func autoRobotsSitemapAddress(currentSite *Website) string {
 	return frontUrl + "/sitemap." + kind
 }
 
-// 自动生成的 robots.txt 里逐个点名的检索类爬虫。
+// 自动生成的 robots.txt 里逐个点名的爬虫名单。
 //
-// 为什么不只写 `User-agent: *`：`*` 只是兜底，无法表达「这些是希望来的」；
-// 显式分组还能让「检索类放行、训练类可拦」这两件事分开配置。
-var robotsExplicitSearchBots = []string{
-	"Googlebot",
-	"bingbot",
-	"Baiduspider",
-	"OAI-SearchBot",
-	"Claude-SearchBot",
-	"PerplexityBot",
+// 名单来自 library（AICrawlers / searchEngineNames 的 RobotsAgent 字段），
+// 与 HTTP 层 spiderBanKind 的 GetSpiderKind 同源（R-1002/R-1005）：
+// 新增 UA 只在 library 登记一处，robots 分组与 403 判定自动保持一致。
+var (
+	robotsExplicitSearchBots = library.RobotsAgentsByKind(library.SpiderKindSearch)
+	robotsTrainingBots       = library.RobotsAgentsByKind(library.SpiderKindTrain)
+	robotsUserFetchers       = library.RobotsAgentsByKind(library.SpiderKindUser)
+)
+
+// robotsTrackPaths 是前台 PV 追踪类端点（R-1004）：自动生成中恒为 Disallow，
+// 它们只消耗配额、没有可索引内容。补在兜底组与放行组里，避免具体分组覆盖 * 后失效。
+var robotsTrackPaths = []string{"/api/log"}
+
+// RobotsPreset 是 robots 预设档位（R-1001）。预设只写既有开关，不新增 mode 配置。
+const (
+	RobotsPresetCustom   = "custom"
+	RobotsPresetGeoOpen  = "geo_open"
+	RobotsPresetAllBlock = "all_block"
+)
+
+// RobotsPresetOptions 是全部合法预设档位（供校验与文档）。
+var RobotsPresetOptions = []string{RobotsPresetCustom, RobotsPresetGeoOpen, RobotsPresetAllBlock}
+
+// normalizeRobotsPreset 统一预设名的大小写与空白。
+func normalizeRobotsPreset(preset string) string {
+	return strings.ToLower(strings.TrimSpace(preset))
 }
 
-// robotsTrainingBots 是抓语料训练模型的爬虫，只在开启「拦截训练类」时成组输出
-// Disallow: /。拦它们不影响搜索收录，这是 GEO 场景最常见的组合。
-var robotsTrainingBots = []string{
-	"GPTBot",
-	"ClaudeBot",
-	"CCBot",
-	"Google-Extended",
-	"Applebot-Extended",
-	"meta-externalagent",
-	"Amazonbot",
-}
-
-// robotsUserFetchers 是用户当场触发抓取的 AI 浏览器 UA，只在开启
-// 「拦截用户触发抓取」时成组输出。
-var robotsUserFetchers = []string{
-	"ChatGPT-User",
-	"Claude-User",
-	"Perplexity-User",
-	"MistralAI-User",
-	"DuckAssistBot",
+// ApplyRobotsPreset 把预设档位一次性写进既有开关（R-1001/R-1002）。
+//
+//   - custom：不动（现状，由站长逐项调整）；
+//   - geo_open：BanSpider=0，SpiderBanKinds=["train"]。等价于 R-1002：
+//     检索类（含 Bytespider）显式放行，训练类整组 Disallow，* 兜底保留
+//     /system、/static（并含追踪端点）。PerplexityBot 在 library 中归类为
+//     检索类，因此按 R-1005 与 HTTP 403 一致的约束保持放行；
+//   - all_block：BanSpider=1（等价于全部拒绝）。
+//
+// 返回是否产生实际改动；未知档位返回错误且不修改 system。
+func ApplyRobotsPreset(system *config.SystemConfig, preset string) (bool, error) {
+	if system == nil {
+		return false, errors.New("站点配置不存在")
+	}
+	preset = normalizeRobotsPreset(preset)
+	switch preset {
+	case RobotsPresetCustom:
+		return false, nil
+	case RobotsPresetGeoOpen:
+		changed := system.BanSpider != 0 || len(system.SpiderBanKinds) != 1 ||
+			system.SpiderBanKinds[0] != library.SpiderKindTrain
+		system.BanSpider = 0
+		// R-1002 只要求拦截训练类抓取器；保留 * 兜底 /system /static，
+		// 且不误伤用户触发抓取（ChatGPT-User/Claude-User）与未识别爬虫。
+		system.SpiderBanKinds = []string{library.SpiderKindTrain}
+		return changed, nil
+	case RobotsPresetAllBlock:
+		changed := system.BanSpider != 1
+		system.BanSpider = 1
+		return changed, nil
+	default:
+		return false, fmt.Errorf("不支持的 robots 预设档位：%s（可选：%s）",
+			preset, strings.Join(RobotsPresetOptions, " / "))
+	}
 }
 
 // writeRobotsGroup 输出一个 User-agent 分组。allowed=false 时整组 Disallow: /。
@@ -82,6 +116,11 @@ func writeRobotsGroup(builder *strings.Builder, agents []string, allowed bool) {
 		builder.WriteString("Allow: /\n")
 		builder.WriteString("Disallow: /system\n")
 		builder.WriteString("Disallow: /static\n")
+		for _, path := range robotsTrackPaths {
+			builder.WriteString("Disallow: ")
+			builder.WriteString(path)
+			builder.WriteString("\n")
+		}
 	} else {
 		builder.WriteString("Disallow: /\n")
 	}
@@ -121,20 +160,33 @@ func BuildAutoRobots(currentSite *Website) string {
 	// 检索类默认显式放行；开启「拦截检索类」时整组 Disallow: /，
 	// 与 HTTP 层的 403 保持一致。
 	writeRobotsGroup(&builder, robotsExplicitSearchBots, !banKinds[library.SpiderKindSearch])
+	// 训练类 / 用户触发类：开启对应类别时整组 Disallow: /。
 	if banKinds[library.SpiderKindTrain] {
 		writeRobotsGroup(&builder, robotsTrainingBots, false)
+	} else if banKinds[library.SpiderKindOther] {
+		// 拦未识别时 * 组是 Disallow: /（覆盖所有未显式分组 UA），
+		// 未拦截的训练类必须显式放行，否则会出现「robots 拒抓但 HTTP 200」
+		// —— 违反 R-1005 的一致性要求。
+		writeRobotsGroup(&builder, robotsTrainingBots, true)
 	}
 	if banKinds[library.SpiderKindUser] {
 		writeRobotsGroup(&builder, robotsUserFetchers, false)
+	} else if banKinds[library.SpiderKindOther] {
+		writeRobotsGroup(&builder, robotsUserFetchers, true)
 	}
 
 	// 兜底组。拦「未识别」时 Disallow: /，已显式登记的分组不受影响
-	// （robots 协议里具体分组覆盖 *）。
+	// （robots 协议里具体分组覆盖 *）。放行时保留核心禁区与追踪端点（R-1004）。
 	builder.WriteString("User-agent: *\n")
 	if banKinds[library.SpiderKindOther] {
 		builder.WriteString("Disallow: /\n")
 	} else {
 		builder.WriteString("Disallow: /system\nDisallow: /static\n")
+		for _, path := range robotsTrackPaths {
+			builder.WriteString("Disallow: ")
+			builder.WriteString(path)
+			builder.WriteString("\n")
+		}
 	}
 
 	if address := autoRobotsSitemapAddress(currentSite); address != "" {

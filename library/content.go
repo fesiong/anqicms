@@ -374,6 +374,8 @@ type NameVal struct {
 	Val  string
 	// Kind 是蜘蛛类别，取值见 SpiderKind* 常量。DeviceNames 不使用该字段。
 	Kind string
+	// RobotsAgent 是 robots.txt 显式分组里使用的 User-agent 名称（空串不输出）。
+	RobotsAgent string
 }
 
 // SpiderNames 是默认蜘蛛识别表。AI 规则由 library.AICrawlers 生成（单一事实源），

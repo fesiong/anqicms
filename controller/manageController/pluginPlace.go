@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"strings"
 
 	"github.com/kataras/iris/v12"
 	"gorm.io/gorm"
@@ -323,9 +324,17 @@ func PlaceDetailForm(ctx iris.Context) {
 
 	currentSite.AddAdminLog(ctx, ctx.Tr("SaveDocumentCategoryLog", place.Id, place.Title))
 
+	// R-940：冻结分站修改 TDK/正文时 SavePlace 返回确认级警告（不阻断），
+	// 这里把警告并入 msg（MCP 出口会把它补进 StructuredContent 的 msg，
+	// 且 code=0 保证 isError=false）。
+	msg := ctx.Tr("SaveSuccessfully")
+	if len(place.Warnings) > 0 {
+		msg += "；" + strings.Join(place.Warnings, "；")
+	}
+
 	ctx.JSON(iris.Map{
 		"code": config.StatusOK,
-		"msg":  ctx.Tr("SaveSuccessfully"),
+		"msg":  msg,
 		"data": place,
 	})
 }

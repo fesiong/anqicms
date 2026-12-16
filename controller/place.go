@@ -2,8 +2,10 @@ package controller
 
 import (
 	"strings"
+	"time"
 
 	"github.com/kataras/iris/v12"
+	"kandaoni.com/anqicms/config"
 	"kandaoni.com/anqicms/model"
 	"kandaoni.com/anqicms/provider"
 	"kandaoni.com/anqicms/response"
@@ -26,6 +28,27 @@ func PlacePage(ctx iris.Context) {
 	if place == nil {
 		NotFound(ctx)
 		return
+	}
+
+	// R-920：发布/到期状态机必须在 ETag 判定与读取 HTML 缓存之前完成。
+	now := time.Now()
+	state := currentSite.PlacePublishState(place, now)
+	if state == provider.PlaceStateUnpublished && place.Level == 0 && place.BizId == 0 && place.PublishedAt == 0 {
+		// 存量手工分站兼容（R-221）：published_at 是后加的列，
+		// 历史手工分站该列为 0 不能被当成未发布而整站 404。
+		legacy := *place
+		legacy.PublishedAt = 1
+		state = currentSite.PlacePublishState(&legacy, now)
+	}
+	switch state {
+	case provider.PlaceStateUnpublished, provider.PlaceStateDisabled:
+		NotFound(ctx)
+		return
+	case provider.PlaceStateGone:
+		ctx.StatusCode(config.StatusGone)
+		return
+	case provider.PlaceStateNoIndex:
+		ctx.Header("X-Robots-Tag", "noindex, follow")
 	}
 
 	// R-623：分站详情页的 ETag 判定必须在读取 HTML 缓存之前完成。

@@ -16,6 +16,9 @@ type AICrawler struct {
 	Token  string
 	Vendor string
 	Kind   string
+	// RobotsAgent 是 robots.txt 显式分组里使用的 User-agent 名称（空串表示只靠 * 兜底）。
+	// 与 Kind 同表维护：新增爬虫只改 AICrawlers 一处，HTTP 拦截与 robots 输出自动同源。
+	RobotsAgent string
 }
 
 // AICrawlers 是 AI 抓取器的单一事实源。SpiderNames 里的 AI 规则由它生成，
@@ -24,33 +27,36 @@ type AICrawler struct {
 // 顺序有意义：更具体的 token 必须排在通用子串之前（anthropic-ai 与
 // anthropic 之类），同时全部排在 SpiderNames 的 spider/bot 兜底之前。
 var AICrawlers = []AICrawler{
-	{Token: "gptbot", Vendor: "GPTBot", Kind: SpiderKindTrain},
-	{Token: "oai-searchbot", Vendor: "GPTBot", Kind: SpiderKindSearch},
+	{Token: "gptbot", Vendor: "GPTBot", Kind: SpiderKindTrain, RobotsAgent: "GPTBot"},
+	{Token: "oai-searchbot", Vendor: "GPTBot", Kind: SpiderKindSearch, RobotsAgent: "OAI-SearchBot"},
 	{Token: "oai-adsbot", Vendor: "GPTBot", Kind: SpiderKindOther},
-	{Token: "chatgpt-user", Vendor: "GPTBot", Kind: SpiderKindUser},
-	{Token: "claudebot", Vendor: "ClaudeBot", Kind: SpiderKindTrain},
-	{Token: "claude-searchbot", Vendor: "ClaudeBot", Kind: SpiderKindSearch},
-	{Token: "anthropic-ai", Vendor: "ClaudeBot", Kind: SpiderKindTrain},
-	{Token: "claude-web", Vendor: "ClaudeBot", Kind: SpiderKindUser},
+	{Token: "chatgpt-user", Vendor: "GPTBot", Kind: SpiderKindUser, RobotsAgent: "ChatGPT-User"},
+	{Token: "claudebot", Vendor: "ClaudeBot", Kind: SpiderKindTrain, RobotsAgent: "ClaudeBot"},
+	{Token: "claude-searchbot", Vendor: "ClaudeBot", Kind: SpiderKindSearch, RobotsAgent: "Claude-SearchBot"},
+	{Token: "anthropic-ai", Vendor: "ClaudeBot", Kind: SpiderKindTrain, RobotsAgent: "anthropic-ai"},
+	{Token: "claude-web", Vendor: "ClaudeBot", Kind: SpiderKindUser, RobotsAgent: "Claude-Web"},
 	// Claude-User 的 UA 既没有 bot 也没有 spider，联系串也不是 claudebot@。
-	{Token: "claude-user", Vendor: "ClaudeBot", Kind: SpiderKindUser},
-	{Token: "perplexitybot", Vendor: "PerplexityBot", Kind: SpiderKindSearch},
-	{Token: "perplexity-user", Vendor: "PerplexityBot", Kind: SpiderKindUser},
-	{Token: "google-extended", Vendor: "GoogleAI", Kind: SpiderKindTrain},
-	{Token: "applebot-extended", Vendor: "AppleAI", Kind: SpiderKindTrain},
-	{Token: "meta-externalagent", Vendor: "MetaAI", Kind: SpiderKindTrain},
-	{Token: "amazonbot", Vendor: "Amazonbot", Kind: SpiderKindTrain},
-	{Token: "ccbot", Vendor: "CCBot", Kind: SpiderKindTrain},
-	{Token: "cohere-ai", Vendor: "Cohere", Kind: SpiderKindTrain},
-	{Token: "youbot", Vendor: "YouBot", Kind: SpiderKindSearch},
-	{Token: "mistralai-user", Vendor: "MistralAI", Kind: SpiderKindUser},
+	{Token: "claude-user", Vendor: "ClaudeBot", Kind: SpiderKindUser, RobotsAgent: "Claude-User"},
+	{Token: "perplexitybot", Vendor: "PerplexityBot", Kind: SpiderKindSearch, RobotsAgent: "PerplexityBot"},
+	{Token: "perplexity-user", Vendor: "PerplexityBot", Kind: SpiderKindUser, RobotsAgent: "Perplexity-User"},
+	{Token: "google-extended", Vendor: "GoogleAI", Kind: SpiderKindTrain, RobotsAgent: "Google-Extended"},
+	{Token: "applebot-extended", Vendor: "AppleAI", Kind: SpiderKindTrain, RobotsAgent: "Applebot-Extended"},
+	{Token: "meta-externalagent", Vendor: "MetaAI", Kind: SpiderKindTrain, RobotsAgent: "meta-externalagent"},
+	{Token: "amazonbot", Vendor: "Amazonbot", Kind: SpiderKindTrain, RobotsAgent: "Amazonbot"},
+	{Token: "ccbot", Vendor: "CCBot", Kind: SpiderKindTrain, RobotsAgent: "CCBot"},
+	// R-1002 明确点名的第三方数据抓取器；与训练类同口径（robots + HTTP 403 一致）。
+	{Token: "omgili", Vendor: "Omgili", Kind: SpiderKindTrain, RobotsAgent: "omgili"},
+	{Token: "imagesiftbot", Vendor: "ImagesiftBot", Kind: SpiderKindTrain, RobotsAgent: "ImagesiftBot"},
+	{Token: "cohere-ai", Vendor: "Cohere", Kind: SpiderKindTrain, RobotsAgent: "cohere-ai"},
+	{Token: "youbot", Vendor: "YouBot", Kind: SpiderKindSearch, RobotsAgent: "YouBot"},
+	{Token: "mistralai-user", Vendor: "MistralAI", Kind: SpiderKindUser, RobotsAgent: "MistralAI-User"},
 	// 国内 AI 蜘蛛。用途没有官方说明的一律 other：分类会直接影响抓取策略，
 	// 不能靠猜测把「可能只是检索」的爬虫标成检索类。
-	{Token: "doubaobot", Vendor: "DoubaoBot", Kind: SpiderKindTrain},
-	{Token: "doubao-user", Vendor: "DoubaoBot", Kind: SpiderKindUser},
-	{Token: "deepseekbot", Vendor: "DeepSeekBot", Kind: SpiderKindTrain},
-	{Token: "deepseek-bot", Vendor: "DeepSeekBot", Kind: SpiderKindTrain},
-	{Token: "deepseek-user", Vendor: "DeepSeekBot", Kind: SpiderKindUser},
+	{Token: "doubaobot", Vendor: "DoubaoBot", Kind: SpiderKindTrain, RobotsAgent: "DoubaoBot"},
+	{Token: "doubao-user", Vendor: "DoubaoBot", Kind: SpiderKindUser, RobotsAgent: "Doubao-User"},
+	{Token: "deepseekbot", Vendor: "DeepSeekBot", Kind: SpiderKindTrain, RobotsAgent: "DeepSeekBot"},
+	{Token: "deepseek-bot", Vendor: "DeepSeekBot", Kind: SpiderKindTrain, RobotsAgent: "deepseek-bot"},
+	{Token: "deepseek-user", Vendor: "DeepSeekBot", Kind: SpiderKindUser, RobotsAgent: "DeepSeek-User"},
 	{Token: "erniebot", Vendor: "ERNIEBot", Kind: SpiderKindOther},
 	{Token: "yiyanbot", Vendor: "ERNIEBot", Kind: SpiderKindOther},
 	{Token: "yuanbaobot", Vendor: "YuanbaoBot", Kind: SpiderKindOther},
@@ -58,32 +64,32 @@ var AICrawlers = []AICrawler{
 	{Token: "qwenbot", Vendor: "QwenBot", Kind: SpiderKindOther},
 	{Token: "moonshotbot", Vendor: "KimiBot", Kind: SpiderKindOther},
 	{Token: "kimibot", Vendor: "KimiBot", Kind: SpiderKindOther},
-	{Token: "kimi-user", Vendor: "KimiBot", Kind: SpiderKindUser},
-	{Token: "kimi-searchbot", Vendor: "KimiBot", Kind: SpiderKindSearch},
+	{Token: "kimi-user", Vendor: "KimiBot", Kind: SpiderKindUser, RobotsAgent: "Kimi-User"},
+	{Token: "kimi-searchbot", Vendor: "KimiBot", Kind: SpiderKindSearch, RobotsAgent: "Kimi-SearchBot"},
 	{Token: "chatglm-spider", Vendor: "ChatGLM", Kind: SpiderKindOther},
 	// 以下来自线上 access.log 实况，旧规则下全部落 other。
-	{Token: "linkupbot", Vendor: "LinkupBot", Kind: SpiderKindSearch},
-	{Token: "exasearchbot", Vendor: "ExaBot", Kind: SpiderKindSearch},
-	{Token: "dataforseobot", Vendor: "DataForSeoBot", Kind: SpiderKindSearch},
+	{Token: "linkupbot", Vendor: "LinkupBot", Kind: SpiderKindSearch, RobotsAgent: "LinkupBot"},
+	{Token: "exasearchbot", Vendor: "ExaBot", Kind: SpiderKindSearch, RobotsAgent: "ExaSearchBot"},
+	{Token: "dataforseobot", Vendor: "DataForSeoBot", Kind: SpiderKindSearch, RobotsAgent: "DataForSeoBot"},
 	{Token: "elevenlabscrawler", Vendor: "ElevenLabs", Kind: SpiderKindOther},
-	{Token: "duckassistbot", Vendor: "DuckAssist", Kind: SpiderKindUser},
-	{Token: "bravebot", Vendor: "BraveBot", Kind: SpiderKindSearch},
+	{Token: "duckassistbot", Vendor: "DuckAssist", Kind: SpiderKindUser, RobotsAgent: "DuckAssistBot"},
+	{Token: "bravebot", Vendor: "BraveBot", Kind: SpiderKindSearch, RobotsAgent: "BraveBot"},
 	{Token: "grokbot", Vendor: "GrokBot", Kind: SpiderKindOther},
-	{Token: "azureai-searchbot", Vendor: "AzureAI", Kind: SpiderKindSearch},
+	{Token: "azureai-searchbot", Vendor: "AzureAI", Kind: SpiderKindSearch, RobotsAgent: "AzureAI-SearchBot"},
 }
 
 // searchEngineNames 是传统搜索引擎识别规则，排在 AI 规则之前。
 // Bytespider 归检索：字节同时也用它做头条/抖音索引，拦训练类不该顺手拦掉。
 var searchEngineNames = []NameVal{
-	{Name: "googlebot", Val: "google", Kind: SpiderKindSearch},
-	{Name: "bingbot", Val: "bing", Kind: SpiderKindSearch},
-	{Name: "baiduspider", Val: "baidu", Kind: SpiderKindSearch},
-	{Name: "360spider", Val: "360", Kind: SpiderKindSearch},
-	{Name: "yahoo!", Val: "yahoo", Kind: SpiderKindSearch},
-	{Name: "sogou", Val: "sogou", Kind: SpiderKindSearch},
-	{Name: "bytespider", Val: "byte", Kind: SpiderKindSearch},
-	{Name: "yisouspider", Val: "yisou", Kind: SpiderKindSearch},
-	{Name: "yandexbot", Val: "yandex", Kind: SpiderKindSearch},
+	{Name: "googlebot", Val: "google", Kind: SpiderKindSearch, RobotsAgent: "Googlebot"},
+	{Name: "bingbot", Val: "bing", Kind: SpiderKindSearch, RobotsAgent: "bingbot"},
+	{Name: "baiduspider", Val: "baidu", Kind: SpiderKindSearch, RobotsAgent: "Baiduspider"},
+	{Name: "360spider", Val: "360", Kind: SpiderKindSearch, RobotsAgent: "360Spider"},
+	{Name: "yahoo!", Val: "yahoo", Kind: SpiderKindSearch, RobotsAgent: "Yahoo!"},
+	{Name: "sogou", Val: "sogou", Kind: SpiderKindSearch, RobotsAgent: "Sogou"},
+	{Name: "bytespider", Val: "byte", Kind: SpiderKindSearch, RobotsAgent: "Bytespider"},
+	{Name: "yisouspider", Val: "yisou", Kind: SpiderKindSearch, RobotsAgent: "YisouSpider"},
+	{Name: "yandexbot", Val: "yandex", Kind: SpiderKindSearch, RobotsAgent: "YandexBot"},
 }
 
 // genericSpiderNames 必须留在表尾：识别不出具体来源时才落 other。
@@ -96,7 +102,7 @@ func buildSpiderNames() []NameVal {
 	names := make([]NameVal, 0, len(searchEngineNames)+len(AICrawlers)+len(genericSpiderNames))
 	names = append(names, searchEngineNames...)
 	for _, c := range AICrawlers {
-		names = append(names, NameVal{Name: c.Token, Val: c.Vendor, Kind: c.Kind})
+		names = append(names, NameVal{Name: c.Token, Val: c.Vendor, Kind: c.Kind, RobotsAgent: c.RobotsAgent})
 	}
 	return append(names, genericSpiderNames...)
 }

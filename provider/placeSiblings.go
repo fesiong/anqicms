@@ -140,8 +140,13 @@ func (w *Website) PlaceHubPlaces() []*model.Place {
 		}
 	}
 	result := make([]*model.Place, 0, len(places))
+	now := time.Now()
 	for _, p := range places {
 		if p == nil {
+			continue
+		}
+		// R-920：到期 410 的分站从枢纽页移除。
+		if w.PlacePublishState(p, now) == PlaceStateGone {
 			continue
 		}
 		// 父链全为启用：未启用的上级分站会让整棵子树从枢纽页消失（R-206）。
@@ -155,7 +160,7 @@ func (w *Website) PlaceHubPlaces() []*model.Place {
 					break
 				}
 			}
-			if parent.Status != config.ContentStatusOK {
+			if parent.Status != config.ContentStatusOK || w.PlacePublishState(parent, now) == PlaceStateGone {
 				disabled = true
 				break
 			}

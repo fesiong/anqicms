@@ -117,6 +117,7 @@ func manageRoute(app *iris.Application, systemFiles embed.FS) {
 			setting.Post("/ai", manageController.SettingAiForm)
 			setting.Post("/ai/test", manageController.SettingAiTest)
 			setting.Post("/system", manageController.SettingSystemForm)
+			setting.Post("/robots-preset", manageController.SettingRobotsPreset)
 			setting.Post("/content", manageController.SettingContentForm)
 			video := setting.Party("/video", middleware.AdminPermissionRequired)
 			{

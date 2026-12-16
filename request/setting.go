@@ -42,3 +42,9 @@ type NavSortRequest struct {
 	ParentId uint   `json:"parent_id"` // 父级导航 ID，0 表示顶级
 	Ids      []uint `json:"ids"`       // 按目标顺序排列的导航 ID 列表，必须恰好包含该层级现有全部 ID
 }
+
+// RobotsPresetRequest 是 robots 预设档位切换请求（R-1001）。
+// 预设只写 System.BanSpider / SpiderBanKinds 两个既有开关，不新增 mode 配置。
+type RobotsPresetRequest struct {
+	Preset string `json:"preset"` // 预设档位：custom / geo_open / all_block
+}

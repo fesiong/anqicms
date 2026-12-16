@@ -10,6 +10,7 @@ const (
 	StatusNoLogin    = 1001
 	StatusNoAccess   = 1002
 	StatusApiSuccess = 200
+	StatusGone       = 410 // 分站到期后永久下线（R-920）
 )
 
 const (
