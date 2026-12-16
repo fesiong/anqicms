@@ -107,6 +107,7 @@ func (w *Website) SavePlace(req *request.PlaceRequest) (place *model.Place, err 
 	oldBizId, oldParentId := place.BizId, place.ParentId
 	oldLevel := place.Level
 	oldUrlToken := place.UrlToken
+	oldRegionId := place.RegionId
 
 	library.Assign(&place.Title, req.Title, force)
 	library.Assign(&place.SeoTitle, req.SeoTitle, force)
@@ -136,9 +137,23 @@ func (w *Website) SavePlace(req *request.PlaceRequest) (place *model.Place, err 
 		place.Theme = theme
 	}
 	// 区域变了，层级与上级分站跟着重算（层级来自区域，不接受外部随意指定）。
-	if req.RegionId != nil && *req.RegionId > 0 {
-		place.Level = w.placeLevelOfRegion(*req.RegionId)
-		place.ParentId = w.findParentPlaceId(place.BizId, *req.RegionId)
+	// R-227：不允许把分站指向停用/不存在的区域（仅在新建或确实改了区域时校验，
+	// 避免区域后来被停用后连分站自身的标题都改不了）。
+	if req.RegionId != nil {
+		if *req.RegionId > 0 {
+			if newPost || *req.RegionId != oldRegionId {
+				region := w.GetRegionById(*req.RegionId)
+				if region == nil || region.Status != 1 {
+					return nil, errors.New("区域不存在或已停用")
+				}
+			}
+			place.Level = w.placeLevelOfRegion(*req.RegionId)
+			place.ParentId = w.findParentPlaceId(place.BizId, *req.RegionId)
+		} else if oldRegionId > 0 {
+			// 从站群分站退回手工站：清掉由区域派生的层级与上级分站。
+			place.Level = 0
+			place.ParentId = 0
+		}
 	}
 	// Status 的 0 是合法值（停用）。原实现先给新建记录 Status=1，紧接着被
 	// `place.Status = req.Status`（未传时为 0）覆盖，于是新建的城市站在前台
@@ -321,10 +336,12 @@ func (w *Website) SavePlace(req *request.PlaceRequest) (place *model.Place, err 
 		Description: place.Description,
 		Content:     place.Content,
 	})
-	if contentChanged {
+	// R-227：改区域会改变分站的层级与上级分站（展示位置/互链），也推进内容版本。
+	regionChanged := !newPost && (oldRegionId != place.RegionId || oldLevel != place.Level || oldParentId != place.ParentId)
+	if contentChanged || regionChanged {
 		// R-940：冻结分站允许纠错修改，但返回确认级警告（不阻断），
 		// 且照常推进 ContentVersion 让 ETag / 缓存 / llms 实体同步刷新。
-		if place.FrozenAt > 0 {
+		if contentChanged && place.FrozenAt > 0 {
 			place.Warnings = append(place.Warnings, "分站已冻结：本次修改了 TDK/正文，请确认是纠错修改")
 		}
 		if bumpErr := w.BumpPlaceContentVersion(place.Id); bumpErr != nil {

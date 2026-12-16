@@ -88,6 +88,30 @@ export function isBatchTaskTerminal(status?: string): boolean {
   return status === 'done' || status === 'failed';
 }
 
+export type PlaceDeleteResultLike = {
+  code?: number;
+  msg?: string;
+  data?: {
+    require_confirm?: boolean;
+    frozen_count?: number;
+  } | null;
+};
+
+// R-323: frozen places require an explicit confirm=true on single delete.
+export function buildDeletePlacePayload(id: any, confirm: boolean) {
+  return { id, confirm: !!confirm };
+}
+
+export function isFrozenDeleteRequiresConfirm(
+  result?: PlaceDeleteResultLike | null,
+): boolean {
+  if (!result || result.code === 0) {
+    return false;
+  }
+  const data = result.data || {};
+  return !!data.require_confirm || Number(data.frozen_count || 0) > 0;
+}
+
 // Setting pages merge all fetched fields with the complete antd form snapshot
 // (getFieldsValue(true)) so switching/unmounted fields never wipe values.
 export function mergePlaceSettingPayload(

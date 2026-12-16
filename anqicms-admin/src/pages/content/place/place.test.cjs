@@ -28,6 +28,7 @@ const pageFiles = [
   'business.tsx',
   'region.tsx',
   'index.tsx',
+  'detail.tsx',
   'utils.ts',
   'components/setting/index.tsx',
   'components/regionPicker/index.tsx',
@@ -147,6 +148,43 @@ test('frozen counting and task terminal status helpers', () => {
   assert.equal(utils.isBatchTaskTerminal('failed'), true);
   assert.equal(utils.isBatchTaskTerminal('pending'), false);
   assert.equal(utils.isBatchTaskTerminal('running'), false);
+});
+
+test('single delete payload and frozen confirm detection follow R-323', () => {
+  assert.deepEqual(utils.buildDeletePlacePayload(7, false), {
+    id: 7,
+    confirm: false,
+  });
+  assert.deepEqual(utils.buildDeletePlacePayload(7, true), {
+    id: 7,
+    confirm: true,
+  });
+  assert.equal(
+    utils.isFrozenDeleteRequiresConfirm({
+      code: 1,
+      data: { require_confirm: true, frozen_count: 1 },
+    }),
+    true,
+  );
+  assert.equal(
+    utils.isFrozenDeleteRequiresConfirm({ code: 1, data: { frozen_count: 2 } }),
+    true,
+  );
+  assert.equal(
+    utils.isFrozenDeleteRequiresConfirm({ code: 0, data: null }),
+    false,
+    'successful delete is never a frozen confirmation',
+  );
+  assert.equal(
+    utils.isFrozenDeleteRequiresConfirm({
+      code: 1,
+      msg: 'not found',
+      data: null,
+    }),
+    false,
+    'plain errors must not be treated as frozen confirmation',
+  );
+  assert.equal(utils.isFrozenDeleteRequiresConfirm(null), false);
 });
 
 test('place setting merge preserves fetched fields and full form snapshot', () => {
@@ -285,7 +323,7 @@ function checkPlaceIndexSource(src) {
   const expect = (cond, msg) => {
     if (!cond) failures.push(msg);
   };
-  expect(/deletePlace\(\{/.test(src), 'place list must call deletePlace');
+  expect(/deletePlace\(/.test(src), 'place list must call deletePlace');
   expect(!/deleteCategory/.test(src), 'place list must not call deleteCategory');
   for (const col of ['biz_id', 'region_id', 'level', 'published']) {
     expect(
@@ -304,6 +342,31 @@ function checkPlaceIndexSource(src) {
     );
   }
   expect(/frozen_at/.test(src), 'published column must show frozen tag');
+  const remove = extractArrowFn(src, 'handleRemove');
+  expect(
+    /buildDeletePlacePayload\(item,\s*false\)/.test(remove),
+    'single delete must first try confirm=false',
+  );
+  expect(
+    /isFrozenDeleteRequiresConfirm\(res\)/.test(remove),
+    'single delete must detect frozen confirm response',
+  );
+  expect(
+    /content\.place\.delete\.frozen-confirm/.test(remove),
+    'frozen delete must show a second confirmation',
+  );
+  expect(
+    /buildDeletePlacePayload\(item,\s*true\)/.test(remove),
+    'frozen delete must resend confirm=true after confirmation',
+  );
+  expect(
+    (remove.match(/deletePlace\(/g) || []).length >= 2,
+    'single delete must call deletePlace again with confirm=true',
+  );
+  expect(
+    (remove.match(/Modal\.confirm\(/g) || []).length >= 2,
+    'single delete must ask the user to confirm frozen deletion again',
+  );
   return failures;
 }
 
@@ -312,7 +375,7 @@ test('place list filters station columns, navigates to sub pages and deletes pla
   assert.deepEqual(checkPlaceIndexSource(src), []);
 
   assert.ok(
-    checkPlaceIndexSource(src.replace(/deletePlace\(\{/g, 'deleteCategory({')).length > 0,
+    checkPlaceIndexSource(src.replace(/deletePlace\(/g, 'deleteCategory(')).length > 0,
   );
   assert.ok(
     checkPlaceIndexSource(src.replace("dataIndex: 'published'", "dataIndex: 'publish'"))
@@ -320,6 +383,84 @@ test('place list filters station columns, navigates to sub pages and deletes pla
   );
   assert.ok(
     checkPlaceIndexSource(src.replace("history.push('/archive/place/batch')", 'noop()'))
+      .length > 0,
+  );
+  assert.ok(
+    checkPlaceIndexSource(
+      src.replace(/buildDeletePlacePayload\(item,\s*false\)/g, 'buildDeletePlacePayload(item, true)'),
+    ).length > 0,
+  );
+  assert.ok(
+    checkPlaceIndexSource(
+      src.replace(/buildDeletePlacePayload\(item,\s*true\)/g, 'buildDeletePlacePayload(item, false)'),
+    ).length > 0,
+  );
+  assert.ok(
+    checkPlaceIndexSource(src.replace('isFrozenDeleteRequiresConfirm(res)', 'false')).length > 0,
+  );
+  assert.ok(
+    checkPlaceIndexSource(
+      src.replace(/content\.place\.delete\.frozen-confirm/g, 'content.place.batch.delete.frozen-confirm'),
+    ).length > 0,
+  );
+});
+
+function checkPlaceDetailSource(src) {
+  const failures = [];
+  const expect = (cond, msg) => {
+    if (!cond) failures.push(msg);
+  };
+  for (const field of [
+    'biz_id',
+    'region_id',
+    'theme',
+    'published_moment',
+    'expire_moment',
+  ]) {
+    expect(
+      new RegExp(`name="${field}"`).test(src),
+      `missing place detail station field ${field}`,
+    );
+  }
+  expect(/getGeoBusinessList\(/.test(src), 'detail must load geo businesses');
+  expect(/RegionSearchSelect/.test(src), 'detail must use RegionSearchSelect for region_id');
+  expect(/status=\{1\}/.test(src), 'region select must only allow enabled regions');
+  expect(/place\.level/.test(src), 'detail must display derived level');
+  expect(
+    /published_at:\s*value\s*\?\s*dayjs\(value\)\.unix\(\)\s*:\s*0/.test(src),
+    'published_at transform must convert moment to unix timestamp',
+  );
+  expect(
+    /expire_at:\s*value\s*\?\s*dayjs\(value\)\.unix\(\)\s*:\s*0/.test(src),
+    'expire_at transform must convert moment to unix timestamp',
+  );
+  expect(/dayjs\(Number\(placeData\.published_at\) \* 1000\)/.test(src), 'detail must init published_moment');
+  expect(/dayjs\(Number\(placeData\.expire_at\) \* 1000\)/.test(src), 'detail must init expire_moment');
+  return failures;
+}
+
+test('place detail form exposes station fields and timestamp transforms', () => {
+  const src = sourceOf('detail.tsx');
+  assert.deepEqual(checkPlaceDetailSource(src), []);
+
+  assert.ok(checkPlaceDetailSource(src.replace('name="biz_id"', 'name="removed"')).length > 0);
+  assert.ok(checkPlaceDetailSource(src.replace('name="region_id"', 'name="removed"')).length > 0);
+  assert.ok(checkPlaceDetailSource(src.replace('name="theme"', 'name="removed"')).length > 0);
+  assert.ok(
+    checkPlaceDetailSource(src.replace('name="published_moment"', 'name="removed"')).length > 0,
+  );
+  assert.ok(
+    checkPlaceDetailSource(src.replace('name="expire_moment"', 'name="removed"')).length > 0,
+  );
+  assert.ok(
+    checkPlaceDetailSource(src.replace('status={1}', 'status={0}')).length > 0,
+  );
+  assert.ok(
+    checkPlaceDetailSource(src.replace('published_at: value ? dayjs(value).unix() : 0', 'published_at: 0'))
+      .length > 0,
+  );
+  assert.ok(
+    checkPlaceDetailSource(src.replace('expire_at: value ? dayjs(value).unix() : 0', 'expire_at: 0'))
       .length > 0,
   );
 });

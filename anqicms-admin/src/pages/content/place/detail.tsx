@@ -12,7 +12,12 @@ import {
   getDesignTemplateFiles,
   getSettingContent,
 } from '@/services';
-import { getPlaceInfo, getPlaceSetting, savePlace } from '@/services/place';
+import {
+  getGeoBusinessList,
+  getPlaceInfo,
+  getPlaceSetting,
+  savePlace,
+} from '@/services/place';
 import {
   DeleteOutlined,
   LeftOutlined,
@@ -22,6 +27,7 @@ import {
 import {
   ProForm,
   ProFormCheckbox,
+  ProFormDateTimePicker,
   ProFormDigit,
   ProFormInstance,
   ProFormRadio,
@@ -41,7 +47,9 @@ import {
   Space,
   Tag,
 } from 'antd';
+import dayjs from 'dayjs';
 import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import RegionSearchSelect from './components/regionSearchSelect';
 import './index.less';
 const MarkdownEditor = lazy(() => import('@/components/markdown'));
 const NewAiEditor = lazy(() => import('@/components/newAiEditor'));
@@ -72,6 +80,7 @@ const PlaceDetail: React.FC = () => {
   const [aiTitle, setAiTitle] = useState<string>('');
   const [aiVisible, setAiVisible] = useState<boolean>(false);
   const [aiTdkVisible, setAiTdkVisible] = useState<boolean>(false);
+  const [businesses, setBusinesses] = useState<any[]>([]);
 
   const getSelectedArchives = (arcIds: number[]) => {
     if (arcIds.length > 0) {
@@ -99,6 +108,16 @@ const PlaceDetail: React.FC = () => {
     if (typeof placeData.extra === 'undefined' || placeData.extra === null) {
       placeData.extra = {};
     }
+    placeData.published_moment =
+      Number(placeData.published_at || 0) > 0
+        ? dayjs(Number(placeData.published_at) * 1000)
+        : null;
+    placeData.expire_moment =
+      Number(placeData.expire_at || 0) > 0
+        ? dayjs(Number(placeData.expire_at) * 1000)
+        : null;
+    const resBiz = await getGeoBusinessList({ status: -1 });
+    setBusinesses(resBiz?.data || []);
     setPlace(placeData);
     setPlaceLogo(res1?.data?.logo || '');
     setContent(res1?.data?.content || '');
@@ -395,6 +414,16 @@ const PlaceDetail: React.FC = () => {
       },
     });
   };
+
+  const levelLabel = (level: number) => {
+    const safe = level === 1 || level === 2 ? level : 0;
+    return intl.formatMessage({ id: `content.place.level.${safe}` });
+  };
+
+  const businessOptions = (businesses || []).map((item: any) => ({
+    label: `${item.name} (${item.pinyin_code})`,
+    value: item.id,
+  }));
 
   return (
     <NewContainer
@@ -1003,6 +1032,88 @@ const PlaceDetail: React.FC = () => {
                     name="timezone"
                     label={intl.formatMessage({
                       id: 'content.place.timezone',
+                    })}
+                  />
+                </Card>
+                <Card
+                  className="aside-card layout-vertical"
+                  size="small"
+                  title={intl.formatMessage({
+                    id: 'content.place.detail.station-fields',
+                  })}
+                >
+                  <ProFormSelect
+                    name="biz_id"
+                    label={intl.formatMessage({ id: 'content.place.biz' })}
+                    options={businessOptions}
+                    fieldProps={{
+                      showSearch: true,
+                      allowClear: true,
+                      optionFilterProp: 'label',
+                    }}
+                  />
+                  <ProForm.Item
+                    name="region_id"
+                    label={intl.formatMessage({
+                      id: 'content.place.region',
+                    })}
+                  >
+                    <RegionSearchSelect
+                      status={1}
+                      placeholder={intl.formatMessage({
+                        id: 'content.place.region.keyword.placeholder',
+                      })}
+                      extraOption={
+                        place.region_id
+                          ? {
+                              value: place.region_id,
+                              label:
+                                place.region_path ||
+                                place.region_name ||
+                                `#${place.region_id}`,
+                            }
+                          : undefined
+                      }
+                    />
+                  </ProForm.Item>
+                  <ProForm.Item
+                    label={intl.formatMessage({
+                      id: 'content.place.level',
+                    })}
+                  >
+                    <Tag>{levelLabel(Number(place.level || 0))}</Tag>
+                  </ProForm.Item>
+                  <ProFormText
+                    name="theme"
+                    label={intl.formatMessage({
+                      id: 'content.place.batch.theme',
+                    })}
+                    placeholder={intl.formatMessage({
+                      id: 'content.place.batch.theme.placeholder',
+                    })}
+                    extra={intl.formatMessage({
+                      id: 'content.place.batch.theme.extra',
+                    })}
+                  />
+                  <ProFormDateTimePicker
+                    name="published_moment"
+                    label={intl.formatMessage({
+                      id: 'content.place.detail.published-at',
+                    })}
+                    transform={(value) => ({
+                      published_at: value ? dayjs(value).unix() : 0,
+                    })}
+                  />
+                  <ProFormDateTimePicker
+                    name="expire_moment"
+                    label={intl.formatMessage({
+                      id: 'content.place.detail.expire-at',
+                    })}
+                    extra={intl.formatMessage({
+                      id: 'content.place.detail.expire-at.extra',
+                    })}
+                    transform={(value) => ({
+                      expire_at: value ? dayjs(value).unix() : 0,
                     })}
                   />
                 </Card>

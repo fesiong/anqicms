@@ -293,6 +293,7 @@ var domainIntentCatalog = append([]*IntentSpec{
 	{
 		Name: "content_place", Title: "管理城市站", Domain: DomainContent, Risk: RiskWrite,
 		Desc: "城市站（分站）的增删查与配置。action: list/detail/save/delete/setting_get/setting_save；" +
+			"delete（单条删除）删冻结分站必须传 confirm=true；" +
 			"批量：batch_generate(区域×业务线批量建站，支持 dry_run 预览)/batch_delete(批量删站，confirm=true 才真删)/batch_status(查批量任务进度)。",
 		Params: map[string]ParamSpec{
 			"action": {Type: "string", Desc: "操作", Required: true, Enum: []string{
@@ -306,7 +307,7 @@ var domainIntentCatalog = append([]*IntentSpec{
 			"publish":     {Type: "boolean", Desc: "批量建站：true=建站即发布"},
 			"dry_run":     {Type: "boolean", Desc: "批量建站：true=只出清单不落库"},
 			"domain_mode": {Type: "string", Desc: "批量建站：域名模式 directory/subdomain，与站点配置不一致会整批拒绝"},
-			"confirm":     {Type: "boolean", Desc: "批量删站：true=真删，缺省只预览清单"},
+			"confirm":     {Type: "boolean", Desc: "删除确认：单条 delete 删除冻结分站必须 true；batch_delete 时 true=真删，缺省只预览清单"},
 			"task_id":     {Type: "string", Desc: "批量任务号（batch_status 查进度用）"},
 		},
 		Required: []string{"action"},

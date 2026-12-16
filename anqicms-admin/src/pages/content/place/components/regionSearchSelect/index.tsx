@@ -9,6 +9,7 @@ export type RegionSearchSelectProps = {
   status?: number;
   placeholder?: string;
   style?: React.CSSProperties;
+  extraOption?: { value: any; label: string };
 };
 
 function regionLabel(region: any) {
@@ -101,11 +102,22 @@ const RegionSearchSelect: React.FC<RegionSearchSelectProps> = (props) => {
         map[key] = known[key];
       }
     });
-    return Object.values(map).map((item: any) => ({
+    const list = Object.values(map).map((item: any) => ({
       value: item.id,
       label: regionLabel(item),
     }));
-  }, [options, known, props.value]);
+    const extra = props.extraOption;
+    if (
+      extra &&
+      props.value !== undefined &&
+      props.value !== null &&
+      props.value !== '' &&
+      !map[String(props.value)]
+    ) {
+      list.unshift({ value: extra.value, label: extra.label });
+    }
+    return list;
+  }, [options, known, props.value, props.extraOption]);
 
   return (
     <Select

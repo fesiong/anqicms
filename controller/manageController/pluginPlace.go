@@ -286,6 +286,24 @@ func PlaceDetail(ctx iris.Context) {
 		}
 	}
 
+	// 列表/详情展示用：补业务线与区域名称/路径（仅响应字段，不落库）。
+	if place.BizId > 0 {
+		if biz := currentSite.GetGeoBusinessById(place.BizId); biz != nil {
+			place.BizName = biz.Name
+		}
+	}
+	if place.RegionId > 0 {
+		if region := currentSite.GetRegionById(place.RegionId); region != nil {
+			place.RegionName = region.Name
+			path := currentSite.GetRegionPath(region.Id)
+			names := make([]string, 0, len(path))
+			for _, node := range path {
+				names = append(names, node.Name)
+			}
+			place.RegionPath = strings.Join(names, " / ")
+		}
+	}
+
 	ctx.JSON(iris.Map{
 		"code": config.StatusOK,
 		"msg":  "",
@@ -425,6 +443,24 @@ func PlaceDelete(ctx iris.Context) {
 		return
 	}
 
+	// R-323：冻结分站（FrozenAt>0）删除必须显式 confirm=true，并在响应里回显冻结数量；
+	// 未确认时不得删除任何数据，让前端/调用方拿到数量后再确认一次。
+	frozenCount := 0
+	if place.FrozenAt > 0 {
+		frozenCount = 1
+	}
+	if frozenCount > 0 && !req.Confirm {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  fmt.Sprintf("分站已冻结，删除需要确认（冻结分站 %d 个）", frozenCount),
+			"data": iris.Map{
+				"frozen_count":    frozenCount,
+				"require_confirm": true,
+			},
+		})
+		return
+	}
+
 	// 先收集受影响的兄弟站：删完之后就算不出"谁的互链名单变了"。
 	affected := currentSite.PlaceSiblings(place)
 
@@ -461,5 +497,9 @@ func PlaceDelete(ctx iris.Context) {
 	ctx.JSON(iris.Map{
 		"code": config.StatusOK,
 		"msg":  ctx.Tr("PlaceDeleted"),
+		"data": iris.Map{
+			"id":           place.Id,
+			"frozen_count": frozenCount,
+		},
 	})
 }

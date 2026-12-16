@@ -67,5 +67,6 @@ type PlaceRequest struct {
 }
 
 type PlaceDeleteRequest struct {
-	Id uint `json:"id"` // 城市 ID
+	Id      uint `json:"id"`      // 城市 ID
+	Confirm bool `json:"confirm"` // 冻结分站（FrozenAt>0）删除必须显式传 true（R-323）
 }

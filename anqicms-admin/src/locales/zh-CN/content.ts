@@ -525,6 +525,11 @@ export default {
   'content.place.batch-name.description':
     '<p>一行一个，可用|设置自定义URL。如：<br/>上海|shanghai<br/>上海</p>',
   'content.place.delete.confirm': '确定要删除吗？',
+  'content.place.delete.frozen-confirm': '包含 {count} 个已冻结分站，确认删除后不可恢复',
+  'content.place.detail.station-fields': '站群信息',
+  'content.place.detail.published-at': '发布时间',
+  'content.place.detail.expire-at': '到期时间',
+  'content.place.detail.expire-at.extra': '留空表示永不过期',
   'content.place.latitude': '纬度',
   'content.place.longitude': '经度',
   'content.place.timezone': '时区',

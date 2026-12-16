@@ -18,6 +18,10 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import MultiPlaceAdd from './components/multi';
 import RegionSearchSelect from './components/regionSearchSelect';
 import PlaceSetting from './components/setting';
+import {
+  buildDeletePlacePayload,
+  isFrozenDeleteRequiresConfirm,
+} from './utils';
 import './index.less';
 
 let lastParams: any = {};
@@ -123,29 +127,89 @@ const PlaceList: React.FC = () => {
           intl.formatMessage({ id: 'content.delete.deletting' }),
           0,
         );
-        if (!selectedRowKeys) return true;
-        try {
-          for (let item of selectedRowKeys) {
-            const res = await deletePlace({
-              id: item,
-            });
-            if (res.code !== 0) {
-              throw new Error(res.msg);
-            }
-          }
+        if (!selectedRowKeys || !selectedRowKeys.length) {
           hide();
-          message.success(intl.formatMessage({ id: 'content.delete.success' }));
+          return true;
+        }
+        const frozenIds: any[] = [];
+        let deleted = 0;
+        const refresh = () => {
           setSelectedRowKeys([]);
           actionRef.current?.reloadAndRest?.();
-          return true;
+        };
+        try {
+          for (let item of selectedRowKeys) {
+            const res = await deletePlace(
+              buildDeletePlacePayload(item, false),
+            );
+            if (res.code === 0) {
+              deleted += 1;
+              continue;
+            }
+            if (isFrozenDeleteRequiresConfirm(res)) {
+              frozenIds.push(item);
+              continue;
+            }
+            throw new Error(res.msg);
+          }
         } catch (error: any) {
           hide();
           message.error(
             error?.message ||
               intl.formatMessage({ id: 'content.delete.failure' }),
           );
+          if (deleted > 0) {
+            refresh();
+          }
           return true;
         }
+        hide();
+        if (frozenIds.length === 0) {
+          message.success(intl.formatMessage({ id: 'content.delete.success' }));
+          refresh();
+          return true;
+        }
+        if (deleted > 0) {
+          message.success(intl.formatMessage({ id: 'content.delete.success' }));
+          refresh();
+        }
+        Modal.confirm({
+          title: intl.formatMessage(
+            { id: 'content.place.delete.frozen-confirm' },
+            { count: frozenIds.length },
+          ),
+          onOk: async () => {
+            const hideFrozen = message.loading(
+              intl.formatMessage({ id: 'content.delete.deletting' }),
+              0,
+            );
+            try {
+              for (let item of frozenIds) {
+                const res = await deletePlace(
+                  buildDeletePlacePayload(item, true),
+                );
+                if (res.code !== 0) {
+                  throw new Error(res.msg);
+                }
+              }
+              hideFrozen();
+              message.success(
+                intl.formatMessage({ id: 'content.delete.success' }),
+              );
+              refresh();
+              return true;
+            } catch (error: any) {
+              hideFrozen();
+              message.error(
+                error?.message ||
+                  intl.formatMessage({ id: 'content.delete.failure' }),
+              );
+              refresh();
+              return true;
+            }
+          },
+        });
+        return true;
       },
     });
   };
