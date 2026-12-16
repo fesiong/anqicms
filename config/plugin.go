@@ -513,6 +513,10 @@ type PluginPlaceConfig struct {
 	// 关闭时必须删掉已落盘的分站 llms.txt（R-432/R-507）：
 	// "关掉开关但文件还在"等于对外仍暴露一份没人维护的索引文件。
 	SubsiteLLMs bool `json:"subsite_llms"`
+	// SubsiteJsonLd 是否为批量分站注入 LocalBusiness / FAQPage 结构化数据（R-430 默认 true）。
+	// 关闭时不得注入任何分站 schema（含 FAQPage，R-613）。
+	// 加载配置时先置默认 true 再反序列化，存量站点缺该键时保持开启。
+	SubsiteJsonLd bool `json:"subsite_json_ld"`
 }
 
 // PluginGoogleMerchantConfig 是「商品同步到 Google Merchant Center」的站点配置。

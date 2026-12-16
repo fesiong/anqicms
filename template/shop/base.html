@@ -4,6 +4,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  {% if maxSnippet %}
+  <meta name="robots" content="index,follow,max-snippet:-1,max-image-preview:large">
+  {% endif %}
   {% block title %}<title>{% tdk with name="Title" siteName=true %}</title>{% endblock %}
   {%- tdk keywords with name='Keywords' %}
   {%- if keywords %}

@@ -5,6 +5,9 @@
     <meta charset="utf-8">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    {% if maxSnippet %}
+    <meta name="robots" content="index,follow,max-snippet:-1,max-image-preview:large">
+    {% endif %}
     {% block title %}<title>{% tdk with name="Title" siteName=true %}</title>{% endblock %}
     <meta name="keywords" content="{% tdk with name='Keywords' %}">
     <meta name="description" content="{% tdk description with name='Description' %}{{description|escape}}">

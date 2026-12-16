@@ -63,6 +63,9 @@ type IndexConfig struct {
 	SeoKeywords    string `json:"seo_keywords"`    // 首页 SEO 关键词
 	SeoDescription string `json:"seo_description"` // 首页 SEO 描述
 	Sep            string `json:"sep"`             // 标题分隔符
+	// MaxSnippet 输出 max-snippet:-1 的 robots meta（R-430 默认 true）。
+	// 加载配置时先置默认 true 再反序列化，存量站点缺该键时保持开启。
+	MaxSnippet bool `json:"max_snippet"`
 }
 
 type ContactConfig struct {

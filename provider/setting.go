@@ -219,7 +219,9 @@ func (w *Website) GetDefaultThumb(tmpId int) string {
 }
 
 func (w *Website) LoadIndexSetting(value string) {
-	w.Index = &config.IndexConfig{}
+	// MaxSnippet 默认 true（R-430）：先放默认值再反序列化，
+	// 存量站点库里没有该键时保持开启；显式存成 false 才会关闭。
+	w.Index = &config.IndexConfig{MaxSnippet: true}
 	if value != "" {
 		_ = json.Unmarshal([]byte(value), w.Index)
 	}
@@ -970,7 +972,9 @@ func (w *Website) LoadAiSetting(value string) *eino.Configs {
 }
 
 func (w *Website) LoadPlaceSetting(value string) {
-	w.PluginPlace = &config.PluginPlaceConfig{}
+	// SubsiteJsonLd 默认 true（R-430）：先放默认值再反序列化，
+	// 存量站点库里没有该键时保持开启；显式存成 false 才会关闭。
+	w.PluginPlace = &config.PluginPlaceConfig{SubsiteJsonLd: true}
 	if value == "" {
 		return
 	}

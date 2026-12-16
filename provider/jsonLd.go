@@ -93,6 +93,8 @@ func (w *Website) GetJsonLd(ctx iris.Context) string {
 		jsonLdList = append(jsonLdList, w.buildListPageJsonLd(viewData, webInfo)...)
 	case "pageDetail":
 		jsonLdList = append(jsonLdList, w.buildPageDetailJsonLd(viewData, webInfo)...)
+	case "placeDetail":
+		jsonLdList = append(jsonLdList, w.buildPlaceDetailJsonLd(viewData, webInfo)...)
 	}
 	// FAQPage 不再从模板标签的 faqs 列表生成：改为读取 schema_role=faq 的
 	// texts 自定义字段，由各页面构建器自己追加，避免同页出现两个 FAQPage。

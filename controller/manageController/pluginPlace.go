@@ -55,9 +55,14 @@ func PluginSavePlaceSetting(ctx iris.Context) {
 		return
 	}
 	oldSubsiteLLMs := false
+	oldSubsiteJsonLd := true
 	if currentSite.PluginPlace != nil {
 		oldSubsiteLLMs = currentSite.PluginPlace.SubsiteLLMs
+		oldSubsiteJsonLd = currentSite.PluginPlace.SubsiteJsonLd
 		req = *currentSite.PluginPlace
+	} else if _, ok := payload["subsite_json_ld"]; !ok {
+		// 与 LoadPlaceSetting 的默认值保持一致：存量/未初始化配置默认开启。
+		req.SubsiteJsonLd = true
 	}
 	if err := library.MergeJSONPayload(payload, &req); err != nil {
 		ctx.JSON(iris.Map{
@@ -84,6 +89,11 @@ func PluginSavePlaceSetting(ctx iris.Context) {
 		if err := currentSite.RemoveAllPlaceLlms(); err != nil {
 			slog.Error("关闭分站 llms.txt 开关后清理旧文件失败", "site_id", currentSite.Id, "error", err)
 		}
+	}
+	// 关闭（或重新开启）SubsiteJsonLd 都要清掉已缓存的分站页面（R-432）：
+	// 缓存页里嵌着开关切换前渲染出的 JSON-LD，不清会继续对外输出旧 schema。
+	if oldSubsiteJsonLd != req.SubsiteJsonLd {
+		currentSite.RemoveHtmlCache()
 	}
 
 	currentSite.AddAdminLog(ctx, currentSite.Tr("UpdatePlaceConfiguration"))

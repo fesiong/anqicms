@@ -400,6 +400,7 @@ func SettingIndexForm(ctx iris.Context) {
 		return
 	}
 	req = *currentSite.Index
+	oldMaxSnippet := req.MaxSnippet
 	if err := library.MergeJSONPayload(payload, &req); err != nil {
 		ctx.JSON(iris.Map{
 			"code": config.StatusFailed,
@@ -412,6 +413,7 @@ func SettingIndexForm(ctx iris.Context) {
 	currentSite.Index.SeoKeywords = req.SeoKeywords
 	currentSite.Index.SeoDescription = req.SeoDescription
 	currentSite.Index.Sep = req.Sep
+	currentSite.Index.MaxSnippet = req.MaxSnippet
 
 	err = currentSite.SaveSettingValue(provider.IndexSettingKey, currentSite.Index)
 	if err != nil {
@@ -422,6 +424,11 @@ func SettingIndexForm(ctx iris.Context) {
 		return
 	}
 	currentSite.DeleteCacheIndex()
+	// max-snippet 影响全站所有页面的 robots meta，切换开关时清掉
+	// 已缓存的 HTML 页面，否则旧页面会一直带着切换前的输出。
+	if oldMaxSnippet != req.MaxSnippet {
+		currentSite.RemoveHtmlCache()
+	}
 
 	currentSite.AddAdminLog(ctx, ctx.Tr("UpdateHomepageTdk"))
 

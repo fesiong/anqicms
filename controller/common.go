@@ -248,6 +248,13 @@ func Common(ctx iris.Context) {
 		ctx.ViewData("language", headerLang)
 	}
 	currentSite := provider.CurrentSite(ctx)
+	// max-snippet（R-621）：全站模板共享的开关，由 Common 统一注入，
+	// 模板里用 {% if maxSnippet %} 输出 robots meta。
+	if currentSite != nil && currentSite.Index != nil {
+		ctx.ViewData("maxSnippet", currentSite.Index.MaxSnippet)
+	} else {
+		ctx.ViewData("maxSnippet", false)
+	}
 	//inject ctx
 	ctx.ViewData("requestParams", ctx.Params())
 	ctx.ViewData("urlParams", ctx.URLParams())

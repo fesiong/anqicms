@@ -118,6 +118,12 @@ func (node *tagSystemNode) Execute(ctx *pongo2.ExecutionContext, writer pongo2.T
 		if content == "" {
 			content = " - "
 		}
+	} else if fieldName == "MaxSnippet" {
+		// R-621：模板也可用 {% system with name="MaxSnippet" %} 取开关；
+		// 为空字符串时 if 视为 false，非空时输出 "true"。
+		if currentSite.Index != nil && currentSite.Index.MaxSnippet {
+			content = "true"
+		}
 	} else if fieldName == "SiteName" {
 		content = currentSite.System.SiteName
 	} else if fieldName == "SiteUrl" || fieldName == "BaseUrl" {
