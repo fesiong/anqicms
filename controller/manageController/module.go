@@ -161,9 +161,10 @@ func ModuleDetailForm(ctx iris.Context) {
 			}
 		}
 	}
-	// 更新缓存
+	// 更新缓存（ctx 同步脱钩，避免 goroutine 使用已被回池的请求 ctx）
+	renderCtx := currentSite.NewCacheTaskContext(ctx)
 	go func() {
-		currentSite.BuildModuleCache(ctx)
+		currentSite.BuildModuleCache(renderCtx)
 		// 上传到静态服务器
 		_ = currentSite.SyncHtmlCacheToStorage("", "")
 	}()

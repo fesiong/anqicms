@@ -394,10 +394,11 @@ func PlaceDetailForm(ctx iris.Context) {
 		}
 	}
 
-	// 更新缓存
+	// 更新缓存（ctx 同步脱钩，避免 goroutine 使用已被回池的请求 ctx）
+	renderCtx := currentSite.NewCacheTaskContext(ctx)
 	go func() {
-		currentSite.BuildModuleCache(ctx)
-		currentSite.BuildSinglePlaceCache(ctx, place)
+		currentSite.BuildModuleCache(renderCtx)
+		currentSite.BuildSinglePlaceCache(renderCtx, place)
 		// 分站 llms.txt（R-501）：单条保存是它的两个触发点之一。
 		// 放这里而不是请求主流程里：生成要查实体、业务线、绑定文档与互链名单，
 		// 不能让保存接口等它。
