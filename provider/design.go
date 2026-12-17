@@ -1319,6 +1319,9 @@ func (w *Website) RestoreDesignData(packageName string) error {
 //	tagContents          []model.TagContent
 //	userGroups           []model.UserGroup
 //	places               []model.Place
+//	geoBusinesses        []model.GeoBusiness
+//	geoRegions           []model.GeoRegion
+//	placePublishTasks    []backupPlacePublishTaskConfig
 func (w *Website) restoreSingleData(name string, reader io.ReadCloser) {
 	data, err := io.ReadAll(reader)
 	if err != nil {
@@ -1623,6 +1626,37 @@ func (w *Website) restoreSingleData(name string, reader io.ReadCloser) {
 		for _, v := range places {
 			w.DB.Clauses(clause.OnConflict{UpdateAll: true}).Create(&v)
 		}
+		w.DeleteCachePlaces()
+	} else if name == "geoBusinesses" {
+		var businesses []model.GeoBusiness
+		err = json.Unmarshal(data, &businesses)
+		if err != nil {
+			return
+		}
+		for _, v := range businesses {
+			w.DB.Clauses(clause.OnConflict{UpdateAll: true}).Create(&v)
+		}
+	} else if name == "geoRegions" {
+		var regions []model.GeoRegion
+		err = json.Unmarshal(data, &regions)
+		if err != nil {
+			return
+		}
+		for _, v := range regions {
+			w.DB.Clauses(clause.OnConflict{UpdateAll: true}).Create(&v)
+		}
+		w.DeleteCacheRegions()
+	} else if name == "placePublishTasks" {
+		var tasks []backupPlacePublishTaskConfig
+		err = json.Unmarshal(data, &tasks)
+		if err != nil {
+			return
+		}
+		for _, v := range tasks {
+			// 自定义结构体推断不出表名，必须显式指定；用 UpdateAll 只覆盖配置列，
+			// 目标站点已有的游标/计数等运行时字段不动。
+			w.DB.Table("place_publish_tasks").Clauses(clause.OnConflict{UpdateAll: true}).Create(&v)
+		}
 	} else {
 		name = strings.ReplaceAll(name, "\\", "/")
 		realFile := w.PublicPath + name
@@ -1642,8 +1676,8 @@ func (w *Website) BackupDesignData(packageName string) error {
 	zw := zip.NewWriter(zipFile)
 	defer zw.Close()
 
-	// 每项数据不超过200条
-	var maxLimit = 200
+	// 每项数据不超过500条
+	var maxLimit = 500
 
 	// 开始逐个写入数据
 	var anchors []model.Anchor
@@ -1803,11 +1837,93 @@ func (w *Website) BackupDesignData(packageName string) error {
 		_ = w.writeDataToZip("userGroups", userGroups, zw)
 	}
 	var places []model.Place
-	w.DB.Where("`status` = 1").Order("`id` desc").Limit(maxLimit).Find(&places)
+	// 批量建站默认落草稿态（placeBatch.go 的 batchPlaceRequest），
+	// 只导 status=1 会把整批站群漏掉，这里不限状态。
+	w.DB.Order("`id` desc").Limit(maxLimit).Find(&places)
 	if len(places) > 0 {
 		_ = w.writeDataToZip("places", places, zw)
+
+		// 业务线：站群 TDK 模板挂在业务线上，缺了它演示分站的标题/关键词继承是空的。
+		var businesses []model.GeoBusiness
+		w.DB.Where("`status` = 1").Order("`id` asc").Limit(maxLimit).Find(&businesses)
+		if len(businesses) > 0 {
+			_ = w.writeDataToZip("geoBusinesses", businesses, zw)
+		}
+
+		// 区域只带引用子集：区域库是内置种子（3000+ 条），目标站点初始化时自带全量，
+		// 全量写进演示包既撑体积，又会用种子覆盖用户对区域名/停用状态的改动。
+		var allRegions []model.GeoRegion
+		w.DB.Order("`id` asc").Find(&allRegions)
+		regions := selectBackupGeoRegions(allRegions, places)
+		if len(regions) > 0 {
+			_ = w.writeDataToZip("geoRegions", regions, zw)
+		}
+	}
+	// 定量发布任务只带配置：游标、发布计数、质检统计是运行时状态，
+	// 灌进演示包会把源站进度带到目标站点。
+	var publishTasks []model.PlacePublishTask
+	w.DB.Order("`id` asc").Limit(maxLimit).Find(&publishTasks)
+	if len(publishTasks) > 0 {
+		configs := make([]backupPlacePublishTaskConfig, 0, len(publishTasks))
+		for _, t := range publishTasks {
+			configs = append(configs, backupPlacePublishTaskConfig{
+				Id:          t.Id,
+				Name:        t.Name,
+				BizId:       t.BizId,
+				PublishTime: t.PublishTime,
+				DailyCount:  t.DailyCount,
+				Status:      t.Status,
+			})
+		}
+		_ = w.writeDataToZip("placePublishTasks", configs, zw)
 	}
 	return nil
+}
+
+// backupPlacePublishTaskConfig 是定量发布任务进演示包的最小配置视图。
+// 刻意不嵌入 model.PlacePublishTask，避免运行时字段被 json.Marshal 带出去。
+type backupPlacePublishTaskConfig struct {
+	Id          uint   `json:"id"`
+	Name        string `json:"name"`
+	BizId       uint   `json:"biz_id"`
+	PublishTime string `json:"publish_time"`
+	DailyCount  uint   `json:"daily_count"`
+	Status      uint   `json:"status"`
+}
+
+// selectBackupGeoRegions 挑出分站引用的区域及其完整父链。
+//
+// 带父链是因为 TDK 的省/市/区县变量来自 GetRegionPath，缺祖先会让演示分站
+// 的标题继承断链；只带引用子集是因为区域库是内置种子（3000+ 条），目标站点
+// 初始化时自带全量，全量写进演示包既撑体积又会覆盖用户对种子的改动。
+// 深度上限 8 与 GetRegionPath 一致，兼作脏数据成环的护栏。
+func selectBackupGeoRegions(all []model.GeoRegion, places []model.Place) []model.GeoRegion {
+	byId := make(map[uint]*model.GeoRegion, len(all))
+	for i := range all {
+		byId[all[i].Id] = &all[i]
+	}
+	needed := make(map[uint]bool)
+	for _, place := range places {
+		current := place.RegionId
+		for depth := 0; current != 0 && depth < 8; depth++ {
+			if needed[current] {
+				break
+			}
+			region, ok := byId[current]
+			if !ok {
+				break
+			}
+			needed[current] = true
+			current = region.ParentId
+		}
+	}
+	result := make([]model.GeoRegion, 0, len(needed))
+	for _, region := range all {
+		if needed[region.Id] {
+			result = append(result, region)
+		}
+	}
+	return result
 }
 
 func (w *Website) writeFileToZip(name string, filePath string, zw *zip.Writer) error {
