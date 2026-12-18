@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log"
 	"net/url"
+	"strings"
 	"testing"
 )
 
@@ -310,5 +311,28 @@ func TestSpiderKindCannotComeFromBrand(t *testing.T) {
 		if brandKind[brand] == GetSpiderKind(ua) {
 			t.Fatalf("%q 的类别与品牌推导结果相同（%q），按品牌归类会误伤，反向对照失效", ua, brandKind[brand])
 		}
+	}
+}
+
+// 普通 Markdown 仍把软换行交给 HTML 空白折叠；邮件专用变体必须补 <br>。
+func TestMarkdownToHTMLWithBreaks(t *testing.T) {
+	md := "Hello,\n\nUser Name: A\nContact: B\nEmail: C\n\nMessage: D"
+	plain := MarkdownToHTML(md)
+	if strings.Contains(plain, "<br>") {
+		t.Fatalf("普通 Markdown 不应新增 <br>: %s", plain)
+	}
+	if !strings.Contains(plain, "User Name: A\nContact: B") {
+		t.Fatalf("普通 Markdown 软换行行为被改变: %s", plain)
+	}
+	withBreaks := MarkdownToHTMLWithBreaks(md)
+	for _, want := range []string{"User Name: A<br>", "Contact: B<br>", "Email: C", "Message: D"} {
+		if !strings.Contains(withBreaks, want) {
+			t.Errorf("邮件 Markdown 缺少 %q: %s", want, withBreaks)
+		}
+	}
+	// 代码块里的换行不是软换行，不能插入 <br>。
+	code := MarkdownToHTMLWithBreaks("```\nline1\nline2\n```")
+	if strings.Contains(code, "<br>") {
+		t.Errorf("代码块不应插入 <br>: %s", code)
 	}
 }

@@ -159,3 +159,26 @@ func TestEmailTemplateRecoveryPlanURL(t *testing.T) {
 		})
 	}
 }
+
+// 自定义邮件模板常用单个换行分隔字段，HTML 邮件里必须保留成 <br>。
+func TestEmailTemplateSingleNewlineBecomesBreak(t *testing.T) {
+	source := "Hello,\n\nUser Name: A\nContact: B\nEmail: C\n\nMessage: D"
+	got, err := (&provider.Website{System: &config.SystemConfig{SiteName: "Test site"}}).RenderEmailTemplate(&config.EmailTemplate{Content: source}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"User Name: A<br>", "Contact: B<br>", "Email: C", "Message: D"} {
+		if !strings.Contains(got.Content, want) {
+			t.Errorf("rendered mail lost line break %q: %s", want, got.Content)
+		}
+	}
+	// 原始 HTML 模板不能被 Markdown 改写。
+	htmlSource := "<div>line1\nline2</div>"
+	got, err = (&provider.Website{System: &config.SystemConfig{SiteName: "Test site"}}).RenderEmailTemplate(&config.EmailTemplate{Content: htmlSource}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Content != htmlSource {
+		t.Errorf("HTML template changed: %q", got.Content)
+	}
+}

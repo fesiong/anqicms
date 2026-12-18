@@ -722,7 +722,9 @@ func (w *Website) RenderEmailTemplate(template *config.EmailTemplate, data map[s
 		template.Content = err.Error()
 	}
 	if !strings.HasPrefix(strings.TrimSpace(template.Content), "<") {
-		template.Content = library.MarkdownToHTML(template.Content)
+		// 邮件模板习惯用单个换行分隔字段，HTML 邮件里必须转成 <br>，
+		// 否则客户端会把这些字段折叠到同一行。
+		template.Content = library.MarkdownToHTMLWithBreaks(template.Content)
 	}
 
 	return template, err

@@ -175,11 +175,42 @@ func ParseDescription(content string, num int) (description string) {
 // args[0] = baseUrl
 // args[1] = filterOutLink
 func MarkdownToHTML(mdStr string, args ...interface{}) string {
+	return markdownToHTML(mdStr, false, args...)
+}
+
+// MarkdownToHTMLWithBreaks 与 MarkdownToHTML 相同，但把单个换行也渲染成 <br>。
+// 邮件模板常用单个换行分隔字段，HTML 邮件不能靠空白折叠来保留这种换行。
+func MarkdownToHTMLWithBreaks(mdStr string, args ...interface{}) string {
+	return markdownToHTML(mdStr, true, args...)
+}
+
+// markdownHardBreaks 给非代码块的单行末尾补两个空格，让 Markdown 解析成硬换行。
+// 空行保持原样（仍然分段），围栏代码块内的换行不能改动。
+func markdownHardBreaks(src string) string {
+	src = strings.ReplaceAll(src, "\r\n", "\n")
+	lines := strings.Split(src, "\n")
+	inFence := false
+	for i, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~") {
+			inFence = !inFence
+			continue
+		}
+		if inFence || i == len(lines)-1 || trimmed == "" || strings.HasSuffix(line, "  ") {
+			continue
+		}
+		lines[i] = line + "  "
+	}
+	return strings.Join(lines, "\n")
+}
+
+func markdownToHTML(mdStr string, withBreaks bool, args ...interface{}) string {
 	if len(mdStr) == 0 {
 		return ""
 	}
-	// 换行转换成p
-	//mdStr = strings.ReplaceAll(mdStr, "\n", "  \n")
+	if withBreaks {
+		mdStr = markdownHardBreaks(mdStr)
+	}
 	md := []byte(mdStr)
 	// create Markdown parser with extensions
 	extensions := parser.CommonExtensions | parser.NoEmptyLineBeforeBlock
