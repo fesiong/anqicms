@@ -201,7 +201,7 @@ export default {
   'component.simpleEditor.cleaned': '已清理 HTML',
   'component.simpleEditor.clean-html-btn': '清理 HTML',
   'component.aitdk.generate-failed': '產生失敗，請重試',
-  'component.aitdk.prompt': `'<content>'{content}'</content>'\n請依上述內容產生 TDK，並以 '{"title": "標題", "description": "描述", "keywords": "關鍵字"}' 的 JSON 格式回傳結果\n注意：請先判斷內容是中文或英文，並以相同語言回傳產生的 TDK。只需回傳 JSON 內容即可。`,
+  'component.aitdk.prompt': `[content]{content}[/content]\n請依上述內容產生 TDK，並以 '{"title": "標題", "description": "描述", "keywords": "關鍵字"}' 的 JSON 格式回傳結果\n注意：請先判斷內容是中文或英文，並以相同語言回傳產生的 TDK。只需回傳 JSON 內容即可。`,
   'component.placeCascader.placeholder': '請選擇省/市/區',
   'component.placeCascader.required': '請選擇地區',
   'component.attachment.video-unsupport': '您的瀏覽器不支援 video 標籤。',

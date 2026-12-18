@@ -203,7 +203,7 @@ export default {
   'component.simpleEditor.cleaned': 'HTML очищен',
   'component.simpleEditor.clean-html-btn': 'Очистить HTML',
   'component.aitdk.generate-failed': 'Ошибка генерации, попробуйте ещё раз',
-  'component.aitdk.prompt': `<content>{content}</content>\nСгенерируй TDK по содержимому выше и верни результат в формате JSON: '{"title": "Заголовок", "description": "Описание", "keywords": "Ключевые слова"}'\nПримечание: сначала определи язык содержимого. Если текст на китайском, верни результат на китайском; если на английском — на английском. Верни только JSON, без пояснений о языке.`,
+  'component.aitdk.prompt': `[content]{content}[/content]\nСгенерируй TDK по содержимому выше и верни результат в формате JSON: '{"title": "Заголовок", "description": "Описание", "keywords": "Ключевые слова"}'\nПримечание: сначала определи язык содержимого. Если текст на китайском, верни результат на китайском; если на английском — на английском. Верни только JSON, без пояснений о языке.`,
   'component.placeCascader.placeholder': 'Выберите регион / город / район',
   'component.placeCascader.required': 'Выберите регион',
   'component.attachment.video-unsupport': 'Ваш браузер не поддерживает тег video.',

@@ -203,7 +203,7 @@ export default {
   'component.simpleEditor.cleaned': '已清理 HTML',
   'component.simpleEditor.clean-html-btn': '清理HTML',
   'component.aitdk.generate-failed': '生成失败，请重试',
-  'component.aitdk.prompt': `'<content>'{content}'</content>'\n请帮我根据以上内容生成TDK，并按 '{"title": "标题", "description": "描述", "keywords": "关键词"}' 的JSON格式返回结果\n注意：你应该先判断一下这句话是中文还是英文，如果是中文，请给我返回中文的内容，如果是英文，请给我返回英文内容，只需要返回JSON内容即可，不需要告知我是中文还是英文。`,
+  'component.aitdk.prompt': `[content]{content}[/content]\n请帮我根据以上内容生成TDK，并按 '{"title": "标题", "description": "描述", "keywords": "关键词"}' 的JSON格式返回结果\n注意：你应该先判断一下这句话是中文还是英文，如果是中文，请给我返回中文的内容，如果是英文，请给我返回英文内容，只需要返回JSON内容即可，不需要告知我是中文还是英文。`,
   'component.placeCascader.placeholder': '请选择省/市/区',
   'component.placeCascader.required': '请选择地区',
   'component.attachment.video-unsupport': '您的浏览器不支持 video 标签。',

@@ -65,12 +65,20 @@ const AiGetTdk: React.FC<AiGetTdkProps> = (props) => {
     setTdk({});
 
     const adminToken = getSessionStore('adminToken') || getStore('adminToken');
-    const body: any = {
-      prompt: intl.formatMessage(
-        { id: 'component.aitdk.prompt' },
-        { content: plainText },
-      ),
-    };
+    const prompt = intl.formatMessage(
+      { id: 'component.aitdk.prompt' },
+      { content: plainText },
+    );
+    // react-intl 会把文案里的 <tag> 解析成富文本，返回 React 元素而非字符串；
+    // 后端 ChatRequest 只接受字符串 prompt，元素会被序列化成对象导致 message 为空。
+    if (typeof prompt !== 'string' || !prompt.trim()) {
+      message.error(
+        intl.formatMessage({ id: 'component.aitdk.generate-failed' }),
+      );
+      setLoading(false);
+      return;
+    }
+    const body: any = { prompt };
 
     try {
       const response = await fetch(config.baseUrl + '/anqi/ai/chat', {

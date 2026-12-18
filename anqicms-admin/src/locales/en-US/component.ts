@@ -219,7 +219,7 @@ export default {
   'component.simpleEditor.cleaned': 'HTML cleaned',
   'component.simpleEditor.clean-html-btn': 'Clean HTML',
   'component.aitdk.generate-failed': 'Generation failed, please try again',
-  'component.aitdk.prompt': `'<content>'{content}'</content>'\nBased on the content above, generate the TDK and return the result as JSON in the format '{"title": "Title", "description": "Description", "keywords": "Keywords"}'.\nNote: First determine whether the content is in Chinese or English, and return the generated TDK in the same language. Return only the JSON content.`,
+  'component.aitdk.prompt': `[content]{content}[/content]\nBased on the content above, generate the TDK and return the result as JSON in the format '{"title": "Title", "description": "Description", "keywords": "Keywords"}'.\nNote: First determine whether the content is in Chinese or English, and return the generated TDK in the same language. Return only the JSON content.`,
   'component.placeCascader.placeholder': 'Select province/city/district',
   'component.placeCascader.required': 'Please select a region',
   'component.attachment.video-unsupport':
