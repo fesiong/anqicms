@@ -710,6 +710,12 @@ const ModuleForm: React.FC<ModuleFormProps> = (props) => {
                 }),
                 value: 'howto_steps',
               },
+              {
+                label: intl.formatMessage({
+                  id: 'content.module.field.schema-role.points',
+                }),
+                value: 'points',
+              },
             ]}
           />
           <ProFormDependency name={['schema_role']}>

@@ -476,8 +476,9 @@ export default {
   'content.module.field.schema-role.property': '属性（additionalProperty）',
   'content.module.field.schema-role.faq': '常见问题（FAQPage）',
   'content.module.field.schema-role.howto': '操作步骤（HowTo）',
+  'content.module.field.schema-role.points': '核心要点（模板摘要块）',
   'content.module.field.schema-role.description':
-    '属性：文本/数字/下拉等标量字段，输出为 PropertyValue；常见问题：仅 texts 字段，条目的键=问题、值=答案；操作步骤：仅 timeline 字段，顶层条目作为步骤。类型不匹配的标记会被忽略。',
+    '属性：文本/数字/下拉等标量字段，输出为 PropertyValue；常见问题：仅 texts 字段，条目的键=问题、值=答案；操作步骤：仅 timeline 字段，顶层条目作为步骤；核心要点：仅 texts 字段，只用于模板渲染摘要块，不产出结构化数据节点。类型不匹配的标记会被忽略。',
   'content.module.field.schema-role.faq.hint':
     '键填问题、值填答案；答案为空的行不会输出到结构化数据。',
   'content.module.field.schema-role.howto.hint':

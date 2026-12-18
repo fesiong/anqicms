@@ -152,7 +152,7 @@ func (node *tagCategoryDetailNode) Execute(ctx *pongo2.ExecutionContext, writer 
 			if content == nil && categoryDetail.Extra != nil {
 				module := currentSite.GetModuleFromCache(categoryDetail.ModuleId)
 				if module != nil && len(module.CategoryFields) > 0 {
-					extraData := provider.ProcessExtra(categoryDetail.Extra, module.CategoryFields, currentSite, render, inputName)
+					extraData := provider.ProcessExtra(categoryDetail.Extra, module.CategoryFields, currentSite, render, extraFieldFilterName(fieldName, inputName))
 					if fieldName == "Extra" {
 						var extras = make([]config.CustomField, 0, len(module.CategoryFields))
 						for _, field := range module.CategoryFields {

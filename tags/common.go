@@ -14,6 +14,19 @@ import (
 	"kandaoni.com/anqicms/response"
 )
 
+// extraFieldFilterName 返回 ProcessExtra 的单字段过滤名。
+//
+// 模板里 {% xxxDetail extras with name="Extra" %} 的意图是「取全部自定义字段」，
+// 但 inputName 此时是 "Extra"——把它当成字段名传给 ProcessExtra，
+// 会按 field_name != "Extra" 把每个真实字段都过滤掉，页面只剩空值。
+// 所以取全部时必须传空串（ProcessExtra 的语义：空串=不过滤）。
+func extraFieldFilterName(fieldName, inputName string) string {
+	if strings.EqualFold(strings.TrimSpace(fieldName), "Extra") {
+		return ""
+	}
+	return inputName
+}
+
 func parseArgs(args map[string]pongo2.IEvaluator, ctx *pongo2.ExecutionContext) (map[string]*pongo2.Value, *pongo2.Error) {
 	parsedArgs := map[string]*pongo2.Value{}
 	for key, value := range args {

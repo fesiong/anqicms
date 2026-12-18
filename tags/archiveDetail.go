@@ -5,6 +5,7 @@ import (
 	"hash/crc32"
 	"reflect"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -304,7 +305,16 @@ func (node *tagArchiveDetailNode) Execute(ctx *pongo2.ExecutionContext, writer p
 					if args["sorted"] != nil {
 						sorted = args["sorted"].Bool()
 					}
-					if sorted {
+					// schemaRole 过滤：模板靠它把「常见问题（faq）」和「技术参数（property）」
+					// 这类自定义字段分开取。指定过滤时一律返回切片（按 field_name 排序），
+					// 否则 map 形态会让 {% for f in extras %} 拿到的是 key 字符串而不是字段对象。
+					schemaRole := ""
+					if args["schemaRole"] != nil {
+						schemaRole = strings.ToLower(strings.TrimSpace(args["schemaRole"].String()))
+					}
+					if schemaRole != "" {
+						content = filterArchiveExtrasBySchemaRole(archiveParams, schemaRole)
+					} else if sorted {
 						var extras = make([]config.CustomField, 0, len(archiveParams))
 						for _, field := range archiveParams {
 							extras = append(extras, config.CustomField{
@@ -313,6 +323,10 @@ func (node *tagArchiveDetailNode) Execute(ctx *pongo2.ExecutionContext, writer p
 								Default:   field.Content,
 								Type:      field.Type,
 								FieldName: field.FieldName,
+								// SchemaRole 必须一起带出去：模板要靠它认出
+								// schema_role=faq 的 texts 字段才能渲染可见问答块，
+								// 漏了模板只能按类型猜，猜错就会把普通字段当 FAQ 输出。
+								SchemaRole: field.SchemaRole,
 							})
 						}
 						content = extras
@@ -443,6 +457,77 @@ func applyInterference(tmpContent string, canonicalUrl string) string {
 		}
 	}
 	return strings.Join(tmpData, "")
+}
+
+// filterArchiveExtrasBySchemaRole 按 schema_role 过滤自定义字段，返回按 field_name 排序的切片。
+//
+// 为什么必须有这个过滤：模板要分开取「常见问题（faq）」和「技术参数（property）」两类字段，
+// 唯一的依据就是模型上声明的 schema_role。没有它，模板只能自己判断字段类型去猜，
+// 猜错就会把普通 texts 字段当成 FAQ 输出。
+//
+// 返回切片而不是 map：map 形态下 {% for f in extras %} 迭代到的是 key（字符串），
+// 模板里的 {{f.Name}} 会在运行期报「can't access a field by name on type string」，
+// 而模板解析测试抓不到这种错误。
+func filterArchiveExtrasBySchemaRole(fields map[string]*config.CustomField, role string) []config.CustomField {
+	role = strings.ToLower(strings.TrimSpace(role))
+	if role == "" || len(fields) == 0 {
+		return nil
+	}
+	out := make([]config.CustomField, 0, len(fields))
+	for _, field := range fields {
+		if field == nil {
+			continue
+		}
+		if strings.ToLower(strings.TrimSpace(field.SchemaRole)) != role {
+			continue
+		}
+		// property 角色只保留有值的标量字段：空值既不该在模板里渲染成空表格行，
+		// 也不该在 JSON-LD 里产出空的 PropertyValue（jsonLdScalarText 同样跳过空值）。
+		// 模板用 {% if props %} 判断"有没有参数表"，过滤掉空值后这个判断才成立。
+		if role == config.SchemaRoleProperty && isEmptyCustomFieldValue(field.Value) {
+			continue
+		}
+		out = append(out, config.CustomField{
+			Name:       field.Name,
+			Value:      field.Value,
+			Default:    field.Content,
+			Type:       field.Type,
+			FieldName:  field.FieldName,
+			SchemaRole: field.SchemaRole,
+		})
+	}
+	// map 迭代顺序随机，必须排序，否则同一页面每次渲染字段顺序可能不同。
+	sort.SliceStable(out, func(i, j int) bool {
+		return out[i].FieldName < out[j].FieldName
+	})
+	return out
+}
+
+// isEmptyCustomFieldValue 判断自定义字段的标量值是否为空。
+//
+// 口径与 JSON-LD 侧一致（jsonLdScalarText）：空串、纯空白、0 都算空，
+// 避免同一份数据在页面上显示一行空参数、在结构化数据里却被静默丢掉。
+//
+// 复合类型（texts/timeline/images 等）一律视为非空：它们的"空"取决于条目内容，
+// 由模板自己按条目判断，后端不替它做决定。
+func isEmptyCustomFieldValue(v interface{}) bool {
+	switch t := v.(type) {
+	case nil:
+		return true
+	case string:
+		return strings.TrimSpace(t) == ""
+	case int:
+		return t == 0
+	case int32:
+		return t == 0
+	case int64:
+		return t == 0
+	case float32:
+		return t == 0
+	case float64:
+		return t == 0
+	}
+	return false
 }
 
 func TagArchiveDetailParser(doc *pongo2.Parser, start *pongo2.Token, arguments *pongo2.Parser) (pongo2.INodeTag, *pongo2.Error) {

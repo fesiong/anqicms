@@ -40,12 +40,17 @@ const (
 //   - property：标量字段（text/number/select 等）→ additionalProperty
 //   - faq：texts 字段，条目的 key=问题、value=答案 → FAQPage
 //   - howto_steps：timeline 字段，顶层 items → HowTo.step
+//   - points：texts 字段，条目文本=要点列表 → 只给模板用，JSON-LD 不产出节点
 //
 // 类型不匹配的标记在读取时一律忽略（fail closed），不让配错静默产出错误节点。
 const (
 	SchemaRoleProperty   = "property"
 	SchemaRoleFaq        = "faq"
 	SchemaRoleHowToSteps = "howto_steps"
+	// SchemaRolePoints 是模板侧专用角色：标记「要点列表」字段，
+	// 模板用 {% archiveDetail with name="Extra" schemaRole="points" %} 取它渲染摘要块。
+	// JSON-LD 没有对应的标准节点，jsonLdNormalizeSchemaRole 对它返回空串（不产出任何节点）。
+	SchemaRolePoints = "points"
 )
 
 const (

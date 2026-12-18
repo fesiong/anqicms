@@ -449,7 +449,8 @@ export default {
   'content.module.field.schema-role.property': 'Property (additionalProperty)',
   'content.module.field.schema-role.faq': 'FAQ (FAQPage)',
   'content.module.field.schema-role.howto': 'Steps (HowTo)',
-  'content.module.field.schema-role.description': 'Property: scalar fields (text/number/select) output as PropertyValue. FAQ: texts fields only, key = question, value = answer. Steps: timeline fields only, top-level items become steps. A role that does not match the field type is ignored.',
+  'content.module.field.schema-role.points': 'Key points (template summary block)',
+  'content.module.field.schema-role.description': 'Property: scalar fields (text/number/select) output as PropertyValue. FAQ: texts fields only, key = question, value = answer. Steps: timeline fields only, top-level items become steps. Key points: texts fields only, used by the template summary block and never emitted as a structured-data node. A role that does not match the field type is ignored.',
   'content.module.field.schema-role.faq.hint':
     'Key = question, value = answer. Rows with an empty answer are not emitted.',
   'content.module.field.schema-role.howto.hint':

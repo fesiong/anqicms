@@ -136,7 +136,7 @@ func (node *tagPlaceDetailNode) Execute(ctx *pongo2.ExecutionContext, writer pon
 			if content == nil && place.Extra != nil {
 				placeFields := currentSite.PluginPlace.Fields
 				if len(placeFields) > 0 {
-					extraData := provider.ProcessExtra(place.Extra, placeFields, currentSite, render, inputName)
+					extraData := provider.ProcessExtra(place.Extra, placeFields, currentSite, render, extraFieldFilterName(fieldName, inputName))
 					if fieldName == "Extra" {
 						var extras = make([]config.CustomField, 0, len(placeFields))
 						for _, field := range placeFields {

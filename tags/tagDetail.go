@@ -178,7 +178,7 @@ func (node *tagTagDetailNode) Execute(ctx *pongo2.ExecutionContext, writer pongo
 		if tagContent != nil && tagContent.Extra != nil {
 			fields := currentSite.GetTagFields()
 			if len(fields) > 0 {
-				extraData := provider.ProcessExtra(tagContent.Extra, fields, currentSite, render, inputName)
+				extraData := provider.ProcessExtra(tagContent.Extra, fields, currentSite, render, extraFieldFilterName(fieldName, inputName))
 				if fieldName == "Extra" {
 					var extras = make([]config.CustomField, 0, len(fields))
 					for _, field := range fields {

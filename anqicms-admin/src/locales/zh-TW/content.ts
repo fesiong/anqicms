@@ -476,8 +476,9 @@ export default {
   'content.module.field.schema-role.property': '屬性（additionalProperty）',
   'content.module.field.schema-role.faq': '常見問題（FAQPage）',
   'content.module.field.schema-role.howto': '操作步驟（HowTo）',
+  'content.module.field.schema-role.points': '核心要點（模板摘要區塊）',
   'content.module.field.schema-role.description':
-    '屬性：文字/數字/下拉等純量欄位，輸出為 PropertyValue；常見問題：僅 texts 欄位，條目的鍵=問題、值=答案；操作步驟：僅 timeline 欄位，頂層條目作為步驟。類型不匹配的標記會被忽略。',
+    '屬性：文字/數字/下拉等純量欄位，輸出為 PropertyValue；常見問題：僅 texts 欄位，條目的鍵=問題、值=答案；操作步驟：僅 timeline 欄位，頂層條目作為步驟；核心要點：僅 texts 欄位，只用於模板渲染摘要區塊，不產出結構化資料節點。類型不匹配的標記會被忽略。',
   'content.module.field.schema-role.faq.hint':
     '鍵填問題、值填答案；答案為空的行不會輸出到結構化資料。',
   'content.module.field.schema-role.howto.hint':

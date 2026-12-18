@@ -476,8 +476,9 @@ export default {
   'content.module.field.schema-role.property': 'Свойство (additionalProperty)',
   'content.module.field.schema-role.faq': 'Частые вопросы (FAQPage)',
   'content.module.field.schema-role.howto': 'Инструкция (HowTo)',
+  'content.module.field.schema-role.points': 'Ключевые тезисы (блок-резюме в шаблоне)',
   'content.module.field.schema-role.description':
-    'Свойство: скалярные поля (текст, число, список и т. п.) выводятся как PropertyValue; FAQ: только поле texts, ключ = вопрос, значение = ответ; HowTo: только поле timeline, верхнеуровневые элементы становятся шагами. Разметка несовместимых типов игнорируется.',
+    'Свойство: скалярные поля (текст, число, список и т. п.) выводятся как PropertyValue; FAQ: только поле texts, ключ = вопрос, значение = ответ; HowTo: только поле timeline, верхнеуровневые элементы становятся шагами; ключевые тезисы: только поле texts, используется блоком-резюме в шаблоне и не выводится как узел структурированных данных. Разметка несовместимых типов игнорируется.',
   'content.module.field.schema-role.faq.hint':
     'В ключ запишите вопрос, в значение — ответ; строки с пустым ответом не попадут в структурированные данные.',
   'content.module.field.schema-role.howto.hint':
