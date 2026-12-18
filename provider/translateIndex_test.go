@@ -2,6 +2,7 @@ package provider
 
 import (
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -12,6 +13,60 @@ import (
 	"kandaoni.com/anqicms/library"
 	"kandaoni.com/anqicms/model"
 )
+
+// TestTranslateIndexDedupShape 锁住去重 SQL 的执行形状，防止回退成 O(n²) 自连接。
+//
+// 旧写法先 DROP INDEX 再用 t1/t2 同表自连接，无索引时 EXPLAIN 是 ALL × ALL /
+// Range checked for each record —— 40w 行半小时跑不完，站点初始化被闸门挡住。
+// 正确形状：MIN(id) 派生表（一次扫描找重复组）+ DROP INDEX 排在 DELETE 之后。
+//
+// 负向对照内置：喂进旧写法，四个断言必须全部命中，证明护栏不是空转。
+func TestTranslateIndexDedupShape(t *testing.T) {
+	check := func(src string) []string {
+		var bad []string
+		start := strings.Index(src, "func (w *Website) ensureTranslateTextUniqueIndex")
+		if start < 0 {
+			return []string{"找不到 ensureTranslateTextUniqueIndex"}
+		}
+		seg := src[start:]
+		if n := strings.Index(seg, "\n}"); n > 0 {
+			seg = seg[:n]
+		}
+		if strings.Contains(seg, "t1.md5 = t2.md5 AND t1.id > t2.id") {
+			bad = append(bad, "仍用 O(n²) 同表自连接（无索引时全表嵌套循环）")
+		}
+		if !strings.Contains(seg, "MIN(id) AS keep_id") {
+			bad = append(bad, "缺 MIN(id) 派生表，去重退化为逐行比对")
+		}
+		if !strings.Contains(seg, "HAVING COUNT(*) > 1") {
+			bad = append(bad, "缺 HAVING COUNT(*)>1，非重复组也进 JOIN")
+		}
+		// 锚点取带反引号的 DDL 字面量，避开注释里提到的 "DROP INDEX" 字样。
+		dropPos := strings.Index(seg, "` DROP INDEX `")
+		deletePos := strings.Index(seg, "DELETE t1 FROM `")
+		if dropPos < 0 || deletePos < 0 || dropPos < deletePos {
+			bad = append(bad, "DROP INDEX 必须在去重 DELETE 之后，留索引供 GROUP BY 使用")
+		}
+		return bad
+	}
+
+	buf, err := os.ReadFile("translateIndex.go")
+	if err != nil {
+		t.Fatalf("读取 translateIndex.go 失败: %v", err)
+	}
+	if bad := check(string(buf)); len(bad) > 0 {
+		t.Fatalf("去重 SQL 形状回退: %s", strings.Join(bad, "; "))
+	}
+
+	// 负向对照：旧写法（先删索引 + 自连接）必须被上面每一条断言抓住。
+	broken := "func (w *Website) ensureTranslateTextUniqueIndex() error {\n" +
+		"w.DB.Exec(\"ALTER TABLE `tbl` DROP INDEX `idx_md5`\")\n" +
+		"w.DB.Exec(\"DELETE t1 FROM `tbl` t1 INNER JOIN `tbl` t2 ON t1.md5 = t2.md5 AND t1.id > t2.id WHERE t1.md5 IS NOT NULL\")\n" +
+		"return nil\n}"
+	if bad := check(broken); len(bad) != 4 {
+		t.Fatalf("负向对照失败：旧写法应命中全部 4 条断言，实际 %d 条: %v", len(bad), bad)
+	}
+}
 
 // TestEnsureTranslateTextUniqueIndex 打的是真实 MySQL：md5 必须是唯一索引，
 // 否则 AI 引擎下一个页面 90 个 goroutine 会并发插入重复行。

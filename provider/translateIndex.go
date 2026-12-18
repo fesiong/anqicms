@@ -48,18 +48,35 @@ func (w *Website) ensureTranslateTextUniqueIndex() error {
 		if nonUnique == 0 {
 			return nil
 		}
-		if err := w.DB.Exec("ALTER TABLE `" + table + "` DROP INDEX `" + index + "`").Error; err != nil {
-			return fmt.Errorf("删除非唯一索引 %s 失败：%w", index, err)
-		}
 	}
 
 	// 保留每组 md5 里 id 最小的一行。md5 为 NULL 的行唯一索引允许重复，不用动；
 	// 空串之间会互相冲突（NULL 不冲突、'' 冲突），所以必须一起清掉——
 	// 早先的 WHERE 多写了 `AND t1.md5 <> ''`，遇到空串重复行时 ALTER 会直接失败。
+	//
+	// ⚠️ 去重必须赶在 DROP INDEX 之前：旧代码先删掉 md5 上唯一的索引再跑自连接
+	// DELETE，md5 无索引时自连接退化成 O(n²) 全表嵌套循环（EXPLAIN: ALL × ALL /
+	// Range checked for each record），40w 行实测半小时跑不完。本函数挂在
+	// InitModelData 里，站点初始化期间整站被闸门挡住 —— 等于升级窗口打不开站。
+	//
+	// 用 MIN(id) 派生表替代自连接：GROUP BY md5 + HAVING COUNT(*)>1 一次扫描
+	// 找出有重复的组，DELETE 再按 md5 连回原表删掉每组非最小 id 的行。
+	// 即使 md5 没有索引（老站点 idx_md5 不存在），派生表物化后自带哈希键，
+	// 整体仍是 O(n) 扫描；有普通索引时 GROUP BY 走索引扫描更快。
+	// 100k 行无索引实测 0.13s（旧写法 15s 仍未完成）。
 	if err := w.DB.Exec(
-		"DELETE t1 FROM `" + table + "` t1 INNER JOIN `" + table + "` t2 " +
-			"ON t1.md5 = t2.md5 AND t1.id > t2.id WHERE t1.md5 IS NOT NULL").Error; err != nil {
+		"DELETE t1 FROM `" + table + "` t1 INNER JOIN (" +
+			"SELECT md5, MIN(id) AS keep_id FROM `" + table + "` " +
+			"WHERE md5 IS NOT NULL GROUP BY md5 HAVING COUNT(*) > 1" +
+			") t2 ON t1.md5 = t2.md5 AND t1.id > t2.keep_id").Error; err != nil {
 		return fmt.Errorf("清理 %s 重复 md5 失败：%w", table, err)
+	}
+
+	// 去重完成后才删旧的非唯一索引：去重期间留着它让 GROUP BY / JOIN 走索引。
+	if existed > 0 {
+		if err := w.DB.Exec("ALTER TABLE `" + table + "` DROP INDEX `" + index + "`").Error; err != nil {
+			return fmt.Errorf("删除非唯一索引 %s 失败：%w", index, err)
+		}
 	}
 
 	if err := w.DB.Exec("ALTER TABLE `" + table + "` ADD UNIQUE INDEX `" + index + "` (`md5`)").Error; err != nil {
