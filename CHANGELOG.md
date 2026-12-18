@@ -1,5 +1,73 @@
 # 更新日志
 
+## v3.8.8 `AnQiCMS` `2026-12-18`
+
+### ⚠️ 破坏性变更
+
+- **订单 / 客户删除改为软删并进入回收站**：`orders` / `users` 新增 `recycled_at`，原删除入口不再物理删除；软删客户禁止登录，但用户名 / 邮箱仍占用，不能「删掉再注册」。彻底删除只清业务明细，`payments` / `finances` / `commissions` 财务流水保留。需要真正清空数据的站点必须走回收站「彻底删除」。
+- **蜘蛛拦截从 UA 子串改为分类开关**：新增 `spider_ban_kinds`（`search` / `train` / `user` / `other`），同一厂商不同用途可分别放行 / 拦截（如 GPTBot=训练、OAI-SearchBot=检索、ChatGPT-User=用户触发）；`ban_spider=1` 保留为「拦截全部」。旧实现按 `bot` / `spider` 子串兜底，依赖该行为的自定义规则需要改为分类勾选。`robots.txt` 自动生成同步改为按类别输出。
+- **页面缓存加入 host 维度**：子域名分站与主站同路径（如 `/`）不再共用同一个缓存文件；主域与移动主域仍沿用历史路径，存量缓存不失效，其它 host 落到「清洗名-短哈希」目录。依赖手工清理固定缓存路径的部署脚本需要改为按 host 目录处理。
+
+### ⚠️ 升级与使用须知
+
+- **新表 / 新列在启动时幂等补齐，不依赖版本号**：区域库、业务线、`places` 扩展列、`order_aftersales`、`attachment_folders`、`json_ld`、`users.job_title`、`spider_ban_kinds` 等由 `InitModelData` 无条件补；`geo_crawl_daily` 因老站可能跳过 `InitModelData`，改在始终执行的 `InitStatistic` 建表。老站升级无需手工 DDL。
+- **新增菜单与权限 KEY 需重新同步管理员分组**：GEO、区域库 / 业务线、分站站群、回收站、售后、附件文件夹、AI 抓取统计等页面挂在新权限路径上；未重新同步的站点只有 `id=1` 超管可见，其他分组会 403。到「管理员 → 分组」重勾保存一次即可。
+- **`robots.txt` 生成优先级**：文件存在时直接使用手写内容；不存在时按蜘蛛类别开关生成并声明 `Sitemap`。`robots.txt` / `llms.txt` / `sitemap` 全部改为原子写，目录不可写时保留旧文件字节不变。
+- **模板演示数据包 `data.db` 扩容**：纳入业务线、区域引用子集（含父链）与定量发布任务配置，恢复侧同步对称处理；备份条数上限对齐到 500。
+- **默认 AI 模型统一为 `deepseek-flash`**，旧 `deepseek-v4-flash` / `deepseek-chat` 退役但保留按 Flash 价计费；前端 `@umijs/max` 升到 4.7.22，Go 侧 sonic 升到 1.15.5 并移除本地 loader `replace`。
+
+### ✨ 新增功能
+
+- **城市分站站群与区域库**：内置 GB/T 2260 省市县种子（3338 条，随代码走，多音字拼音单独校准）、`geo_businesses` 业务线（业务码进子域名，有分站时禁止删除）、`places` 扩展字段与模板档位（`place/theme/{theme}.html`），模板优先级链统一到 `provider.ResolvePlaceTemplate`。
+- **分站批量建站 / 删站与定量发布**：叉乘清单、幂等键、拼音重名升级、异步任务与 MCP action；补充分站批量 llms/sitemap 同步、区域与业务线缓存、标题池、菜单权限映射，以及区域库 / 业务线 / 批量建站 / 定量发布的前端页面与四语（zh-CN / zh-TW / en-US / ru-RU）文案。
+- **分站 SEO 与互链**：分站 `llms.txt`（七段固定顺序 + 防幻觉段 + 10KB 预算裁剪，默认关闭）、独立 `sitemap-place-N.{type}` 分片（仅 directory 模式）、分站 JSON-LD 与 `max-snippet`、ETag + 缓存元数据 + `content_version` 推进、`PlaceSiblings` 与 `/cities` 枢纽页互链；模板演示数据包纳入草稿分站。
+- **GEO 就绪度审计**：`provider/geo` + `/plugin/geo/*` 提供 30 项检查、真实抓取（多 UA、2s 超时、并发 2、同源校验）、robots RFC 9309 分组、sitemap 三形态解析、JSON-LD `@graph` 摊平与必填校验、HTML 答案块 / 问句 / 事实密度检查；`geo_audits` 只插不改，复测生成新记录，否决项命中即 F。
+- **GEO 实体配置与发布检查**：`config.PluginGeoConfig` 单一事实源（工商全称、统一社会信用代码、资质、带类型 `sameAs`、必用 / 禁用表述），编辑器保存时给出答案块、问句占比、来源、作者、事实密度等警告（只提示不拦截）；`POST /plugin/geo/ai` 可生成答案块 / 3 条要点 / 5 条 FAQ / 来源占位，事实校验失败即拒绝，来源强制标「待核验」。
+- **AI 抓取与引荐观测**：`library.AICrawlers` / `library.AIReferrers` 统一识别名单，`geo_crawl_daily` 按 10 分钟重算请求数、字节数、状态码与 Top20 路径；新增 `/statistic/ai` 页面（抓取 / 引荐列表 + 路径明细抽屉），访问记录页补路径、来源、字节三列。
+- **结构化数据扩展**：自定义 JSON-LD（文章 / 单页 / 分类，变量白名单、32KB 上限、拒绝 `</script>`、失败回落自动生成）；`schema_role` 标记（`property` / `faq` / `howto_steps`，类型不匹配 fail closed），HowTo 步骤读 `schema_role=howto_steps` 的 timeline 字段，FAQ 读 `faq` texts 字段；作者节点补真实 `job_title` / `url` / `description`，空壳类型回落 `Article` / `WebPage`；订单评价优先于评论进入 JSON-LD。
+- **模板字段 role 扩展**：新增 `SchemaRolePoints`（`points`）作为模板专用角色，`archiveDetail` 支持 `schemaRole` 过滤并稳定输出切片；后台字段下拉与四语文案同步。
+- **电商与会员**：订单 / 客户回收站（列表 / 软删 / 恢复 / 彻底删除 + 权限绑定），售后申请 / 审核 / 寄回全流程（`order_aftersales` 状态机、联系方式新增退货地址 tab、`shop` 模板入口），附件文件夹管理（新建 / 重命名 / 删除 / 移动，删除文件夹不删资源），新品发布邮件订阅通知，订单评价后台新增 / 编辑。
+- **后台易用性**：导航与 Banner 支持上移 / 下移排序（按整组完整顺序提交，拒绝不重不漏之外的请求）；AI 配置试调端点（未保存也能验连通性）；翻译配置迁到「设置 → AI 统一配置」；建站向导接入 GEO 基线五步并调整为建站初期显示。
+
+### ⚡ 功能优化
+
+- 页面缓存加入 host 维度后，内部自请求 `GetHtmlDataByLocal` 不再丢失绝对 URL 的 host，子域名分站静态缓存不再错存主站首页。
+- 静态缓存生成改用 `context.WithoutCancel` 重置请求上下文，分页计数与 `firstLink` 不再被 PC 循环改写；渲染错误写日志不再吞掉。
+- `sitemap` 的 hreflang 先复制再保存，不再因 `alternates[:0]` 复用底层数组而把全站 hreflang 改成最后一条。
+- 随机源收敛：17 处 `rand.New(time.Now())` 改为包级 `rand.Intn`；验证码与券码改用 `crypto/rand`，验证码撞码重试并补锁，券码失败中止整批不再降级成可预测值；全仓 AST 护栏禁止再出现 `rand.New` / `rand.Seed`。
+- 多语言补齐：新增俄语包，GEO 三语各补 129 键，分站模块四语同步，并修复英文中文残留、繁中简体混用与存量占位符缺失。
+- 上传未处理的 WebP 时直接保留原始字节，避免缩放 / 水印 / 转换不需要时重复有损编码；需要处理的场景仍走统一编码路径。
+
+### 🔒 安全修复
+
+- **软删客户旧 JWT 仍可续签访问**：`ParseUserToken` 拦截 `RecycledAt > 0` 的用户，回收站彻底清理只按筛选后的 `purgedIds` 执行，不再误删正常客户数据。
+- **用户可自封 JSON-LD 资质**：前台 `ApiUpdateUserDetail` 与分销商自助接口显式丢弃 `job_title`，写入前统一 `TrimSpace`；职务只能由后台写入，防止任意登录用户把自己标成「首席专家 / 主任医师」。
+- **验证码 / 券码可预测**：时间种子的 `math/rand` 与时间 MD5 券码改为 `crypto/rand`，撞码不再把登录解析到他人账号，券码不再可推导。
+- **售后与结账边界越权**：售后申请校验订单明细归属，同一订单只允许一条进行中售后单；结账城市参数按 `place` 的 `country_name` / `state_name` 对齐，无城市数据时回退可手填，避免必填下拉阻断下单。
+
+### 🐛 问题修复
+
+- **蜘蛛识别漏掉 `Claude-User` / `MistralAI-User`**：`Claude-User` 的 UA 既无 `bot` 也无 `spider`，旧表无法归类；显式补登记并把列宽守卫改成反射读取真实 gorm tag。
+- **`spider_ban_kinds` 勾选后不生效**：`SettingSystemForm` 手写赋值白名单漏了该字段，API 回「已更新」但库中仍是旧值；补赋值并新增按 `SystemConfig` 全部 json 字段穷举的 AST 护栏。
+- **GEO 生成的 FAQ 只进正文不进 FAQPage**：改为写入 `schema_role=faq` 的 texts 字段，弹窗可编辑问答对；无 faq 字段时显式警告并降级插正文。
+- **分站上级查找漏掉同批新建的市级站**：区县分站不再按「启用状态」过滤上级，能挂到同批新建的市级分站下。
+- **分站文件与路径加固**：`llms.txt` / `sitemap` / ETag 缓存路径统一越界校验，sitemap 文件类型收口，ETag 改 sha256；删除 / 停用时整体重建受影响分片并清理多余文件，index 读改写加锁。
+- **分类自定义 JSON-LD 漏读、前台投稿可注入**：`archiveList` 分支补读 `category.JsonLd`，`PublishArchiveAsUser` 清空 `JsonLd`。
+- **删除评价误删文章**：`/product/review` 删除改调用 `pluginDeleteOrderReview`，不再误调 `deleteArchive`。
+- **导航排序误报成功**：按响应 `code` 判断失败，不再只看 HTTP 状态。
+- **订单导出与前台统计带进回收站数据**：统一过滤 `recycled_at = 0`。
+- **后台前端缺口**：售后审核意见 `remark` 真正随请求落库；llms/robots 页补足 10KB 裁剪与自动生成说明；订阅批量删除的繁中 / 英文文案补齐。
+- **详情标签取全部自定义字段时值为空**：`placeDetail` / `categoryDetail` / `tagDetail` 在 `name="Extra"` 时误把 `Extra` 当字段名传给 `ProcessExtra`，导致所有字段被过滤；统一走 `extraFieldFilterName` 归一化。
+- **模板演示数据漏掉草稿分站**：`data.db` 恢复时同步纳入分站批量任务配置。
+
+### 已知限制
+
+- GEO 报告中的 `evidence` / 修复建议由后端按实测值生成，目前仍是中文；需要全英文报告须在 Go 侧补齐本地化。
+- GEO 检查里机器判不了的项（`G-12` / `G-19` / `G-22` / `G-24`）只给候选，未人工确认一律 `unknown`，不进分母，也不会默认通过。
+- 分站 `llms.txt` 有 10KB 预算，超限时按「互链 → 产品 → 核心页」整段丢弃；默认 `SubsiteLLMs` 开关关闭。
+- 分站 sitemap 分片只在 `directory` 模式产出；`subdomain` 模式下分站 URL 属其它 host，不进主域 sitemap。
+- 回收站「彻底删除」保留财务流水，仅清业务明细；需要连流水一起清除的场景本版本不支持。
+
 ## v3.8.6 `AnQiCMS` `2026-11-27`
 
 ### ⚠️ 破坏性变更
