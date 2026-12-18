@@ -370,8 +370,10 @@ func (w *Website) AttachmentUpload(file multipart.File, info *multipart.FileHead
 		}
 	}
 
+	resized := false
 	if w.Content.ResizeImage == 1 && width > resizeWidth && imgType != "gif" {
 		img = library.Resize(img, resizeWidth, 0)
+		resized = true
 		width = img.Bounds().Dx()
 		height = img.Bounds().Dy()
 	}
@@ -402,7 +404,10 @@ func (w *Website) AttachmentUpload(file multipart.File, info *multipart.FileHead
 				}
 			}
 		}
-		buf, imgType, _ = encodeImage(img, imgType, quality)
+		buf, imgType, err = encodeUploadImage(file, img, oriImgType, imgType, resized, addWatermark > 0, quality)
+		if err != nil {
+			return nil, err
+		}
 	}
 	fileSize = int64(len(buf))
 
@@ -1263,6 +1268,25 @@ func (w *Website) GetCategoryImages(categoryId int) []*response.TinyAttachment {
 	})
 
 	return attaches
+}
+
+// encodeUploadImage 返回上传原图的字节与最终图片类型。
+// 如果源文件本身就是 WebP，且本次上传不需要缩放或加水印，则直接保留原始数据。
+// 否则 encodeImage 会先解码再重新做一次有损编码，同一张已经压缩过的 WebP
+// 每重新上传一次就会多损失一次画质。
+func encodeUploadImage(file io.ReadSeeker, img image.Image, oriImgType, imgType string, resized, watermarked bool, quality int) ([]byte, string, error) {
+	if oriImgType == "webp" && imgType == "webp" && !resized && !watermarked {
+		if _, err := file.Seek(0, 0); err != nil {
+			return nil, imgType, err
+		}
+		buf, err := io.ReadAll(file)
+		if err != nil {
+			return nil, imgType, err
+		}
+		return buf, imgType, nil
+	}
+	buf, realType, _ := encodeImage(img, imgType, quality)
+	return buf, realType, nil
 }
 
 func encodeImage(img image.Image, imgType string, quality int) ([]byte, string, error) {
