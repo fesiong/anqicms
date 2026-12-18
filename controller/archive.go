@@ -22,6 +22,15 @@ func ArchiveDetail(ctx iris.Context) {
 	preview := ctx.URLParam("preview")
 	if preview != "" {
 		ctx.Header("X-Robots-Tag", "noindex, nofollow")
+		ctx.Header("Cache-Control", "no-cache, no-store, must-revalidate")
+		ctx.Header("Pragma", "no-cache")
+		// 禁止一切蜘蛛访问，返回 403
+		ua := strings.ToLower(ctx.GetHeader("User-Agent"))
+		if !strings.Contains(ua, "spider") && !strings.Contains(ua, "bot") {
+			ctx.StatusCode(403)
+			ShowMessage(ctx, currentSite.TplTr("YouHaveBeenBanned"), nil)
+			return
+		}
 	}
 	id := ctx.Params().GetInt64Default("id", 0)
 	urlToken := ctx.Params().GetString("filename")
