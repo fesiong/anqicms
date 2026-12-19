@@ -29,9 +29,13 @@ import (
 const placeCacheMetaSuffix = ".etag"
 
 // placeCacheMeta 是分站缓存页旁落盘的元数据（R-626）。
+//
+// VirtualToken 仅用于不落库的长尾虚拟分站：真实分站 PlaceId>0；
+// 虚拟分站 PlaceId=0，按 virtual_token 重新解析并比对内容指纹。
 type placeCacheMeta struct {
-	PlaceId        uint  `json:"place_id"`
-	ContentVersion int64 `json:"content_version"`
+	PlaceId        uint   `json:"place_id"`
+	ContentVersion int64  `json:"content_version"`
+	VirtualToken   string `json:"virtual_token,omitempty"`
 }
 
 // placeCacheMetaPath 返回缓存文件对应的元数据文件路径。
@@ -84,12 +88,17 @@ func placeETagVersion(place *model.Place) int64 {
 //
 // path 是用于路径哈希的字符串：请求路径（含 query 时拼 "?query"）。
 // 手工分站返回空串（不输出 ETag）。
+// 虚拟分站使用独立格式 W/"v-{url_token}-{version}-{pathHash}"，
+// 避免与真实分站 Id=0 的口径混淆。
 func PlaceETagFor(place *model.Place, path string) string {
 	if isManualPlace(place) {
 		return ""
 	}
 	sum := sha256.Sum256([]byte(path))
 	pathHash := hex.EncodeToString(sum[:])[:8]
+	if place.IsVirtual {
+		return fmt.Sprintf(`W/"v-%s-%d-%s"`, place.UrlToken, placeETagVersion(place), pathHash)
+	}
 	return fmt.Sprintf(`W/"%d-%d-%s"`, place.Id, placeETagVersion(place), pathHash)
 }
 
@@ -121,8 +130,13 @@ func (w *Website) CachePlaceHtmlData(oriPath, oriQuery string, isMobile bool, bo
 		return fmt.Errorf("缓存元数据路径越界")
 	}
 	meta := placeCacheMeta{
-		PlaceId:        place.Id,
 		ContentVersion: placeETagVersion(place),
+	}
+	if place.IsVirtual {
+		// 虚拟分站不落库：按 token 重新解析校验，PlaceId 留 0。
+		meta.VirtualToken = place.UrlToken
+	} else {
+		meta.PlaceId = place.Id
 	}
 	buf, err := json.Marshal(meta)
 	if err != nil {
@@ -149,7 +163,15 @@ func (w *Website) placeCacheMetaValid(cacheFile string) bool {
 		return true
 	}
 	var meta placeCacheMeta
-	if err := json.Unmarshal(data, &meta); err != nil || meta.PlaceId == 0 {
+	if err := json.Unmarshal(data, &meta); err != nil {
+		return false
+	}
+	// 虚拟分站：按 token 重新解析，开关关闭/区域或业务线停用/指纹变化即判过期。
+	if meta.VirtualToken != "" {
+		virtual := w.ResolveVirtualPlaceByToken(meta.VirtualToken)
+		return virtual != nil && placeETagVersion(virtual) == meta.ContentVersion
+	}
+	if meta.PlaceId == 0 {
 		return false
 	}
 	place := w.GetPlaceFromCache(meta.PlaceId)
@@ -199,7 +221,11 @@ func (w *Website) placeCacheFileFresh(cacheFile string, place *model.Place) bool
 	if err := json.Unmarshal(data, &meta); err != nil {
 		return false
 	}
-	if meta.PlaceId != place.Id {
+	if place.IsVirtual {
+		if meta.VirtualToken != place.UrlToken {
+			return false
+		}
+	} else if meta.PlaceId != place.Id {
 		return false
 	}
 	return meta.ContentVersion == placeETagVersion(place)

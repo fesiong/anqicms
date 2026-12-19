@@ -814,6 +814,10 @@ func matchRootAndFallback(sites []*Website, host string, ctx iris.Context) *Webs
 				if subdomain != "" && topDomain != "" && strings.HasSuffix(hostName, topDomain) {
 					// 同域名，继续处理
 					place := w.GetPlaceFromCacheByToken(subdomain)
+					if place == nil {
+						// 真实分站未命中：尝试长尾虚拟分站（开关关闭时解析为 nil）。
+						place = w.ResolveVirtualPlaceByToken(subdomain)
+					}
 					if place != nil {
 						// 模型、地点的子域名
 						ctx.Values().Set("place", place)

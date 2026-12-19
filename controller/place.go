@@ -26,6 +26,10 @@ func PlacePage(ctx iris.Context) {
 		}
 	}
 	if place == nil {
+		// 真实分站与上下文均未命中：尝试长尾虚拟分站（开关关闭时解析为 nil）。
+		place = currentSite.ResolveVirtualPlaceByToken(urlToken)
+	}
+	if place == nil {
 		NotFound(ctx)
 		return
 	}

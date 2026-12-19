@@ -758,6 +758,10 @@ func ParseRoute(ctx iris.Context) (map[string]string, bool) {
 			if strings.Index(paramValue, "/") > 0 {
 				splitValue := strings.SplitN(paramValue, "/", 2)
 				place := currentSite.GetPlaceFromCacheByToken(splitValue[0])
+				if place == nil {
+					// 真实分站未命中：尝试长尾虚拟分站（开关关闭时解析为 nil）。
+					place = currentSite.ResolveVirtualPlaceByToken(splitValue[0])
+				}
 				if place != nil {
 					// 匹配place
 					ctx.Values().Set("place", place)
@@ -814,7 +818,14 @@ func ParseRoute(ctx iris.Context) (map[string]string, bool) {
 			if ruleName == provider.PatternPlace {
 				// 检查第一个是否是place
 				place := currentSite.GetPlaceFromCacheByToken(matchMap["filename"])
+				if place == nil {
+					// 真实分站未命中：尝试长尾虚拟分站；未命中仍重置 matchMap 继续后续规则，
+					// 不得误吞普通 URL。
+					place = currentSite.ResolveVirtualPlaceByToken(matchMap["filename"])
+				}
 				if place != nil {
+					ctx.Values().Set("place", place)
+					ctx.ViewData("place", place)
 					return matchMap, true
 				}
 				matchMap = map[string]string{}
