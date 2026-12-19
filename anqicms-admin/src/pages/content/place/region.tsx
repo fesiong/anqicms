@@ -25,23 +25,41 @@ import {
 } from 'antd';
 import React, { useEffect, useRef, useState } from 'react';
 
+// 区域库按需展开：省/市节点先挂空 children，rc-table 才会渲染展开箭头；
+// 区县级（level>=3）是叶子，不挂 children，避免出现无意义的展开图标。
+function isExpandableRegion(node: any) {
+  return Number(node?.level || 0) < 3;
+}
+
+function normalizeRegionNodes(nodes: any[]): any[] {
+  return (nodes || []).map((node) => {
+    if (isExpandableRegion(node) && !Array.isArray(node.children)) {
+      return { ...node, children: [] };
+    }
+    return node;
+  });
+}
+
 function attachChildren(
   nodes: any[],
   parentId: number,
   children: any[],
 ): any[] {
-  return nodes.map((node) => {
-    if (node.id === parentId) {
-      return { ...node, children };
-    }
-    if (node.children && node.children.length) {
-      return {
-        ...node,
-        children: attachChildren(node.children, parentId, children),
-      };
-    }
-    return node;
-  });
+  const normalizedChildren = normalizeRegionNodes(children);
+  const attach = (list: any[]): any[] =>
+    list.map((node) => {
+      if (node.id === parentId) {
+        return { ...node, children: normalizedChildren, childrenLoaded: true };
+      }
+      if (node.children && node.children.length) {
+        return {
+          ...node,
+          children: attach(node.children),
+        };
+      }
+      return node;
+    });
+  return attach(nodes);
 }
 
 const RegionList: React.FC = () => {
@@ -68,7 +86,7 @@ const RegionList: React.FC = () => {
     try {
       const res = await getRegions({ parent_id: 0, status: 0 });
       if (res.code === 0) {
-        setTreeData(res.data || []);
+        setTreeData(normalizeRegionNodes(res.data || []));
         setExpandedKeys([]);
       } else {
         message.error(res.msg);
@@ -124,7 +142,7 @@ const RegionList: React.FC = () => {
     setExpandedKeys((prev) =>
       prev.includes(record.id) ? prev : [...prev, record.id],
     );
-    if (record.children) {
+    if (record.childrenLoaded) {
       return;
     }
     const res = await getRegions({ parent_id: record.id, status: 0 });

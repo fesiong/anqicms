@@ -419,6 +419,34 @@ test('place setting page submits every field and exposes new switches', () => {
   );
 });
 
+test('region tree lazy loads city and district levels', () => {
+  const src = sourceOf('region.tsx');
+  const check = (code) => {
+    const failures = [];
+    if (!/setTreeData\(normalizeRegionNodes\(res\.data \|\| \[\]\)\)/.test(code)) {
+      failures.push('root regions must be normalized with empty children');
+    }
+    if (!/return \{ \.\.\.node, children: \[\] \}/.test(code)) {
+      failures.push('expandable regions must carry empty children for rc-table');
+    }
+    if (!/childrenLoaded/.test(code)) {
+      failures.push('expanded regions must avoid duplicate loads');
+    }
+    if (!/Number\(node\?\.level \|\| 0\) < 3/.test(code)) {
+      failures.push('district level nodes must stay leaf rows');
+    }
+    return failures;
+  };
+  assert.deepEqual(check(src), []);
+  assert.ok(
+    check(src.replace('return { ...node, children: [] }', 'return node')).length > 0,
+  );
+  assert.ok(
+    check(src.replace('setTreeData(normalizeRegionNodes(res.data || []))', 'setTreeData(res.data || [])'))
+      .length > 0,
+  );
+});
+
 function checkPlaceIndexSource(src) {
   const failures = [];
   const expect = (cond, msg) => {
