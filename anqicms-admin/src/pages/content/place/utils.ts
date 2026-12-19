@@ -88,6 +88,18 @@ export function isBatchTaskTerminal(status?: string): boolean {
   return status === 'done' || status === 'failed';
 }
 
+// Batch preview / delete tables: a site without a business line has biz_id=0
+// and biz_name="", which must render as "-" rather than "#0".
+export function formatBatchBizLabel(record?: {
+  biz_id?: number;
+  biz_name?: string;
+} | null): string {
+  if (!record || !record.biz_id) {
+    return '-';
+  }
+  return record.biz_name || `#${record.biz_id}`;
+}
+
 export type PlaceDeleteResultLike = {
   code?: number;
   msg?: string;
@@ -124,4 +136,73 @@ export function mergePlaceSettingPayload(
     ...(formValues || {}),
     ...(values || {}),
   };
+}
+
+// Filter fields that the place list ProTable forwards to the backend list
+// endpoint. Pagination fields are mapped separately (current -> page,
+// pageSize -> page_size); show_type forces the backend list mode.
+export const PLACE_LIST_FILTER_FIELDS = [
+  'title',
+  'biz_id',
+  'region_id',
+  'level',
+  'status',
+  'published',
+  'parent_id',
+] as const;
+
+export const PLACE_LIST_DEFAULT_PAGE_SIZE = 20;
+
+// Map ProTable request params onto the backend list contract. Empty strings
+// are dropped so the request never carries unrelated undefined/blank values.
+export function buildPlaceListRequest(
+  params?: Record<string, any> | null,
+  exact?: boolean,
+): Record<string, any> {
+  const source = params || {};
+  const request: Record<string, any> = {
+    page: Number(source.current || 1),
+    page_size: Number(source.pageSize || PLACE_LIST_DEFAULT_PAGE_SIZE),
+    show_type: 2,
+  };
+  for (const field of PLACE_LIST_FILTER_FIELDS) {
+    const value = source[field];
+    if (value !== undefined && value !== null && value !== '') {
+      request[field] = value;
+    }
+  }
+  // Only send exact=true when the user explicitly asked for an exact count;
+  // omitting it keeps the backend default (estimated total, exact=false).
+  if (exact === true) {
+    request.exact = true;
+  }
+  return request;
+}
+
+// Normalize the backend list response into the ProTable data source shape.
+// `data` is always an array; total falls back to 0 on non-array payloads;
+// success mirrors the backend business code; exact mirrors the backend
+// estimate flag (true only when the total is an exact count).
+export function normalizePlaceListResponse(res?: {
+  code?: number;
+  data?: any[] | null;
+  total?: number;
+  exact?: boolean;
+} | null): { data: any[]; total: number; success: boolean; exact: boolean } {
+  const data = Array.isArray(res?.data) ? res.data : [];
+  const total = Number(res?.total || 0);
+  const success = res?.code === 0;
+  const exact = res?.exact === true;
+  return { data, total, success, exact };
+}
+
+// Place list source used when the place feature is not enabled: an empty
+// success result keeps ProTable's pagination/type contract intact.
+export function emptyPlaceListResult(): {
+  data: any[];
+  total: number;
+  success: boolean;
+  exact: boolean;
+} {
+  return { data: [], total: 0, success: true, exact: true };
 }

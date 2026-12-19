@@ -19,7 +19,8 @@ import (
 
 func (w *Website) GetPlaces(ops func(tx *gorm.DB) *gorm.DB, parentId uint, showType int) ([]*model.Place, error) {
 	var places []*model.Place
-	err := ops(w.DB).Omit("content", "extra").Find(&places).Error
+	// 列表/树展示不读正文、自定义字段与互链名单大字段；排序固定 sort asc, id desc 保证稳定。
+	err := ops(w.DB).Order("sort asc, id desc").Omit("content", "extra", "siblings_json").Find(&places).Error
 	if err != nil {
 		return nil, err
 	}
@@ -39,6 +40,236 @@ func (w *Website) GetPlaces(ops func(tx *gorm.DB) *gorm.DB, parentId uint, showT
 	}
 
 	return places, nil
+}
+
+// placeListPageDefaultSize 是分页列表的默认每页条数。
+const placeListPageDefaultSize = 20
+
+// placeListPageMaxSize 是分页列表每页条数的硬上限。
+const placeListPageMaxSize = 100
+
+// placeListExactCountThreshold 是分站列表自动回退精确计数估算值的阈值（与 archive 列表一致：< 100000）。
+const placeListExactCountThreshold int64 = 100000
+
+// decidePlaceListCount 根据 EXPLAIN 估算值与请求的 exact 标志决定 total 的取值方式。
+//
+// 口径与 archive 列表一致：
+//   - 请求 exact=true：直接精确 COUNT；
+//   - 请求 exact=false 且估算值 < 10 万：自动改为精确 COUNT，并返回 exact=true；
+//   - 请求 exact=false 且估算值 >= 10 万：直接采用估算值，exact=false。
+//
+// 抽成纯函数便于单测边界，不依赖超大表。
+func decidePlaceListCount(estimated int64, requestedExact bool) (total int64, needExactCount bool, exactOut bool) {
+	if requestedExact {
+		return 0, true, true
+	}
+	if estimated < placeListExactCountThreshold {
+		return 0, true, true
+	}
+	return estimated, false, false
+}
+
+// ListPlacesPage 按过滤条件分页查询分站（精确总数版，保留给既有调用方/测试）。
+//
+// 与 GetPlaces 的区别：不构建树，先 COUNT 再 LIMIT/OFFSET；排序固定
+// `sort asc, id desc` 保证翻页稳定；只取展示所需列，不加载 content/extra/siblings_json。
+//
+// 参数归一化：page < 1 按 1 处理；pageSize < 1 按默认 20，> 100 截断到 100。
+// 返回的切片永不为 nil（空结果返回空切片，序列化为 [] 而非 null）；
+// total 为满足过滤条件的总行数，与列表查询使用同一套 Where 条件。
+func (w *Website) ListPlacesPage(ops func(tx *gorm.DB) *gorm.DB, page, pageSize int) ([]*model.Place, int64, error) {
+	places, total, _, err := w.ListPlacesPageWithCount(ops, page, pageSize, true, nil)
+	return places, total, err
+}
+
+// ListPlacesPageWithCount 按 archive 列表口径分页查询分站，并区分预估计数与精确计数。
+//
+//   - exact=true：直接精确 COUNT，exactOut=true；
+//   - exact=false：先用 EXPLAIN 估算满足条件的行数（带筛选条件时用参数化
+//     GetExplainCountParams，无筛选时用 GetExplainCount 固定 SQL）；估算值 < 10 万
+//     自动改为精确 COUNT 并返回 exactOut=true，否则返回估算值 exactOut=false。
+//
+// tableRowsEstimate 可选：调用方本请求内已估算过 places 表总行数时复用，避免重复全表估算。
+// 返回的 places 切片永不为 nil；列表查询仍只取展示列（Omit content/extra/siblings_json）。
+func (w *Website) ListPlacesPageWithCount(ops func(tx *gorm.DB) *gorm.DB, page, pageSize int, exact bool, tableRowsEstimate func() int64) ([]*model.Place, int64, bool, error) {
+	return w.listPlacesPageWithCount(ops, page, pageSize, exact, tableRowsEstimate, w.GetExplainCountParams)
+}
+
+// listPlacesPageWithCount 是 ListPlacesPageWithCount 的可注入估算实现：estimateFn 独立出来
+// 便于单测验证「估算值 >= 10 万不回退 Count」等分支，避免测试依赖超大表。
+func (w *Website) listPlacesPageWithCount(ops func(tx *gorm.DB) *gorm.DB, page, pageSize int, exact bool,
+	tableRowsEstimate func() int64, estimateFn func(string, ...interface{}) int64) ([]*model.Place, int64, bool, error) {
+	if page < 1 {
+		page = 1
+	}
+	if pageSize < 1 {
+		pageSize = placeListPageDefaultSize
+	}
+	if pageSize > placeListPageMaxSize {
+		pageSize = placeListPageMaxSize
+	}
+
+	builder := w.DB.Model(&model.Place{})
+	if ops != nil {
+		builder = ops(builder)
+	}
+
+	var total int64
+	exactOut := exact
+	if exact {
+		if err := builder.Count(&total).Error; err != nil {
+			return nil, 0, false, err
+		}
+	} else {
+		// 用 DryRun 求参数化 SQL + Vars（保留 ? 占位符），带筛选条件时走
+		// GetExplainCountParams，杜绝把用户输入内联进 EXPLAIN SQL。
+		sqlCount, countVars := w.dryRunSQL(func(tx *gorm.DB) *gorm.DB {
+			tx = tx.Model(&model.Place{})
+			if ops != nil {
+				tx = ops(tx)
+			}
+			return tx.Select("id").Find(&[]*model.Place{})
+		})
+		var estimated int64
+		if strings.Contains(strings.ToUpper(sqlCount), " WHERE ") {
+			if estimateFn != nil {
+				estimated = estimateFn(sqlCount, countVars...)
+			}
+		} else if tableRowsEstimate != nil {
+			estimated = tableRowsEstimate()
+		} else {
+			estimated = w.GetExplainCount("SELECT id FROM places")
+		}
+		var needExact bool
+		total, needExact, exactOut = decidePlaceListCount(estimated, false)
+		if needExact {
+			if err := builder.Count(&total).Error; err != nil {
+				return nil, 0, false, err
+			}
+		}
+	}
+
+	offset := (page - 1) * pageSize
+	var places []*model.Place
+	if err := builder.
+		Order("sort asc, id desc").
+		Limit(pageSize).
+		Offset(offset).
+		Omit("content", "extra", "siblings_json").
+		Find(&places).Error; err != nil {
+		return nil, 0, false, err
+	}
+	if places == nil {
+		places = make([]*model.Place, 0)
+	}
+	return places, total, exactOut, nil
+}
+
+// FillPlaceDisplayMeta 批量填充后台分站列表的展示字段：业务线名、区域名/路径、模板继承标签。
+//
+// 全部走内存索引（regionIndex）与本次缓存集，避免在循环里逐行 GetRegionById/
+// GetRegionPath，也避免 GetPlaceFromCache 那种 O(n²) 线性查找。仅写响应字段，不落库。
+//
+// defaultLabel / inheritedLabel 为模板标签前缀（由调用方按多语言传入）；
+// 解析出继承模板时拼 inheritedLabel + 模板名，否则拼 defaultLabel + 默认模板。
+func (w *Website) FillPlaceDisplayMeta(places []*model.Place, defaultLabel, inheritedLabel string) {
+	if len(places) == 0 {
+		return
+	}
+	bizNames := make(map[uint]string)
+	for _, biz := range w.GetGeoBusinesses(-1) {
+		if biz != nil {
+			bizNames[biz.Id] = biz.Name
+		}
+	}
+
+	index := w.regionIndex()
+	byId := map[uint]*model.GeoRegion{}
+	if index != nil {
+		byId = index.byId
+	}
+	regionPathCache := make(map[uint]string)
+
+	// 模板继承：基于分站缓存集建 id→分站索引（缓存与库同源，避免逐行线性扫描）。
+	cacheById := make(map[uint]*model.Place)
+	for _, p := range w.GetCachePlaces() {
+		if p != nil {
+			cacheById[p.Id] = p
+		}
+	}
+
+	for _, p := range places {
+		if p.BizId > 0 {
+			p.BizName = bizNames[p.BizId]
+		}
+		if p.RegionId > 0 {
+			if region := byId[p.RegionId]; region != nil {
+				p.RegionName = region.Name
+				p.RegionPath = regionPathFromIndex(byId, p.RegionId, regionPathCache)
+			}
+		}
+		if p.Template == "" {
+			if tpl := w.resolveInheritedTemplate(p, cacheById); tpl != "" {
+				p.Template = inheritedLabel + tpl
+			} else {
+				p.Template = defaultLabel + "place/detail.html"
+			}
+		}
+	}
+}
+
+// regionPathFromIndex 从内存区域索引取根→自身父链名，按 " / " 拼接。
+// pathCache 按区域 id 复用已算好的路径，同区域只走一次父链。
+func regionPathFromIndex(byId map[uint]*model.GeoRegion, id uint, pathCache map[uint]string) string {
+	if cached, ok := pathCache[id]; ok {
+		return cached
+	}
+	var path []*model.GeoRegion
+	visited := make(map[uint]bool)
+	current := id
+	for depth := 0; depth < 8 && current != 0; depth++ {
+		if visited[current] {
+			break // 父链成环兜底，与 GetRegionPath 口径一致
+		}
+		visited[current] = true
+		r := byId[current]
+		if r == nil {
+			break
+		}
+		path = append(path, r)
+		current = r.ParentId
+	}
+	for i, j := 0, len(path)-1; i < j; i, j = i+1, j-1 {
+		path[i], path[j] = path[j], path[i]
+	}
+	names := make([]string, 0, len(path))
+	for _, r := range path {
+		names = append(names, r.Name)
+	}
+	s := strings.Join(names, " / ")
+	pathCache[id] = s
+	return s
+}
+
+// resolveInheritedTemplate 沿父链解析继承模板，byId 为 id→分站索引。
+// 口径与 GetPlaceTemplate 一致：上级显式指定模板且不继承时返回空；
+// 上级有模板且继承时返回该模板；否则继续向上找。
+func (w *Website) resolveInheritedTemplate(place *model.Place, byId map[uint]*model.Place) string {
+	parentId := place.ParentId
+	for depth := 0; depth < 8 && parentId != 0; depth++ {
+		parent := byId[parentId]
+		if parent == nil {
+			break
+		}
+		if parent.Template != "" && parent.IsInherit == 0 {
+			return ""
+		}
+		if parent.Template != "" {
+			return parent.Template
+		}
+		parentId = parent.ParentId
+	}
+	return ""
 }
 
 func (w *Website) GetPlaceByTitle(title string) (*model.Place, error) {
@@ -688,7 +919,14 @@ func (w *Website) GetCachePlaces() []*model.Place {
 		return places
 	}
 
-	err := w.DB.Model(model.Place{}).Order("sort asc").Find(&places).Error
+	// 大字段瘦身：content/extra 不进分站内存缓存。
+	// 注意 siblings_json 必须保留加载：recalcPlaceSiblingsCity 会拿缓存里
+	// 每条分站的 SiblingsJSON 与新算名单比对来判断「是否变化」（漏加载会让每次
+	// 重算都误判为全量变更，连带推进版本号、失效 HTML 缓存）。
+	err := w.DB.Model(model.Place{}).
+		Omit("content", "extra").
+		Order("sort asc, id desc").
+		Find(&places).Error
 	if err != nil {
 		return nil
 	}

@@ -13,14 +13,17 @@ import {
   ProTable,
 } from '@ant-design/pro-components';
 import { FormattedMessage, history, useIntl } from '@umijs/max';
-import { Button, Empty, message, Modal, Space, Tag } from 'antd';
+import { Button, Empty, message, Modal, Space, Tag, Tooltip } from 'antd';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import MultiPlaceAdd from './components/multi';
 import RegionSearchSelect from './components/regionSearchSelect';
 import PlaceSetting from './components/setting';
 import {
   buildDeletePlacePayload,
+  buildPlaceListRequest,
+  emptyPlaceListResult,
   isFrozenDeleteRequiresConfirm,
+  normalizePlaceListResponse,
 } from './utils';
 import './index.less';
 
@@ -117,6 +120,12 @@ const PlaceList: React.FC = () => {
     }
 
     return params;
+  };
+
+  const getExactCount = () => {
+    message.loading(intl.formatMessage({ id: 'content.count.loading' }));
+    lastParams.exact = true;
+    actionRef.current?.reload?.();
   };
 
   const handleRemove = async (selectedRowKeys: any[]) => {
@@ -517,10 +526,16 @@ const PlaceList: React.FC = () => {
         )}
         request={async (params) => {
           if (!setting.open) {
-            return [];
+            return emptyPlaceListResult();
           }
+          // Mirror the archive list: keep the user's exact selection across
+          // reloads, send it to the backend, then store the returned exact flag.
+          const requestExact = lastParams.exact === true;
           lastParams = params;
-          return getPlaces(params);
+          const res = await getPlaces(buildPlaceListRequest(params, requestExact));
+          const normalized = normalizePlaceListResponse(res);
+          lastParams.exact = normalized.exact;
+          return normalized;
         }}
         locale={
           !setting.open
@@ -558,8 +573,28 @@ const PlaceList: React.FC = () => {
         pagination={{
           showSizeChanger: true,
           showQuickJumper: true,
+          pageSizeOptions: ['10', '20', '50', '100'],
           defaultCurrent: lastParams.current,
           defaultPageSize: lastParams.pageSize,
+          showTotal: (total, range) => (
+            <div>
+              {lastParams.exact === false && (
+                <Tooltip
+                  title={intl.formatMessage({
+                    id: 'content.count.tips.tooltip',
+                  })}
+                >
+                  <Tag className="link" color="orange" onClick={getExactCount}>
+                    <FormattedMessage id="content.count.tips" />
+                  </Tag>
+                </Tooltip>
+              )}
+              <FormattedMessage
+                id="content.place.total"
+                values={{ total: total, range0: range[0], range1: range[1] }}
+              />
+            </div>
+          ),
         }}
       />
       {settingVisible && (

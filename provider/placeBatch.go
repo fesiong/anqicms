@@ -46,12 +46,13 @@ type batchPlan struct {
 	warnings []string
 }
 
-// BatchGeneratePlaces 批量建站（区域 × 业务线）。
+// BatchGeneratePlaces 批量建站（区域 × 业务线；未选业务线时每个区域生成一个不绑定业务线的分站）。
 //
 // 流程与规格 R-306~R-319 一致：
-//  1. 参数校验（区域/业务线必须存在且启用，否则整批拒绝并点名）；
-//  2. 按 (region_id, biz_id) 去重，已存在的算 skipped；
+//  1. 参数校验（区域必须存在且启用；业务线可选，传了则必须存在且启用，否则整批拒绝并点名）；
+//  2. 选业务线时按 (region_id, biz_id) 去重；未选业务线时按 (region_id, 0) 去重，已存在的算 skipped；
 //  3. 生成全局唯一的分站地址（拼音重名自动升级，冲突时沿用 -1 起后缀）；
+//     未选业务线时地址直接用区域唯一拼音 token，标题直接用区域名，title 不再拼接业务线名；
 //  4. DryRun 只出清单不落库；
 //  5. 超过 100 站转异步任务，逐站一条事务，失败不中断整批。
 func (w *Website) BatchGeneratePlaces(req *request.PlaceBatchGenerateRequest) (*response.PlaceBatchResult, error) {
@@ -61,9 +62,6 @@ func (w *Website) BatchGeneratePlaces(req *request.PlaceBatchGenerateRequest) (*
 	if len(req.Regions) == 0 {
 		return nil, errors.New("请至少选择一个区域")
 	}
-	if len(req.BizIds) == 0 {
-		return nil, errors.New("请至少选择一条业务线")
-	}
 	if err := w.checkBatchDomainMode(req.DomainMode); err != nil {
 		return nil, err
 	}
@@ -71,6 +69,8 @@ func (w *Website) BatchGeneratePlaces(req *request.PlaceBatchGenerateRequest) (*
 	if err != nil {
 		return nil, err
 	}
+	// 业务线可选：BizIds 为空时 resolveBatchBusinesses 返回空列表，planBatchPlaces
+	// 会为每个区域生成一个 biz_id=0 的不绑定业务线分站（区域 × 1）。
 	bizs, err := w.resolveBatchBusinesses(req.BizIds)
 	if err != nil {
 		return nil, err
@@ -79,6 +79,17 @@ func (w *Website) BatchGeneratePlaces(req *request.PlaceBatchGenerateRequest) (*
 	plan, err := w.planBatchPlaces(regions, bizs)
 	if err != nil {
 		return nil, err
+	}
+
+	// 规模保护：待新建数量超过上限直接拒绝（DryRun 与执行前都生效）。
+	// 已存在的 skipped 不计入新建数；不落库、不取锁、不启动异步任务。
+	maxSites := config.DefaultPlaceBatchMaxSites
+	if w.PluginPlace != nil && w.PluginPlace.BatchMaxSites > 0 {
+		maxSites = w.PluginPlace.BatchMaxSites
+	}
+	if len(plan.items) > maxSites {
+		return nil, fmt.Errorf("本次需新建 %d 个分站，超过单次批量建站上限 %d；请缩小区域/业务线选择范围，或开启长尾虚拟页面（virtual_long_tail）",
+			len(plan.items), maxSites)
 	}
 
 	result := &response.PlaceBatchResult{
@@ -268,6 +279,9 @@ func (w *Website) resolveBatchRegions(ids []uint) ([]*model.GeoRegion, error) {
 }
 
 // resolveBatchBusinesses 校验并去重业务线列表（R-306：停用的业务线不参与建站）。
+//
+// 业务线是可选条件：ids 为空（或只含 0/重复项）时返回空列表且不报错，
+// 调用方据此走「每个区域一个 biz_id=0 分站」的无业务线分支。
 func (w *Website) resolveBatchBusinesses(ids []uint) ([]*model.GeoBusiness, error) {
 	result := make([]*model.GeoBusiness, 0, len(ids))
 	seen := make(map[uint]bool, len(ids))
@@ -285,16 +299,14 @@ func (w *Website) resolveBatchBusinesses(ids []uint) ([]*model.GeoBusiness, erro
 		}
 		result = append(result, biz)
 	}
-	if len(result) == 0 {
-		return nil, errors.New("请至少选择一条有效业务线")
-	}
 	return result, nil
 }
 
 // planBatchPlaces 计算建站清单（不写库）。
 //
 // 地址生成规则（R-309）：
-//   - 基础式 {区域拼音}-{业务码}；
+//   - 选了业务线：基础式 {区域拼音}-{业务码}；
+//   - 未选业务线：基础式直接是区域唯一拼音 token（biz_id=0、biz_name=""、标题=区域名）；
 //   - 区域拼音用「全局唯一的最短后缀」，跨市同名区县自动升级为带父级拼音的形式；
 //   - 与既有分站重名时沿用 VerifyPlaceUrlToken 的 -1 起后缀；
 //   - 命中保留字则整批拒绝并点名（R-310）。
@@ -308,17 +320,32 @@ func (w *Website) planBatchPlaces(regions []*model.GeoRegion, bizs []*model.GeoB
 	for _, region := range regions {
 		inBatch[region.Id] = true
 	}
+	// 未选业务线：用 nil 元素遍历一次，语义是「每个区域生成 1 个 biz_id=0 的分站」。
+	plannedBizs := bizs
+	if len(plannedBizs) == 0 {
+		plannedBizs = []*model.GeoBusiness{nil}
+	}
 	for _, region := range regions {
-		for _, biz := range bizs {
-			key := batchPairKey(region.Id, biz.Id)
+		for _, biz := range plannedBizs {
+			bizId := uint(0)
+			bizName := ""
+			if biz != nil {
+				bizId = biz.Id
+				bizName = biz.Name
+			}
+			key := batchPairKey(region.Id, bizId)
 			if _, ok := existing[key]; ok {
 				plan.skipped++
 				continue
 			}
 			base := w.batchUrlToken(region, biz)
 			if err := CheckPlaceUrlToken(base); err != nil {
-				return nil, fmt.Errorf("区域「%s」与业务线「%s」生成的地址 %q 不可用：%w",
-					region.Name, biz.Name, base, err)
+				if biz != nil {
+					return nil, fmt.Errorf("区域「%s」与业务线「%s」生成的地址 %q 不可用：%w",
+						region.Name, biz.Name, base, err)
+				}
+				return nil, fmt.Errorf("区域「%s」生成的地址 %q 不可用：%w",
+					region.Name, base, err)
 			}
 			// 同一批内部也可能撞车（两个组合算出同一个地址）。
 			token := base
@@ -328,16 +355,21 @@ func (w *Website) planBatchPlaces(regions []*model.GeoRegion, bizs []*model.GeoB
 			usedTokens[token] = true
 
 			level := w.placeLevelOfRegion(region.Id)
-			parentId := w.findParentPlaceId(biz.Id, region.Id)
+			parentId := w.findParentPlaceId(bizId, region.Id)
 			if level == 2 && parentId == 0 && !w.parentRegionInBatch(region.Id, inBatch) {
-				plan.warnings = append(plan.warnings, fmt.Sprintf(
-					"区域「%s」没有找到同业务线的市级分站，将作为独立站建立", region.Name))
+				if biz != nil {
+					plan.warnings = append(plan.warnings, fmt.Sprintf(
+						"区域「%s」没有找到同业务线的市级分站，将作为独立站建立", region.Name))
+				} else {
+					plan.warnings = append(plan.warnings, fmt.Sprintf(
+						"区域「%s」没有找到同级的市级无业务线分站，将作为独立站建立", region.Name))
+				}
 			}
 			plan.items = append(plan.items, &response.PlaceBatchItem{
 				RegionId:   region.Id,
 				RegionName: region.Name,
-				BizId:      biz.Id,
-				BizName:    biz.Name,
+				BizId:      bizId,
+				BizName:    bizName,
 				UrlToken:   token,
 				Host:       w.batchHostOf(token),
 				Level:      level,
@@ -363,23 +395,30 @@ func (w *Website) parentRegionInBatch(regionId uint, inBatch map[uint]bool) bool
 }
 
 // batchUrlToken 生成一个分站地址。
+//
+// 有业务线：{区域唯一拼音 token}-{业务码}；biz 为 nil（未选业务线）时直接使用
+// 区域唯一拼音 token。与既有分站重名时统一走 VerifyPlaceUrlToken 的 -1 起后缀。
 func (w *Website) batchUrlToken(region *model.GeoRegion, biz *model.GeoBusiness) string {
 	regionToken := w.UniqueRegionToken(region)
 	if regionToken == "" {
 		regionToken = strings.ToLower(region.Pinyin)
 	}
-	bizCode := strings.ToLower(biz.PinyinCode)
-	if bizCode == "" {
-		bizCode = "site"
+	token := regionToken
+	if biz != nil {
+		bizCode := strings.ToLower(biz.PinyinCode)
+		if bizCode == "" {
+			bizCode = "site"
+		}
+		token = regionToken + "-" + bizCode
 	}
-	token := regionToken + "-" + bizCode
-	// 与既有分站重名 → 沿用 VerifyPlaceUrlToken 的 -1 起后缀（R-309）
 	return w.VerifyPlaceUrlToken(token, 0)
 }
 
-// existingBatchPairs 取出已存在的 (region_id, biz_id) 组合。
+// existingBatchPairs 取出已存在的批次分站 (region_id, biz_id) 组合。
 //
 // 幂等键是 (region_id, biz_id)（R-308）：已存在（任意状态）都算 skipped。
+// 未选业务线的批次分站 biz_id=0，也纳入幂等；手工分站（region_id=0 且非批次层级）
+// 必须排除，避免被误判成某个区域的已有分站。
 func (w *Website) existingBatchPairs() map[string]uint {
 	result := make(map[string]uint)
 	if w.DB == nil {
@@ -387,7 +426,7 @@ func (w *Website) existingBatchPairs() map[string]uint {
 	}
 	var places []model.Place
 	if err := w.DB.Model(&model.Place{}).
-		Where("`region_id` > 0 AND `biz_id` > 0").
+		Where("`region_id` > 0 AND (`biz_id` > 0 OR `level` > 0)").
 		Find(&places).Error; err != nil {
 		return result
 	}
@@ -567,6 +606,18 @@ func newPlaceBatchTaskId() string {
 	return fmt.Sprintf("pg%d", time.Now().UnixNano())
 }
 
+// batchItemLabel 返回任务进度 current 文案：有业务线为「区域·业务线」，
+// 未选业务线（BizName 为空）只显示区域名，避免出现「思明区·」这种尾随分隔符。
+func batchItemLabel(item *response.PlaceBatchItem) string {
+	if item == nil {
+		return ""
+	}
+	if strings.TrimSpace(item.BizName) == "" {
+		return item.RegionName
+	}
+	return item.RegionName + "·" + item.BizName
+}
+
 // executeBatchPlaces 执行建站（同步与异步共用）。
 //
 // 每站一条事务（R-319）：SavePlace 落库是单条语句，失败只影响这一站，
@@ -583,7 +634,7 @@ func (w *Website) executeBatchPlaces(plan *batchPlan, req *request.PlaceBatchGen
 	created := make([]*model.Place, 0, len(plan.items))
 	for i, item := range plan.items {
 		if task != nil {
-			task.Current = item.RegionName + "·" + item.BizName
+			task.Current = batchItemLabel(item)
 		}
 		place, err := w.createBatchPlace(item, theme, publish)
 		if err != nil {

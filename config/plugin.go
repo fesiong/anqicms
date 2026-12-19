@@ -530,6 +530,13 @@ type PluginPlaceConfig struct {
 	ExpiryNoindex int `json:"expiry_noindex"`
 	// ExpiryGone 到期后保留天数，超过后返回 410 并从 sitemap/llms/枢纽页移除（R-920，R-430 默认 0）。
 	ExpiryGone int `json:"expiry_gone"`
+	// VirtualLongTail 是否启用长尾虚拟页面（方案 A MVP，默认 false）。
+	//
+	// 开启后区域 × 业务线长尾组合不落库，由路由按 token 动态解析为虚拟分站；
+	// 真实分站永远优先，存量站点缺键保持 false。
+	VirtualLongTail bool `json:"virtual_long_tail"`
+	// BatchMaxSites 单次批量建站物化分站的上限；<=0 视为 config.DefaultPlaceBatchMaxSites。
+	BatchMaxSites int `json:"batch_max_sites"`
 }
 
 // PluginGoogleMerchantConfig 是「商品同步到 Google Merchant Center」的站点配置。

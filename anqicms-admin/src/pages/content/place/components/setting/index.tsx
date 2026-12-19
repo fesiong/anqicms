@@ -38,6 +38,8 @@ const PlaceSetting: React.FC<PlaceSettingProps> = (props) => {
     let setting = {
       fields: [],
       subsite_json_ld: true,
+      virtual_long_tail: false,
+      batch_max_sites: 500,
       ...(res.data || {}),
     };
 
@@ -323,6 +325,28 @@ const PlaceSetting: React.FC<PlaceSettingProps> = (props) => {
               })}
               extra={intl.formatMessage({
                 id: 'content.place.setting.area-sites-page.extra',
+              })}
+            />
+            <ProFormSwitch
+              name="virtual_long_tail"
+              initialValue={false}
+              label={intl.formatMessage({
+                id: 'content.place.setting.virtual-long-tail',
+              })}
+              extra={intl.formatMessage({
+                id: 'content.place.setting.virtual-long-tail.extra',
+              })}
+            />
+            <ProFormDigit
+              name="batch_max_sites"
+              initialValue={500}
+              min={1}
+              fieldProps={{ precision: 0 }}
+              label={intl.formatMessage({
+                id: 'content.place.setting.batch-max-sites',
+              })}
+              extra={intl.formatMessage({
+                id: 'content.place.setting.batch-max-sites.extra',
               })}
             />
             <ProFormDigit

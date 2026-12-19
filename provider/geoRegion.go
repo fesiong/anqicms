@@ -762,6 +762,10 @@ func (w *Website) ensurePlaceColumns() error {
 	}{
 		{"idx_place_biz_id", "ALTER TABLE `places` ADD INDEX `idx_place_biz_id` (`biz_id`)"},
 		{"idx_place_region_id", "ALTER TABLE `places` ADD INDEX `idx_place_region_id` (`region_id`)"},
+		{"idx_place_biz_sort", "ALTER TABLE `places` ADD INDEX `idx_place_biz_sort` (`biz_id`, `sort`, `id`)"},
+		{"idx_place_region_sort", "ALTER TABLE `places` ADD INDEX `idx_place_region_sort` (`region_id`, `sort`, `id`)"},
+		{"idx_place_parent_biz_sort", "ALTER TABLE `places` ADD INDEX `idx_place_parent_biz_sort` (`parent_id`, `biz_id`, `sort`, `id`)"},
+		{"idx_place_status_pub_sort", "ALTER TABLE `places` ADD INDEX `idx_place_status_pub_sort` (`status`, `published_at`, `sort`, `id`)"},
 	} {
 		var count int64
 		if err := w.DB.Raw(
@@ -822,7 +826,8 @@ func (w *Website) placeLevelOfRegion(regionId uint) uint {
 // 区县分站永远找不到同批刚建的市级分站（挂 0 变成独立站）。
 // 同理，手工把市级分站停用后，其下区县仍应留在该市下面。
 func (w *Website) findParentPlaceId(bizId uint, regionId uint) uint {
-	if bizId == 0 || regionId == 0 || w.DB == nil {
+	// bizId=0 是「未绑定业务线的批次分站」，同样允许挂到同区域的市级分站下。
+	if regionId == 0 || w.DB == nil {
 		return 0
 	}
 	path := w.GetRegionPath(regionId)
@@ -831,10 +836,14 @@ func (w *Website) findParentPlaceId(bizId uint, regionId uint) uint {
 	}
 	// 父链的倒数第二个（区县 → 市；直辖市区县 → 市本身）
 	parentRegion := path[len(path)-2]
+	q := w.DB.Model(&model.Place{}).
+		Where("`biz_id` = ? AND `region_id` = ?", bizId, parentRegion.Id)
+	if bizId == 0 {
+		// 无业务线时只认批次层级分站（level>0），不把手工分站误当父级。
+		q = q.Where("`level` > 0")
+	}
 	var parent model.Place
-	err := w.DB.Model(&model.Place{}).
-		Where("`biz_id` = ? AND `region_id` = ?", bizId, parentRegion.Id).
-		Order("`id` asc").First(&parent).Error
+	err := q.Order("`id` asc").First(&parent).Error
 	if err != nil {
 		return 0
 	}

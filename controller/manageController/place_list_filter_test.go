@@ -14,12 +14,14 @@ func checkPlaceListFilters(body string) []string {
 		"ctx.URLParamIntDefault(\"region_id\"",
 		"tx = tx.Where(\"`biz_id` = ?\", bizId)",
 		"tx = tx.Where(\"`region_id` = ?\", regionId)",
+		"tx = tx.Where(\"`parent_id` = ?\", parentId)",
 		"tx = tx.Where(\"`level` = ?\", level)",
 		"tx = tx.Where(\"`status` = ?\", status)",
 		"tx = tx.Where(\"`published_at` > 0\")",
 		"tx = tx.Where(\"`published_at` = 0\")",
 		"parseOptionalIntParam",
-		"if hasFilter {\n\t\tshowType = config.CategoryShowTypeList\n\t}",
+		"if !paged && hasFilter {",
+		"showType = config.CategoryShowTypeList",
 	} {
 		if !strings.Contains(body, marker) {
 			errs = append(errs, "缺少实现片段："+marker)
@@ -46,7 +48,7 @@ func TestPlaceListSupportsStationFilters(t *testing.T) {
 		{"去掉区域筛选", `tx = tx.Where("` + "`region_id`" + ` = ?", regionId)`, ""},
 		{"去掉层级筛选", `tx = tx.Where("` + "`level`" + ` = ?", level)`, ""},
 		{"去掉发布状态筛选", `tx = tx.Where("` + "`published_at`" + ` = 0")`, ""},
-		{"筛选时不切列表模式", "if hasFilter {\n\t\tshowType = config.CategoryShowTypeList\n\t}", ""},
+		{"筛选时不切列表模式", "showType = config.CategoryShowTypeList", ""},
 	}
 	for _, m := range mutations {
 		t.Run("反向对照-"+m.name, func(t *testing.T) {

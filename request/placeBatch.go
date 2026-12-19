@@ -12,7 +12,8 @@ package request
 type PlaceBatchGenerateRequest struct {
 	// Regions 是要建站的区域 id 列表（省 / 市 / 区县）。
 	Regions []uint `json:"regions"`
-	// BizIds 是业务线 id 列表；与 Regions 叉乘。
+	// BizIds 是业务线 id 列表；与 Regions 叉乘。可为空：为空时每个区域生成 1 个
+	// 不绑定业务线（biz_id=0、biz_name=""、title=区域名）的分站。
 	BizIds []uint `json:"biz_ids"`
 	// Theme 是模板档位（place/theme/{theme}.html），空=不指定。
 	Theme string `json:"theme"`

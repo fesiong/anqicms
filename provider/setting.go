@@ -978,6 +978,7 @@ func (w *Website) LoadPlaceSetting(value string) {
 	w.PluginPlace = &config.PluginPlaceConfig{
 		SubsiteJsonLd:      true,
 		PublishBannedWords: config.DefaultPlacePublishBannedWords(),
+		BatchMaxSites:      config.DefaultPlaceBatchMaxSites,
 	}
 	if value == "" {
 		return
@@ -985,6 +986,10 @@ func (w *Website) LoadPlaceSetting(value string) {
 
 	if err := json.Unmarshal([]byte(value), w.PluginPlace); err != nil {
 		return
+	}
+	// 运行期 <=0 视为用默认值；存量库缺键时保持 500。
+	if w.PluginPlace.BatchMaxSites <= 0 {
+		w.PluginPlace.BatchMaxSites = config.DefaultPlaceBatchMaxSites
 	}
 
 	return

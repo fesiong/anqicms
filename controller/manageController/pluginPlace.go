@@ -121,15 +121,22 @@ func PluginSavePlaceSetting(ctx iris.Context) {
 
 // PluginPlaceList 查询城市站（分站）列表，支持按父级ID、名称、业务线、区域、层级与发布状态筛选。
 //
+// 分页契约：仅当请求**显式传了 `page` 或 `page_size`** 时进入分页模式（按 Query().Has 判断存在性，
+// 不用默认值判断）；分页模式强制列表模式，执行 COUNT + LIMIT/OFFSET，排序固定 `sort asc, id desc`。
+// 未传 page/page_size 时保持旧行为（tree/node/list 按 show_type 与筛选条件返回，不截断）。
+//
 // 参数说明：
-//   - 查询参数 "parent_id": 按父级城市站 ID 筛选，0 表示不限。
-//   - 查询参数 "show_type": 0=tree，1=Node节点，2=列表
-//   - 查询参数 "title": 按城市站名称模糊搜索。
-//   - 查询参数 "biz_id": 按业务线筛选（走 idx_place_biz_id）。
-//   - 查询参数 "region_id": 按区域筛选（走 idx_place_region_id）。
+//   - 查询参数 "parent_id": 父级城市站 ID；列表/分页模式下 > 0 按 `parent_id = ?` 过滤，0/未传不限。
+//   - 查询参数 "show_type": 0=tree，1=Node节点，2=列表（分页模式强制为列表）
+//   - 查询参数 "title": 按城市站名称搜索；places 表超过 500 万行时只匹配开头，否则前后模糊匹配（口径同 archive 列表）。
+//   - 查询参数 "biz_id": 按业务线筛选（走 idx_place_biz_sort）。
+//   - 查询参数 "region_id": 按区域筛选（走 idx_place_region_sort）。
 //   - 查询参数 "level": 按层级筛选，0=手工站、1=市级、2=区县级，缺省不限。
 //   - 查询参数 "status": 分站启用状态 0=停用、1=启用，缺省不限。
 //   - 查询参数 "published": 1=已发布、0=未发布，缺省不限。
+//   - 查询参数 "page": 页码，默认 1；小于 1 按 1 处理。仅显式传入时进入分页模式。
+//   - 查询参数 "page_size": 每页条数，默认 20，下限 1、上限 100（超限截断到 100）。仅显式传入时进入分页模式。
+//   - 查询参数 "exact": 是否精确统计分站数量，默认为 false（口径同 archive 列表：非精确时先用 EXPLAIN 估算，估算值小于 10 万自动改为精确计数并返回 exact=true）。
 func PluginPlaceList(ctx iris.Context) {
 	currentSite := provider.CurrentSubSite(ctx)
 	showType := ctx.URLParamIntDefault("show_type", 0)
@@ -140,21 +147,55 @@ func PluginPlaceList(ctx iris.Context) {
 	level, hasLevel := parseOptionalIntParam(ctx.URLParam("level"))
 	status, hasStatus := parseOptionalIntParam(ctx.URLParam("status"))
 	published, hasPublished := parseOptionalIntParam(ctx.URLParam("published"))
+	exact := ctx.URLParamBoolDefault("exact", false)
+
+	// 分页模式判定：必须看 query 里是否存在该键，URLParamIntDefault 在缺失时返回默认值，
+	// 不能用来区分「没传」和「传了 1」。
+	query := ctx.Request().URL.Query()
+	paged := query.Has("page") || query.Has("page_size")
+	page := ctx.URLParamIntDefault("page", 1)
+	pageSize := ctx.URLParamIntDefault("page_size", 20)
 
 	hasFilter := title != "" || bizId > 0 || regionId > 0 || hasLevel || hasStatus || hasPublished
+	// 非分页且有筛选时退化为列表模式（旧行为）；分页模式强制列表模式。
+	if !paged && hasFilter {
+		showType = config.CategoryShowTypeList
+	}
+	listMode := paged || showType == config.CategoryShowTypeList
+
+	// 本请求内复用 places 表行数估算：title 大表前缀阈值与分页 total 估算共用一次 EXPLAIN，
+	// 避免重复全表计数。
+	var placeRowsEstimate int64
+	placeRowsEstimated := false
+	getPlaceRowsEstimate := func(string) int64 {
+		if !placeRowsEstimated {
+			placeRowsEstimate = currentSite.GetExplainCount("SELECT id FROM places")
+			placeRowsEstimated = true
+		}
+		return placeRowsEstimate
+	}
+
 	var places []*model.Place
-	var err error
+	var total int64
+	exactOut := exact
 	var ops func(tx *gorm.DB) *gorm.DB
 	ops = func(tx *gorm.DB) *gorm.DB {
-		tx = tx.Order("sort asc")
 		if title != "" {
-			tx = tx.Where("`title` like ?", "%"+title+"%")
+			// 口径同 archive 列表：places 表数据量超过 500 万行时只匹配开头，否则模糊搜索。
+			// 分页 / 非分页 / 筛选模式共用同一个 ops 闭包，title 条件始终一致。
+			// 行数估算走本请求内复用的 getPlaceRowsEstimate（底层仍是 currentSite.GetExplainCount）。
+			like := resolvePlaceTitleLikePattern(title, getPlaceRowsEstimate)
+			tx = tx.Where("`title` like ?", like)
 		}
 		if bizId > 0 {
 			tx = tx.Where("`biz_id` = ?", bizId)
 		}
 		if regionId > 0 {
 			tx = tx.Where("`region_id` = ?", regionId)
+		}
+		// parent_id 只在列表/分页模式下下沉 SQL 过滤；tree/node 模式语义不变（由树构建器处理）。
+		if parentId > 0 && listMode {
+			tx = tx.Where("`parent_id` = ?", parentId)
 		}
 		if hasLevel && level >= 0 {
 			tx = tx.Where("`level` = ?", level)
@@ -171,53 +212,49 @@ func PluginPlaceList(ctx iris.Context) {
 		}
 		return tx
 	}
-	// 搜索/筛选模式下，不构建tree
-	if hasFilter {
-		showType = config.CategoryShowTypeList
-	}
-	places, err = currentSite.GetPlaces(ops, parentId, showType)
-	if err != nil {
-		ctx.JSON(iris.Map{
-			"code": config.StatusFailed,
-			"msg":  err.Error(),
-		})
-		return
+
+	if paged {
+		// 分页模式强制列表模式（忽略 show_type/tree），COUNT/EXPLAIN 估算 + LIMIT/OFFSET。
+		// total 口径同 archive 列表：exact=false 时估算，估算值 < 10 万自动转为精确计数。
+		var err error
+		places, total, exactOut, err = currentSite.ListPlacesPageWithCount(ops, page, pageSize, exact,
+			func() int64 { return getPlaceRowsEstimate("") })
+		if err != nil {
+			ctx.JSON(iris.Map{
+				"code": config.StatusFailed,
+				"msg":  err.Error(),
+			})
+			return
+		}
+	} else {
+		var err error
+		places, err = currentSite.GetPlaces(ops, parentId, showType)
+		if err != nil {
+			ctx.JSON(iris.Map{
+				"code": config.StatusFailed,
+				"msg":  err.Error(),
+			})
+			return
+		}
 	}
 
-	// 列表展示用：补业务线与区域名称/路径（仅响应字段，不落库）。
-	bizNames := make(map[uint]string)
-	for _, biz := range currentSite.GetGeoBusinesses(-1) {
-		if biz != nil {
-			bizNames[biz.Id] = biz.Name
-		}
-	}
+	// 列表展示用：批量补业务线与区域名称/路径、模板继承标签（仅响应字段，不落库）。
+	currentSite.FillPlaceDisplayMeta(places, ctx.Tr("(Default)"), ctx.Tr("(Inherited)"))
 	for i := range places {
 		places[i].Link = currentSite.GetUrl("place", places[i], 0)
-		if places[i].BizId > 0 {
-			places[i].BizName = bizNames[places[i].BizId]
-		}
-		if places[i].RegionId > 0 {
-			if region := currentSite.GetRegionById(places[i].RegionId); region != nil {
-				places[i].RegionName = region.Name
-				path := currentSite.GetRegionPath(region.Id)
-				names := make([]string, 0, len(path))
-				for _, node := range path {
-					names = append(names, node.Name)
-				}
-				places[i].RegionPath = strings.Join(names, " / ")
-			}
-		}
-		// 计算template
-		if places[i].Template == "" {
-			places[i].Template = ctx.Tr("(Default)") + "place/detail.html"
-			// 跟随上级
-			if places[i].ParentId > 0 {
-				placeTemplate := currentSite.GetPlaceTemplate(places[i])
-				if placeTemplate != "" {
-					places[i].Template = ctx.Tr("(Inherited)") + placeTemplate
-				}
-			}
-		}
+	}
+
+	if paged {
+		ctx.JSON(iris.Map{
+			"code":      config.StatusOK,
+			"msg":       "",
+			"data":      places,
+			"total":     total,
+			"exact":     exactOut,
+			"page":      page,
+			"page_size": pageSize,
+		})
+		return
 	}
 
 	ctx.JSON(iris.Map{
@@ -225,6 +262,29 @@ func PluginPlaceList(ctx iris.Context) {
 		"msg":  "",
 		"data": places,
 	})
+}
+
+// placeTitlePrefixThreshold 是分站列表 title 搜索改为前缀匹配的行数阈值（与 archive 列表一致）。
+const placeTitlePrefixThreshold int64 = 5000000
+
+// placeTitleLikePattern 根据 places 表行数估算值决定 title 搜索的 LIKE 模式：
+// 超过 500 万行时只匹配开头（可使用索引/避免全表 LIKE 扫描），否则保持前后模糊匹配。
+// 判定边界与 controller/manageController/archive.go 一致：`> 5000000`。
+func placeTitleLikePattern(title string, estimatedRows int64) string {
+	if estimatedRows > placeTitlePrefixThreshold {
+		return title + "%"
+	}
+	return "%" + title + "%"
+}
+
+// resolvePlaceTitleLikePattern 通过注入的计数函数获取 places 行数估算并生成 LIKE 模式。
+// countFn 独立注入便于单测（不依赖超大表）；生产调用传入 currentSite.GetExplainCount，
+// 估算 SQL 与 archive 列表同款固定为 "SELECT id FROM places"（无外部参数）。
+func resolvePlaceTitleLikePattern(title string, countFn func(sql string) int64) string {
+	if title == "" || countFn == nil {
+		return "%" + title + "%"
+	}
+	return placeTitleLikePattern(title, countFn("SELECT id FROM places"))
 }
 
 // parseOptionalIntParam 解析可缺省的整数查询参数，返回 (值, 是否传了合法整数)。

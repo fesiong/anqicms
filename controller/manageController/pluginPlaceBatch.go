@@ -7,11 +7,11 @@ import (
 	"kandaoni.com/anqicms/request"
 )
 
-// PluginPlaceBatchGenerate 批量建站（区域 × 业务线）。
+// PluginPlaceBatchGenerate 批量建站（区域 × 业务线；未选业务线时每个区域生成一个不绑定业务线的分站）。
 //
 // 参数说明：
 //   - "regions": 区域 id 数组，必填。
-//   - "biz_ids": 业务线 id 数组，必填。
+//   - "biz_ids": 业务线 id 数组，可选；为空时每个区域生成 1 个 biz_id=0、标题为区域名的分站。
 //   - "dry_run": true 时只返回清单，不写库。
 //   - "publish": true 时建站即发布。
 //   - "theme": 模板档位，可选。

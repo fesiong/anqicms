@@ -28,6 +28,7 @@ import {
   buildBatchDeletePayload,
   buildBatchGeneratePayload,
   countFrozenItems,
+  formatBatchBizLabel,
   isAsyncBatchResult,
   isBatchTaskTerminal,
 } from './utils';
@@ -167,12 +168,6 @@ const BatchPlace: React.FC = () => {
     if (!genRegionIds.length) {
       message.warning(
         intl.formatMessage({ id: 'content.place.region.required' }),
-      );
-      return;
-    }
-    if (!genBizIds.length) {
-      message.warning(
-        intl.formatMessage({ id: 'content.place.batch.business.required' }),
       );
       return;
     }
@@ -361,7 +356,7 @@ const BatchPlace: React.FC = () => {
     {
       title: intl.formatMessage({ id: 'content.place.batch.item.business' }),
       dataIndex: 'biz_name',
-      render: (_: any, record: any) => record.biz_name || `#${record.biz_id}`,
+      render: (_: any, record: any) => formatBatchBizLabel(record),
     },
     {
       title: intl.formatMessage({ id: 'content.place.batch.item.token' }),
@@ -393,6 +388,7 @@ const BatchPlace: React.FC = () => {
     {
       title: intl.formatMessage({ id: 'content.place.batch.failed.biz' }),
       dataIndex: 'biz_id',
+      render: (_: any, record: any) => (record.biz_id ? record.biz_id : '-'),
     },
     {
       title: intl.formatMessage({ id: 'content.place.batch.failed.error' }),
@@ -410,7 +406,7 @@ const BatchPlace: React.FC = () => {
     {
       title: intl.formatMessage({ id: 'content.place.batch.item.business' }),
       dataIndex: 'biz_name',
-      render: (_: any, record: any) => record.biz_name || `#${record.biz_id}`,
+      render: (_: any, record: any) => formatBatchBizLabel(record),
     },
     {
       title: intl.formatMessage({ id: 'content.place.batch.item.token' }),
@@ -493,28 +489,35 @@ const BatchPlace: React.FC = () => {
       <Card
         title={intl.formatMessage({ id: 'content.place.batch.step.business' })}
       >
-        {enabledBusinesses.length === 0 ? (
-          <Alert
-            type="info"
-            message={intl.formatMessage({ id: 'content.place.business.empty' })}
-          />
-        ) : (
-          <Space wrap>
-            {enabledBusinesses.map((biz: any) => (
-              <Checkbox
-                key={biz.id}
-                checked={genBizIds.includes(biz.id)}
-                onChange={(e) =>
-                  setGenBizIds((prev) =>
-                    toggleId(prev, biz.id, e.target.checked),
-                  )
-                }
-              >
-                {biz.name} ({biz.pinyin_code})
-              </Checkbox>
-            ))}
-          </Space>
-        )}
+        <Space direction="vertical" style={{ width: '100%' }}>
+          <span className="text-muted">
+            {intl.formatMessage({
+              id: 'content.place.batch.business.optional',
+            })}
+          </span>
+          {enabledBusinesses.length === 0 ? (
+            <Alert
+              type="info"
+              message={intl.formatMessage({ id: 'content.place.business.empty' })}
+            />
+          ) : (
+            <Space wrap>
+              {enabledBusinesses.map((biz: any) => (
+                <Checkbox
+                  key={biz.id}
+                  checked={genBizIds.includes(biz.id)}
+                  onChange={(e) =>
+                    setGenBizIds((prev) =>
+                      toggleId(prev, biz.id, e.target.checked),
+                    )
+                  }
+                >
+                  {biz.name} ({biz.pinyin_code})
+                </Checkbox>
+              ))}
+            </Space>
+          )}
+        </Space>
       </Card>
       <Card
         title={intl.formatMessage({ id: 'content.place.batch.step.preview' })}

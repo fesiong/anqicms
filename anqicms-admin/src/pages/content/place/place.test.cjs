@@ -88,6 +88,25 @@ test('batch payload helpers keep dry_run, trim theme and omit empty domain_mode'
     }),
     { regions: [1], biz_ids: [2], confirm: false },
   );
+
+  // Business lines are optional: an empty list is kept as an empty array so
+  // the backend takes the "one site per region without biz line" branch.
+  assert.deepEqual(
+    utils.buildBatchGeneratePayload({
+      regions: [3],
+      bizIds: [],
+      dryRun: true,
+    }),
+    { regions: [3], biz_ids: [], theme: '', publish: false, dry_run: true },
+  );
+
+  // biz_id=0 renders as "-" in batch preview/delete/failure tables
+  assert.equal(utils.formatBatchBizLabel({ biz_id: 0, biz_name: '' }), '-');
+  assert.equal(utils.formatBatchBizLabel({ biz_id: 0, biz_name: 'ignored' }), '-');
+  assert.equal(utils.formatBatchBizLabel({ biz_id: 0 }), '-');
+  assert.equal(utils.formatBatchBizLabel(null), '-');
+  assert.equal(utils.formatBatchBizLabel({ biz_id: 5, biz_name: 'Cleaning' }), 'Cleaning');
+  assert.equal(utils.formatBatchBizLabel({ biz_id: 5, biz_name: '' }), '#5');
 });
 
 test('async batch result detection separates queued tasks from sync results', () => {
@@ -197,11 +216,15 @@ test('place setting merge preserves fetched fields and full form snapshot', () =
     open: true,
     subsite_llms: false,
     expiry_gone: 7,
+    virtual_long_tail: false,
+    batch_max_sites: 500,
   };
   const formValues = {
     open: false,
     batch_theme: 'theme-a',
     subsite_json_ld: false,
+    virtual_long_tail: true,
+    batch_max_sites: 800,
   };
   const values = {
     open: true,
@@ -213,9 +236,16 @@ test('place setting merge preserves fetched fields and full form snapshot', () =
     open: true,
     subsite_llms: false,
     expiry_gone: 7,
+    virtual_long_tail: true,
+    batch_max_sites: 800,
     batch_theme: 'theme-a',
     subsite_json_ld: false,
   });
+  // 方案 A 字段随全量快照一起保留，且不丢失其它既有字段
+  assert.equal(merged.virtual_long_tail, true);
+  assert.equal(merged.batch_max_sites, 800);
+  assert.equal(merged.subsite_llms, false);
+  assert.equal(merged.expiry_gone, 7);
   assert.deepEqual(setting.fields, [{ field_name: 'phone' }]);
 });
 
@@ -241,6 +271,17 @@ function checkBatchSource(src) {
   expect(preview.length > 0, 'missing handlePreviewGenerate');
   expect(/dryRun:\s*true/.test(preview), 'preview must pass dryRun true');
   expect(/batchGeneratePlaces\(/.test(preview), 'preview must call batchGeneratePlaces');
+  // Business lines are optional: preview must not block on an empty selection.
+  expect(!/genBizIds\.length/.test(preview),
+    'preview must allow an empty business selection');
+  expect(!/business\.required/.test(preview),
+    'preview must not warn that a business line is required');
+  expect(/content\.place\.batch\.business\.optional/.test(src),
+    'business card must show the optional hint');
+  expect((src.match(/formatBatchBizLabel\(record\)/g) || []).length >= 2,
+    'preview/delete tables must render biz_id=0 as "-"');
+  expect(/record\.biz_id \? record\.biz_id : '-'/.test(src),
+    'failure table must render biz_id=0 as "-"');
 
   expect(execute.length > 0, 'missing runExecuteGenerate');
   expect(/dryRun:\s*false/.test(execute), 'execute must pass dryRun false');
@@ -279,6 +320,28 @@ test('batch page previews with DryRun then executes, polls async task and double
   assert.ok(checkBatchSource(src.replace('confirm: true', 'confirm: false')).length > 0);
   assert.ok(checkBatchSource(src.replace('countFrozenItems(items)', '0')).length > 0);
   assert.ok(checkBatchSource(src.replace('frozen > 0', 'false')).length > 0);
+  // 反向对照：业务线变为必选 / biz_id=0 回退成 #0 都必须被抓到
+  assert.ok(
+    checkBatchSource(
+      src.replace(
+        'setPreviewLoading(true);',
+        "if (!genBizIds.length) { return; }\n    setPreviewLoading(true);",
+      ),
+    ).length > 0,
+  );
+  assert.ok(
+    checkBatchSource(
+      src.replace('content.place.batch.business.optional', 'content.place.batch.step.business'),
+    ).length > 0,
+  );
+  assert.ok(
+    checkBatchSource(
+      src.replace(/formatBatchBizLabel\(record\)/g, 'record.biz_name || `#${record.biz_id}`'),
+    ).length > 0,
+  );
+  assert.ok(
+    checkBatchSource(src.replace("record.biz_id ? record.biz_id : '-'", 'record.biz_id')).length > 0,
+  );
 });
 
 function checkSettingSource(src) {
@@ -302,9 +365,19 @@ function checkSettingSource(src) {
     'area_sites_page',
     'expiry_noindex',
     'expiry_gone',
+    'virtual_long_tail',
+    'batch_max_sites',
   ]) {
     expect(new RegExp(`name="${field}"`).test(src), `missing setting field ${field}`);
   }
+  expect(
+    /virtual_long_tail:\s*false/.test(src),
+    'virtual_long_tail must default to false when fetched data misses the key',
+  );
+  expect(
+    /batch_max_sites:\s*500/.test(src),
+    'batch_max_sites must default to 500 when fetched data misses the key',
+  );
   return failures;
 }
 
@@ -320,6 +393,18 @@ test('place setting page submits every field and exposes new switches', () => {
       .length > 0,
   );
   assert.ok(checkSettingSource(src.replace('name="expiry_gone"', 'name="removed"')).length > 0);
+  assert.ok(
+    checkSettingSource(src.replace('name="virtual_long_tail"', 'name="removed"')).length > 0,
+  );
+  assert.ok(
+    checkSettingSource(src.replace('name="batch_max_sites"', 'name="removed"')).length > 0,
+  );
+  assert.ok(
+    checkSettingSource(src.replace('virtual_long_tail: false', 'virtual_long_tail: true')).length > 0,
+  );
+  assert.ok(
+    checkSettingSource(src.replace('batch_max_sites: 500', 'batch_max_sites: 800')).length > 0,
+  );
 });
 
 function checkPlaceIndexSource(src) {
@@ -346,6 +431,34 @@ function checkPlaceIndexSource(src) {
     );
   }
   expect(/frozen_at/.test(src), 'published column must show frozen tag');
+  // Server-side pagination: ProTable params are mapped through the shared
+  // request helper and normalized into the ProTable data-source shape.
+  expect(/getPlaces\(buildPlaceListRequest\(params, requestExact\)\)/.test(src),
+    'request must call getPlaces with the mapped pagination request and exact flag');
+  expect(/normalizePlaceListResponse\(res\)/.test(src),
+    'request must normalize the backend response into ProTable shape');
+  expect(/normalizePlaceListResponse\(res\)\s*;\s*lastParams\.exact = normalized\.exact/.test(src),
+    'request must persist the backend exact flag for the count tip');
+  expect(/emptyPlaceListResult\(\)/.test(src),
+    'request must return an empty success result when the place feature is off');
+  expect(!/return getPlaces\(params\)/.test(src),
+    'request must not forward raw ProTable params and return the raw array');
+  // Estimated vs exact total mirrors archive: estimated totals show a tip that
+  // re-queries with exact=true when clicked.
+  expect(/lastParams\.exact === false/.test(src),
+    'pagination showTotal must show the estimate tip only for non-exact totals');
+  expect(/content\.count\.tips\.tooltip/.test(src),
+    'estimate tip must reuse content.count.tips.tooltip copy');
+  expect(/id="content\.count\.tips"/.test(src),
+    'estimate tip must reuse content.count.tips copy');
+  expect(/onClick=\{getExactCount\}/.test(src),
+    'estimate tip must trigger the exact count reload');
+  expect(/const getExactCount = \(\) => \{[\s\S]*?lastParams\.exact = true/.test(src),
+    'getExactCount must request exact=true');
+  expect(/content\.place\.total/.test(src),
+    'pagination showTotal must render the place total copy');
+  expect(/pageSizeOptions:\s*\['10',\s*'20',\s*'50',\s*'100'\]/.test(src),
+    'pagination options must stay within the backend page-size cap');
   const remove = extractArrowFn(src, 'handleRemove');
   expect(
     /buildDeletePlacePayload\(item,\s*false\)/.test(remove),
@@ -407,6 +520,146 @@ test('place list filters station columns, navigates to sub pages and deletes pla
       src.replace(/content\.place\.delete\.frozen-confirm/g, 'content.place.batch.delete.frozen-confirm'),
     ).length > 0,
   );
+
+  // 反向对照：分页接入被回退/改坏后护栏都必须变红
+  assert.ok(
+    checkPlaceIndexSource(
+      src.replace(
+        'getPlaces(buildPlaceListRequest(params, requestExact))',
+        'getPlaces(params)',
+      ),
+    ).length > 0,
+  );
+  assert.ok(
+    checkPlaceIndexSource(
+      src.replace('normalizePlaceListResponse(res)', 'res'),
+    ).length > 0,
+  );
+  assert.ok(
+    checkPlaceIndexSource(
+      src.replace('return emptyPlaceListResult()', 'return []'),
+    ).length > 0,
+  );
+  assert.ok(
+    checkPlaceIndexSource(
+      src.replace('buildPlaceListRequest(params, requestExact)', 'buildPlaceListRequest(params)'),
+    ).length > 0,
+  );
+  assert.ok(
+    checkPlaceIndexSource(
+      src.replace('lastParams.exact = normalized.exact', ''),
+    ).length > 0,
+  );
+  assert.ok(
+    checkPlaceIndexSource(
+      src.replace('lastParams.exact === false', 'false'),
+    ).length > 0,
+  );
+  assert.ok(
+    checkPlaceIndexSource(
+      src.replace('lastParams.exact = true', 'lastParams.exact = false'),
+    ).length > 0,
+  );
+  assert.ok(
+    checkPlaceIndexSource(
+      src.replace(/onClick=\{getExactCount\}/, ''),
+    ).length > 0,
+  );
+});
+
+test('place list request maps ProTable pagination and normalizes backend response', () => {
+  const requestParams = {
+    current: 3,
+    pageSize: 50,
+    title: 'x',
+    biz_id: 2,
+    region_id: 5,
+    level: 1,
+    status: 1,
+    published: 0,
+    parent_id: 9,
+  };
+  const mapped = utils.buildPlaceListRequest(requestParams);
+  assert.deepEqual(mapped, {
+    page: 3,
+    page_size: 50,
+    show_type: 2,
+    title: 'x',
+    biz_id: 2,
+    region_id: 5,
+    level: 1,
+    status: 1,
+    published: 0,
+    parent_id: 9,
+  });
+  // 不混入无关的 undefined / 空值 / ProTable 内部分页字段
+  assert.equal('current' in mapped, false);
+  assert.equal('pageSize' in mapped, false);
+
+  const dropped = utils.buildPlaceListRequest({
+    current: 2,
+    pageSize: 20,
+    title: '',
+    biz_id: undefined,
+    region_id: null,
+    level: '',
+    status: undefined,
+    published: null,
+    parent_id: undefined,
+  });
+  assert.deepEqual(dropped, { page: 2, page_size: 20, show_type: 2 });
+
+  // 默认分页参数兜底
+  assert.deepEqual(utils.buildPlaceListRequest({}), {
+    page: 1,
+    page_size: 20,
+    show_type: 2,
+  });
+
+  // exact=true is forwarded only when explicitly requested
+  assert.deepEqual(
+    utils.buildPlaceListRequest({ current: 1, pageSize: 20 }, true),
+    { page: 1, page_size: 20, show_type: 2, exact: true },
+  );
+  assert.equal('exact' in utils.buildPlaceListRequest({ current: 1, pageSize: 20 }), false);
+
+  // 响应归一化：data 恒为数组，total 兜底，success 跟后端 code，exact 透传
+  assert.deepEqual(
+    utils.normalizePlaceListResponse({ code: 0, data: [{ id: 1 }], total: 123 }),
+    { data: [{ id: 1 }], total: 123, success: true, exact: false },
+  );
+  assert.deepEqual(
+    utils.normalizePlaceListResponse({ code: 0, data: [{ id: 1 }], total: 123, exact: false }),
+    { data: [{ id: 1 }], total: 123, success: true, exact: false },
+  );
+  assert.deepEqual(
+    utils.normalizePlaceListResponse({ code: 0, data: [{ id: 1 }], total: 123, exact: true }),
+    { data: [{ id: 1 }], total: 123, success: true, exact: true },
+  );
+  assert.deepEqual(
+    utils.normalizePlaceListResponse({ code: 0, data: null, total: 7 }),
+    { data: [], total: 7, success: true, exact: false },
+  );
+  assert.deepEqual(
+    utils.normalizePlaceListResponse({ code: 1, msg: 'boom' }),
+    { data: [], total: 0, success: false, exact: false },
+  );
+  assert.deepEqual(
+    utils.normalizePlaceListResponse(null),
+    { data: [], total: 0, success: false, exact: false },
+  );
+
+  // 未开启分站功能：空的成功结果，避免 ProTable 拿到原始数组
+  assert.deepEqual(utils.emptyPlaceListResult(), {
+    data: [],
+    total: 0,
+    success: true,
+    exact: true,
+  });
+
+  // 入参对象不被改写（避免测试/页面状态污染）
+  assert.equal(requestParams.current, 3);
+  assert.equal(requestParams.pageSize, 50);
 });
 
 function checkPlaceDetailSource(src) {

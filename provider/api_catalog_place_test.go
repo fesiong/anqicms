@@ -27,6 +27,13 @@ func TestPlaceEndpointsExposeURLParams(t *testing.T) {
 			path:   "/system/api/plugin/place/country/cities",
 			params: []string{"country_code", "state_code", "country_name", "state_name"},
 		},
+		{
+			path: "/system/api/plugin/place/list",
+			params: []string{
+				"page", "page_size", "show_type", "parent_id", "title",
+				"biz_id", "region_id", "level", "status", "published",
+			},
+		},
 	}
 	for _, c := range cases {
 		ep, ok := byPath[c.path]
