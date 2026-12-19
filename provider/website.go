@@ -517,6 +517,8 @@ func InitWebsite(mw *model.Website) {
 		// 而日志里只有 recover 栈、没有任何「哪个站点坏了」的记录。
 		slog.Error("站点数据库连接失败，该站点将以未初始化状态运行",
 			"siteId", mw.Id, "name", mw.Name, "reason", w.ErrorMsg)
+		// 记入启动失败列表：全部站点连库失败时不能被判成"服务已就绪"。
+		RecordStartupFailedSite(w.Id, w.Name, w.ErrorMsg)
 	}
 	// 先判断目录是否存在。对于迁移的站点，这个地方可能是会出错的
 	pathOK := true
@@ -548,6 +550,9 @@ func InitWebsite(mw *model.Website) {
 			// 半迁移的站点不能当可用站点：库表可能只改了一半。
 			ready = false
 			w.ErrorMsg = "数据库升级失败：" + migrateErr.Error()
+			// 失败站点要进 /__startup 的 failed_sites：全部失败时服务必须保持未就绪，
+			// 部分失败时也要能明确看出是哪个站、失败原因。
+			RecordStartupFailedSite(w.Id, w.Name, migrateErr.Error())
 		} else {
 			w.InitSetting()
 			w.InitModelData()

@@ -58,6 +58,18 @@ func siteServable(siteID uint) bool {
 	return ok
 }
 
+// countServableWebsites 统计当前注册表里真正可对外服务的站点数。
+// 与 SiteReady 同一口径：已注册 + Initialed + System 已加载 + 已打可服务标记。
+func countServableWebsites() int {
+	n := 0
+	for _, w := range websites.Values() {
+		if w != nil && w.Initialed && w.System != nil && siteServable(w.Id) {
+			n++
+		}
+	}
+	return n
+}
+
 // RequestServable 判断"整体还没就绪时，这个请求能不能放行"。
 //
 // 只给 middleware.StartupGate 用。判定顺序有讲究：

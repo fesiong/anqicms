@@ -100,7 +100,11 @@ func (bootstrap *Bootstrap) Serve() {
 		time.Sleep(1 * time.Second)
 		currentSite := provider.CurrentSite(nil)
 		link := "http://127.0.0.1:" + strconv.Itoa(bootstrap.Port)
-		if currentSite != nil && currentSite.System.BaseUrl != "" {
+		// System 判空不能省：站点迁移/连库失败时，站点仍会以 Initialed=false、System=nil
+		// 的状态留在注册表里（见 provider/website.go 的 InitWebsite）。全部站点失败时
+		// 这里直接 currentSite.System.BaseUrl 就是 nil 解引用，进程会在打印“服务已就绪”
+		// 后立刻 panic 退出（3.8.8 升级故障的第二个缺陷）。
+		if currentSite != nil && currentSite.System != nil && currentSite.System.BaseUrl != "" {
 			if strings.Contains(currentSite.System.BaseUrl, "127.0.0.1") {
 				currentSite.System.BaseUrl = link
 			}

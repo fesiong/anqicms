@@ -52,12 +52,15 @@ const (
 	StartupPhaseIdle StartupPhase = iota
 	// StartupPhaseRunning：站点初始化/库表迁移进行中，闸门关闭。
 	StartupPhaseRunning
-	// StartupPhaseReady：全部站点处理完毕（含失败项），闸门打开。
+	// StartupPhaseReady：全部站点处理完毕且无失败项，闸门打开。
 	StartupPhaseReady
-	// StartupPhaseFailed：初始化 panic。保持未就绪直到重启 ——
-	// 中途 panic 的注册表里可能是"部分站点就绪、部分站点半初始化"，
-	// 放开请求等于把半迁移的表结构暴露给线上流量。
+	// StartupPhaseFailed：初始化 panic，或全部站点都没能初始化成功（没有可用站点）。
+	// 保持未就绪直到重启 —— 注册表里可能是"部分站点就绪、部分站点半初始化"，
+	// 或者一个可用站点都没有；放开请求等于把半迁移的表结构/空注册表暴露给线上流量。
 	StartupPhaseFailed
+	// StartupPhaseDegraded：部分站点初始化失败，但仍有站点已完成初始化并可正常服务。
+	// 闸门按站点放行：成功站点不受影响，失败站点继续 503 并在 /__startup 中列明。
+	StartupPhaseDegraded
 )
 
 func (p StartupPhase) String() string {
@@ -68,23 +71,34 @@ func (p StartupPhase) String() string {
 		return "ready"
 	case StartupPhaseFailed:
 		return "failed"
+	case StartupPhaseDegraded:
+		return "degraded"
 	default:
 		return "idle"
 	}
 }
 
+// StartupFailedSite 描述一个初始化失败的站点，用于 /__startup 与启动页展示。
+type StartupFailedSite struct {
+	Id     uint   `json:"id"`
+	Name   string `json:"name"`
+	Reason string `json:"reason"`
+}
+
 // StartupSnapshot 是启动进度快照，直接作为 /__startup 的响应体。
 type StartupSnapshot struct {
-	Phase     string `json:"phase"`
-	Ready     bool   `json:"ready"`
-	Total     int64  `json:"total"`
-	Migrated  int64  `json:"migrated"`
-	Skipped   int64  `json:"skipped"`
-	Failed    int64  `json:"failed"`
-	Processed int64  `json:"processed"`
-	Current   string `json:"current"`
-	Elapsed   string `json:"elapsed"`
-	Message   string `json:"message"`
+	Phase       string              `json:"phase"`
+	Ready       bool                `json:"ready"`
+	Total       int64               `json:"total"`
+	Migrated    int64               `json:"migrated"`
+	Skipped     int64               `json:"skipped"`
+	Failed      int64               `json:"failed"`
+	Processed   int64               `json:"processed"`
+	Servable    int64               `json:"servable"`
+	Current     string              `json:"current"`
+	Elapsed     string              `json:"elapsed"`
+	Message     string              `json:"message"`
+	FailedSites []StartupFailedSite `json:"failed_sites,omitempty"`
 }
 
 var (
@@ -102,10 +116,18 @@ var (
 	startupHeartbeatMu     sync.Mutex
 	startupHeartbeatCancel chan struct{}
 	startupHeartbeatDone   chan struct{}
+
+	// startupFailedMu 保护 startupFailedSites（siteID → 失败站点）。
+	// 失败站点是诊断信息，/__startup 与启动页都要列出"哪个站、为什么失败"。
+	// 可服务站点数不单独计数：以注册表的真实可服务状态（countServableWebsites）为准，
+	// 避免"计数说 1 个可用、实际注册表里 0 个"的不一致。
+	startupFailedMu    sync.Mutex
+	startupFailedSites map[uint]StartupFailedSite
 )
 
 func init() {
 	startupCurrent.Store("")
+	startupFailedSites = map[uint]StartupFailedSite{}
 }
 
 // StartPhase 返回当前阶段。
@@ -113,8 +135,10 @@ func StartPhase() StartupPhase {
 	return StartupPhase(startupPhaseValue.Load())
 }
 
-// StartupReady 表示可以对外提供业务请求。
+// StartupReady 表示进程整体是否可以对外放行。
 // Idle 也算"可以放行"：没有默认库时站点由安装流程创建，闸门不能挡。
+// Degraded 也算"可以放行"，但闸门必须继续按站点判定（见 middleware.StartupGate）：
+// 成功的站点正常访问，失败的站点仍然返回 503。
 func StartupReady() bool {
 	switch StartPhase() {
 	case StartupPhaseRunning, StartupPhaseFailed:
@@ -122,6 +146,71 @@ func StartupReady() bool {
 	default:
 		return true
 	}
+}
+
+// RecordStartupFailedSite 记录一个初始化失败（连库失败/迁移失败）的站点。
+// 同一站点重复记录时保留最新原因。
+func RecordStartupFailedSite(siteID uint, name, reason string) {
+	if siteID == 0 {
+		return
+	}
+	startupFailedMu.Lock()
+	defer startupFailedMu.Unlock()
+	if startupFailedSites == nil {
+		startupFailedSites = map[uint]StartupFailedSite{}
+	}
+	startupFailedSites[siteID] = StartupFailedSite{Id: siteID, Name: name, Reason: reason}
+}
+
+// resetStartupFailures 复位本轮失败站点记录（BeginSiteMigrationRound 调用）。
+func resetStartupFailures() {
+	startupFailedMu.Lock()
+	startupFailedSites = map[uint]StartupFailedSite{}
+	startupFailedMu.Unlock()
+}
+
+// startupFailedSitesSnapshot 返回按站点 id 升序排列的失败站点（map 迭代顺序随机）。
+func startupFailedSitesSnapshot() []StartupFailedSite {
+	startupFailedMu.Lock()
+	defer startupFailedMu.Unlock()
+	if len(startupFailedSites) == 0 {
+		return nil
+	}
+	ids := make([]int, 0, len(startupFailedSites))
+	for id := range startupFailedSites {
+		ids = append(ids, int(id))
+	}
+	sort.Ints(ids)
+	out := make([]StartupFailedSite, 0, len(ids))
+	for _, id := range ids {
+		out = append(out, startupFailedSites[uint(id)])
+	}
+	return out
+}
+
+func formatStartupFailedSites(sites []StartupFailedSite) string {
+	if len(sites) == 0 {
+		return "无"
+	}
+	parts := make([]string, 0, len(sites))
+	for _, s := range sites {
+		parts = append(parts, fmt.Sprintf("#%d「%s」:%s", s.Id, s.Name, s.Reason))
+	}
+	return strings.Join(parts, "；")
+}
+
+// ResetStartupStateForTest 把进程级启动状态复位到 Idle（阶段、时间、进度、
+// 失败站点、心跳），仅供跨包测试隔离全局状态；生产代码不得调用。
+func ResetStartupStateForTest() {
+	stopStartupHeartbeat()
+	startupPhaseValue.Store(int32(StartupPhaseIdle))
+	startupStartedAt.Store(0)
+	startupFinishedAt.Store(0)
+	startupCurrentMu.Lock()
+	startupCurrents = map[uint]string{}
+	startupCurrentMu.Unlock()
+	startupCurrent.Store("")
+	BeginSiteMigrationRound(0)
 }
 
 // BeginStartup 把阶段从 Idle 推到 Running，并启动心跳日志。幂等。
@@ -170,25 +259,60 @@ func InitWebsitesAsync() {
 	}()
 }
 
-// FinishStartup 落定阶段并停掉心跳。failed 为真时保持未就绪。
+// FinishStartup 落定阶段并停掉心跳。
+//
+// failed 为真表示初始化过程 panic，必须保持未就绪；
+// failed 为假时也不能无条件标记 ready：本轮有站点失败且没有任何站点可服务时，
+// 必须落到 failed（否则就是 3.8.8 故障里的"两站全挂仍报服务已就绪"）；
+// 有失败但仍有站点可服务时落到 degraded，健康站点继续服务、失败站点继续 503。
 func FinishStartup(failed bool) {
-	startupFinishedAt.Store(time.Now().UnixNano())
 	if failed {
-		startupPhaseValue.Store(int32(StartupPhaseFailed))
-	} else {
-		startupPhaseValue.Store(int32(StartupPhaseReady))
+		finishStartupWithPhase(StartupPhaseFailed)
+		return
 	}
+	finishStartupWithPhase(resolveStartupFinishPhase())
+}
+
+func resolveStartupFinishPhase() StartupPhase {
+	return startupFinishPhaseFor(len(startupFailedSitesSnapshot()), countServableWebsites())
+}
+
+// startupFinishPhaseFor 由「失败站点数 + 可服务站点数」决定收尾阶段。
+// 抽成纯函数便于逐一验证三种结局及其反向对照：
+//   - 无失败：ready（即使一个站点都没启用/没有可用库，也维持历史语义）；
+//   - 有失败且没有任何可服务站点：failed（绝不能报 ready —— 3.8.8 故障的误报就绪）；
+//   - 有失败但仍有可服务站点：degraded（其余站点继续服务，失败站点保持 503）。
+func startupFinishPhaseFor(failedSites, servable int) StartupPhase {
+	if failedSites == 0 {
+		return StartupPhaseReady
+	}
+	if servable == 0 {
+		return StartupPhaseFailed
+	}
+	return StartupPhaseDegraded
+}
+
+func finishStartupWithPhase(phase StartupPhase) {
+	startupFinishedAt.Store(time.Now().UnixNano())
+	startupPhaseValue.Store(int32(phase))
 	stopStartupHeartbeat()
 
 	snap := StartupSnapshotNow()
-	if failed {
-		slog.Error("站点初始化未完成，服务保持 503",
-			"processed", snap.Processed, "total", snap.Total, "elapsed", snap.Elapsed)
-		return
+	switch phase {
+	case StartupPhaseFailed:
+		// 绝对不能在这里打印“服务已就绪”：全部站点失败时那会误导运维以为可以放流量。
+		slog.Error("站点初始化未完成，服务保持 503；请查看失败原因，修复后重启（重启会按站点重试迁移）",
+			"total", snap.Total, "failed", snap.Failed, "servable", snap.Servable,
+			"failedSites", formatStartupFailedSites(snap.FailedSites), "elapsed", snap.Elapsed)
+	case StartupPhaseDegraded:
+		// 不重复 MigrateRoundSummary（InitWebsites 收尾已打过一条）。
+		log.Printf("站点部分就绪：%d 个站点可正常访问，%d 个站点初始化失败并保持 503（%s）；请查看日志修复后重启",
+			snap.Servable, len(snap.FailedSites), formatStartupFailedSites(snap.FailedSites))
+	default:
+		// 不在这里重复 MigrateRoundSummary：InitWebsites 收尾已经打过一条
+		// 「站点初始化完成：已迁移 x 个…」，两条一样的日志会让人以为是两轮。
+		log.Printf("服务已就绪：站点初始化总耗时 %s", snap.Elapsed)
 	}
-	// 不在这里重复 MigrateRoundSummary：InitWebsites 收尾已经打过一条
-	// 「站点初始化完成：已迁移 x 个…」，两条一样的日志会让人以为是两轮。
-	log.Printf("服务已就绪：站点初始化总耗时 %s", snap.Elapsed)
 }
 
 // SetStartupCurrent 记录"当前正在处理哪个站点"，供心跳日志与 /__startup 显示。
@@ -252,23 +376,34 @@ func StartupSnapshotNow() StartupSnapshot {
 	if phase != StartupPhaseRunning {
 		current = ""
 	}
+	servable := int64(countServableWebsites())
+	failedSites := startupFailedSitesSnapshot()
 
 	snap := StartupSnapshot{
-		Phase:     phase.String(),
-		Ready:     StartupReady(),
-		Total:     total,
-		Migrated:  migrated,
-		Skipped:   skipped,
-		Failed:    failed,
-		Processed: processed,
-		Current:   current,
-		Elapsed:   elapsed.Round(time.Second).String(),
+		Phase:       phase.String(),
+		Ready:       StartupReady(),
+		Total:       total,
+		Migrated:    migrated,
+		Skipped:     skipped,
+		Failed:      failed,
+		Processed:   processed,
+		Servable:    servable,
+		Current:     current,
+		Elapsed:     elapsed.Round(time.Second).String(),
+		FailedSites: failedSites,
 	}
 	switch phase {
 	case StartupPhaseRunning:
 		snap.Message = fmt.Sprintf("正在逐个升级站点（已处理 %d/%d），已完成升级的站点可正常访问", processed, total)
+	case StartupPhaseDegraded:
+		snap.Message = fmt.Sprintf("站点初始化完成：%d 个站点可正常访问，%d 个站点初始化失败（失败站点保持 503），请查看日志修复后重启",
+			servable, len(failedSites))
 	case StartupPhaseFailed:
-		snap.Message = "站点初始化失败，服务未就绪；请查看进程输出 / cache/error.log 后重启"
+		if servable == 0 && len(failedSites) > 0 {
+			snap.Message = fmt.Sprintf("站点初始化失败：%d 个站点均未能完成初始化，没有可用站点，服务未就绪；请查看日志修复后重启", len(failedSites))
+		} else {
+			snap.Message = "站点初始化失败，服务未就绪；请查看进程输出 / cache/error.log 后重启"
+		}
 	case StartupPhaseReady:
 		snap.Message = "服务已就绪"
 	default:

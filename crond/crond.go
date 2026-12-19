@@ -281,6 +281,10 @@ func CheckLLMsUpdateFrequency() {
 func CheckAuthValid() {
 	time.Sleep(time.Duration(rand.Intn(600)+1) * time.Second)
 	defaultSite := provider.CurrentSite(nil)
+	// 站点 1 迁移/连库失败时 System 为 nil（或注册表里没有站点 1），不能直接拿它发请求。
+	if defaultSite == nil || !defaultSite.Initialed || defaultSite.System == nil {
+		return
+	}
 	defaultSite.AnqiCheckLogin(false)
 }
 

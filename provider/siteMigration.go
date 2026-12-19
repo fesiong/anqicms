@@ -120,11 +120,14 @@ func migrateSlot() func() {
 }
 
 // BeginSiteMigrationRound 复位本轮进度。total 只用于日志里的分母。
+// 同步复位失败站点记录与可服务计数，避免上一轮（或测试）的失败项串到下一轮，
+// 把一次全成功的启动误判成 degraded / failed。
 func BeginSiteMigrationRound(total int) {
 	atomic.StoreInt64(&migrateRoundTotal, int64(total))
 	atomic.StoreInt64(&migrateRoundDone, 0)
 	atomic.StoreInt64(&migrateRoundSkipped, 0)
 	atomic.StoreInt64(&migrateRoundFailed, 0)
+	resetStartupFailures()
 }
 
 // SiteMigrationPending 判断该站点库要不要迁移。

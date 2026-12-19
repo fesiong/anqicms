@@ -28,9 +28,10 @@ import (
 //
 // 放行规则：
 //   - 未开始初始化（Idle）：全新安装/测试，不挡；
-//   - 已就绪（Ready）：全部站点处理完，不挡；
+//   - 全部就绪（Ready）：全部站点处理完且无失败，不挡；
 //   - 正在初始化（Running）：**只有该请求归属的站点已迁移完才放行**；
-//   - 初始化 panic（Failed）：一律挡住。panic 意味着注册表状态未知，
+//   - 部分失败（Degraded）：已完成的站点正常服务，失败站点仍按站点判定返回 503；
+//   - 初始化失败/全部站点失败（Failed）：一律挡住。注册表状态不可信或没有可用站点，
 //     宁可全站 503 等重启，也不要让请求读到半迁移的表（重启会按站点重试）。
 //
 // 状态端点 /__startup 由 StartupStatus 接管，永远不往下走。
@@ -39,11 +40,13 @@ func StartupGate(ctx iris.Context) {
 		StartupStatus(ctx)
 		return
 	}
-	if provider.StartupReady() {
+	switch provider.StartPhase() {
+	case provider.StartupPhaseIdle, provider.StartupPhaseReady:
 		ctx.Next()
 		return
 	}
-	// 整体还没就绪：按站点放行（判定与边界见 provider/siteAccess.go）。
+	// 整体还没全部就绪（Running/Degraded/Failed）：按站点放行（判定与边界见 provider/siteAccess.go）。
+	// Degraded 不能走上面的直通：失败站点仍在注册表里且 System 可能为 nil，直通会把请求放给它们。
 	if provider.RequestServable(ctx) {
 		ctx.Next()
 		return
@@ -97,11 +100,19 @@ func wantsJSON(ctx iris.Context) bool {
 // 才可用，而这个页面恰恰是"站点还没初始化"时唯一的出口。
 func startupPage(snap provider.StartupSnapshot) string {
 	brand := html.EscapeString(config.Brand().Name)
+	pageTitle := "该站点正在升级"
 	title := "该站点正在升级"
 	summary := snap.Message
-	if snap.Phase == provider.StartupPhaseFailed.String() {
+	hint := "本页每 5 秒自动刷新。已完成升级的站点不受影响，升级期间请勿重启服务。"
+	switch snap.Phase {
+	case provider.StartupPhaseFailed.String():
 		title = "站点初始化失败"
+		hint = "请查看服务端日志（进程输出或 cache/error.log），修复后重启服务；已完成的站点不会重复迁移。"
+	case provider.StartupPhaseDegraded.String():
+		title = "部分站点初始化失败"
+		hint = "其余站点不受影响，可正常访问；失败的站点保持 503，请查看服务端日志，修复后重启服务。"
 	}
+	pageTitle = title
 
 	progress := ""
 	if snap.Total > 0 {
@@ -117,9 +128,20 @@ func startupPage(snap provider.StartupSnapshot) string {
 		current = `<p class="meta">当前：` + html.EscapeString(snap.Current) + `</p>`
 	}
 
-	hint := "本页每 5 秒自动刷新。已完成升级的站点不受影响，升级期间请勿重启服务。"
-	if snap.Phase == provider.StartupPhaseFailed.String() {
-		hint = "请查看服务端日志（进程输出或 cache/error.log），修复后重启服务；已完成的站点不会重复迁移。"
+	failedList := ""
+	if len(snap.FailedSites) > 0 && snap.Phase != provider.StartupPhaseRunning.String() {
+		var b strings.Builder
+		b.WriteString(`<div class="failed"><p class="meta">初始化失败的站点</p><ul>`)
+		for _, s := range snap.FailedSites {
+			name := s.Name
+			if name == "" {
+				name = "（未命名站点）"
+			}
+			b.WriteString(`<li>#` + strconv.FormatUint(uint64(s.Id), 10) + `「` + html.EscapeString(name) + `」：` +
+				html.EscapeString(s.Reason) + `</li>`)
+		}
+		b.WriteString(`</ul></div>`)
+		failedList = b.String()
 	}
 
 	return `<!doctype html>
@@ -128,7 +150,7 @@ func startupPage(snap provider.StartupSnapshot) string {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="refresh" content="5">
-<title>` + html.EscapeString(title) + ` · ` + brand + `</title>
+<title>` + html.EscapeString(pageTitle) + ` · ` + brand + `</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;
@@ -141,6 +163,8 @@ p{margin:0 0 12px}
 .bar{height:6px;border-radius:3px;background:#eef0f3;overflow:hidden;margin:18px 0 10px}
 .bar>i{display:block;height:100%;border-radius:3px;background:#1890ff;transition:width .4s ease}
 .meta{color:#86909c;font-size:13px;margin:0 0 6px}
+.failed{margin:14px 0 0;padding:10px 12px;border-radius:8px;background:#fff7f0;border:1px solid #ffe4c4}
+.failed ul{margin:6px 0 0;padding-left:18px;font-size:13px;color:#8a5a1a}
 .hint{margin-top:18px;padding-top:14px;border-top:1px solid #f0f1f3;color:#86909c;font-size:13px}
 </style>
 </head>
@@ -148,7 +172,7 @@ p{margin:0 0 12px}
 <div class="card">
 <h1>` + html.EscapeString(title) + `</h1>
 <p class="summary">` + html.EscapeString(summary) + `</p>
-` + progress + current + `
+` + progress + current + failedList + `
 <p class="hint">` + hint + `</p>
 </div>
 </body>
