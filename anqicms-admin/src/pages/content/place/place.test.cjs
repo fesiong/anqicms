@@ -225,14 +225,16 @@ test('place setting merge preserves fetched fields and full form snapshot', () =
     subsite_json_ld: false,
     virtual_long_tail: true,
     batch_max_sites: 800,
+    // antd form store 里残留的旧 fields 快照，不能覆盖表格最新状态
+    fields: [{ field_name: 'stale-from-form' }],
   };
   const values = {
     open: true,
-    fields: [],
+    fields: [{ field_name: 'stale-from-submit' }],
   };
   const merged = utils.mergePlaceSettingPayload(setting, formValues, values);
   assert.deepEqual(merged, {
-    fields: [],
+    fields: [{ field_name: 'phone' }],
     open: true,
     subsite_llms: false,
     expiry_gone: 7,
@@ -357,6 +359,11 @@ function checkSettingSource(src) {
     /mergePlaceSettingPayload\(setting,\s*formValues,\s*values\)/.test(src),
     'setting submit must merge fetched setting with form values',
   );
+  expect(
+    /const \{ fields: _fields, \.\.\.formFields \} = setting;/.test(src) &&
+      /setFieldsValue\(formFields\)/.test(src),
+    'setting form store must exclude custom fields to avoid stale snapshot',
+  );
   expect(/savePlaceSetting\(postData\)/.test(src), 'setting submit must post merged payload');
   for (const field of [
     'batch_theme',
@@ -404,6 +411,11 @@ test('place setting page submits every field and exposes new switches', () => {
   );
   assert.ok(
     checkSettingSource(src.replace('batch_max_sites: 500', 'batch_max_sites: 800')).length > 0,
+  );
+  assert.ok(
+    checkSettingSource(src.replace('setFieldsValue(formFields)', 'setFieldsValue(setting)'))
+      .length > 0,
+    'reverse control: writing fields into form store must be caught',
   );
 });
 

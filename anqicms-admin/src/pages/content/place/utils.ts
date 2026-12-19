@@ -131,11 +131,18 @@ export function mergePlaceSettingPayload(
   formValues: Record<string, any> | undefined | null,
   values?: Record<string, any> | undefined | null,
 ) {
-  return {
+  const merged = {
     ...(setting || {}),
     ...(formValues || {}),
     ...(values || {}),
   };
+  // 自定义字段表格不在 antd Form 内：getFieldsValue(true) 会带回
+  // setFieldsValue(setting) 时写入的旧 fields 快照，覆盖掉弹窗内新增/删除/编辑后的结果。
+  // 自定义字段始终以 setting.fields 这份最新状态为准。
+  if (setting && Object.prototype.hasOwnProperty.call(setting, 'fields')) {
+    merged.fields = Array.isArray(setting.fields) ? setting.fields : [];
+  }
+  return merged;
 }
 
 // Filter fields that the place list ProTable forwards to the backend list

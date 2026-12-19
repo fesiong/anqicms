@@ -43,7 +43,10 @@ const PlaceSetting: React.FC<PlaceSettingProps> = (props) => {
       ...(res.data || {}),
     };
 
-    formRef.current?.setFieldsValue(setting);
+    // fields 由自定义字段表格维护，不能写入表单 store：否则全量读取表单值时
+    // 会带回旧快照，保存时把新增/删除后的字段覆盖掉。
+    const { fields: _fields, ...formFields } = setting;
+    formRef.current?.setFieldsValue(formFields);
     setSetting(setting);
     setFetched(true);
   };
