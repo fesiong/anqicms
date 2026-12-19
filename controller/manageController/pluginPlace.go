@@ -126,6 +126,7 @@ func PluginSavePlaceSetting(ctx iris.Context) {
 // 未传 page/page_size 时保持旧行为（tree/node/list 按 show_type 与筛选条件返回，不截断）。
 //
 // 参数说明：
+//   - 查询参数 "id": 精确查询指定分站 ID（供表单回显已选分站）；0/未传不限。
 //   - 查询参数 "parent_id": 父级城市站 ID；列表/分页模式下 > 0 按 `parent_id = ?` 过滤，0/未传不限。
 //   - 查询参数 "show_type": 0=tree，1=Node节点，2=列表（分页模式强制为列表）
 //   - 查询参数 "title": 按城市站名称搜索；places 表超过 500 万行时只匹配开头，否则前后模糊匹配（口径同 archive 列表）。
@@ -140,6 +141,7 @@ func PluginSavePlaceSetting(ctx iris.Context) {
 func PluginPlaceList(ctx iris.Context) {
 	currentSite := provider.CurrentSubSite(ctx)
 	showType := ctx.URLParamIntDefault("show_type", 0)
+	id := uint(ctx.URLParamIntDefault("id", 0))
 	parentId := uint(ctx.URLParamIntDefault("parent_id", 0))
 	title := ctx.URLParam("title")
 	bizId := uint(ctx.URLParamIntDefault("biz_id", 0))
@@ -156,7 +158,7 @@ func PluginPlaceList(ctx iris.Context) {
 	page := ctx.URLParamIntDefault("page", 1)
 	pageSize := ctx.URLParamIntDefault("page_size", 20)
 
-	hasFilter := title != "" || bizId > 0 || regionId > 0 || hasLevel || hasStatus || hasPublished
+	hasFilter := id > 0 || title != "" || bizId > 0 || regionId > 0 || hasLevel || hasStatus || hasPublished
 	// 非分页且有筛选时退化为列表模式（旧行为）；分页模式强制列表模式。
 	if !paged && hasFilter {
 		showType = config.CategoryShowTypeList
@@ -180,6 +182,9 @@ func PluginPlaceList(ctx iris.Context) {
 	exactOut := exact
 	var ops func(tx *gorm.DB) *gorm.DB
 	ops = func(tx *gorm.DB) *gorm.DB {
+		if id > 0 {
+			tx = tx.Where("`id` = ?", id)
+		}
 		if title != "" {
 			// 口径同 archive 列表：places 表数据量超过 500 万行时只匹配开头，否则模糊搜索。
 			// 分页 / 非分页 / 筛选模式共用同一个 ops 闭包，title 条件始终一致。

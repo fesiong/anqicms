@@ -1,5 +1,5 @@
 import NewContainer from '@/components/NewContainer';
-import { getPlaces } from '@/services/place';
+import { useRemotePlaceSearch } from '@/utils/useRemotePlaceSearch';
 import {
   getGeoCrawlDaily,
   getGeoCrawlDetail,
@@ -9,7 +9,7 @@ import { ProColumns, ProTable } from '@ant-design/pro-components';
 import { useIntl } from '@umijs/max';
 import { Drawer, Select, Space, Table, Tabs, Tag } from 'antd';
 import dayjs from 'dayjs';
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 
 type CrawlRow = {
   statistic_date: string;
@@ -27,12 +27,6 @@ type CrawlRow = {
     bytes: number;
     codes: Record<string, number>;
   }>;
-};
-
-type PlaceOption = {
-  id: number;
-  title: string;
-  link?: string;
 };
 
 type ReferrerRow = {
@@ -62,18 +56,19 @@ const StatisticAI: React.FC = () => {
   const [detail, setDetail] = useState<CrawlRow | null>(null);
   const [detailDate, setDetailDate] = useState(dayjs().format('YYYYMMDD'));
   const [referrerDate, setReferrerDate] = useState(dayjs().format('YYYYMMDD'));
-  const [places, setPlaces] = useState<PlaceOption[]>([]);
   const [placeFilter, setPlaceFilter] = useState<string>('');
+  const {
+    places,
+    loading: placeLoading,
+    rememberSelected,
+    search: handlePlaceSearch,
+  } = useRemotePlaceSearch();
 
-  useEffect(() => {
-    getPlaces({ show_type: 2 })
-      .then((res) => {
-        if (Array.isArray(res.data)) {
-          setPlaces(res.data as PlaceOption[]);
-        }
-      })
-      .catch(() => undefined);
-  }, []);
+  const handlePlaceChange = (value: string) => {
+    setPlaceFilter(value);
+    const selected = places.find((place: any) => String(place.id) === String(value));
+    rememberSelected(selected || null);
+  };
 
   const kindLabel = (kind: string) =>
     intl.formatMessage({
@@ -237,6 +232,10 @@ const StatisticAI: React.FC = () => {
                     key="place"
                     style={{ width: 220 }}
                     value={placeFilter}
+                    showSearch
+                    filterOption={false}
+                    loading={placeLoading}
+                    onSearch={handlePlaceSearch}
                     options={[
                       {
                         label: intl.formatMessage({
@@ -250,12 +249,12 @@ const StatisticAI: React.FC = () => {
                         }),
                         value: '0',
                       },
-                      ...places.map((place) => ({
+                      ...places.map((place: any) => ({
                         label: place.title,
                         value: String(place.id),
                       })),
                     ]}
-                    onChange={(value) => setPlaceFilter(value)}
+                    onChange={handlePlaceChange}
                   />,
                 ]}
                 request={async (params) => {

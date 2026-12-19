@@ -190,15 +190,77 @@ func (w *Website) FillPlaceDisplayMeta(places []*model.Place, defaultLabel, inhe
 	}
 	regionPathCache := make(map[uint]string)
 
-	// 模板继承：基于分站缓存集建 id→分站索引（缓存与库同源，避免逐行线性扫描）。
-	cacheById := make(map[uint]*model.Place)
-	for _, p := range w.GetCachePlaces() {
+	// 模板继承与父级路径需要祖先分站。不再加载全部分站缓存（大数据量时
+	// GetCachePlaces 会把整个 places 表拉进内存），只收集本页分站的祖先链，
+	// 缺失的祖先按层批量查库补齐，最多 8 层，与既有继承/路径深度上限一致。
+	placeById := make(map[uint]*model.Place, len(places))
+	missing := make(map[uint]bool)
+	for _, p := range places {
 		if p != nil {
-			cacheById[p.Id] = p
+			placeById[p.Id] = p
 		}
+	}
+	if w.DB != nil {
+		for _, p := range places {
+			if p == nil || len(p.Parents) > 0 {
+				continue
+			}
+			id := p.ParentId
+			seen := make(map[uint]bool)
+			for depth := 0; depth < 8 && id > 0; depth++ {
+				if seen[id] {
+					break
+				}
+				seen[id] = true
+				if _, ok := placeById[id]; !ok {
+					missing[id] = true
+				}
+				parent := placeById[id]
+				if parent == nil {
+					break
+				}
+				id = parent.ParentId
+			}
+		}
+	}
+	requested := make(map[uint]bool)
+	for round := 0; round < 8 && len(missing) > 0; round++ {
+		ids := make([]uint, 0, len(missing))
+		for id := range missing {
+			if !requested[id] {
+				requested[id] = true
+				ids = append(ids, id)
+			}
+		}
+		if len(ids) == 0 {
+			break
+		}
+		var ancestors []*model.Place
+		if err := w.DB.Model(&model.Place{}).
+			Select("id", "title", "parent_id", "template", "is_inherit").
+			Where("`id` IN (?)", ids).
+			Find(&ancestors).Error; err != nil {
+			break
+		}
+		next := make(map[uint]bool)
+		for _, ancestor := range ancestors {
+			if ancestor == nil {
+				continue
+			}
+			placeById[ancestor.Id] = ancestor
+			if ancestor.ParentId > 0 {
+				if _, ok := placeById[ancestor.ParentId]; !ok {
+					next[ancestor.ParentId] = true
+				}
+			}
+		}
+		missing = next
 	}
 
 	for _, p := range places {
+		if p == nil {
+			continue
+		}
 		if p.BizId > 0 {
 			p.BizName = bizNames[p.BizId]
 		}
@@ -208,8 +270,29 @@ func (w *Website) FillPlaceDisplayMeta(places []*model.Place, defaultLabel, inhe
 				p.RegionPath = regionPathFromIndex(byId, p.RegionId, regionPathCache)
 			}
 		}
+		if len(p.Parents) == 0 && p.ParentId > 0 {
+			var chain []model.ParentCategory
+			id := p.ParentId
+			seen := make(map[uint]bool)
+			for depth := 0; depth < 8 && id > 0; depth++ {
+				if seen[id] {
+					break
+				}
+				seen[id] = true
+				parent := placeById[id]
+				if parent == nil {
+					break
+				}
+				chain = append(chain, model.ParentCategory{Id: parent.Id, Title: parent.Title})
+				id = parent.ParentId
+			}
+			for i, j := 0, len(chain)-1; i < j; i, j = i+1, j-1 {
+				chain[i], chain[j] = chain[j], chain[i]
+			}
+			p.Parents = chain
+		}
 		if p.Template == "" {
-			if tpl := w.resolveInheritedTemplate(p, cacheById); tpl != "" {
+			if tpl := w.resolveInheritedTemplate(p, placeById); tpl != "" {
 				p.Template = inheritedLabel + tpl
 			} else {
 				p.Template = defaultLabel + "place/detail.html"

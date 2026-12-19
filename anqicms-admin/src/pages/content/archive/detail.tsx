@@ -30,6 +30,11 @@ import {
 } from '@/services';
 import { getPlaces, getPlaceSetting } from '@/services/place';
 import { getTags } from '@/services/tag';
+import {
+  buildPlaceLookupParams,
+  buildPlaceSearchParams,
+  mergeSelectedPlace,
+} from '@/utils/placeSearch';
 import { getStore, removeStore, setStore } from '@/utils/store';
 import {
   CloseOutlined,
@@ -131,6 +136,8 @@ class ArchiveForm extends React.Component<intlProps> {
     categories: [],
     placeSetting: {},
     places: [],
+    placeSelected: null,
+    placeLoading: false,
 
     geoAiVisible: false,
     geoAiLoading: false,
@@ -147,6 +154,8 @@ class ArchiveForm extends React.Component<intlProps> {
   loading = false;
   submitted = false;
   defaultContent = '';
+  placeSearchTimer: any = null;
+  placeRequestSeq = 0;
 
   formRef = React.createRef<ProFormInstance>();
 
@@ -206,6 +215,7 @@ class ArchiveForm extends React.Component<intlProps> {
               this.setState({
                 archive,
               });
+              this.loadSelectedPlace(archive.place_id || 0);
             } else {
               this.setState({
                 archive: {
@@ -252,12 +262,23 @@ class ArchiveForm extends React.Component<intlProps> {
         });
       }
     });
-    // placeSetting
-    getPlaceSetting().then((res) => {
-      this.setState({
-        placeSetting: res.data || {},
+    // placeSetting：分站可能很多，城市选择只拉第一页，后续输入关键词远程搜索。
+    getPlaceSetting()
+      .then((res) => {
+        this.setState(
+          {
+            placeSetting: res.data || {},
+          },
+          () => {
+            if (this.state.placeSetting.open) {
+              this.loadPlaces('');
+            }
+          },
+        );
+      })
+      .catch(() => {
+        this.setState({ placeSetting: {} });
       });
-    });
   };
 
   componentDidMount = async () => {
@@ -304,6 +325,10 @@ class ArchiveForm extends React.Component<intlProps> {
   };
 
   componentWillUnmount() {
+    if (this.placeSearchTimer) {
+      clearTimeout(this.placeSearchTimer);
+      this.placeSearchTimer = null;
+    }
     let archive = this.state.archive;
     if (!archive.id && !this.submitted) {
       console.log('save-store');
@@ -416,6 +441,7 @@ class ArchiveForm extends React.Component<intlProps> {
       extraTimelines: extraTimelines,
       relations: archive.relations || [],
     });
+    this.loadSelectedPlace(archive.place_id || 0);
   };
 
   handleRemove = async (id: number) => {
@@ -1645,6 +1671,66 @@ class ArchiveForm extends React.Component<intlProps> {
     });
   };
 
+  // 城市选择远程搜索：分站数量多时不能一次性拉全量，按页 + 关键词查询。
+  loadPlaces = async (keyword = '') => {
+    const seq = ++this.placeRequestSeq;
+    this.setState({ placeLoading: true });
+    try {
+      const res = await getPlaces(buildPlaceSearchParams(keyword));
+      if (seq !== this.placeRequestSeq) {
+        return;
+      }
+      const list = mergeSelectedPlace(res.data || [], this.state.placeSelected);
+      this.setState({ places: list, placeLoading: false });
+    } catch (e) {
+      if (seq === this.placeRequestSeq) {
+        this.setState({ placeLoading: false });
+      }
+    }
+  };
+
+  loadSelectedPlace = async (placeId: number) => {
+    if (!placeId || placeId <= 0) {
+      this.setState({ placeSelected: null });
+      return;
+    }
+    try {
+      const res = await getPlaces(buildPlaceLookupParams(placeId));
+      const place = Array.isArray(res.data) ? res.data[0] : null;
+      if (!place) {
+        return;
+      }
+      this.setState({
+        placeSelected: place,
+        places: mergeSelectedPlace(this.state.places || [], place),
+      });
+    } catch (e) {
+      // 回显失败不影响表单提交，下拉里仍可重新搜索选择。
+    }
+  };
+
+  handlePlaceSearch = (value: string) => {
+    if (this.placeSearchTimer) {
+      clearTimeout(this.placeSearchTimer);
+    }
+    this.placeSearchTimer = setTimeout(() => {
+      this.placeSearchTimer = null;
+      this.loadPlaces(value);
+    }, 300);
+  };
+
+  handlePlaceChange = (value: any) => {
+    const id = Number(value || 0);
+    if (!id) {
+      this.setState({ placeSelected: null });
+      return;
+    }
+    const found = (this.state.places || []).find((item: any) => item.id === id);
+    if (found) {
+      this.setState({ placeSelected: found });
+    }
+  };
+
   render() {
     const {
       archive,
@@ -1669,6 +1755,8 @@ class ArchiveForm extends React.Component<intlProps> {
       searchUsers,
       categories,
       placeSetting,
+      places,
+      placeLoading,
       geoAiVisible,
       geoAiLoading,
       geoAiResult,
@@ -3415,45 +3503,42 @@ class ArchiveForm extends React.Component<intlProps> {
                       <ProFormSelect
                         showSearch
                         name="place_id"
-                        request={async () => {
-                          const res = await getPlaces();
-                          return [
-                            {
-                              title: this.props.intl.formatMessage({
-                                id: 'content.parent_id.empty',
-                              }),
-                              value: 0,
-                              status: 1,
-                            },
-                          ]
-                            .concat(res.data || [])
-                            .map((cat: any) => ({
-                              title: cat.title,
-                              label: (
-                                <div title={cat.title}>
-                                  {cat.parents?.length > 0 ? (
-                                    <span className="text-muted">
-                                      {cat.parents
-                                        ?.map((parent: any) => parent.title)
-                                        .join(' > ')}
-                                      {' > '}
-                                    </span>
-                                  ) : (
-                                    ''
-                                  )}
-                                  {cat.title}
-                                </div>
-                              ),
-                              value: cat.id,
-                              disabled: cat.status !== 1,
-                            }));
-                        }}
+                        options={[
+                          {
+                            title: this.props.intl.formatMessage({
+                              id: 'content.parent_id.empty',
+                            }),
+                            value: 0,
+                            status: 1,
+                          },
+                        ]
+                          .concat(places || [])
+                          .map((cat: any) => ({
+                            title: cat.title,
+                            label: (
+                              <div title={cat.title}>
+                                {cat.parents?.length > 0 ? (
+                                  <span className="text-muted">
+                                    {cat.parents
+                                      ?.map((parent: any) => parent.title)
+                                      .join(' > ')}
+                                    {' > '}
+                                  </span>
+                                ) : (
+                                  ''
+                                )}
+                                {cat.title}
+                              </div>
+                            ),
+                            value: cat.id,
+                            disabled: cat.status !== 1,
+                          }))}
                         fieldProps={{
                           showSearch: true,
-                          filterOption: (input: string, option: any) =>
-                            (option?.title ?? option?.label)
-                              .toLowerCase()
-                              .includes(input.toLowerCase()),
+                          filterOption: false,
+                          loading: placeLoading,
+                          onSearch: this.handlePlaceSearch,
+                          onChange: this.handlePlaceChange,
                         }}
                       />
                     </Card>

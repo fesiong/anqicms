@@ -10,6 +10,9 @@ import (
 func checkPlaceListFilters(body string) []string {
 	var errs []string
 	for _, marker := range []string{
+		"ctx.URLParamIntDefault(\"id\"",
+		"tx = tx.Where(\"`id` = ?\", id)",
+		"id > 0 || title != \"\"",
 		"ctx.URLParamIntDefault(\"biz_id\"",
 		"ctx.URLParamIntDefault(\"region_id\"",
 		"tx = tx.Where(\"`biz_id` = ?\", bizId)",
@@ -44,6 +47,7 @@ func TestPlaceListSupportsStationFilters(t *testing.T) {
 		name     string
 		old, new string
 	}{
+		{"去掉按ID查询", `tx = tx.Where("` + "`id`" + ` = ?", id)`, ""},
 		{"去掉业务线筛选", `tx = tx.Where("` + "`biz_id`" + ` = ?", bizId)`, ""},
 		{"去掉区域筛选", `tx = tx.Where("` + "`region_id`" + ` = ?", regionId)`, ""},
 		{"去掉层级筛选", `tx = tx.Where("` + "`level`" + ` = ?", level)`, ""},

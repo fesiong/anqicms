@@ -104,7 +104,10 @@ test('dynamic labels are looked up by key, not hardcoded', () => {
 
 // B14：爬虫 tab 支持按分站筛选，下钻抽屉展示分站标题与 link。
 test('AI crawl tab supports subsite filtering and drill-down', () => {
-  assert.ok(page.includes("getPlaces({ show_type: 2 })"), '未拉取分站列表');
+  assert.ok(page.includes('useRemotePlaceSearch'), '未接入分站远程搜索');
+  assert.ok(page.includes('filterOption={false}'), '未关闭本地过滤');
+  assert.ok(page.includes('onSearch={handlePlaceSearch}'), '未接入远程关键词搜索');
+  assert.ok(!page.includes("getPlaces({ show_type: 2 })"), '不应一次性拉取全部分站');
   assert.ok(page.includes('place_id'), '未把 place_id 传给后端');
   assert.ok(page.includes('statistic.ai.place.all'), '缺少全部分站筛选项');
   assert.ok(page.includes('row.place_title'), '抽屉未展示分站标题');

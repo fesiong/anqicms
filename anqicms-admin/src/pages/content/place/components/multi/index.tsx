@@ -1,13 +1,14 @@
-import { getPlaces, savePlace } from '@/services/place';
+import { savePlace } from '@/services/place';
 import {
   ModalForm,
   ProFormInstance,
   ProFormSelect,
   ProFormTextArea,
 } from '@ant-design/pro-components';
+import { useRemotePlaceSearch } from '@/utils/useRemotePlaceSearch';
 import { useIntl } from '@umijs/max';
 import { message } from 'antd';
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 
 export type MultiPlaceAddProps = {
   onCancel: (flag?: boolean) => void;
@@ -18,14 +19,8 @@ export type MultiPlaceAddProps = {
 
 const MultiPlaceAdd: React.FC<MultiPlaceAddProps> = (props) => {
   const formRef = React.createRef<ProFormInstance>();
-  const [places, setPlaces] = useState<any[]>([]);
   const intl = useIntl();
-
-  useEffect(() => {
-    getPlaces().then((res) => {
-      setPlaces(res.data || []);
-    });
-  }, []);
+  const { places, loading: placeLoading, search: handlePlaceSearch } = useRemotePlaceSearch();
 
   const onSubmit = async (values: any) => {
     let placeData = {
@@ -110,10 +105,9 @@ const MultiPlaceAdd: React.FC<MultiPlaceAddProps> = (props) => {
           }))}
         fieldProps={{
           showSearch: true,
-          filterOption: (input: string, option: any) =>
-            (option?.title ?? option?.label)
-              .toLowerCase()
-              .includes(input.toLowerCase()),
+          filterOption: false,
+          loading: placeLoading,
+          onSearch: handlePlaceSearch,
         }}
       />
       <ProFormTextArea
