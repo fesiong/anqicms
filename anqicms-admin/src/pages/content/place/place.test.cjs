@@ -23,6 +23,9 @@ function compileTs(file) {
 }
 
 const utils = compileTs(path.join(pageDir, 'utils.ts'));
+const regionTree = compileTs(
+  path.join(pageDir, 'components/regionPicker/treeUtils.ts'),
+);
 const pageFiles = [
   'batch.tsx',
   'business.tsx',
@@ -475,6 +478,71 @@ function stripComments(src) {
 function cjkHits(src) {
   return stripComments(src).match(/[\u4e00-\u9fff]+/g) || [];
 }
+
+test('region picker cascades parent/child selection and supports select-all/invert', () => {
+  const regions = [
+    { id: 1, parent_id: 0, name: 'Province A' },
+    { id: 2, parent_id: 1, name: 'City A1' },
+    { id: 3, parent_id: 2, name: 'District A1a' },
+    { id: 4, parent_id: 2, name: 'District A1b' },
+    { id: 5, parent_id: 1, name: 'City A2' },
+    { id: 6, parent_id: 5, name: 'District A2a' },
+  ];
+  const idx = regionTree.buildRegionIndex(regions);
+  const sortIds = (list) => [...list].sort((a, b) => a - b);
+
+  // 勾选上级：全部后代一起选中，父级保留在选中集合里。
+  assert.deepEqual(
+    sortIds(regionTree.cascadeToggleRegion(idx, [], 1, true)),
+    [1, 2, 3, 4, 5, 6],
+  );
+  // 只勾选两个子级未齐时，市/省只是半选态，不进入 selected。
+  assert.deepEqual(sortIds(regionTree.cascadeToggleRegion(idx, [], 2, true)), [2, 3, 4]);
+  // 两个子级都齐后继续向上归一并把省也补选上。
+  assert.deepEqual(
+    sortIds(regionTree.cascadeToggleRegion(idx, [3, 4], 5, true)),
+    [1, 2, 3, 4, 5, 6],
+  );
+  // 子级补齐后自动把父级补选上。
+  assert.deepEqual(
+    sortIds(regionTree.cascadeToggleRegion(idx, [3], 4, true)),
+    [2, 3, 4],
+  );
+  // 取消一个区县：所属市/省一起回退，兄弟城市保持不变。
+  assert.deepEqual(
+    sortIds(regionTree.cascadeToggleRegion(idx, [1, 2, 3, 4, 5, 6], 3, false)),
+    [4, 5, 6],
+  );
+
+  // 全选与反选。
+  assert.deepEqual(sortIds(regionTree.selectAllRegions(idx)), [1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(
+    sortIds(regionTree.selectRegions(idx, [], [5])),
+    [5, 6],
+  );
+  assert.deepEqual(
+    sortIds(regionTree.invertRegions(idx, [1, 2, 3, 4], [1, 2, 3, 4, 5, 6])),
+    [5, 6],
+  );
+  // 部分选中场景反选：未选中的兄弟城市整棵选中，已选中的区县取消且父级回退。
+  assert.deepEqual(
+    sortIds(regionTree.invertRegions(idx, [3], [1, 2, 3, 4, 5, 6])),
+    [4, 5, 6],
+  );
+  assert.deepEqual(
+    sortIds(regionTree.invertRegions(idx, [], [1, 2, 3, 4, 5, 6])),
+    [1, 2, 3, 4, 5, 6],
+  );
+});
+
+test('region picker loads full region list and wires cascade/select-all/invert buttons', () => {
+  const src = sourceOf('components/regionPicker/index.tsx');
+  assert.ok(!/checkStrictly/.test(src), 'tree must cascade parent/child selection');
+  assert.ok(/all:\s*1/.test(src), 'picker must load the full region list via all=1');
+  assert.ok(/cascadeToggleRegion\(/.test(src), 'picker must cascade toggles');
+  assert.ok(/handleSelectAll/.test(src) && /handleInvert/.test(src) && /handleClear/.test(src));
+  assert.ok(/checkedKeys=\{selectedKeys\}/.test(src), 'tree must be controlled by selectedKeys');
+});
 
 test('place pages carry no hardcoded CJK text outside comments', () => {
   for (const name of pageFiles) {

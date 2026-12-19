@@ -112,3 +112,15 @@ func TestSaveGeoRegionAllocatesDistinctCustomIds(t *testing.T) {
 		t.Errorf("连续新建的自定义区域 id 重复：%d", r1.Id)
 	}
 }
+
+// 区域列表接口必须支持 all=1 全量扁平查询：
+// 批量建站区域选择器要靠它一次拿全部启用区域，才能做父子级联与全选/反选。
+func TestRegionListSupportsAllParam(t *testing.T) {
+	src := readFuncSourceByName(t, "../controller/manageController/pluginPlaceGeo.go", "PluginPlaceRegionList")
+	if !strings.Contains(src, "URLParamIntDefault(\"all\", 0)") {
+		t.Error("PluginPlaceRegionList 必须读取 all 查询参数")
+	}
+	if !strings.Contains(src, "SearchRegions(keyword, level, status)") {
+		t.Error("all=1 时应走 SearchRegions 返回全部启用区域")
+	}
+}

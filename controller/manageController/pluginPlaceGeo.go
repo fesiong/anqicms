@@ -17,6 +17,8 @@ import (
 //   - 查询参数 "keyword": 按区域名模糊搜索（跨级搜索）。
 //   - 查询参数 "level": 按层级过滤，1=省、2=市、3=区县，0=不限。
 //   - 查询参数 "status": 1=启用、2=停用、0=不限；缺省只列启用。
+//   - 查询参数 "all": 为 1 时忽略 parent_id，返回全部符合条件的扁平列表
+//     （批量建站区域选择器做级联勾选/全选/反选用）。
 func PluginPlaceRegionList(ctx iris.Context) {
 	currentSite := provider.CurrentSubSite(ctx)
 	parentId := uint(ctx.URLParamIntDefault("parent_id", 0))
@@ -29,8 +31,12 @@ func PluginPlaceRegionList(ctx iris.Context) {
 		}
 	}
 
+	all := ctx.URLParamIntDefault("all", 0) == 1
 	var regions []*model.GeoRegion
-	if keyword != "" {
+	if all {
+		// 关键词为空时 SearchRegions 返回全部启用区域（按 id 稳定排序）。
+		regions = currentSite.SearchRegions(keyword, level, status)
+	} else if keyword != "" {
 		regions = currentSite.SearchRegions(keyword, level, status)
 	} else {
 		// 管理端需要看到停用行（status=0 不限 / status=2 只看停用），
