@@ -174,6 +174,7 @@ func (node *tagArchiveListNode) Execute(ctx *pongo2.ExecutionContext, writer pon
 	flag := ""
 	q := ""
 	argQ := ""
+	// child 默认 true：分类包含子分类；分站包含当前分站及所有启用的下级分站。
 	child := true
 	showFlag := false
 	showContent := false

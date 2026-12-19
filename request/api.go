@@ -35,7 +35,7 @@ type ApiArchiveListRequest struct {
 	ShowOptions        bool     `json:"show_options"`
 	ShowWholesaleRules bool     `json:"show_wholesale_rules"`
 	Draft              bool     `json:"draft"`
-	Child              bool     `json:"child"`
+	Child              bool     `json:"child"` // 默认包含子分类；同时控制 placeId 是否聚合当前分站及全部启用的下级分站
 	Order              string   `json:"order"`
 	Tag                string   `json:"tag"`
 	TagId              int64    `json:"tag_id"`

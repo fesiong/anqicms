@@ -964,19 +964,38 @@ func (w *Website) GetCachePlacesByIds(ids []uint) []*model.Place {
 	return tmpPlaces
 }
 
+// GetSubPlaceIds 返回指定分站下所有启用的后代分站 ID（不包含自身）。
+// 按 parent_id 建一次索引后广度遍历，避免递归逐层全表扫描；
+// visited 防止异常数据里的父子环导致无限递归。
 func (w *Website) GetSubPlaceIds(placeId uint, places []*model.Place) []uint {
-	var subIds []uint
+	if placeId == 0 {
+		return nil
+	}
 	if places == nil {
 		places = w.GetCachePlaces()
 	}
 
+	children := make(map[uint][]uint, len(places))
 	for i := range places {
-		if places[i].Status != config.ContentStatusOK {
+		if places[i] == nil || places[i].Status != config.ContentStatusOK {
 			continue
 		}
-		if places[i].ParentId == placeId {
-			subIds = append(subIds, places[i].Id)
-			subIds = append(subIds, w.GetSubPlaceIds(places[i].Id, places)...)
+		children[places[i].ParentId] = append(children[places[i].ParentId], places[i].Id)
+	}
+
+	subIds := make([]uint, 0)
+	visited := map[uint]bool{placeId: true}
+	queue := []uint{placeId}
+	for len(queue) > 0 {
+		current := queue[0]
+		queue = queue[1:]
+		for _, id := range children[current] {
+			if visited[id] {
+				continue
+			}
+			visited[id] = true
+			subIds = append(subIds, id)
+			queue = append(queue, id)
 		}
 	}
 

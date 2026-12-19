@@ -613,7 +613,19 @@ func (w *Website) ApiGetArchives(req *request.ApiArchiveListRequest) ([]*model.A
 				tx = tx.Where("parent_id = ?", req.ParentId)
 			}
 			if req.PlaceId > 0 {
-				tx = tx.Where("place_id = ?", req.PlaceId)
+				if req.Child {
+					// 与分类的 child 语义一致：默认包含当前分站及其所有启用的下级分站，
+					// 让上级分站（如省站）的一个列表就能聚合下级城市/区县分站的内容并统一分页计数。
+					// 只要精确匹配当前分站时传 child=false。
+					placeIds := append([]uint{uint(req.PlaceId)}, w.GetSubPlaceIds(uint(req.PlaceId), nil)...)
+					if len(placeIds) == 1 {
+						tx = tx.Where("place_id = ?", placeIds[0])
+					} else {
+						tx = tx.Where("place_id IN (?)", placeIds)
+					}
+				} else {
+					tx = tx.Where("place_id = ?", req.PlaceId)
+				}
 			}
 			if req.ModuleId > 0 {
 				tx = tx.Where("module_id = ?", req.ModuleId)
