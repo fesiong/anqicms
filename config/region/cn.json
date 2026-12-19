@@ -1,6 +1,6 @@
 {
  "country_code": "CN",
- "source": "GB/T 2260 行政区划代码（github.com/modood/Administrative-divisions-of-China）",
+ "source": "GB/T 2260 行政区划代码（github.com/modood/Administrative-divisions-of-China）；市级坐标：腾讯地图城市中心经纬度（npm tmap-citycoordinate，MIT）",
  "regions": [
   {
    "id": 110000,
@@ -12,7 +12,9 @@
    "merger_name": "北京市",
    "sort": 0,
    "pinyin": "beijing",
-   "pinyin_abbr": "bj"
+   "pinyin_abbr": "bj",
+   "latitude": 39.905023,
+   "longitude": 116.724502
   },
   {
    "id": 110101,
@@ -216,7 +218,9 @@
    "merger_name": "天津市",
    "sort": 10,
    "pinyin": "tianjin",
-   "pinyin_abbr": "tj"
+   "pinyin_abbr": "tj",
+   "latitude": 39.085318,
+   "longitude": 117.201509
   },
   {
    "id": 120101,
@@ -432,7 +436,9 @@
    "merger_name": "河北省 石家庄市",
    "sort": 0,
    "pinyin": "shijiazhuang",
-   "pinyin_abbr": "sjz"
+   "pinyin_abbr": "sjz",
+   "latitude": 38.042007,
+   "longitude": 114.514976
   },
   {
    "id": 130102,
@@ -732,7 +738,9 @@
    "merger_name": "河北省 唐山市",
    "sort": 10,
    "pinyin": "tangshan",
-   "pinyin_abbr": "ts"
+   "pinyin_abbr": "ts",
+   "latitude": 39.63068,
+   "longitude": 118.180149
   },
   {
    "id": 130202,
@@ -960,7 +968,9 @@
    "merger_name": "河北省 秦皇岛市",
    "sort": 20,
    "pinyin": "qinhuangdao",
-   "pinyin_abbr": "qhd"
+   "pinyin_abbr": "qhd",
+   "latitude": 39.888243,
+   "longitude": 119.52022
   },
   {
    "id": 130302,
@@ -1080,7 +1090,9 @@
    "merger_name": "河北省 邯郸市",
    "sort": 30,
    "pinyin": "handan",
-   "pinyin_abbr": "hd"
+   "pinyin_abbr": "hd",
+   "latitude": 36.625849,
+   "longitude": 114.53915
   },
   {
    "id": 130402,
@@ -1332,7 +1344,9 @@
    "merger_name": "河北省 邢台市",
    "sort": 40,
    "pinyin": "xingtai",
-   "pinyin_abbr": "xt"
+   "pinyin_abbr": "xt",
+   "latitude": 37.058804,
+   "longitude": 114.497321
   },
   {
    "id": 130502,
@@ -1572,7 +1586,9 @@
    "merger_name": "河北省 保定市",
    "sort": 50,
    "pinyin": "baoding",
-   "pinyin_abbr": "bd"
+   "pinyin_abbr": "bd",
+   "latitude": 38.874476,
+   "longitude": 115.464523
   },
   {
    "id": 130602,
@@ -1896,7 +1912,9 @@
    "merger_name": "河北省 张家口市",
    "sort": 60,
    "pinyin": "zhangjiakou",
-   "pinyin_abbr": "zjk"
+   "pinyin_abbr": "zjk",
+   "latitude": 40.768931,
+   "longitude": 114.885895
   },
   {
    "id": 130702,
@@ -2136,7 +2154,9 @@
    "merger_name": "河北省 承德市",
    "sort": 70,
    "pinyin": "chengde",
-   "pinyin_abbr": "cd"
+   "pinyin_abbr": "cd",
+   "latitude": 40.95324,
+   "longitude": 117.962859
   },
   {
    "id": 130802,
@@ -2292,7 +2312,9 @@
    "merger_name": "河北省 沧州市",
    "sort": 80,
    "pinyin": "cangzhou",
-   "pinyin_abbr": "cz"
+   "pinyin_abbr": "cz",
+   "latitude": 38.304676,
+   "longitude": 116.838715
   },
   {
    "id": 130902,
@@ -2532,7 +2554,9 @@
    "merger_name": "河北省 廊坊市",
    "sort": 90,
    "pinyin": "langfang",
-   "pinyin_abbr": "lf"
+   "pinyin_abbr": "lf",
+   "latitude": 39.538304,
+   "longitude": 116.683546
   },
   {
    "id": 131002,
@@ -2676,7 +2700,9 @@
    "merger_name": "河北省 衡水市",
    "sort": 100,
    "pinyin": "hengshui",
-   "pinyin_abbr": "hs"
+   "pinyin_abbr": "hs",
+   "latitude": 37.739367,
+   "longitude": 115.668987
   },
   {
    "id": 131102,
@@ -2856,7 +2882,9 @@
    "merger_name": "山西省 太原市",
    "sort": 0,
    "pinyin": "taiyuan",
-   "pinyin_abbr": "ty"
+   "pinyin_abbr": "ty",
+   "latitude": 37.870451,
+   "longitude": 112.549656
   },
   {
    "id": 140105,
@@ -3000,7 +3028,9 @@
    "merger_name": "山西省 大同市",
    "sort": 10,
    "pinyin": "datong",
-   "pinyin_abbr": "dt"
+   "pinyin_abbr": "dt",
+   "latitude": 40.09711,
+   "longitude": 113.366749
   },
   {
    "id": 140212,
@@ -3144,7 +3174,9 @@
    "merger_name": "山西省 阳泉市",
    "sort": 20,
    "pinyin": "yangquan",
-   "pinyin_abbr": "yq"
+   "pinyin_abbr": "yq",
+   "latitude": 37.857094,
+   "longitude": 113.580426
   },
   {
    "id": 140302,
@@ -3216,7 +3248,9 @@
    "merger_name": "山西省 长治市",
    "sort": 30,
    "pinyin": "zhangzhi",
-   "pinyin_abbr": "zz"
+   "pinyin_abbr": "zz",
+   "latitude": 36.195142,
+   "longitude": 113.117394
   },
   {
    "id": 140403,
@@ -3372,7 +3406,9 @@
    "merger_name": "山西省 晋城市",
    "sort": 40,
    "pinyin": "jincheng",
-   "pinyin_abbr": "jc"
+   "pinyin_abbr": "jc",
+   "latitude": 35.491315,
+   "longitude": 112.852022
   },
   {
    "id": 140502,
@@ -3456,7 +3492,9 @@
    "merger_name": "山西省 朔州市",
    "sort": 50,
    "pinyin": "shuozhou",
-   "pinyin_abbr": "sz"
+   "pinyin_abbr": "sz",
+   "latitude": 39.331734,
+   "longitude": 112.432906
   },
   {
    "id": 140602,
@@ -3552,7 +3590,9 @@
    "merger_name": "山西省 晋中市",
    "sort": 60,
    "pinyin": "jinzhong",
-   "pinyin_abbr": "jz"
+   "pinyin_abbr": "jz",
+   "latitude": 37.688006,
+   "longitude": 112.752633
   },
   {
    "id": 140702,
@@ -3696,7 +3736,9 @@
    "merger_name": "山西省 运城市",
    "sort": 70,
    "pinyin": "yuncheng",
-   "pinyin_abbr": "yc"
+   "pinyin_abbr": "yc",
+   "latitude": 35.02667,
+   "longitude": 111.007051
   },
   {
    "id": 140802,
@@ -3864,7 +3906,9 @@
    "merger_name": "山西省 忻州市",
    "sort": 80,
    "pinyin": "xinzhou",
-   "pinyin_abbr": "xz"
+   "pinyin_abbr": "xz",
+   "latitude": 38.415958,
+   "longitude": 112.734149
   },
   {
    "id": 140902,
@@ -4056,7 +4100,9 @@
    "merger_name": "山西省 临汾市",
    "sort": 90,
    "pinyin": "linfen",
-   "pinyin_abbr": "lf"
+   "pinyin_abbr": "lf",
+   "latitude": 36.088581,
+   "longitude": 111.51931
   },
   {
    "id": 141002,
@@ -4272,7 +4318,9 @@
    "merger_name": "山西省 吕梁市",
    "sort": 100,
    "pinyin": "lvliang",
-   "pinyin_abbr": "ll"
+   "pinyin_abbr": "ll",
+   "latitude": 37.518996,
+   "longitude": 111.14454
   },
   {
    "id": 141102,
@@ -4452,7 +4500,9 @@
    "merger_name": "内蒙古自治区 呼和浩特市",
    "sort": 0,
    "pinyin": "huhehaote",
-   "pinyin_abbr": "hhht"
+   "pinyin_abbr": "hhht",
+   "latitude": 40.842127,
+   "longitude": 111.748814
   },
   {
    "id": 150102,
@@ -4584,7 +4634,9 @@
    "merger_name": "内蒙古自治区 包头市",
    "sort": 10,
    "pinyin": "baotou",
-   "pinyin_abbr": "bt"
+   "pinyin_abbr": "bt",
+   "latitude": 40.621327,
+   "longitude": 109.95315
   },
   {
    "id": 150202,
@@ -4716,7 +4768,9 @@
    "merger_name": "内蒙古自治区 乌海市",
    "sort": 20,
    "pinyin": "wuhai",
-   "pinyin_abbr": "wh"
+   "pinyin_abbr": "wh",
+   "latitude": 39.655048,
+   "longitude": 106.79415
   },
   {
    "id": 150302,
@@ -4764,7 +4818,9 @@
    "merger_name": "内蒙古自治区 赤峰市",
    "sort": 30,
    "pinyin": "chifeng",
-   "pinyin_abbr": "cf"
+   "pinyin_abbr": "cf",
+   "latitude": 42.256876,
+   "longitude": 118.887613
   },
   {
    "id": 150402,
@@ -4920,7 +4976,9 @@
    "merger_name": "内蒙古自治区 通辽市",
    "sort": 40,
    "pinyin": "tongliao",
-   "pinyin_abbr": "tl"
+   "pinyin_abbr": "tl",
+   "latitude": 43.653566,
+   "longitude": 122.243309
   },
   {
    "id": 150502,
@@ -5040,7 +5098,9 @@
    "merger_name": "内蒙古自治区 鄂尔多斯市",
    "sort": 50,
    "pinyin": "eerduosi",
-   "pinyin_abbr": "eeds"
+   "pinyin_abbr": "eeds",
+   "latitude": 39.608744,
+   "longitude": 109.782473
   },
   {
    "id": 150602,
@@ -5160,7 +5220,9 @@
    "merger_name": "内蒙古自治区 呼伦贝尔市",
    "sort": 60,
    "pinyin": "hulunbeier",
-   "pinyin_abbr": "hlbe"
+   "pinyin_abbr": "hlbe",
+   "latitude": 49.166536,
+   "longitude": 119.77845
   },
   {
    "id": 150702,
@@ -5340,7 +5402,9 @@
    "merger_name": "内蒙古自治区 巴彦淖尔市",
    "sort": 70,
    "pinyin": "bayannaoer",
-   "pinyin_abbr": "byne"
+   "pinyin_abbr": "byne",
+   "latitude": 40.742987,
+   "longitude": 107.387767
   },
   {
    "id": 150802,
@@ -5436,7 +5500,9 @@
    "merger_name": "内蒙古自治区 乌兰察布市",
    "sort": 80,
    "pinyin": "wulanchabu",
-   "pinyin_abbr": "wlcb"
+   "pinyin_abbr": "wlcb",
+   "latitude": 40.994526,
+   "longitude": 113.132227
   },
   {
    "id": 150902,
@@ -5580,7 +5646,9 @@
    "merger_name": "内蒙古自治区 兴安盟",
    "sort": 90,
    "pinyin": "xingan",
-   "pinyin_abbr": "xa"
+   "pinyin_abbr": "xa",
+   "latitude": 46.082403,
+   "longitude": 122.037775
   },
   {
    "id": 152201,
@@ -5664,7 +5732,9 @@
    "merger_name": "内蒙古自治区 锡林郭勒盟",
    "sort": 100,
    "pinyin": "xilinguolei",
-   "pinyin_abbr": "xlgl"
+   "pinyin_abbr": "xlgl",
+   "latitude": 43.933212,
+   "longitude": 116.047387
   },
   {
    "id": 152501,
@@ -5832,7 +5902,9 @@
    "merger_name": "内蒙古自治区 阿拉善盟",
    "sort": 110,
    "pinyin": "alashan",
-   "pinyin_abbr": "als"
+   "pinyin_abbr": "als",
+   "latitude": 38.851559,
+   "longitude": 105.729139
   },
   {
    "id": 152921,
@@ -5904,7 +5976,9 @@
    "merger_name": "辽宁省 沈阳市",
    "sort": 0,
    "pinyin": "shenyang",
-   "pinyin_abbr": "sy"
+   "pinyin_abbr": "sy",
+   "latitude": 41.677576,
+   "longitude": 123.464675
   },
   {
    "id": 210102,
@@ -6072,7 +6146,9 @@
    "merger_name": "辽宁省 大连市",
    "sort": 10,
    "pinyin": "dalian",
-   "pinyin_abbr": "dl"
+   "pinyin_abbr": "dl",
+   "latitude": 38.913962,
+   "longitude": 121.614786
   },
   {
    "id": 210202,
@@ -6204,7 +6280,9 @@
    "merger_name": "辽宁省 鞍山市",
    "sort": 20,
    "pinyin": "anshan",
-   "pinyin_abbr": "as"
+   "pinyin_abbr": "as",
+   "latitude": 41.108239,
+   "longitude": 122.994183
   },
   {
    "id": 210302,
@@ -6300,7 +6378,9 @@
    "merger_name": "辽宁省 抚顺市",
    "sort": 30,
    "pinyin": "fushun",
-   "pinyin_abbr": "fs"
+   "pinyin_abbr": "fs",
+   "latitude": 41.881311,
+   "longitude": 123.957053
   },
   {
    "id": 210402,
@@ -6396,7 +6476,9 @@
    "merger_name": "辽宁省 本溪市",
    "sort": 40,
    "pinyin": "benxi",
-   "pinyin_abbr": "bx"
+   "pinyin_abbr": "bx",
+   "latitude": 41.486834,
+   "longitude": 123.684984
   },
   {
    "id": 210502,
@@ -6480,7 +6562,9 @@
    "merger_name": "辽宁省 丹东市",
    "sort": 50,
    "pinyin": "dandong",
-   "pinyin_abbr": "dd"
+   "pinyin_abbr": "dd",
+   "latitude": 40.000646,
+   "longitude": 124.354419
   },
   {
    "id": 210602,
@@ -6564,7 +6648,9 @@
    "merger_name": "辽宁省 锦州市",
    "sort": 60,
    "pinyin": "jinzhou",
-   "pinyin_abbr": "jz"
+   "pinyin_abbr": "jz",
+   "latitude": 41.096114,
+   "longitude": 121.126859
   },
   {
    "id": 210702,
@@ -6660,7 +6746,9 @@
    "merger_name": "辽宁省 营口市",
    "sort": 70,
    "pinyin": "yingkou",
-   "pinyin_abbr": "yk"
+   "pinyin_abbr": "yk",
+   "latitude": 40.625027,
+   "longitude": 122.219148
   },
   {
    "id": 210802,
@@ -6744,7 +6832,9 @@
    "merger_name": "辽宁省 阜新市",
    "sort": 80,
    "pinyin": "fuxin",
-   "pinyin_abbr": "fx"
+   "pinyin_abbr": "fx",
+   "latitude": 42.022028,
+   "longitude": 121.670052
   },
   {
    "id": 210902,
@@ -6840,7 +6930,9 @@
    "merger_name": "辽宁省 辽阳市",
    "sort": 90,
    "pinyin": "liaoyang",
-   "pinyin_abbr": "ly"
+   "pinyin_abbr": "ly",
+   "latitude": 41.267396,
+   "longitude": 123.239669
   },
   {
    "id": 211002,
@@ -6936,7 +7028,9 @@
    "merger_name": "辽宁省 盘锦市",
    "sort": 100,
    "pinyin": "panjin",
-   "pinyin_abbr": "pj"
+   "pinyin_abbr": "pj",
+   "latitude": 40.71956,
+   "longitude": 122.170729
   },
   {
    "id": 211102,
@@ -6996,7 +7090,9 @@
    "merger_name": "辽宁省 铁岭市",
    "sort": 110,
    "pinyin": "tieling",
-   "pinyin_abbr": "tl"
+   "pinyin_abbr": "tl",
+   "latitude": 42.223709,
+   "longitude": 123.726008
   },
   {
    "id": 211202,
@@ -7092,7 +7188,9 @@
    "merger_name": "辽宁省 朝阳市",
    "sort": 120,
    "pinyin": "zhaoyang",
-   "pinyin_abbr": "zy"
+   "pinyin_abbr": "zy",
+   "latitude": 41.601855,
+   "longitude": 120.488801
   },
   {
    "id": 211302,
@@ -7188,7 +7286,9 @@
    "merger_name": "辽宁省 葫芦岛市",
    "sort": 130,
    "pinyin": "huludao",
-   "pinyin_abbr": "hld"
+   "pinyin_abbr": "hld",
+   "latitude": 40.710974,
+   "longitude": 120.836783
   },
   {
    "id": 211402,
@@ -7284,7 +7384,9 @@
    "merger_name": "吉林省 长春市",
    "sort": 0,
    "pinyin": "changchun",
-   "pinyin_abbr": "cc"
+   "pinyin_abbr": "cc",
+   "latitude": 43.816996,
+   "longitude": 125.323643
   },
   {
    "id": 220102,
@@ -7476,7 +7578,9 @@
    "merger_name": "吉林省 吉林市",
    "sort": 10,
    "pinyin": "jilin",
-   "pinyin_abbr": "jl"
+   "pinyin_abbr": "jl",
+   "latitude": 43.838132,
+   "longitude": 126.549719
   },
   {
    "id": 220202,
@@ -7632,7 +7736,9 @@
    "merger_name": "吉林省 四平市",
    "sort": 20,
    "pinyin": "siping",
-   "pinyin_abbr": "sp"
+   "pinyin_abbr": "sp",
+   "latitude": 43.166764,
+   "longitude": 124.350599
   },
   {
    "id": 220302,
@@ -7704,7 +7810,9 @@
    "merger_name": "吉林省 辽源市",
    "sort": 30,
    "pinyin": "liaoyuan",
-   "pinyin_abbr": "ly"
+   "pinyin_abbr": "ly",
+   "latitude": 42.887961,
+   "longitude": 125.144676
   },
   {
    "id": 220402,
@@ -7764,7 +7872,9 @@
    "merger_name": "吉林省 通化市",
    "sort": 40,
    "pinyin": "tonghua",
-   "pinyin_abbr": "th"
+   "pinyin_abbr": "th",
+   "latitude": 41.728312,
+   "longitude": 125.939721
   },
   {
    "id": 220502,
@@ -7860,7 +7970,9 @@
    "merger_name": "吉林省 白山市",
    "sort": 50,
    "pinyin": "baishan",
-   "pinyin_abbr": "bs"
+   "pinyin_abbr": "bs",
+   "latitude": 41.944132,
+   "longitude": 126.414274
   },
   {
    "id": 220602,
@@ -7944,7 +8056,9 @@
    "merger_name": "吉林省 松原市",
    "sort": 60,
    "pinyin": "songyuan",
-   "pinyin_abbr": "sy"
+   "pinyin_abbr": "sy",
+   "latitude": 45.141908,
+   "longitude": 124.82531
   },
   {
    "id": 220702,
@@ -8028,7 +8142,9 @@
    "merger_name": "吉林省 白城市",
    "sort": 70,
    "pinyin": "baicheng",
-   "pinyin_abbr": "bc"
+   "pinyin_abbr": "bc",
+   "latitude": 45.620131,
+   "longitude": 122.838102
   },
   {
    "id": 220802,
@@ -8112,7 +8228,9 @@
    "merger_name": "吉林省 延边朝鲜族自治州",
    "sort": 80,
    "pinyin": "yanbianchaoxianzuzizhi",
-   "pinyin_abbr": "ybcxzzz"
+   "pinyin_abbr": "ybcxzzz",
+   "latitude": 42.909426,
+   "longitude": 129.470605
   },
   {
    "id": 222401,
@@ -8232,7 +8350,9 @@
    "merger_name": "黑龙江省 哈尔滨市",
    "sort": 0,
    "pinyin": "haerbin",
-   "pinyin_abbr": "heb"
+   "pinyin_abbr": "heb",
+   "latitude": 45.802981,
+   "longitude": 126.53505
   },
   {
    "id": 230102,
@@ -8460,7 +8580,9 @@
    "merger_name": "黑龙江省 齐齐哈尔市",
    "sort": 10,
    "pinyin": "qiqihaer",
-   "pinyin_abbr": "qqhe"
+   "pinyin_abbr": "qqhe",
+   "latitude": 47.354892,
+   "longitude": 123.918193
   },
   {
    "id": 230202,
@@ -8664,7 +8786,9 @@
    "merger_name": "黑龙江省 鸡西市",
    "sort": 20,
    "pinyin": "jixi",
-   "pinyin_abbr": "jx"
+   "pinyin_abbr": "jx",
+   "latitude": 45.295087,
+   "longitude": 130.969385
   },
   {
    "id": 230302,
@@ -8784,7 +8908,9 @@
    "merger_name": "黑龙江省 鹤岗市",
    "sort": 30,
    "pinyin": "hegang",
-   "pinyin_abbr": "hg"
+   "pinyin_abbr": "hg",
+   "latitude": 47.350659,
+   "longitude": 130.297687
   },
   {
    "id": 230402,
@@ -8892,7 +9018,9 @@
    "merger_name": "黑龙江省 双鸭山市",
    "sort": 40,
    "pinyin": "shuangyashan",
-   "pinyin_abbr": "sys"
+   "pinyin_abbr": "sys",
+   "latitude": 46.676157,
+   "longitude": 131.141563
   },
   {
    "id": 230502,
@@ -9000,7 +9128,9 @@
    "merger_name": "黑龙江省 大庆市",
    "sort": 50,
    "pinyin": "daqing",
-   "pinyin_abbr": "dq"
+   "pinyin_abbr": "dq",
+   "latitude": 46.589498,
+   "longitude": 125.104078
   },
   {
    "id": 230602,
@@ -9132,7 +9262,9 @@
    "merger_name": "黑龙江省 伊春市",
    "sort": 60,
    "pinyin": "yichun",
-   "pinyin_abbr": "yc"
+   "pinyin_abbr": "yc",
+   "latitude": 47.728332,
+   "longitude": 128.840863
   },
   {
    "id": 230717,
@@ -9264,7 +9396,9 @@
    "merger_name": "黑龙江省 佳木斯市",
    "sort": 70,
    "pinyin": "jiamusi",
-   "pinyin_abbr": "jms"
+   "pinyin_abbr": "jms",
+   "latitude": 46.800002,
+   "longitude": 130.318916
   },
   {
    "id": 230803,
@@ -9396,7 +9530,9 @@
    "merger_name": "黑龙江省 七台河市",
    "sort": 80,
    "pinyin": "qitaihe",
-   "pinyin_abbr": "qth"
+   "pinyin_abbr": "qth",
+   "latitude": 45.771178,
+   "longitude": 131.003015
   },
   {
    "id": 230902,
@@ -9456,7 +9592,9 @@
    "merger_name": "黑龙江省 牡丹江市",
    "sort": 90,
    "pinyin": "mudanjiang",
-   "pinyin_abbr": "mdj"
+   "pinyin_abbr": "mdj",
+   "latitude": 44.551486,
+   "longitude": 129.632928
   },
   {
    "id": 231002,
@@ -9588,7 +9726,9 @@
    "merger_name": "黑龙江省 黑河市",
    "sort": 100,
    "pinyin": "heihe",
-   "pinyin_abbr": "hh"
+   "pinyin_abbr": "hh",
+   "latitude": 50.244887,
+   "longitude": 127.528226
   },
   {
    "id": 231102,
@@ -9672,7 +9812,9 @@
    "merger_name": "黑龙江省 绥化市",
    "sort": 110,
    "pinyin": "suihua",
-   "pinyin_abbr": "sh"
+   "pinyin_abbr": "sh",
+   "latitude": 46.654147,
+   "longitude": 126.968714
   },
   {
    "id": 231202,
@@ -9804,7 +9946,9 @@
    "merger_name": "黑龙江省 大兴安岭地区",
    "sort": 120,
    "pinyin": "daxinganlingdi",
-   "pinyin_abbr": "dxald"
+   "pinyin_abbr": "dxald",
+   "latitude": 50.411275,
+   "longitude": 124.117854
   },
   {
    "id": 232701,
@@ -9900,7 +10044,9 @@
    "merger_name": "上海市",
    "sort": 80,
    "pinyin": "shanghai",
-   "pinyin_abbr": "sh"
+   "pinyin_abbr": "sh",
+   "latitude": 31.230525,
+   "longitude": 121.473667
   },
   {
    "id": 310101,
@@ -10116,7 +10262,9 @@
    "merger_name": "江苏省 南京市",
    "sort": 0,
    "pinyin": "nanjing",
-   "pinyin_abbr": "nj"
+   "pinyin_abbr": "nj",
+   "latitude": 32.059344,
+   "longitude": 118.796624
   },
   {
    "id": 320102,
@@ -10260,7 +10408,9 @@
    "merger_name": "江苏省 无锡市",
    "sort": 10,
    "pinyin": "wuxi",
-   "pinyin_abbr": "wx"
+   "pinyin_abbr": "wx",
+   "latitude": 31.491064,
+   "longitude": 120.311889
   },
   {
    "id": 320205,
@@ -10356,7 +10506,9 @@
    "merger_name": "江苏省 徐州市",
    "sort": 20,
    "pinyin": "xuzhou",
-   "pinyin_abbr": "xz"
+   "pinyin_abbr": "xz",
+   "latitude": 34.204224,
+   "longitude": 117.283752
   },
   {
    "id": 320302,
@@ -10500,7 +10652,9 @@
    "merger_name": "江苏省 常州市",
    "sort": 30,
    "pinyin": "changzhou",
-   "pinyin_abbr": "cz"
+   "pinyin_abbr": "cz",
+   "latitude": 31.811313,
+   "longitude": 119.974092
   },
   {
    "id": 320402,
@@ -10584,7 +10738,9 @@
    "merger_name": "江苏省 苏州市",
    "sort": 40,
    "pinyin": "suzhou",
-   "pinyin_abbr": "sz"
+   "pinyin_abbr": "sz",
+   "latitude": 31.299758,
+   "longitude": 120.585294
   },
   {
    "id": 320505,
@@ -10716,7 +10872,9 @@
    "merger_name": "江苏省 南通市",
    "sort": 50,
    "pinyin": "nantong",
-   "pinyin_abbr": "nt"
+   "pinyin_abbr": "nt",
+   "latitude": 31.981269,
+   "longitude": 120.894522
   },
   {
    "id": 320612,
@@ -10824,7 +10982,9 @@
    "merger_name": "江苏省 连云港市",
    "sort": 60,
    "pinyin": "lianyungang",
-   "pinyin_abbr": "lyg"
+   "pinyin_abbr": "lyg",
+   "latitude": 34.596639,
+   "longitude": 119.221487
   },
   {
    "id": 320703,
@@ -10920,7 +11080,9 @@
    "merger_name": "江苏省 淮安市",
    "sort": 70,
    "pinyin": "huaian",
-   "pinyin_abbr": "ha"
+   "pinyin_abbr": "ha",
+   "latitude": 33.551495,
+   "longitude": 119.113166
   },
   {
    "id": 320803,
@@ -11028,7 +11190,9 @@
    "merger_name": "江苏省 盐城市",
    "sort": 80,
    "pinyin": "yancheng",
-   "pinyin_abbr": "yc"
+   "pinyin_abbr": "yc",
+   "latitude": 33.348176,
+   "longitude": 120.16263
   },
   {
    "id": 320902,
@@ -11160,7 +11324,9 @@
    "merger_name": "江苏省 扬州市",
    "sort": 90,
    "pinyin": "yangzhou",
-   "pinyin_abbr": "yz"
+   "pinyin_abbr": "yz",
+   "latitude": 32.394404,
+   "longitude": 119.412834
   },
   {
    "id": 321002,
@@ -11256,7 +11422,9 @@
    "merger_name": "江苏省 镇江市",
    "sort": 100,
    "pinyin": "zhenjiang",
-   "pinyin_abbr": "zj"
+   "pinyin_abbr": "zj",
+   "latitude": 32.188141,
+   "longitude": 119.424441
   },
   {
    "id": 321102,
@@ -11352,7 +11520,9 @@
    "merger_name": "江苏省 泰州市",
    "sort": 110,
    "pinyin": "taizhou",
-   "pinyin_abbr": "tz"
+   "pinyin_abbr": "tz",
+   "latitude": 32.456692,
+   "longitude": 119.922883
   },
   {
    "id": 321202,
@@ -11436,7 +11606,9 @@
    "merger_name": "江苏省 宿迁市",
    "sort": 120,
    "pinyin": "suqian",
-   "pinyin_abbr": "sq"
+   "pinyin_abbr": "sq",
+   "latitude": 33.963186,
+   "longitude": 118.275228
   },
   {
    "id": 321302,
@@ -11532,7 +11704,9 @@
    "merger_name": "浙江省 杭州市",
    "sort": 0,
    "pinyin": "hangzhou",
-   "pinyin_abbr": "hz"
+   "pinyin_abbr": "hz",
+   "latitude": 30.246026,
+   "longitude": 120.210792
   },
   {
    "id": 330102,
@@ -11700,7 +11874,9 @@
    "merger_name": "浙江省 宁波市",
    "sort": 10,
    "pinyin": "ningbo",
-   "pinyin_abbr": "nb"
+   "pinyin_abbr": "nb",
+   "latitude": 29.860258,
+   "longitude": 121.62454
   },
   {
    "id": 330203,
@@ -11832,7 +12008,9 @@
    "merger_name": "浙江省 温州市",
    "sort": 20,
    "pinyin": "wenzhou",
-   "pinyin_abbr": "wz"
+   "pinyin_abbr": "wz",
+   "latitude": 27.993849,
+   "longitude": 120.699279
   },
   {
    "id": 330302,
@@ -11988,7 +12166,9 @@
    "merger_name": "浙江省 嘉兴市",
    "sort": 30,
    "pinyin": "jiaxing",
-   "pinyin_abbr": "jx"
+   "pinyin_abbr": "jx",
+   "latitude": 30.746814,
+   "longitude": 120.755623
   },
   {
    "id": 330402,
@@ -12084,7 +12264,9 @@
    "merger_name": "浙江省 湖州市",
    "sort": 40,
    "pinyin": "huzhou",
-   "pinyin_abbr": "hz"
+   "pinyin_abbr": "hz",
+   "latitude": 30.894178,
+   "longitude": 120.086881
   },
   {
    "id": 330502,
@@ -12156,7 +12338,9 @@
    "merger_name": "浙江省 绍兴市",
    "sort": 50,
    "pinyin": "shaoxing",
-   "pinyin_abbr": "sx"
+   "pinyin_abbr": "sx",
+   "latitude": 30.051549,
+   "longitude": 120.582886
   },
   {
    "id": 330602,
@@ -12240,7 +12424,9 @@
    "merger_name": "浙江省 金华市",
    "sort": 60,
    "pinyin": "jinhua",
-   "pinyin_abbr": "jh"
+   "pinyin_abbr": "jh",
+   "latitude": 29.079195,
+   "longitude": 119.647265
   },
   {
    "id": 330702,
@@ -12360,7 +12546,9 @@
    "merger_name": "浙江省 衢州市",
    "sort": 70,
    "pinyin": "quzhou",
-   "pinyin_abbr": "qz"
+   "pinyin_abbr": "qz",
+   "latitude": 28.970229,
+   "longitude": 118.859307
   },
   {
    "id": 330802,
@@ -12444,7 +12632,9 @@
    "merger_name": "浙江省 舟山市",
    "sort": 80,
    "pinyin": "zhoushan",
-   "pinyin_abbr": "zs"
+   "pinyin_abbr": "zs",
+   "latitude": 29.985578,
+   "longitude": 122.207395
   },
   {
    "id": 330902,
@@ -12504,7 +12694,9 @@
    "merger_name": "浙江省 台州市",
    "sort": 90,
    "pinyin": "taizhou",
-   "pinyin_abbr": "tz"
+   "pinyin_abbr": "tz",
+   "latitude": 28.655716,
+   "longitude": 121.42079
   },
   {
    "id": 331002,
@@ -12624,7 +12816,9 @@
    "merger_name": "浙江省 丽水市",
    "sort": 100,
    "pinyin": "lishui",
-   "pinyin_abbr": "ls"
+   "pinyin_abbr": "ls",
+   "latitude": 28.467694,
+   "longitude": 119.923249
   },
   {
    "id": 331102,
@@ -12756,7 +12950,9 @@
    "merger_name": "安徽省 合肥市",
    "sort": 0,
    "pinyin": "hefei",
-   "pinyin_abbr": "hf"
+   "pinyin_abbr": "hf",
+   "latitude": 31.820567,
+   "longitude": 117.227267
   },
   {
    "id": 340102,
@@ -12912,7 +13108,9 @@
    "merger_name": "安徽省 芜湖市",
    "sort": 10,
    "pinyin": "wuhu",
-   "pinyin_abbr": "wh"
+   "pinyin_abbr": "wh",
+   "latitude": 31.352614,
+   "longitude": 118.433065
   },
   {
    "id": 340202,
@@ -13032,7 +13230,9 @@
    "merger_name": "安徽省 蚌埠市",
    "sort": 20,
    "pinyin": "bengbu",
-   "pinyin_abbr": "bb"
+   "pinyin_abbr": "bb",
+   "latitude": 32.91682,
+   "longitude": 117.388566
   },
   {
    "id": 340302,
@@ -13152,7 +13352,9 @@
    "merger_name": "安徽省 淮南市",
    "sort": 30,
    "pinyin": "huainan",
-   "pinyin_abbr": "hn"
+   "pinyin_abbr": "hn",
+   "latitude": 32.585384,
+   "longitude": 117.018603
   },
   {
    "id": 340402,
@@ -13248,7 +13450,9 @@
    "merger_name": "安徽省 马鞍山市",
    "sort": 40,
    "pinyin": "maanshan",
-   "pinyin_abbr": "mas"
+   "pinyin_abbr": "mas",
+   "latitude": 31.668765,
+   "longitude": 118.50685
   },
   {
    "id": 340503,
@@ -13332,7 +13536,9 @@
    "merger_name": "安徽省 淮北市",
    "sort": 50,
    "pinyin": "huaibei",
-   "pinyin_abbr": "hb"
+   "pinyin_abbr": "hb",
+   "latitude": 33.956264,
+   "longitude": 116.798362
   },
   {
    "id": 340602,
@@ -13392,7 +13598,9 @@
    "merger_name": "安徽省 铜陵市",
    "sort": 60,
    "pinyin": "tongling",
-   "pinyin_abbr": "tl"
+   "pinyin_abbr": "tl",
+   "latitude": 30.945214,
+   "longitude": 117.811298
   },
   {
    "id": 340705,
@@ -13452,7 +13660,9 @@
    "merger_name": "安徽省 安庆市",
    "sort": 70,
    "pinyin": "anqing",
-   "pinyin_abbr": "aq"
+   "pinyin_abbr": "aq",
+   "latitude": 30.531828,
+   "longitude": 117.115349
   },
   {
    "id": 340802,
@@ -13596,7 +13806,9 @@
    "merger_name": "安徽省 黄山市",
    "sort": 80,
    "pinyin": "huangshan",
-   "pinyin_abbr": "hs"
+   "pinyin_abbr": "hs",
+   "latitude": 29.714886,
+   "longitude": 118.337643
   },
   {
    "id": 341002,
@@ -13692,7 +13904,9 @@
    "merger_name": "安徽省 滁州市",
    "sort": 90,
    "pinyin": "chuzhou",
-   "pinyin_abbr": "cz"
+   "pinyin_abbr": "cz",
+   "latitude": 32.255904,
+   "longitude": 118.333439
   },
   {
    "id": 341102,
@@ -13824,7 +14038,9 @@
    "merger_name": "安徽省 阜阳市",
    "sort": 100,
    "pinyin": "fuyang",
-   "pinyin_abbr": "fy"
+   "pinyin_abbr": "fy",
+   "latitude": 32.891032,
+   "longitude": 115.814252
   },
   {
    "id": 341202,
@@ -13956,7 +14172,9 @@
    "merger_name": "安徽省 宿州市",
    "sort": 110,
    "pinyin": "suzhou",
-   "pinyin_abbr": "sz"
+   "pinyin_abbr": "sz",
+   "latitude": 33.647726,
+   "longitude": 116.96419
   },
   {
    "id": 341302,
@@ -14052,7 +14270,9 @@
    "merger_name": "安徽省 六安市",
    "sort": 120,
    "pinyin": "luan",
-   "pinyin_abbr": "la"
+   "pinyin_abbr": "la",
+   "latitude": 31.735892,
+   "longitude": 116.519729
   },
   {
    "id": 341502,
@@ -14148,7 +14368,9 @@
    "merger_name": "安徽省 亳州市",
    "sort": 130,
    "pinyin": "bozhou",
-   "pinyin_abbr": "bz"
+   "pinyin_abbr": "bz",
+   "latitude": 33.846285,
+   "longitude": 115.778588
   },
   {
    "id": 341602,
@@ -14208,7 +14430,9 @@
    "merger_name": "安徽省 池州市",
    "sort": 140,
    "pinyin": "chizhou",
-   "pinyin_abbr": "cz"
+   "pinyin_abbr": "cz",
+   "latitude": 30.674264,
+   "longitude": 117.495663
   },
   {
    "id": 341702,
@@ -14268,7 +14492,9 @@
    "merger_name": "安徽省 宣城市",
    "sort": 150,
    "pinyin": "xuancheng",
-   "pinyin_abbr": "xc"
+   "pinyin_abbr": "xc",
+   "latitude": 30.939278,
+   "longitude": 118.759127
   },
   {
    "id": 341802,
@@ -14388,7 +14614,9 @@
    "merger_name": "福建省 福州市",
    "sort": 0,
    "pinyin": "fuzhou",
-   "pinyin_abbr": "fz"
+   "pinyin_abbr": "fz",
+   "latitude": 26.074286,
+   "longitude": 119.296411
   },
   {
    "id": 350102,
@@ -14556,7 +14784,9 @@
    "merger_name": "福建省 厦门市",
    "sort": 10,
    "pinyin": "xiamen",
-   "pinyin_abbr": "xm"
+   "pinyin_abbr": "xm",
+   "latitude": 24.479627,
+   "longitude": 118.08891
   },
   {
    "id": 350203,
@@ -14640,7 +14870,9 @@
    "merger_name": "福建省 莆田市",
    "sort": 20,
    "pinyin": "putian",
-   "pinyin_abbr": "pt"
+   "pinyin_abbr": "pt",
+   "latitude": 25.454202,
+   "longitude": 119.007662
   },
   {
    "id": 350302,
@@ -14712,7 +14944,9 @@
    "merger_name": "福建省 三明市",
    "sort": 30,
    "pinyin": "sanming",
-   "pinyin_abbr": "sm"
+   "pinyin_abbr": "sm",
+   "latitude": 26.263455,
+   "longitude": 117.638919
   },
   {
    "id": 350404,
@@ -14856,7 +15090,9 @@
    "merger_name": "福建省 泉州市",
    "sort": 40,
    "pinyin": "quanzhou",
-   "pinyin_abbr": "qz"
+   "pinyin_abbr": "qz",
+   "latitude": 24.874452,
+   "longitude": 118.675724
   },
   {
    "id": 350502,
@@ -15012,7 +15248,9 @@
    "merger_name": "福建省 漳州市",
    "sort": 50,
    "pinyin": "zhangzhou",
-   "pinyin_abbr": "zz"
+   "pinyin_abbr": "zz",
+   "latitude": 24.515297,
+   "longitude": 117.647298
   },
   {
    "id": 350602,
@@ -15156,7 +15394,9 @@
    "merger_name": "福建省 南平市",
    "sort": 60,
    "pinyin": "nanping",
-   "pinyin_abbr": "np"
+   "pinyin_abbr": "np",
+   "latitude": 27.382829,
+   "longitude": 118.081325
   },
   {
    "id": 350702,
@@ -15288,7 +15528,9 @@
    "merger_name": "福建省 龙岩市",
    "sort": 70,
    "pinyin": "longyan",
-   "pinyin_abbr": "ly"
+   "pinyin_abbr": "ly",
+   "latitude": 25.075884,
+   "longitude": 117.017362
   },
   {
    "id": 350802,
@@ -15384,7 +15626,9 @@
    "merger_name": "福建省 宁德市",
    "sort": 80,
    "pinyin": "ningde",
-   "pinyin_abbr": "nd"
+   "pinyin_abbr": "nd",
+   "latitude": 26.666222,
+   "longitude": 119.547729
   },
   {
    "id": 350902,
@@ -15516,7 +15760,9 @@
    "merger_name": "江西省 南昌市",
    "sort": 0,
    "pinyin": "nanchang",
-   "pinyin_abbr": "nc"
+   "pinyin_abbr": "nc",
+   "latitude": 28.682976,
+   "longitude": 115.857972
   },
   {
    "id": 360102,
@@ -15636,7 +15882,9 @@
    "merger_name": "江西省 景德镇市",
    "sort": 10,
    "pinyin": "jingdezhen",
-   "pinyin_abbr": "jdz"
+   "pinyin_abbr": "jdz",
+   "latitude": 29.2744,
+   "longitude": 117.184892
   },
   {
    "id": 360202,
@@ -15696,7 +15944,9 @@
    "merger_name": "江西省 萍乡市",
    "sort": 20,
    "pinyin": "pingxiang",
-   "pinyin_abbr": "px"
+   "pinyin_abbr": "px",
+   "latitude": 27.658721,
+   "longitude": 113.887147
   },
   {
    "id": 360302,
@@ -15768,7 +16018,9 @@
    "merger_name": "江西省 九江市",
    "sort": 30,
    "pinyin": "jiujiang",
-   "pinyin_abbr": "jj"
+   "pinyin_abbr": "jj",
+   "latitude": 29.66116,
+   "longitude": 115.95356
   },
   {
    "id": 360402,
@@ -15936,7 +16188,9 @@
    "merger_name": "江西省 新余市",
    "sort": 40,
    "pinyin": "xinyu",
-   "pinyin_abbr": "xy"
+   "pinyin_abbr": "xy",
+   "latitude": 27.818878,
+   "longitude": 114.917145
   },
   {
    "id": 360502,
@@ -15972,7 +16226,9 @@
    "merger_name": "江西省 鹰潭市",
    "sort": 50,
    "pinyin": "yingtan",
-   "pinyin_abbr": "yt"
+   "pinyin_abbr": "yt",
+   "latitude": 28.272092,
+   "longitude": 117.039532
   },
   {
    "id": 360602,
@@ -16020,7 +16276,9 @@
    "merger_name": "江西省 赣州市",
    "sort": 60,
    "pinyin": "ganzhou",
-   "pinyin_abbr": "gz"
+   "pinyin_abbr": "gz",
+   "latitude": 25.831139,
+   "longitude": 114.933494
   },
   {
    "id": 360702,
@@ -16248,7 +16506,9 @@
    "merger_name": "江西省 吉安市",
    "sort": 70,
    "pinyin": "jian",
-   "pinyin_abbr": "ja"
+   "pinyin_abbr": "ja",
+   "latitude": 27.091243,
+   "longitude": 114.96681
   },
   {
    "id": 360802,
@@ -16416,7 +16676,9 @@
    "merger_name": "江西省 宜春市",
    "sort": 80,
    "pinyin": "yichun",
-   "pinyin_abbr": "yc"
+   "pinyin_abbr": "yc",
+   "latitude": 27.816245,
+   "longitude": 114.416826
   },
   {
    "id": 360902,
@@ -16548,7 +16810,9 @@
    "merger_name": "江西省 抚州市",
    "sort": 90,
    "pinyin": "fuzhou",
-   "pinyin_abbr": "fz"
+   "pinyin_abbr": "fz",
+   "latitude": 27.948979,
+   "longitude": 116.358054
   },
   {
    "id": 361002,
@@ -16692,7 +16956,9 @@
    "merger_name": "江西省 上饶市",
    "sort": 100,
    "pinyin": "shangrao",
-   "pinyin_abbr": "sr"
+   "pinyin_abbr": "sr",
+   "latitude": 28.45513,
+   "longitude": 117.943064
   },
   {
    "id": 361102,
@@ -16860,7 +17126,9 @@
    "merger_name": "山东省 济南市",
    "sort": 0,
    "pinyin": "jinan",
-   "pinyin_abbr": "jn"
+   "pinyin_abbr": "jn",
+   "latitude": 36.652069,
+   "longitude": 117.120128
   },
   {
    "id": 370102,
@@ -17028,7 +17296,9 @@
    "merger_name": "山东省 青岛市",
    "sort": 10,
    "pinyin": "qingdao",
-   "pinyin_abbr": "qd"
+   "pinyin_abbr": "qd",
+   "latitude": 36.066938,
+   "longitude": 120.382665
   },
   {
    "id": 370202,
@@ -17160,7 +17430,9 @@
    "merger_name": "山东省 淄博市",
    "sort": 20,
    "pinyin": "zibo",
-   "pinyin_abbr": "zb"
+   "pinyin_abbr": "zb",
+   "latitude": 36.813787,
+   "longitude": 118.054994
   },
   {
    "id": 370302,
@@ -17268,7 +17540,9 @@
    "merger_name": "山东省 枣庄市",
    "sort": 30,
    "pinyin": "zaozhuang",
-   "pinyin_abbr": "zz"
+   "pinyin_abbr": "zz",
+   "latitude": 34.810858,
+   "longitude": 117.323759
   },
   {
    "id": 370402,
@@ -17352,7 +17626,9 @@
    "merger_name": "山东省 东营市",
    "sort": 40,
    "pinyin": "dongying",
-   "pinyin_abbr": "dy"
+   "pinyin_abbr": "dy",
+   "latitude": 37.433839,
+   "longitude": 118.674534
   },
   {
    "id": 370502,
@@ -17448,7 +17724,9 @@
    "merger_name": "山东省 烟台市",
    "sort": 50,
    "pinyin": "yantai",
-   "pinyin_abbr": "yt"
+   "pinyin_abbr": "yt",
+   "latitude": 37.464551,
+   "longitude": 121.447755
   },
   {
    "id": 370602,
@@ -17616,7 +17894,9 @@
    "merger_name": "山东省 潍坊市",
    "sort": 60,
    "pinyin": "weifang",
-   "pinyin_abbr": "wf"
+   "pinyin_abbr": "wf",
+   "latitude": 36.707668,
+   "longitude": 119.161721
   },
   {
    "id": 370702,
@@ -17784,7 +18064,9 @@
    "merger_name": "山东省 济宁市",
    "sort": 70,
    "pinyin": "jining",
-   "pinyin_abbr": "jn"
+   "pinyin_abbr": "jn",
+   "latitude": 35.415117,
+   "longitude": 116.587116
   },
   {
    "id": 370811,
@@ -17940,7 +18222,9 @@
    "merger_name": "山东省 泰安市",
    "sort": 80,
    "pinyin": "taian",
-   "pinyin_abbr": "ta"
+   "pinyin_abbr": "ta",
+   "latitude": 36.201784,
+   "longitude": 117.086963
   },
   {
    "id": 370902,
@@ -18024,7 +18308,9 @@
    "merger_name": "山东省 威海市",
    "sort": 90,
    "pinyin": "weihai",
-   "pinyin_abbr": "wh"
+   "pinyin_abbr": "wh",
+   "latitude": 37.513315,
+   "longitude": 122.120519
   },
   {
    "id": 371002,
@@ -18120,7 +18406,9 @@
    "merger_name": "山东省 日照市",
    "sort": 100,
    "pinyin": "rizhao",
-   "pinyin_abbr": "rz"
+   "pinyin_abbr": "rz",
+   "latitude": 35.416912,
+   "longitude": 119.52685
   },
   {
    "id": 371102,
@@ -18192,7 +18480,9 @@
    "merger_name": "山东省 临沂市",
    "sort": 110,
    "pinyin": "linyi",
-   "pinyin_abbr": "ly"
+   "pinyin_abbr": "ly",
+   "latitude": 35.103771,
+   "longitude": 118.356464
   },
   {
    "id": 371302,
@@ -18360,7 +18650,9 @@
    "merger_name": "山东省 德州市",
    "sort": 120,
    "pinyin": "dezhou",
-   "pinyin_abbr": "dz"
+   "pinyin_abbr": "dz",
+   "latitude": 37.436492,
+   "longitude": 116.359244
   },
   {
    "id": 371402,
@@ -18516,7 +18808,9 @@
    "merger_name": "山东省 聊城市",
    "sort": 130,
    "pinyin": "liaocheng",
-   "pinyin_abbr": "lc"
+   "pinyin_abbr": "lc",
+   "latitude": 36.455857,
+   "longitude": 115.985238
   },
   {
    "id": 371502,
@@ -18624,7 +18918,9 @@
    "merger_name": "山东省 滨州市",
    "sort": 140,
    "pinyin": "binzhou",
-   "pinyin_abbr": "bz"
+   "pinyin_abbr": "bz",
+   "latitude": 37.382687,
+   "longitude": 117.970731
   },
   {
    "id": 371602,
@@ -18720,7 +19016,9 @@
    "merger_name": "山东省 菏泽市",
    "sort": 150,
    "pinyin": "heze",
-   "pinyin_abbr": "hz"
+   "pinyin_abbr": "hz",
+   "latitude": 35.234309,
+   "longitude": 115.479646
   },
   {
    "id": 371702,
@@ -18876,7 +19174,9 @@
    "merger_name": "河南省 郑州市",
    "sort": 0,
    "pinyin": "zhengzhou",
-   "pinyin_abbr": "zz"
+   "pinyin_abbr": "zz",
+   "latitude": 34.746303,
+   "longitude": 113.625351
   },
   {
    "id": 410102,
@@ -19068,7 +19368,9 @@
    "merger_name": "河南省 开封市",
    "sort": 10,
    "pinyin": "kaifeng",
-   "pinyin_abbr": "kf"
+   "pinyin_abbr": "kf",
+   "latitude": 34.798083,
+   "longitude": 114.314278
   },
   {
    "id": 410202,
@@ -19188,7 +19490,9 @@
    "merger_name": "河南省 洛阳市",
    "sort": 20,
    "pinyin": "luoyang",
-   "pinyin_abbr": "ly"
+   "pinyin_abbr": "ly",
+   "latitude": 34.619702,
+   "longitude": 112.453895
   },
   {
    "id": 410302,
@@ -19380,7 +19684,9 @@
    "merger_name": "河南省 平顶山市",
    "sort": 30,
    "pinyin": "pingdingshan",
-   "pinyin_abbr": "pds"
+   "pinyin_abbr": "pds",
+   "latitude": 33.766554,
+   "longitude": 113.192595
   },
   {
    "id": 410402,
@@ -19536,7 +19842,9 @@
    "merger_name": "河南省 安阳市",
    "sort": 40,
    "pinyin": "anyang",
-   "pinyin_abbr": "ay"
+   "pinyin_abbr": "ay",
+   "latitude": 36.098779,
+   "longitude": 114.39248
   },
   {
    "id": 410502,
@@ -19668,7 +19976,9 @@
    "merger_name": "河南省 鹤壁市",
    "sort": 50,
    "pinyin": "hebi",
-   "pinyin_abbr": "hb"
+   "pinyin_abbr": "hb",
+   "latitude": 35.748329,
+   "longitude": 114.297305
   },
   {
    "id": 410602,
@@ -19752,7 +20062,9 @@
    "merger_name": "河南省 新乡市",
    "sort": 60,
    "pinyin": "xinxiang",
-   "pinyin_abbr": "xx"
+   "pinyin_abbr": "xx",
+   "latitude": 35.303589,
+   "longitude": 113.92679
   },
   {
    "id": 410702,
@@ -19944,7 +20256,9 @@
    "merger_name": "河南省 焦作市",
    "sort": 70,
    "pinyin": "jiaozuo",
-   "pinyin_abbr": "jz"
+   "pinyin_abbr": "jz",
+   "latitude": 35.215726,
+   "longitude": 113.241902
   },
   {
    "id": 410802,
@@ -20088,7 +20402,9 @@
    "merger_name": "河南省 濮阳市",
    "sort": 80,
    "pinyin": "puyang",
-   "pinyin_abbr": "py"
+   "pinyin_abbr": "py",
+   "latitude": 35.762731,
+   "longitude": 115.029246
   },
   {
    "id": 410902,
@@ -20196,7 +20512,9 @@
    "merger_name": "河南省 许昌市",
    "sort": 90,
    "pinyin": "xuchang",
-   "pinyin_abbr": "xc"
+   "pinyin_abbr": "xc",
+   "latitude": 34.03732,
+   "longitude": 113.852004
   },
   {
    "id": 411002,
@@ -20292,7 +20610,9 @@
    "merger_name": "河南省 漯河市",
    "sort": 100,
    "pinyin": "tahe",
-   "pinyin_abbr": "th"
+   "pinyin_abbr": "th",
+   "latitude": 33.58038,
+   "longitude": 114.0166
   },
   {
    "id": 411102,
@@ -20376,7 +20696,9 @@
    "merger_name": "河南省 三门峡市",
    "sort": 110,
    "pinyin": "sanmenxia",
-   "pinyin_abbr": "smx"
+   "pinyin_abbr": "smx",
+   "latitude": 34.773196,
+   "longitude": 111.200482
   },
   {
    "id": 411202,
@@ -20472,7 +20794,9 @@
    "merger_name": "河南省 南阳市",
    "sort": 120,
    "pinyin": "nanyang",
-   "pinyin_abbr": "ny"
+   "pinyin_abbr": "ny",
+   "latitude": 32.990218,
+   "longitude": 112.528549
   },
   {
    "id": 411302,
@@ -20664,7 +20988,9 @@
    "merger_name": "河南省 商丘市",
    "sort": 130,
    "pinyin": "shangqiu",
-   "pinyin_abbr": "sq"
+   "pinyin_abbr": "sq",
+   "latitude": 34.415165,
+   "longitude": 115.656358
   },
   {
    "id": 411402,
@@ -20808,7 +21134,9 @@
    "merger_name": "河南省 信阳市",
    "sort": 140,
    "pinyin": "xinyang",
-   "pinyin_abbr": "xy"
+   "pinyin_abbr": "xy",
+   "latitude": 32.148624,
+   "longitude": 114.091058
   },
   {
    "id": 411502,
@@ -20952,7 +21280,9 @@
    "merger_name": "河南省 周口市",
    "sort": 150,
    "pinyin": "zhoukou",
-   "pinyin_abbr": "zk"
+   "pinyin_abbr": "zk",
+   "latitude": 33.634652,
+   "longitude": 114.701222
   },
   {
    "id": 411602,
@@ -21096,7 +21426,9 @@
    "merger_name": "河南省 驻马店市",
    "sort": 160,
    "pinyin": "zhumadian",
-   "pinyin_abbr": "zmd"
+   "pinyin_abbr": "zmd",
+   "latitude": 33.014038,
+   "longitude": 114.021988
   },
   {
    "id": 411702,
@@ -21264,7 +21596,9 @@
    "merger_name": "湖北省 武汉市",
    "sort": 0,
    "pinyin": "wuhan",
-   "pinyin_abbr": "wh"
+   "pinyin_abbr": "wh",
+   "latitude": 30.593354,
+   "longitude": 114.304569
   },
   {
    "id": 420102,
@@ -21432,7 +21766,9 @@
    "merger_name": "湖北省 黄石市",
    "sort": 10,
    "pinyin": "huangshi",
-   "pinyin_abbr": "hs"
+   "pinyin_abbr": "hs",
+   "latitude": 30.201082,
+   "longitude": 115.038999
   },
   {
    "id": 420202,
@@ -21516,7 +21852,9 @@
    "merger_name": "湖北省 十堰市",
    "sort": 20,
    "pinyin": "shiyan",
-   "pinyin_abbr": "sy"
+   "pinyin_abbr": "sy",
+   "latitude": 32.629057,
+   "longitude": 110.798921
   },
   {
    "id": 420302,
@@ -21624,7 +21962,9 @@
    "merger_name": "湖北省 宜昌市",
    "sort": 30,
    "pinyin": "yichang",
-   "pinyin_abbr": "yc"
+   "pinyin_abbr": "yc",
+   "latitude": 30.69217,
+   "longitude": 111.286962
   },
   {
    "id": 420502,
@@ -21792,7 +22132,9 @@
    "merger_name": "湖北省 襄阳市",
    "sort": 40,
    "pinyin": "xiangyang",
-   "pinyin_abbr": "xy"
+   "pinyin_abbr": "xy",
+   "latitude": 32.010161,
+   "longitude": 112.121743
   },
   {
    "id": 420602,
@@ -21912,7 +22254,9 @@
    "merger_name": "湖北省 鄂州市",
    "sort": 50,
    "pinyin": "ezhou",
-   "pinyin_abbr": "ez"
+   "pinyin_abbr": "ez",
+   "latitude": 30.39112,
+   "longitude": 114.894956
   },
   {
    "id": 420702,
@@ -21960,7 +22304,9 @@
    "merger_name": "湖北省 荆门市",
    "sort": 60,
    "pinyin": "jingmen",
-   "pinyin_abbr": "jm"
+   "pinyin_abbr": "jm",
+   "latitude": 31.035445,
+   "longitude": 112.199009
   },
   {
    "id": 420802,
@@ -22032,7 +22378,9 @@
    "merger_name": "湖北省 孝感市",
    "sort": 70,
    "pinyin": "xiaogan",
-   "pinyin_abbr": "xg"
+   "pinyin_abbr": "xg",
+   "latitude": 30.918311,
+   "longitude": 113.956962
   },
   {
    "id": 420902,
@@ -22128,7 +22476,9 @@
    "merger_name": "湖北省 荆州市",
    "sort": 80,
    "pinyin": "jingzhou",
-   "pinyin_abbr": "jz"
+   "pinyin_abbr": "jz",
+   "latitude": 30.336282,
+   "longitude": 112.24143
   },
   {
    "id": 421002,
@@ -22248,7 +22598,9 @@
    "merger_name": "湖北省 黄冈市",
    "sort": 90,
    "pinyin": "huanggang",
-   "pinyin_abbr": "hg"
+   "pinyin_abbr": "hg",
+   "latitude": 30.453722,
+   "longitude": 114.872425
   },
   {
    "id": 421102,
@@ -22392,7 +22744,9 @@
    "merger_name": "湖北省 咸宁市",
    "sort": 100,
    "pinyin": "xianning",
-   "pinyin_abbr": "xn"
+   "pinyin_abbr": "xn",
+   "latitude": 29.84135,
+   "longitude": 114.322601
   },
   {
    "id": 421202,
@@ -22476,7 +22830,9 @@
    "merger_name": "湖北省 随州市",
    "sort": 110,
    "pinyin": "suizhou",
-   "pinyin_abbr": "sz"
+   "pinyin_abbr": "sz",
+   "latitude": 31.690275,
+   "longitude": 113.382324
   },
   {
    "id": 421303,
@@ -22524,7 +22880,9 @@
    "merger_name": "湖北省 恩施土家族苗族自治州",
    "sort": 120,
    "pinyin": "enshitujiazumiaozuzizhi",
-   "pinyin_abbr": "estjzmzzz"
+   "pinyin_abbr": "estjzmzzz",
+   "latitude": 30.272104,
+   "longitude": 109.488076
   },
   {
    "id": 422801,
@@ -22692,7 +23050,9 @@
    "merger_name": "湖南省 长沙市",
    "sort": 0,
    "pinyin": "changsha",
-   "pinyin_abbr": "cs"
+   "pinyin_abbr": "cs",
+   "latitude": 28.228304,
+   "longitude": 112.938882
   },
   {
    "id": 430102,
@@ -22812,7 +23172,9 @@
    "merger_name": "湖南省 株洲市",
    "sort": 10,
    "pinyin": "zhuzhou",
-   "pinyin_abbr": "zz"
+   "pinyin_abbr": "zz",
+   "latitude": 27.828862,
+   "longitude": 113.132783
   },
   {
    "id": 430202,
@@ -22932,7 +23294,9 @@
    "merger_name": "湖南省 湘潭市",
    "sort": 20,
    "pinyin": "xiangtan",
-   "pinyin_abbr": "xt"
+   "pinyin_abbr": "xt",
+   "latitude": 27.83136,
+   "longitude": 112.945439
   },
   {
    "id": 430302,
@@ -23040,7 +23404,9 @@
    "merger_name": "湖南省 衡阳市",
    "sort": 30,
    "pinyin": "hengyang",
-   "pinyin_abbr": "hy"
+   "pinyin_abbr": "hy",
+   "latitude": 26.894216,
+   "longitude": 112.572016
   },
   {
    "id": 430405,
@@ -23220,7 +23586,9 @@
    "merger_name": "湖南省 邵阳市",
    "sort": 40,
    "pinyin": "shaoyang",
-   "pinyin_abbr": "sy"
+   "pinyin_abbr": "sy",
+   "latitude": 27.239528,
+   "longitude": 111.467855
   },
   {
    "id": 430502,
@@ -23376,7 +23744,9 @@
    "merger_name": "湖南省 岳阳市",
    "sort": 50,
    "pinyin": "yueyang",
-   "pinyin_abbr": "yy"
+   "pinyin_abbr": "yy",
+   "latitude": 29.35648,
+   "longitude": 113.128922
   },
   {
    "id": 430602,
@@ -23508,7 +23878,9 @@
    "merger_name": "湖南省 常德市",
    "sort": 60,
    "pinyin": "changde",
-   "pinyin_abbr": "cd"
+   "pinyin_abbr": "cd",
+   "latitude": 29.031446,
+   "longitude": 111.69905
   },
   {
    "id": 430702,
@@ -23640,7 +24012,9 @@
    "merger_name": "湖南省 张家界市",
    "sort": 70,
    "pinyin": "zhangjiajie",
-   "pinyin_abbr": "zjj"
+   "pinyin_abbr": "zjj",
+   "latitude": 29.117343,
+   "longitude": 110.478887
   },
   {
    "id": 430802,
@@ -23700,7 +24074,9 @@
    "merger_name": "湖南省 益阳市",
    "sort": 80,
    "pinyin": "yiyang",
-   "pinyin_abbr": "yy"
+   "pinyin_abbr": "yy",
+   "latitude": 28.554853,
+   "longitude": 112.355994
   },
   {
    "id": 430902,
@@ -23808,7 +24184,9 @@
    "merger_name": "湖南省 郴州市",
    "sort": 90,
    "pinyin": "chenzhou",
-   "pinyin_abbr": "cz"
+   "pinyin_abbr": "cz",
+   "latitude": 25.770117,
+   "longitude": 113.015517
   },
   {
    "id": 431002,
@@ -23952,7 +24330,9 @@
    "merger_name": "湖南省 永州市",
    "sort": 100,
    "pinyin": "yongzhou",
-   "pinyin_abbr": "yz"
+   "pinyin_abbr": "yz",
+   "latitude": 26.419861,
+   "longitude": 111.613482
   },
   {
    "id": 431102,
@@ -24120,7 +24500,9 @@
    "merger_name": "湖南省 怀化市",
    "sort": 110,
    "pinyin": "huaihua",
-   "pinyin_abbr": "hh"
+   "pinyin_abbr": "hh",
+   "latitude": 27.569813,
+   "longitude": 110.001598
   },
   {
    "id": 431202,
@@ -24288,7 +24670,9 @@
    "merger_name": "湖南省 娄底市",
    "sort": 120,
    "pinyin": "loudi",
-   "pinyin_abbr": "ld"
+   "pinyin_abbr": "ld",
+   "latitude": 27.699838,
+   "longitude": 111.994468
   },
   {
    "id": 431302,
@@ -24360,7 +24744,9 @@
    "merger_name": "湖南省 湘西土家族苗族自治州",
    "sort": 130,
    "pinyin": "xiangxitujiazumiaozuzizhi",
-   "pinyin_abbr": "xxtjzmzzz"
+   "pinyin_abbr": "xxtjzmzzz",
+   "latitude": 28.312592,
+   "longitude": 109.737428
   },
   {
    "id": 433101,
@@ -24480,7 +24866,9 @@
    "merger_name": "广东省 广州市",
    "sort": 0,
    "pinyin": "guangzhou",
-   "pinyin_abbr": "gz"
+   "pinyin_abbr": "gz",
+   "latitude": 23.130061,
+   "longitude": 113.264499
   },
   {
    "id": 440103,
@@ -24624,7 +25012,9 @@
    "merger_name": "广东省 韶关市",
    "sort": 10,
    "pinyin": "shaoguan",
-   "pinyin_abbr": "sg"
+   "pinyin_abbr": "sg",
+   "latitude": 24.810977,
+   "longitude": 113.597324
   },
   {
    "id": 440203,
@@ -24756,7 +25146,9 @@
    "merger_name": "广东省 深圳市",
    "sort": 20,
    "pinyin": "shenzhen",
-   "pinyin_abbr": "sz"
+   "pinyin_abbr": "sz",
+   "latitude": 22.543527,
+   "longitude": 114.057939
   },
   {
    "id": 440303,
@@ -24876,7 +25268,9 @@
    "merger_name": "广东省 珠海市",
    "sort": 30,
    "pinyin": "zhuhai",
-   "pinyin_abbr": "zh"
+   "pinyin_abbr": "zh",
+   "latitude": 22.271644,
+   "longitude": 113.576892
   },
   {
    "id": 440402,
@@ -24924,7 +25318,9 @@
    "merger_name": "广东省 汕头市",
    "sort": 40,
    "pinyin": "shantou",
-   "pinyin_abbr": "st"
+   "pinyin_abbr": "st",
+   "latitude": 23.354152,
+   "longitude": 116.681956
   },
   {
    "id": 440507,
@@ -25020,7 +25416,9 @@
    "merger_name": "广东省 佛山市",
    "sort": 50,
    "pinyin": "foshan",
-   "pinyin_abbr": "fs"
+   "pinyin_abbr": "fs",
+   "latitude": 23.021351,
+   "longitude": 113.121586
   },
   {
    "id": 440604,
@@ -25092,7 +25490,9 @@
    "merger_name": "广东省 江门市",
    "sort": 60,
    "pinyin": "jiangmen",
-   "pinyin_abbr": "jm"
+   "pinyin_abbr": "jm",
+   "latitude": 22.578948,
+   "longitude": 113.081548
   },
   {
    "id": 440703,
@@ -25188,7 +25588,9 @@
    "merger_name": "广东省 湛江市",
    "sort": 70,
    "pinyin": "zhanjiang",
-   "pinyin_abbr": "zj"
+   "pinyin_abbr": "zj",
+   "latitude": 21.270108,
+   "longitude": 110.357538
   },
   {
    "id": 440802,
@@ -25308,7 +25710,9 @@
    "merger_name": "广东省 茂名市",
    "sort": 80,
    "pinyin": "maoming",
-   "pinyin_abbr": "mm"
+   "pinyin_abbr": "mm",
+   "latitude": 21.662728,
+   "longitude": 110.925533
   },
   {
    "id": 440902,
@@ -25380,7 +25784,9 @@
    "merger_name": "广东省 肇庆市",
    "sort": 90,
    "pinyin": "zhaoqing",
-   "pinyin_abbr": "zq"
+   "pinyin_abbr": "zq",
+   "latitude": 23.047747,
+   "longitude": 112.465245
   },
   {
    "id": 441202,
@@ -25488,7 +25894,9 @@
    "merger_name": "广东省 惠州市",
    "sort": 100,
    "pinyin": "huizhou",
-   "pinyin_abbr": "hz"
+   "pinyin_abbr": "hz",
+   "latitude": 23.112368,
+   "longitude": 114.415587
   },
   {
    "id": 441302,
@@ -25560,7 +25968,9 @@
    "merger_name": "广东省 梅州市",
    "sort": 110,
    "pinyin": "meizhou",
-   "pinyin_abbr": "mz"
+   "pinyin_abbr": "mz",
+   "latitude": 24.288832,
+   "longitude": 116.122046
   },
   {
    "id": 441402,
@@ -25668,7 +26078,9 @@
    "merger_name": "广东省 汕尾市",
    "sort": 120,
    "pinyin": "shanwei",
-   "pinyin_abbr": "sw"
+   "pinyin_abbr": "sw",
+   "latitude": 22.787204,
+   "longitude": 115.375557
   },
   {
    "id": 441502,
@@ -25728,7 +26140,9 @@
    "merger_name": "广东省 河源市",
    "sort": 130,
    "pinyin": "heyuan",
-   "pinyin_abbr": "hy"
+   "pinyin_abbr": "hy",
+   "latitude": 23.744276,
+   "longitude": 114.700215
   },
   {
    "id": 441602,
@@ -25812,7 +26226,9 @@
    "merger_name": "广东省 阳江市",
    "sort": 140,
    "pinyin": "yangjiang",
-   "pinyin_abbr": "yj"
+   "pinyin_abbr": "yj",
+   "latitude": 21.856853,
+   "longitude": 111.98343
   },
   {
    "id": 441702,
@@ -25872,7 +26288,9 @@
    "merger_name": "广东省 清远市",
    "sort": 150,
    "pinyin": "qingyuan",
-   "pinyin_abbr": "qy"
+   "pinyin_abbr": "qy",
+   "latitude": 23.682064,
+   "longitude": 113.056098
   },
   {
    "id": 441802,
@@ -25980,7 +26398,9 @@
    "merger_name": "广东省 东莞市",
    "sort": 160,
    "pinyin": "dongguan",
-   "pinyin_abbr": "dg"
+   "pinyin_abbr": "dg",
+   "latitude": 23.021016,
+   "longitude": 113.751884
   },
   {
    "id": 442000,
@@ -25992,7 +26412,9 @@
    "merger_name": "广东省 中山市",
    "sort": 170,
    "pinyin": "zhongshan",
-   "pinyin_abbr": "zs"
+   "pinyin_abbr": "zs",
+   "latitude": 22.517024,
+   "longitude": 113.392517
   },
   {
    "id": 445100,
@@ -26004,7 +26426,9 @@
    "merger_name": "广东省 潮州市",
    "sort": 180,
    "pinyin": "chaozhou",
-   "pinyin_abbr": "cz"
+   "pinyin_abbr": "cz",
+   "latitude": 23.657662,
+   "longitude": 116.621901
   },
   {
    "id": 445102,
@@ -26052,7 +26476,9 @@
    "merger_name": "广东省 揭阳市",
    "sort": 190,
    "pinyin": "jieyang",
-   "pinyin_abbr": "jy"
+   "pinyin_abbr": "jy",
+   "latitude": 23.550968,
+   "longitude": 116.372732
   },
   {
    "id": 445202,
@@ -26124,7 +26550,9 @@
    "merger_name": "广东省 云浮市",
    "sort": 200,
    "pinyin": "yunfu",
-   "pinyin_abbr": "yf"
+   "pinyin_abbr": "yf",
+   "latitude": 22.914639,
+   "longitude": 112.044788
   },
   {
    "id": 445302,
@@ -26208,7 +26636,9 @@
    "merger_name": "广西壮族自治区 南宁市",
    "sort": 0,
    "pinyin": "nanning",
-   "pinyin_abbr": "nn"
+   "pinyin_abbr": "nn",
+   "latitude": 22.8177,
+   "longitude": 108.366407
   },
   {
    "id": 450102,
@@ -26364,7 +26794,9 @@
    "merger_name": "广西壮族自治区 柳州市",
    "sort": 10,
    "pinyin": "liuzhou",
-   "pinyin_abbr": "lz"
+   "pinyin_abbr": "lz",
+   "latitude": 24.326442,
+   "longitude": 109.428071
   },
   {
    "id": 450202,
@@ -26496,7 +26928,9 @@
    "merger_name": "广西壮族自治区 桂林市",
    "sort": 20,
    "pinyin": "guilin",
-   "pinyin_abbr": "gl"
+   "pinyin_abbr": "gl",
+   "latitude": 25.235615,
+   "longitude": 110.179752
   },
   {
    "id": 450302,
@@ -26712,7 +27146,9 @@
    "merger_name": "广西壮族自治区 梧州市",
    "sort": 30,
    "pinyin": "wuzhou",
-   "pinyin_abbr": "wz"
+   "pinyin_abbr": "wz",
+   "latitude": 23.476733,
+   "longitude": 111.279022
   },
   {
    "id": 450403,
@@ -26808,7 +27244,9 @@
    "merger_name": "广西壮族自治区 北海市",
    "sort": 40,
    "pinyin": "beihai",
-   "pinyin_abbr": "bh"
+   "pinyin_abbr": "bh",
+   "latitude": 21.481305,
+   "longitude": 109.120248
   },
   {
    "id": 450502,
@@ -26868,7 +27306,9 @@
    "merger_name": "广西壮族自治区 防城港市",
    "sort": 50,
    "pinyin": "fangchenggang",
-   "pinyin_abbr": "fcg"
+   "pinyin_abbr": "fcg",
+   "latitude": 21.686732,
+   "longitude": 108.35467
   },
   {
    "id": 450602,
@@ -26928,7 +27368,9 @@
    "merger_name": "广西壮族自治区 钦州市",
    "sort": 60,
    "pinyin": "qinzhou",
-   "pinyin_abbr": "qz"
+   "pinyin_abbr": "qz",
+   "latitude": 21.980894,
+   "longitude": 108.654355
   },
   {
    "id": 450702,
@@ -26988,7 +27430,9 @@
    "merger_name": "广西壮族自治区 贵港市",
    "sort": 70,
    "pinyin": "guigang",
-   "pinyin_abbr": "gg"
+   "pinyin_abbr": "gg",
+   "latitude": 23.11182,
+   "longitude": 109.598903
   },
   {
    "id": 450802,
@@ -27060,7 +27504,9 @@
    "merger_name": "广西壮族自治区 玉林市",
    "sort": 80,
    "pinyin": "yulin",
-   "pinyin_abbr": "yl"
+   "pinyin_abbr": "yl",
+   "latitude": 22.654001,
+   "longitude": 110.18097
   },
   {
    "id": 450902,
@@ -27156,7 +27602,9 @@
    "merger_name": "广西壮族自治区 百色市",
    "sort": 90,
    "pinyin": "baise",
-   "pinyin_abbr": "bs"
+   "pinyin_abbr": "bs",
+   "latitude": 23.90307,
+   "longitude": 106.61869
   },
   {
    "id": 451002,
@@ -27312,7 +27760,9 @@
    "merger_name": "广西壮族自治区 贺州市",
    "sort": 100,
    "pinyin": "hezhou",
-   "pinyin_abbr": "hz"
+   "pinyin_abbr": "hz",
+   "latitude": 24.404182,
+   "longitude": 111.567216
   },
   {
    "id": 451102,
@@ -27384,7 +27834,9 @@
    "merger_name": "广西壮族自治区 河池市",
    "sort": 110,
    "pinyin": "hechi",
-   "pinyin_abbr": "hc"
+   "pinyin_abbr": "hc",
+   "latitude": 24.692779,
+   "longitude": 108.084747
   },
   {
    "id": 451202,
@@ -27528,7 +27980,9 @@
    "merger_name": "广西壮族自治区 来宾市",
    "sort": 120,
    "pinyin": "laibin",
-   "pinyin_abbr": "lb"
+   "pinyin_abbr": "lb",
+   "latitude": 23.750105,
+   "longitude": 109.221243
   },
   {
    "id": 451302,
@@ -27612,7 +28066,9 @@
    "merger_name": "广西壮族自治区 崇左市",
    "sort": 130,
    "pinyin": "chongzuo",
-   "pinyin_abbr": "cz"
+   "pinyin_abbr": "cz",
+   "latitude": 22.377139,
+   "longitude": 107.364973
   },
   {
    "id": 451402,
@@ -27720,7 +28176,9 @@
    "merger_name": "海南省 海口市",
    "sort": 0,
    "pinyin": "haikou",
-   "pinyin_abbr": "hk"
+   "pinyin_abbr": "hk",
+   "latitude": 20.046316,
+   "longitude": 110.200162
   },
   {
    "id": 460105,
@@ -27780,7 +28238,9 @@
    "merger_name": "海南省 三亚市",
    "sort": 10,
    "pinyin": "sanya",
-   "pinyin_abbr": "sy"
+   "pinyin_abbr": "sy",
+   "latitude": 18.252865,
+   "longitude": 109.511709
   },
   {
    "id": 460202,
@@ -27840,7 +28300,9 @@
    "merger_name": "海南省 三沙市",
    "sort": 20,
    "pinyin": "sansha",
-   "pinyin_abbr": "ss"
+   "pinyin_abbr": "ss",
+   "latitude": 16.831004,
+   "longitude": 112.338649
   },
   {
    "id": 460321,
@@ -27888,7 +28350,9 @@
    "merger_name": "海南省 儋州市",
    "sort": 30,
    "pinyin": "danzhou",
-   "pinyin_abbr": "dz"
+   "pinyin_abbr": "dz",
+   "latitude": 19.520948,
+   "longitude": 109.580812
   },
   {
    "id": 469001,
@@ -28080,7 +28544,9 @@
    "merger_name": "重庆市",
    "sort": 210,
    "pinyin": "chongqing",
-   "pinyin_abbr": "cq"
+   "pinyin_abbr": "cq",
+   "latitude": 29.563707,
+   "longitude": 106.550483
   },
   {
    "id": 500101,
@@ -28560,7 +29026,9 @@
    "merger_name": "四川省 成都市",
    "sort": 0,
    "pinyin": "chengdu",
-   "pinyin_abbr": "cd"
+   "pinyin_abbr": "cd",
+   "latitude": 30.572961,
+   "longitude": 104.066301
   },
   {
    "id": 510104,
@@ -28812,7 +29280,9 @@
    "merger_name": "四川省 自贡市",
    "sort": 10,
    "pinyin": "zigong",
-   "pinyin_abbr": "zg"
+   "pinyin_abbr": "zg",
+   "latitude": 29.33924,
+   "longitude": 104.779307
   },
   {
    "id": 510302,
@@ -28896,7 +29366,9 @@
    "merger_name": "四川省 攀枝花市",
    "sort": 20,
    "pinyin": "panzhihua",
-   "pinyin_abbr": "pzh"
+   "pinyin_abbr": "pzh",
+   "latitude": 26.582417,
+   "longitude": 101.71846
   },
   {
    "id": 510402,
@@ -28968,7 +29440,9 @@
    "merger_name": "四川省 泸州市",
    "sort": 30,
    "pinyin": "luzhou",
-   "pinyin_abbr": "lz"
+   "pinyin_abbr": "lz",
+   "latitude": 28.87098,
+   "longitude": 105.441866
   },
   {
    "id": 510502,
@@ -29064,7 +29538,9 @@
    "merger_name": "四川省 德阳市",
    "sort": 40,
    "pinyin": "deyang",
-   "pinyin_abbr": "dy"
+   "pinyin_abbr": "dy",
+   "latitude": 31.127449,
+   "longitude": 104.397795
   },
   {
    "id": 510603,
@@ -29148,7 +29624,9 @@
    "merger_name": "四川省 绵阳市",
    "sort": 50,
    "pinyin": "mianyang",
-   "pinyin_abbr": "my"
+   "pinyin_abbr": "my",
+   "latitude": 31.467673,
+   "longitude": 104.679127
   },
   {
    "id": 510703,
@@ -29268,7 +29746,9 @@
    "merger_name": "四川省 广元市",
    "sort": 60,
    "pinyin": "guangyuan",
-   "pinyin_abbr": "gy"
+   "pinyin_abbr": "gy",
+   "latitude": 32.435774,
+   "longitude": 105.844004
   },
   {
    "id": 510802,
@@ -29364,7 +29844,9 @@
    "merger_name": "四川省 遂宁市",
    "sort": 70,
    "pinyin": "suining",
-   "pinyin_abbr": "sn"
+   "pinyin_abbr": "sn",
+   "latitude": 30.53268,
+   "longitude": 105.592602
   },
   {
    "id": 510903,
@@ -29436,7 +29918,9 @@
    "merger_name": "四川省 内江市",
    "sort": 80,
    "pinyin": "neijiang",
-   "pinyin_abbr": "nj"
+   "pinyin_abbr": "nj",
+   "latitude": 29.58021,
+   "longitude": 105.057992
   },
   {
    "id": 511002,
@@ -29508,7 +29992,9 @@
    "merger_name": "四川省 乐山市",
    "sort": 90,
    "pinyin": "leshan",
-   "pinyin_abbr": "ls"
+   "pinyin_abbr": "ls",
+   "latitude": 29.552275,
+   "longitude": 103.766085
   },
   {
    "id": 511102,
@@ -29652,7 +30138,9 @@
    "merger_name": "四川省 南充市",
    "sort": 100,
    "pinyin": "nanchong",
-   "pinyin_abbr": "nc"
+   "pinyin_abbr": "nc",
+   "latitude": 30.837235,
+   "longitude": 106.110565
   },
   {
    "id": 511302,
@@ -29772,7 +30260,9 @@
    "merger_name": "四川省 眉山市",
    "sort": 110,
    "pinyin": "meishan",
-   "pinyin_abbr": "ms"
+   "pinyin_abbr": "ms",
+   "latitude": 30.077113,
+   "longitude": 103.848417
   },
   {
    "id": 511402,
@@ -29856,7 +30346,9 @@
    "merger_name": "四川省 宜宾市",
    "sort": 120,
    "pinyin": "yibin",
-   "pinyin_abbr": "yb"
+   "pinyin_abbr": "yb",
+   "latitude": 28.752354,
+   "longitude": 104.642826
   },
   {
    "id": 511502,
@@ -29988,7 +30480,9 @@
    "merger_name": "四川省 广安市",
    "sort": 130,
    "pinyin": "guangan",
-   "pinyin_abbr": "ga"
+   "pinyin_abbr": "ga",
+   "latitude": 30.456354,
+   "longitude": 106.632647
   },
   {
    "id": 511602,
@@ -30072,7 +30566,9 @@
    "merger_name": "四川省 达州市",
    "sort": 140,
    "pinyin": "dazhou",
-   "pinyin_abbr": "dz"
+   "pinyin_abbr": "dz",
+   "latitude": 31.209278,
+   "longitude": 107.46778
   },
   {
    "id": 511702,
@@ -30168,7 +30664,9 @@
    "merger_name": "四川省 雅安市",
    "sort": 150,
    "pinyin": "yaan",
-   "pinyin_abbr": "ya"
+   "pinyin_abbr": "ya",
+   "latitude": 30.009998,
+   "longitude": 103.041538
   },
   {
    "id": 511802,
@@ -30276,7 +30774,9 @@
    "merger_name": "四川省 巴中市",
    "sort": 160,
    "pinyin": "bazhong",
-   "pinyin_abbr": "bz"
+   "pinyin_abbr": "bz",
+   "latitude": 31.867853,
+   "longitude": 106.747548
   },
   {
    "id": 511902,
@@ -30348,7 +30848,9 @@
    "merger_name": "四川省 资阳市",
    "sort": 170,
    "pinyin": "ziyang",
-   "pinyin_abbr": "zy"
+   "pinyin_abbr": "zy",
+   "latitude": 30.129236,
+   "longitude": 104.627265
   },
   {
    "id": 512002,
@@ -30396,7 +30898,9 @@
    "merger_name": "四川省 阿坝藏族羌族自治州",
    "sort": 180,
    "pinyin": "abazangzuqiangzuzizhi",
-   "pinyin_abbr": "abzzqzzz"
+   "pinyin_abbr": "abzzqzzz",
+   "latitude": 31.899427,
+   "longitude": 102.224504
   },
   {
    "id": 513201,
@@ -30564,7 +31068,9 @@
    "merger_name": "四川省 甘孜藏族自治州",
    "sort": 190,
    "pinyin": "ganzizangzuzizhi",
-   "pinyin_abbr": "gzzzzz"
+   "pinyin_abbr": "gzzzzz",
+   "latitude": 30.04952,
+   "longitude": 101.96231
   },
   {
    "id": 513301,
@@ -30792,7 +31298,9 @@
    "merger_name": "四川省 凉山彝族自治州",
    "sort": 200,
    "pinyin": "liangshanyizuzizhi",
-   "pinyin_abbr": "lsyzzz"
+   "pinyin_abbr": "lsyzzz",
+   "latitude": 27.881396,
+   "longitude": 102.267713
   },
   {
    "id": 513401,
@@ -31020,7 +31528,9 @@
    "merger_name": "贵州省 贵阳市",
    "sort": 0,
    "pinyin": "guiyang",
-   "pinyin_abbr": "gy"
+   "pinyin_abbr": "gy",
+   "latitude": 26.646694,
+   "longitude": 106.628201
   },
   {
    "id": 520102,
@@ -31152,7 +31662,9 @@
    "merger_name": "贵州省 六盘水市",
    "sort": 10,
    "pinyin": "liupanshui",
-   "pinyin_abbr": "lps"
+   "pinyin_abbr": "lps",
+   "latitude": 26.592538,
+   "longitude": 104.830357
   },
   {
    "id": 520201,
@@ -31212,7 +31724,9 @@
    "merger_name": "贵州省 遵义市",
    "sort": 20,
    "pinyin": "zunyi",
-   "pinyin_abbr": "zy"
+   "pinyin_abbr": "zy",
+   "latitude": 27.721931,
+   "longitude": 107.031922
   },
   {
    "id": 520302,
@@ -31392,7 +31906,9 @@
    "merger_name": "贵州省 安顺市",
    "sort": 30,
    "pinyin": "anshun",
-   "pinyin_abbr": "as"
+   "pinyin_abbr": "as",
+   "latitude": 26.253103,
+   "longitude": 105.9476
   },
   {
    "id": 520402,
@@ -31476,7 +31992,9 @@
    "merger_name": "贵州省 毕节市",
    "sort": 40,
    "pinyin": "bijie",
-   "pinyin_abbr": "bj"
+   "pinyin_abbr": "bj",
+   "latitude": 27.283615,
+   "longitude": 105.291544
   },
   {
    "id": 520502,
@@ -31584,7 +32102,9 @@
    "merger_name": "贵州省 铜仁市",
    "sort": 50,
    "pinyin": "tongren",
-   "pinyin_abbr": "tr"
+   "pinyin_abbr": "tr",
+   "latitude": 27.731555,
+   "longitude": 109.189528
   },
   {
    "id": 520602,
@@ -31716,7 +32236,9 @@
    "merger_name": "贵州省 黔西南布依族苗族自治州",
    "sort": 60,
    "pinyin": "qianxinanbuyizumiaozuzizhi",
-   "pinyin_abbr": "qxnbyzmzzz"
+   "pinyin_abbr": "qxnbyzmzzz",
+   "latitude": 25.087733,
+   "longitude": 104.906419
   },
   {
    "id": 522301,
@@ -31824,7 +32346,9 @@
    "merger_name": "贵州省 黔东南苗族侗族自治州",
    "sort": 70,
    "pinyin": "qiandongnanmiaozudongzuzizhi",
-   "pinyin_abbr": "qdnmzdzzz"
+   "pinyin_abbr": "qdnmzdzzz",
+   "latitude": 26.583759,
+   "longitude": 107.982838
   },
   {
    "id": 522601,
@@ -32028,7 +32552,9 @@
    "merger_name": "贵州省 黔南布依族苗族自治州",
    "sort": 80,
    "pinyin": "qiannanbuyizumiaozuzizhi",
-   "pinyin_abbr": "qnbyzmzzz"
+   "pinyin_abbr": "qnbyzmzzz",
+   "latitude": 26.253136,
+   "longitude": 107.522303
   },
   {
    "id": 522701,
@@ -32196,7 +32722,9 @@
    "merger_name": "云南省 昆明市",
    "sort": 0,
    "pinyin": "kunming",
-   "pinyin_abbr": "km"
+   "pinyin_abbr": "km",
+   "latitude": 24.88149,
+   "longitude": 102.833669
   },
   {
    "id": 530102,
@@ -32376,7 +32904,9 @@
    "merger_name": "云南省 曲靖市",
    "sort": 10,
    "pinyin": "qujing",
-   "pinyin_abbr": "qj"
+   "pinyin_abbr": "qj",
+   "latitude": 25.490866,
+   "longitude": 103.796288
   },
   {
    "id": 530302,
@@ -32496,7 +33026,9 @@
    "merger_name": "云南省 玉溪市",
    "sort": 20,
    "pinyin": "yuxi",
-   "pinyin_abbr": "yx"
+   "pinyin_abbr": "yx",
+   "latitude": 24.346786,
+   "longitude": 102.526673
   },
   {
    "id": 530402,
@@ -32616,7 +33148,9 @@
    "merger_name": "云南省 保山市",
    "sort": 30,
    "pinyin": "baoshan",
-   "pinyin_abbr": "bs"
+   "pinyin_abbr": "bs",
+   "latitude": 25.112018,
+   "longitude": 99.161489
   },
   {
    "id": 530502,
@@ -32688,7 +33222,9 @@
    "merger_name": "云南省 昭通市",
    "sort": 40,
    "pinyin": "zhaotong",
-   "pinyin_abbr": "zt"
+   "pinyin_abbr": "zt",
+   "latitude": 27.338185,
+   "longitude": 103.717078
   },
   {
    "id": 530602,
@@ -32832,7 +33368,9 @@
    "merger_name": "云南省 丽江市",
    "sort": 50,
    "pinyin": "lijiang",
-   "pinyin_abbr": "lj"
+   "pinyin_abbr": "lj",
+   "latitude": 26.855165,
+   "longitude": 100.225936
   },
   {
    "id": 530702,
@@ -32904,7 +33442,9 @@
    "merger_name": "云南省 普洱市",
    "sort": 60,
    "pinyin": "puer",
-   "pinyin_abbr": "pe"
+   "pinyin_abbr": "pe",
+   "latitude": 22.825229,
+   "longitude": 100.966011
   },
   {
    "id": 530802,
@@ -33036,7 +33576,9 @@
    "merger_name": "云南省 临沧市",
    "sort": 70,
    "pinyin": "lincang",
-   "pinyin_abbr": "lc"
+   "pinyin_abbr": "lc",
+   "latitude": 23.884175,
+   "longitude": 100.088837
   },
   {
    "id": 530902,
@@ -33144,7 +33686,9 @@
    "merger_name": "云南省 楚雄彝族自治州",
    "sort": 80,
    "pinyin": "chuxiongyizuzizhi",
-   "pinyin_abbr": "cxyzzz"
+   "pinyin_abbr": "cxyzzz",
+   "latitude": 25.045678,
+   "longitude": 101.528304
   },
   {
    "id": 532301,
@@ -33276,7 +33820,9 @@
    "merger_name": "云南省 红河哈尼族彝族自治州",
    "sort": 90,
    "pinyin": "honghehanizuyizuzizhi",
-   "pinyin_abbr": "hhhnzyzzz"
+   "pinyin_abbr": "hhhnzyzzz",
+   "latitude": 23.363129,
+   "longitude": 103.374873
   },
   {
    "id": 532501,
@@ -33444,7 +33990,9 @@
    "merger_name": "云南省 文山壮族苗族自治州",
    "sort": 100,
    "pinyin": "wenshanzhuangzumiaozuzizhi",
-   "pinyin_abbr": "wszzmzzz"
+   "pinyin_abbr": "wszzmzzz",
+   "latitude": 23.400983,
+   "longitude": 104.21567
   },
   {
    "id": 532601,
@@ -33552,7 +34100,9 @@
    "merger_name": "云南省 西双版纳傣族自治州",
    "sort": 110,
    "pinyin": "xishuangbannadaizuzizhi",
-   "pinyin_abbr": "xsbndzzz"
+   "pinyin_abbr": "xsbndzzz",
+   "latitude": 22.009037,
+   "longitude": 100.797002
   },
   {
    "id": 532801,
@@ -33600,7 +34150,9 @@
    "merger_name": "云南省 大理白族自治州",
    "sort": 120,
    "pinyin": "dalibaizuzizhi",
-   "pinyin_abbr": "dlbzzz"
+   "pinyin_abbr": "dlbzzz",
+   "latitude": 25.606548,
+   "longitude": 100.267608
   },
   {
    "id": 532901,
@@ -33756,7 +34308,9 @@
    "merger_name": "云南省 德宏傣族景颇族自治州",
    "sort": 130,
    "pinyin": "dehongdaizujingpozuzizhi",
-   "pinyin_abbr": "dhdzjpzzz"
+   "pinyin_abbr": "dhdzjpzzz",
+   "latitude": 24.433146,
+   "longitude": 98.585621
   },
   {
    "id": 533102,
@@ -33828,7 +34382,9 @@
    "merger_name": "云南省 怒江傈僳族自治州",
    "sort": 140,
    "pinyin": "nujianglisuzuzizhi",
-   "pinyin_abbr": "njlszzz"
+   "pinyin_abbr": "njlszzz",
+   "latitude": 25.817555,
+   "longitude": 98.8566
   },
   {
    "id": 533301,
@@ -33888,7 +34444,9 @@
    "merger_name": "云南省 迪庆藏族自治州",
    "sort": 150,
    "pinyin": "diqingzangzuzizhi",
-   "pinyin_abbr": "dqzzzz"
+   "pinyin_abbr": "dqzzzz",
+   "latitude": 27.819149,
+   "longitude": 99.70211
   },
   {
    "id": 533401,
@@ -33948,7 +34506,9 @@
    "merger_name": "西藏自治区 拉萨市",
    "sort": 0,
    "pinyin": "lasa",
-   "pinyin_abbr": "ls"
+   "pinyin_abbr": "ls",
+   "latitude": 29.653491,
+   "longitude": 91.171924
   },
   {
    "id": 540102,
@@ -34104,7 +34664,9 @@
    "merger_name": "西藏自治区 日喀则市",
    "sort": 10,
    "pinyin": "rikaze",
-   "pinyin_abbr": "rkz"
+   "pinyin_abbr": "rkz",
+   "latitude": 29.266838,
+   "longitude": 88.880423
   },
   {
    "id": 540202,
@@ -34332,7 +34894,9 @@
    "merger_name": "西藏自治区 昌都市",
    "sort": 20,
    "pinyin": "changdou",
-   "pinyin_abbr": "cd"
+   "pinyin_abbr": "cd",
+   "latitude": 31.142879,
+   "longitude": 97.170425
   },
   {
    "id": 540302,
@@ -34476,7 +35040,9 @@
    "merger_name": "西藏自治区 林芝市",
    "sort": 30,
    "pinyin": "linzhi",
-   "pinyin_abbr": "lz"
+   "pinyin_abbr": "lz",
+   "latitude": 29.64875,
+   "longitude": 94.361436
   },
   {
    "id": 540402,
@@ -34572,7 +35138,9 @@
    "merger_name": "西藏自治区 山南市",
    "sort": 40,
    "pinyin": "shannan",
-   "pinyin_abbr": "sn"
+   "pinyin_abbr": "sn",
+   "latitude": 29.237722,
+   "longitude": 91.771426
   },
   {
    "id": 540502,
@@ -34728,7 +35296,9 @@
    "merger_name": "西藏自治区 那曲市",
    "sort": 50,
    "pinyin": "naqu",
-   "pinyin_abbr": "nq"
+   "pinyin_abbr": "nq",
+   "latitude": 31.477905,
+   "longitude": 92.05151
   },
   {
    "id": 540602,
@@ -34872,7 +35442,9 @@
    "merger_name": "西藏自治区 阿里地区",
    "sort": 60,
    "pinyin": "alidi",
-   "pinyin_abbr": "ald"
+   "pinyin_abbr": "ald",
+   "latitude": 32.500987,
+   "longitude": 80.105786
   },
   {
    "id": 542521,
@@ -34980,7 +35552,9 @@
    "merger_name": "陕西省 西安市",
    "sort": 0,
    "pinyin": "xian",
-   "pinyin_abbr": "xa"
+   "pinyin_abbr": "xa",
+   "latitude": 34.343207,
+   "longitude": 108.939645
   },
   {
    "id": 610102,
@@ -35148,7 +35722,9 @@
    "merger_name": "陕西省 铜川市",
    "sort": 10,
    "pinyin": "tongchuan",
-   "pinyin_abbr": "tc"
+   "pinyin_abbr": "tc",
+   "latitude": 34.897133,
+   "longitude": 108.945116
   },
   {
    "id": 610202,
@@ -35208,7 +35784,9 @@
    "merger_name": "陕西省 宝鸡市",
    "sort": 20,
    "pinyin": "baoji",
-   "pinyin_abbr": "bj"
+   "pinyin_abbr": "bj",
+   "latitude": 34.362862,
+   "longitude": 107.237682
   },
   {
    "id": 610302,
@@ -35364,7 +35942,9 @@
    "merger_name": "陕西省 咸阳市",
    "sort": 30,
    "pinyin": "xianyang",
-   "pinyin_abbr": "xy"
+   "pinyin_abbr": "xy",
+   "latitude": 34.329896,
+   "longitude": 108.708837
   },
   {
    "id": 610402,
@@ -35544,7 +36124,9 @@
    "merger_name": "陕西省 渭南市",
    "sort": 40,
    "pinyin": "weinan",
-   "pinyin_abbr": "wn"
+   "pinyin_abbr": "wn",
+   "latitude": 34.520632,
+   "longitude": 109.470962
   },
   {
    "id": 610502,
@@ -35688,7 +36270,9 @@
    "merger_name": "陕西省 延安市",
    "sort": 50,
    "pinyin": "yanan",
-   "pinyin_abbr": "ya"
+   "pinyin_abbr": "ya",
+   "latitude": 36.650109,
+   "longitude": 109.49468
   },
   {
    "id": 610602,
@@ -35856,7 +36440,9 @@
    "merger_name": "陕西省 汉中市",
    "sort": 60,
    "pinyin": "hanzhong",
-   "pinyin_abbr": "hz"
+   "pinyin_abbr": "hz",
+   "latitude": 33.066373,
+   "longitude": 107.02319
   },
   {
    "id": 610702,
@@ -36000,7 +36586,9 @@
    "merger_name": "陕西省 榆林市",
    "sort": 70,
    "pinyin": "yulin",
-   "pinyin_abbr": "yl"
+   "pinyin_abbr": "yl",
+   "latitude": 38.28576,
+   "longitude": 109.734104
   },
   {
    "id": 610802,
@@ -36156,7 +36744,9 @@
    "merger_name": "陕西省 安康市",
    "sort": 80,
    "pinyin": "ankang",
-   "pinyin_abbr": "ak"
+   "pinyin_abbr": "ak",
+   "latitude": 32.685435,
+   "longitude": 109.029017
   },
   {
    "id": 610902,
@@ -36288,7 +36878,9 @@
    "merger_name": "陕西省 商洛市",
    "sort": 90,
    "pinyin": "shangluo",
-   "pinyin_abbr": "sl"
+   "pinyin_abbr": "sl",
+   "latitude": 33.873358,
+   "longitude": 109.918646
   },
   {
    "id": 611002,
@@ -36396,7 +36988,9 @@
    "merger_name": "甘肃省 兰州市",
    "sort": 0,
    "pinyin": "lanzhou",
-   "pinyin_abbr": "lz"
+   "pinyin_abbr": "lz",
+   "latitude": 36.060798,
+   "longitude": 103.834228
   },
   {
    "id": 620102,
@@ -36516,7 +37110,9 @@
    "merger_name": "甘肃省 嘉峪关市",
    "sort": 10,
    "pinyin": "jiayuguan",
-   "pinyin_abbr": "jyg"
+   "pinyin_abbr": "jyg",
+   "latitude": 39.77325,
+   "longitude": 98.2882
   },
   {
    "id": 620300,
@@ -36528,7 +37124,9 @@
    "merger_name": "甘肃省 金昌市",
    "sort": 20,
    "pinyin": "jinchang",
-   "pinyin_abbr": "jc"
+   "pinyin_abbr": "jc",
+   "latitude": 38.521468,
+   "longitude": 102.187972
   },
   {
    "id": 620302,
@@ -36564,7 +37162,9 @@
    "merger_name": "甘肃省 白银市",
    "sort": 30,
    "pinyin": "baiyin",
-   "pinyin_abbr": "by"
+   "pinyin_abbr": "by",
+   "latitude": 36.545123,
+   "longitude": 104.138872
   },
   {
    "id": 620402,
@@ -36636,7 +37236,9 @@
    "merger_name": "甘肃省 天水市",
    "sort": 40,
    "pinyin": "tianshui",
-   "pinyin_abbr": "ts"
+   "pinyin_abbr": "ts",
+   "latitude": 34.581514,
+   "longitude": 105.724828
   },
   {
    "id": 620502,
@@ -36732,7 +37334,9 @@
    "merger_name": "甘肃省 武威市",
    "sort": 50,
    "pinyin": "wuwei",
-   "pinyin_abbr": "ww"
+   "pinyin_abbr": "ww",
+   "latitude": 37.92898,
+   "longitude": 102.637821
   },
   {
    "id": 620602,
@@ -36792,7 +37396,9 @@
    "merger_name": "甘肃省 张掖市",
    "sort": 60,
    "pinyin": "zhangye",
-   "pinyin_abbr": "zy"
+   "pinyin_abbr": "zy",
+   "latitude": 38.924766,
+   "longitude": 100.449858
   },
   {
    "id": 620702,
@@ -36876,7 +37482,9 @@
    "merger_name": "甘肃省 平凉市",
    "sort": 70,
    "pinyin": "pingliang",
-   "pinyin_abbr": "pl"
+   "pinyin_abbr": "pl",
+   "latitude": 35.542417,
+   "longitude": 106.664913
   },
   {
    "id": 620802,
@@ -36972,7 +37580,9 @@
    "merger_name": "甘肃省 酒泉市",
    "sort": 80,
    "pinyin": "jiuquan",
-   "pinyin_abbr": "jq"
+   "pinyin_abbr": "jq",
+   "latitude": 39.733416,
+   "longitude": 98.49432
   },
   {
    "id": 620902,
@@ -37068,7 +37678,9 @@
    "merger_name": "甘肃省 庆阳市",
    "sort": 90,
    "pinyin": "qingyang",
-   "pinyin_abbr": "qy"
+   "pinyin_abbr": "qy",
+   "latitude": 35.709459,
+   "longitude": 107.643433
   },
   {
    "id": 621002,
@@ -37176,7 +37788,9 @@
    "merger_name": "甘肃省 定西市",
    "sort": 100,
    "pinyin": "dingxi",
-   "pinyin_abbr": "dx"
+   "pinyin_abbr": "dx",
+   "latitude": 35.607947,
+   "longitude": 104.592342
   },
   {
    "id": 621102,
@@ -37272,7 +37886,9 @@
    "merger_name": "甘肃省 陇南市",
    "sort": 110,
    "pinyin": "longnan",
-   "pinyin_abbr": "ln"
+   "pinyin_abbr": "ln",
+   "latitude": 33.370174,
+   "longitude": 104.960296
   },
   {
    "id": 621202,
@@ -37392,7 +38008,9 @@
    "merger_name": "甘肃省 临夏回族自治州",
    "sort": 120,
    "pinyin": "linxiahuizuzizhi",
-   "pinyin_abbr": "lxhzzz"
+   "pinyin_abbr": "lxhzzz",
+   "latitude": 35.601792,
+   "longitude": 103.210386
   },
   {
    "id": 622901,
@@ -37500,7 +38118,9 @@
    "merger_name": "甘肃省 甘南藏族自治州",
    "sort": 130,
    "pinyin": "gannanzangzuzizhi",
-   "pinyin_abbr": "gnzzzz"
+   "pinyin_abbr": "gnzzzz",
+   "latitude": 34.983266,
+   "longitude": 102.911736
   },
   {
    "id": 623001,
@@ -37620,7 +38240,9 @@
    "merger_name": "青海省 西宁市",
    "sort": 0,
    "pinyin": "xining",
-   "pinyin_abbr": "xn"
+   "pinyin_abbr": "xn",
+   "latitude": 36.616621,
+   "longitude": 101.777795
   },
   {
    "id": 630102,
@@ -37716,7 +38338,9 @@
    "merger_name": "青海省 海东市",
    "sort": 10,
    "pinyin": "haidong",
-   "pinyin_abbr": "hd"
+   "pinyin_abbr": "hd",
+   "latitude": 36.473864,
+   "longitude": 102.41029
   },
   {
    "id": 630202,
@@ -37800,7 +38424,9 @@
    "merger_name": "青海省 海北藏族自治州",
    "sort": 20,
    "pinyin": "haibeizangzuzizhi",
-   "pinyin_abbr": "hbzzzz"
+   "pinyin_abbr": "hbzzzz",
+   "latitude": 36.954612,
+   "longitude": 100.900944
   },
   {
    "id": 632221,
@@ -37860,7 +38486,9 @@
    "merger_name": "青海省 黄南藏族自治州",
    "sort": 30,
    "pinyin": "huangnanzangzuzizhi",
-   "pinyin_abbr": "hnzzzz"
+   "pinyin_abbr": "hnzzzz",
+   "latitude": 35.519317,
+   "longitude": 102.015397
   },
   {
    "id": 632301,
@@ -37920,7 +38548,9 @@
    "merger_name": "青海省 海南藏族自治州",
    "sort": 40,
    "pinyin": "hainanzangzuzizhi",
-   "pinyin_abbr": "hnzzzz"
+   "pinyin_abbr": "hnzzzz",
+   "latitude": 36.296399,
+   "longitude": 100.622647
   },
   {
    "id": 632521,
@@ -37992,7 +38622,9 @@
    "merger_name": "青海省 果洛藏族自治州",
    "sort": 50,
    "pinyin": "guoluozangzuzizhi",
-   "pinyin_abbr": "glzzzz"
+   "pinyin_abbr": "glzzzz",
+   "latitude": 34.472179,
+   "longitude": 100.245161
   },
   {
    "id": 632621,
@@ -38076,7 +38708,9 @@
    "merger_name": "青海省 玉树藏族自治州",
    "sort": 60,
    "pinyin": "yushuzangzuzizhi",
-   "pinyin_abbr": "yszzzz"
+   "pinyin_abbr": "yszzzz",
+   "latitude": 32.992934,
+   "longitude": 97.009184
   },
   {
    "id": 632701,
@@ -38160,7 +38794,9 @@
    "merger_name": "青海省 海西蒙古族藏族自治州",
    "sort": 70,
    "pinyin": "haiximengguzuzangzuzizhi",
-   "pinyin_abbr": "hxmgzzzzz"
+   "pinyin_abbr": "hxmgzzzzz",
+   "latitude": 37.376911,
+   "longitude": 97.367982
   },
   {
    "id": 632801,
@@ -38268,7 +38904,9 @@
    "merger_name": "宁夏回族自治区 银川市",
    "sort": 0,
    "pinyin": "yinchuan",
-   "pinyin_abbr": "yc"
+   "pinyin_abbr": "yc",
+   "latitude": 38.487783,
+   "longitude": 106.230977
   },
   {
    "id": 640104,
@@ -38352,7 +38990,9 @@
    "merger_name": "宁夏回族自治区 石嘴山市",
    "sort": 10,
    "pinyin": "shizuishan",
-   "pinyin_abbr": "szs"
+   "pinyin_abbr": "szs",
+   "latitude": 38.984632,
+   "longitude": 106.382792
   },
   {
    "id": 640202,
@@ -38400,7 +39040,9 @@
    "merger_name": "宁夏回族自治区 吴忠市",
    "sort": 20,
    "pinyin": "wuzhong",
-   "pinyin_abbr": "wz"
+   "pinyin_abbr": "wz",
+   "latitude": 37.997755,
+   "longitude": 106.198613
   },
   {
    "id": 640302,
@@ -38472,7 +39114,9 @@
    "merger_name": "宁夏回族自治区 固原市",
    "sort": 30,
    "pinyin": "guyuan",
-   "pinyin_abbr": "gy"
+   "pinyin_abbr": "gy",
+   "latitude": 36.01628,
+   "longitude": 106.24267
   },
   {
    "id": 640402,
@@ -38544,7 +39188,9 @@
    "merger_name": "宁夏回族自治区 中卫市",
    "sort": 40,
    "pinyin": "zhongwei",
-   "pinyin_abbr": "zw"
+   "pinyin_abbr": "zw",
+   "latitude": 37.500185,
+   "longitude": 105.19677
   },
   {
    "id": 640502,
@@ -38604,7 +39250,9 @@
    "merger_name": "新疆维吾尔自治区 乌鲁木齐市",
    "sort": 0,
    "pinyin": "wulumuqi",
-   "pinyin_abbr": "wlmq"
+   "pinyin_abbr": "wlmq",
+   "latitude": 43.825377,
+   "longitude": 87.616824
   },
   {
    "id": 650102,
@@ -38712,7 +39360,9 @@
    "merger_name": "新疆维吾尔自治区 克拉玛依市",
    "sort": 10,
    "pinyin": "kelamayi",
-   "pinyin_abbr": "klmy"
+   "pinyin_abbr": "klmy",
+   "latitude": 45.577712,
+   "longitude": 84.889239
   },
   {
    "id": 650202,
@@ -38772,7 +39422,9 @@
    "merger_name": "新疆维吾尔自治区 吐鲁番市",
    "sort": 20,
    "pinyin": "tulufan",
-   "pinyin_abbr": "tlf"
+   "pinyin_abbr": "tlf",
+   "latitude": 42.950736,
+   "longitude": 89.190374
   },
   {
    "id": 650402,
@@ -38820,7 +39472,9 @@
    "merger_name": "新疆维吾尔自治区 哈密市",
    "sort": 30,
    "pinyin": "hami",
-   "pinyin_abbr": "hm"
+   "pinyin_abbr": "hm",
+   "latitude": 42.819346,
+   "longitude": 93.515053
   },
   {
    "id": 650502,
@@ -38868,7 +39522,9 @@
    "merger_name": "新疆维吾尔自治区 昌吉回族自治州",
    "sort": 40,
    "pinyin": "changjihuizuzizhi",
-   "pinyin_abbr": "cjhzzz"
+   "pinyin_abbr": "cjhzzz",
+   "latitude": 44.011044,
+   "longitude": 87.308995
   },
   {
    "id": 652301,
@@ -38964,7 +39620,9 @@
    "merger_name": "新疆维吾尔自治区 博尔塔拉蒙古自治州",
    "sort": 50,
    "pinyin": "boertalamengguzizhi",
-   "pinyin_abbr": "betlmgzz"
+   "pinyin_abbr": "betlmgzz",
+   "latitude": 44.906039,
+   "longitude": 82.066363
   },
   {
    "id": 652701,
@@ -39024,7 +39682,9 @@
    "merger_name": "新疆维吾尔自治区 巴音郭楞蒙古自治州",
    "sort": 60,
    "pinyin": "bayinguolengmengguzizhi",
-   "pinyin_abbr": "byglmgzz"
+   "pinyin_abbr": "byglmgzz",
+   "latitude": 41.764115,
+   "longitude": 86.145298
   },
   {
    "id": 652801,
@@ -39144,7 +39804,9 @@
    "merger_name": "新疆维吾尔自治区 阿克苏地区",
    "sort": 70,
    "pinyin": "akesudi",
-   "pinyin_abbr": "aksd"
+   "pinyin_abbr": "aksd",
+   "latitude": 41.174401,
+   "longitude": 80.256667
   },
   {
    "id": 652901,
@@ -39264,7 +39926,9 @@
    "merger_name": "新疆维吾尔自治区 克孜勒苏柯尔克孜自治州",
    "sort": 80,
    "pinyin": "kezileisukeerkezizizhi",
-   "pinyin_abbr": "kzlskekzzz"
+   "pinyin_abbr": "kzlskekzzz",
+   "latitude": 39.714734,
+   "longitude": 76.167327
   },
   {
    "id": 653001,
@@ -39324,7 +39988,9 @@
    "merger_name": "新疆维吾尔自治区 喀什地区",
    "sort": 90,
    "pinyin": "kashidi",
-   "pinyin_abbr": "ksd"
+   "pinyin_abbr": "ksd",
+   "latitude": 39.46823,
+   "longitude": 75.993936
   },
   {
    "id": 653101,
@@ -39480,7 +40146,9 @@
    "merger_name": "新疆维吾尔自治区 和田地区",
    "sort": 100,
    "pinyin": "hetiandi",
-   "pinyin_abbr": "htd"
+   "pinyin_abbr": "htd",
+   "latitude": 37.112246,
+   "longitude": 79.912881
   },
   {
    "id": 653201,
@@ -39588,7 +40256,9 @@
    "merger_name": "新疆维吾尔自治区 伊犁哈萨克自治州",
    "sort": 110,
    "pinyin": "yilihasakezizhi",
-   "pinyin_abbr": "ylhskzz"
+   "pinyin_abbr": "ylhskzz",
+   "latitude": 43.917106,
+   "longitude": 81.323691
   },
   {
    "id": 654002,
@@ -39732,7 +40402,9 @@
    "merger_name": "新疆维吾尔自治区 塔城地区",
    "sort": 120,
    "pinyin": "tachengdi",
-   "pinyin_abbr": "tcd"
+   "pinyin_abbr": "tcd",
+   "latitude": 46.751619,
+   "longitude": 82.986943
   },
   {
    "id": 654201,
@@ -39828,7 +40500,9 @@
    "merger_name": "新疆维吾尔自治区 阿勒泰地区",
    "sort": 130,
    "pinyin": "aleitaidi",
-   "pinyin_abbr": "altd"
+   "pinyin_abbr": "altd",
+   "latitude": 47.845237,
+   "longitude": 88.140919
   },
   {
    "id": 654301,

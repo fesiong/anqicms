@@ -188,12 +188,21 @@ const RegionList: React.FC = () => {
   };
 
   const handleSave = async (values: any) => {
+    const toNumber = (val: any) => {
+      if (val === undefined || val === null || val === '') {
+        return 0;
+      }
+      return Number(val);
+    };
     const payload: any = {
       name: values.name,
       pinyin: values.pinyin || '',
       pinyin_abbr: values.pinyin_abbr || '',
       sort: values.sort === undefined ? 99 : Number(values.sort),
       status: values.status === undefined ? 1 : Number(values.status),
+      latitude: toNumber(values.latitude),
+      longitude: toNumber(values.longitude),
+      timezone: (values.timezone || '').trim(),
     };
     if (editInfo.id) {
       payload.id = editInfo.id;
@@ -238,6 +247,21 @@ const RegionList: React.FC = () => {
       dataIndex: 'pinyin',
       width: 140,
       render: (_: any, record: any) => record.pinyin || '-',
+    },
+    {
+      title: intl.formatMessage({ id: 'content.place.region.coordinates' }),
+      dataIndex: 'latitude',
+      width: 190,
+      render: (_: any, record: any) => {
+        const lat = Number(record.latitude || 0);
+        const lng = Number(record.longitude || 0);
+        if (!lat && !lng) {
+          return intl.formatMessage({
+            id: 'content.place.region.coordinates.unset',
+          });
+        }
+        return `${lat}, ${lng}`;
+      },
     },
     {
       title: intl.formatMessage({ id: 'content.place.region.sort' }),
@@ -430,6 +454,25 @@ const RegionList: React.FC = () => {
             label={intl.formatMessage({
               id: 'content.place.region.pinyin-abbr',
             })}
+          />
+          <ProFormDigit
+            name="latitude"
+            min={-90}
+            max={90}
+            fieldProps={{ precision: 6, step: 0.000001 }}
+            label={intl.formatMessage({ id: 'content.place.latitude' })}
+          />
+          <ProFormDigit
+            name="longitude"
+            min={-180}
+            max={180}
+            fieldProps={{ precision: 6, step: 0.000001 }}
+            label={intl.formatMessage({ id: 'content.place.longitude' })}
+          />
+          <ProFormText
+            name="timezone"
+            placeholder="Asia/Shanghai"
+            label={intl.formatMessage({ id: 'content.place.timezone' })}
           />
           <ProFormDigit
             name="sort"

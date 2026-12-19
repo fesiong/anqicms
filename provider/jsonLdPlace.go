@@ -69,6 +69,7 @@ func (w *Website) buildPlaceLocalBusinessJsonLd(place *model.Place, canonical st
 	// 与 geoJsonLdAddress；这里只做分站上下文覆盖。
 	jsonLd := w.buildOrganizationJsonLd()
 	jsonLd["@type"] = "LocalBusiness"
+	w.applyPlaceGeoCoordinatesJsonLd(jsonLd, place)
 
 	if canonical != "" {
 		jsonLd["url"] = canonical
@@ -133,6 +134,32 @@ func (w *Website) buildPlaceLocalBusinessJsonLd(place *model.Place, canonical st
 	}
 
 	return jsonLd
+}
+
+// applyPlaceGeoCoordinatesJsonLd 给分站 LocalBusiness 输出该分站所在地区的 GeoCoordinates。
+//
+// 取值优先级：分站自身坐标 → 所属区域沿父链继承的坐标 → 保留组织 JSON-LD
+// 已有的站点级坐标（站点设置里配了 geo_latitude/geo_longitude 时）。
+// 经纬度必须成对非零（0,0 视为未设置），避免只输出半截坐标。
+func (w *Website) applyPlaceGeoCoordinatesJsonLd(jsonLd iris.Map, place *model.Place) {
+	if jsonLd == nil || place == nil {
+		return
+	}
+	lat, lng := place.Latitude, place.Longitude
+	if lat == 0 || lng == 0 {
+		regionLat, regionLng, _ := w.RegionCoordinates(place.RegionId)
+		if regionLat != 0 && regionLng != 0 {
+			lat, lng = regionLat, regionLng
+		}
+	}
+	if lat == 0 || lng == 0 {
+		return
+	}
+	jsonLd["geo"] = iris.Map{
+		"@type":     "GeoCoordinates",
+		"latitude":  lat,
+		"longitude": lng,
+	}
 }
 
 // placeBoundFaqItems 取分站绑定的文档里 schema_role=faq 的问答条目（R-612）。

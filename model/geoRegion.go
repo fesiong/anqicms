@@ -18,10 +18,14 @@ type GeoRegion struct {
 	IsCity      uint   `json:"is_city" gorm:"column:is_city;type:tinyint(1) unsigned;not null;default:0"`
 	MergerName  string `json:"merger_name" gorm:"column:merger_name;type:varchar(255);not null;default:''"`
 	CountryCode string `json:"country_code" gorm:"column:country_code;type:varchar(8);not null;default:''"`
-	Sort        uint   `json:"sort" gorm:"column:sort;type:int(10) unsigned;not null;default:99"`
-	Status      uint   `json:"status" gorm:"column:status;type:tinyint(1) unsigned;not null;default:1"`
-	CreatedTime int64  `json:"created_time" gorm:"column:created_time;type:bigint(20);autoCreateTime"`
-	UpdatedTime int64  `json:"updated_time" gorm:"column:updated_time;type:bigint(20);autoUpdateTime"`
+	// 市级节点的中心坐标（区县留空时由分站沿父链向上继承）；0,0 表示未设置。
+	Latitude    float64 `json:"latitude" gorm:"column:latitude;type:decimal(10,6);not null;default:0"`
+	Longitude   float64 `json:"longitude" gorm:"column:longitude;type:decimal(10,6);not null;default:0"`
+	Timezone    string  `json:"timezone" gorm:"column:timezone;type:varchar(100);not null;default:''"`
+	Sort        uint    `json:"sort" gorm:"column:sort;type:int(10) unsigned;not null;default:99"`
+	Status      uint    `json:"status" gorm:"column:status;type:tinyint(1) unsigned;not null;default:1"`
+	CreatedTime int64   `json:"created_time" gorm:"column:created_time;type:bigint(20);autoCreateTime"`
+	UpdatedTime int64   `json:"updated_time" gorm:"column:updated_time;type:bigint(20);autoUpdateTime"`
 }
 
 func (GeoRegion) TableName() string {

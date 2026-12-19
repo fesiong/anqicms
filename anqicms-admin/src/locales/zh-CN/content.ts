@@ -725,6 +725,8 @@ export default {
   'content.place.region': '区域',
   'content.place.region.add': '新增区域',
   'content.place.region.add-child': '新增下级',
+  'content.place.region.coordinates': '坐标',
+  'content.place.region.coordinates.unset': '未设置',
   'content.place.region.delete.confirm': '确定删除区域「{name}」吗？删除后不可恢复。',
   'content.place.region.delete.success': '区域已删除',
   'content.place.region.edit': '编辑区域',

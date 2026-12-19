@@ -24,6 +24,10 @@ type RegionSeedItem struct {
 	IsCity     int    `json:"is_city"`
 	MergerName string `json:"merger_name"`
 	Sort       int    `json:"sort"`
+	// 市级节点中心坐标（区县种子不带，运行时沿父链继承）。
+	Latitude  float64 `json:"latitude,omitempty"`
+	Longitude float64 `json:"longitude,omitempty"`
+	Timezone  string  `json:"timezone,omitempty"`
 }
 
 // RegionSeed 是内置区域种子文件的内容。

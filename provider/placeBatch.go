@@ -644,7 +644,7 @@ func (w *Website) executeBatchPlaces(plan *batchPlan, req *request.PlaceBatchGen
 // 走 SavePlace（与后台手工保存同一条路径），字段全部显式给出：
 // 未传的字段保持零值（新建记录本来就是空的）。
 func (w *Website) createBatchPlace(item *response.PlaceBatchItem, theme string, publish bool) (*model.Place, error) {
-	req := batchPlaceRequest(item, theme, publish)
+	req := w.batchPlaceRequest(item, theme, publish)
 	place, err := w.SavePlace(req)
 	if err != nil {
 		return nil, err
@@ -654,7 +654,10 @@ func (w *Website) createBatchPlace(item *response.PlaceBatchItem, theme string, 
 }
 
 // batchPlaceRequest 构造批量建站单个分站的保存请求（主站与子语言站点共用）。
-func batchPlaceRequest(item *response.PlaceBatchItem, theme string, publish bool) *request.PlaceRequest {
+//
+// 新建分站时从区域继承坐标与时区（叶子优先、沿父链向上取最近的非空值）；
+// 只在新建时写入，已有分站不会被批量流程覆盖手工坐标。
+func (w *Website) batchPlaceRequest(item *response.PlaceBatchItem, theme string, publish bool) *request.PlaceRequest {
 	title := item.RegionName + item.BizName
 	status := uint(config.ContentStatusDraft)
 	if publish {
@@ -687,6 +690,16 @@ func batchPlaceRequest(item *response.PlaceBatchItem, theme string, publish bool
 		now := time.Now().Unix()
 		req.PublishedAt = &now
 	}
+	if w != nil {
+		lat, lng, tz := w.RegionCoordinates(item.RegionId)
+		if lat != 0 && lng != 0 {
+			req.Latitude = &lat
+			req.Longitude = &lng
+		}
+		if tz != "" {
+			req.Timezone = &tz
+		}
+	}
 	return req
 }
 
@@ -707,7 +720,8 @@ func (w *Website) createBatchPlaceInSubSites(place *model.Place, item *response.
 		if subSite == nil || !subSite.Initialed || subSite.DB == nil {
 			continue
 		}
-		subReq := batchPlaceRequest(item, theme, publish)
+		// 坐标与时区从主站区域库带出（子语言站点的区划数据未初始化也不丢坐标）。
+		subReq := w.batchPlaceRequest(item, theme, publish)
 		subReq.Id = place.Id
 		if _, err := subSite.SavePlace(subReq); err != nil {
 			log.Printf("批量建站：子语言站点 %d 同步建立分站失败（place_id=%d）：%v", sub.Id, place.Id, err)

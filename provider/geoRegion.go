@@ -3,10 +3,12 @@ package provider
 import (
 	"errors"
 	"log"
+	"math"
 	"regexp"
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"gorm.io/gorm/clause"
 	"kandaoni.com/anqicms/config"
@@ -73,6 +75,35 @@ func (w *Website) ensureGeoRegionTables() error {
 			return err
 		}
 	}
+	// 已有站点不会随版本升级重新 AutoMigrate，坐标列必须无条件幂等补齐。
+	return w.ensureGeoRegionColumns()
+}
+
+// ensureGeoRegionColumns 幂等补齐区域库的坐标/时区列（老库缺列会让保存与查询报 1054）。
+//
+// 与 ensurePlaceColumns 同一套做法：只执行上方写死的完整 DDL 字面量，不做字符串拼接。
+func (w *Website) ensureGeoRegionColumns() error {
+	if w.DB == nil || !w.DB.Migrator().HasTable(&model.GeoRegion{}) {
+		return nil
+	}
+	columns := []struct {
+		name string
+		ddl  string
+	}{
+		{"latitude", "ALTER TABLE `geo_regions` ADD COLUMN `latitude` decimal(10,6) not null default 0"},
+		{"longitude", "ALTER TABLE `geo_regions` ADD COLUMN `longitude` decimal(10,6) not null default 0"},
+		{"timezone", "ALTER TABLE `geo_regions` ADD COLUMN `timezone` varchar(100) not null default ''"},
+	}
+	for _, col := range columns {
+		if w.DB.Migrator().HasColumn(&model.GeoRegion{}, col.name) {
+			continue
+		}
+		if err := w.DB.Exec(col.ddl).Error; err != nil {
+			log.Printf("补建 geo_regions.%s 列失败：%v", col.name, err)
+			return err
+		}
+		log.Printf("geo_regions.%s 列已补齐", col.name)
+	}
 	return nil
 }
 
@@ -124,6 +155,9 @@ func (w *Website) ImportRegionSeeds() (int, error) {
 			IsCity:      uint(item.IsCity),
 			MergerName:  item.MergerName,
 			CountryCode: seed.CountryCode,
+			Latitude:    item.Latitude,
+			Longitude:   item.Longitude,
+			Timezone:    item.Timezone,
 			Sort:        uint(item.Sort),
 			Status:      1,
 		})
@@ -138,6 +172,61 @@ func (w *Website) ImportRegionSeeds() (int, error) {
 	log.Printf("区域种子导入：新增 %d 条（来源：%s）", len(rows), seed.Source)
 	w.DeleteCacheRegions()
 	return len(rows), nil
+}
+
+// BackfillRegionSeedCoordinates 给老站已导入的区域行补市级坐标。
+//
+// 只补「经纬度都为 0」的行，绝不覆盖用户已经手工填过的坐标；
+// 种子坐标缺失（区县）或该行不在种子里（自定义区域）时不动。
+// 幂等：每次启动最多一条探测查询，没有待补行时不发任何 UPDATE。
+func (w *Website) BackfillRegionSeedCoordinates() (int, error) {
+	if w.DB == nil {
+		return 0, errors.New("db not ready")
+	}
+	seed, err := config.RegionSeeds()
+	if err != nil {
+		return 0, err
+	}
+	byId := make(map[uint]config.RegionSeedItem, len(seed.Regions))
+	for _, item := range seed.Regions {
+		if item.Latitude == 0 && item.Longitude == 0 {
+			continue
+		}
+		byId[uint(item.Id)] = item
+	}
+	if len(byId) == 0 {
+		return 0, nil
+	}
+	var ids []uint
+	if err := w.DB.Model(&model.GeoRegion{}).
+		Where("`latitude` = 0 AND `longitude` = 0").
+		Pluck("id", &ids).Error; err != nil {
+		return 0, err
+	}
+	updated := 0
+	for _, id := range ids {
+		item, ok := byId[id]
+		if !ok {
+			continue
+		}
+		res := w.DB.Model(&model.GeoRegion{}).
+			Where("`id` = ? AND `latitude` = 0 AND `longitude` = 0", id).
+			Updates(map[string]interface{}{
+				"latitude":  item.Latitude,
+				"longitude": item.Longitude,
+			})
+		if res.Error != nil {
+			return updated, res.Error
+		}
+		if res.RowsAffected > 0 {
+			updated++
+		}
+	}
+	if updated > 0 {
+		w.DeleteCacheRegions()
+		log.Printf("区域坐标回填：按种子补齐 %d 条（仅补空坐标，不覆盖已有值）", updated)
+	}
+	return updated, nil
 }
 
 // geoRegionCacheKey 是区域行列表的缓存键。
@@ -293,6 +382,28 @@ func (w *Website) GetRegionPath(id uint) []*model.GeoRegion {
 	return path
 }
 
+// RegionCoordinates 返回分站可继承的经纬度与时区。
+//
+// 叶子优先、沿父链向上取最近的非空值：区县不单独存坐标时自动落到所属城市，
+// 直辖市节点（is_city=1）的坐标也按同一规则被下属区县继承。
+// 经纬度必须成对非零才算有效（0,0 视为未设置）；找不到时返回零值。
+func (w *Website) RegionCoordinates(regionId uint) (latitude float64, longitude float64, timezone string) {
+	path := w.GetRegionPath(regionId)
+	for i := len(path) - 1; i >= 0; i-- {
+		r := path[i]
+		if latitude == 0 && longitude == 0 && r.Latitude != 0 && r.Longitude != 0 {
+			latitude, longitude = r.Latitude, r.Longitude
+		}
+		if timezone == "" && r.Timezone != "" {
+			timezone = r.Timezone
+		}
+		if latitude != 0 && longitude != 0 && timezone != "" {
+			break
+		}
+	}
+	return latitude, longitude, timezone
+}
+
 // HasEnabledChildren 判断区域下是否还有启用的下级。
 func (w *Website) HasEnabledChildren(id uint) bool {
 	return len(w.GetRegionChildren(id)) > 0
@@ -408,8 +519,8 @@ func regionCodeDiscriminator(index *geoRegionIndex, region *model.GeoRegion, mem
 
 // SaveGeoRegion 保存区域（新建或更新），返回保存后的行。
 //
-// 种子行只允许改名称/拼音/排序/状态：行政区划代码与父子关系是系统骨架，
-// 允许后台改会直接破坏父链。
+// 种子行只允许改名称/拼音/排序/状态/坐标/时区：行政区划代码与父子关系是系统骨架，
+// 允许后台改会直接破坏父链；坐标与时区是运营可校准数据，允许修改。
 func (w *Website) SaveGeoRegion(req *request.GeoRegionRequest) (*model.GeoRegion, error) {
 	if req == nil {
 		return nil, errors.New("empty request")
@@ -420,7 +531,9 @@ func (w *Website) SaveGeoRegion(req *request.GeoRegionRequest) (*model.GeoRegion
 		if found == nil {
 			return nil, errors.New("区域不存在")
 		}
-		region = found
+		// 值拷贝后再改：索引里的对象可能被缓存持有，校验失败时不能留下半改状态。
+		snapshot := *found
+		region = &snapshot
 	} else {
 		// 自定义区域 id 从 1000000 起，按现有最大值递增，避免多次新建撞主键
 		var maxId struct {
@@ -457,6 +570,32 @@ func (w *Website) SaveGeoRegion(req *request.GeoRegionRequest) (*model.GeoRegion
 	if req.Status != nil {
 		region.Status = *req.Status
 	}
+	if req.Latitude != nil {
+		lat := *req.Latitude
+		if math.IsNaN(lat) || math.IsInf(lat, 0) || lat < -90 || lat > 90 {
+			return nil, errors.New("纬度必须在 -90 到 90 之间")
+		}
+		region.Latitude = lat
+	}
+	if req.Longitude != nil {
+		lng := *req.Longitude
+		if math.IsNaN(lng) || math.IsInf(lng, 0) || lng < -180 || lng > 180 {
+			return nil, errors.New("经度必须在 -180 到 180 之间")
+		}
+		region.Longitude = lng
+	}
+	if req.Timezone != nil {
+		tz := strings.TrimSpace(*req.Timezone)
+		if len(tz) > 100 {
+			return nil, errors.New("时区名称不能超过 100 个字符")
+		}
+		if tz != "" {
+			if _, err := time.LoadLocation(tz); err != nil {
+				return nil, errors.New("时区格式不正确，请使用 IANA 时区名（如 Asia/Shanghai）")
+			}
+		}
+		region.Timezone = tz
+	}
 	if region.Pinyin == "" {
 		full, abbr := regionPinyin(region.Name)
 		region.Pinyin = full
@@ -473,6 +612,9 @@ func (w *Website) SaveGeoRegion(req *request.GeoRegionRequest) (*model.GeoRegion
 				"pinyin_abbr": region.PinyinAbbr,
 				"sort":        region.Sort,
 				"status":      region.Status,
+				"latitude":    region.Latitude,
+				"longitude":   region.Longitude,
+				"timezone":    region.Timezone,
 			}).Error; err != nil {
 			return nil, err
 		}

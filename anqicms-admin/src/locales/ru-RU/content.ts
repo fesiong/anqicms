@@ -725,6 +725,8 @@ export default {
   'content.place.region': 'Регион',
   'content.place.region.add': 'Добавить регион',
   'content.place.region.add-child': 'Добавить дочерний регион',
+  'content.place.region.coordinates': 'Координаты',
+  'content.place.region.coordinates.unset': 'Не задано',
   'content.place.region.delete.confirm': 'Удалить регион «{name}»? Действие необратимо.',
   'content.place.region.delete.success': 'Регион удалён',
   'content.place.region.edit': 'Редактировать регион',

@@ -470,6 +470,8 @@ func (w *Website) InitModelData() {
 		log.Printf("补建区域库表失败（不影响启动）：%v", err)
 	} else if _, err := w.ImportRegionSeeds(); err != nil {
 		log.Printf("导入区域种子失败（不影响启动）：%v", err)
+	} else if _, err := w.BackfillRegionSeedCoordinates(); err != nil {
+		log.Printf("回填区域坐标失败（不影响启动）：%v", err)
 	}
 	// places 的站群字段（biz_id/region_id/level/theme/content_version 等）：
 	// AutoMigrateDB 只在版本变化时跑，老库必须在这里幂等补列。

@@ -21,6 +21,7 @@ func TestInitModelDataWiresRegionLibrary(t *testing.T) {
 	for _, must := range []string{
 		"ensureGeoRegionTables",
 		"ImportRegionSeeds",
+		"BackfillRegionSeedCoordinates",
 		"ensurePlaceColumns",
 	} {
 		if !strings.Contains(src, must) {
@@ -117,5 +118,66 @@ func TestGeoRegionSQLIsNotConcatenated(t *testing.T) {
 	})
 	if execCalls == 0 {
 		t.Fatal("geoRegion.go 里找不到 Exec 调用：断言目标消失，护栏失效")
+	}
+}
+
+// TestGeoRegionCoordinateFieldsUseSemicolonNotNullStyle 锁定区域库新增坐标列的 gorm tag 规范。
+func TestGeoRegionCoordinateFieldsUseSemicolonNotNullStyle(t *testing.T) {
+	src := readTypeSourceByName(t, "../model/geoRegion.go", "GeoRegion")
+	for _, field := range []string{"latitude", "longitude", "timezone"} {
+		idx := strings.Index(src, "column:"+field)
+		if idx < 0 {
+			t.Errorf("GeoRegion 模型缺少 %s 字段", field)
+			continue
+		}
+		rest := src[idx:]
+		end := strings.Index(rest, "\n")
+		if end < 0 {
+			end = len(rest)
+		}
+		tag := rest[:end]
+		if !strings.Contains(tag, ";not null") {
+			t.Errorf("字段 %s 的 gorm tag 必须是分号形式（;not null），实际：%s", field, tag)
+		}
+		if strings.Contains(tag, " not null;") {
+			t.Errorf("字段 %s 用了历史空格形式（ not null;），会把 not null 混进 TYPE：%s", field, tag)
+		}
+	}
+}
+
+// TestGeoRegionRequestCoordinateFieldsArePointers 锁定区域坐标请求字段的 PATCH 语义。
+func TestGeoRegionRequestCoordinateFieldsArePointers(t *testing.T) {
+	src := readTypeSourceByName(t, "../request/geoRegion.go", "GeoRegionRequest")
+	for _, field := range []string{"Latitude", "Longitude", "Timezone"} {
+		idx := strings.Index(src, field)
+		if idx < 0 {
+			t.Errorf("GeoRegionRequest 缺少 %s 字段", field)
+			continue
+		}
+		rest := src[idx:]
+		end := strings.Index(rest, "\n")
+		if end < 0 {
+			end = len(rest)
+		}
+		line := rest[:end]
+		if !strings.Contains(line, "*") {
+			t.Errorf("字段 %s 必须是指针类型（PATCH 语义）：%s", field, strings.TrimSpace(line))
+		}
+	}
+}
+
+// TestEnsureGeoRegionTablesAlsoEnsuresColumns 锁定老库补列接线。
+// ensureGeoRegionTables 在表已存在时会 continue，若不显式调用 ensureGeoRegionColumns，
+// 老库永远拿不到坐标列。
+func TestEnsureGeoRegionTablesAlsoEnsuresColumns(t *testing.T) {
+	src := readFuncSourceByName(t, "geoRegion.go", "ensureGeoRegionTables")
+	if !strings.Contains(src, "ensureGeoRegionColumns()") {
+		t.Error("ensureGeoRegionTables 必须调用 ensureGeoRegionColumns，否则老库缺坐标列")
+	}
+	cols := readFuncSourceByName(t, "geoRegion.go", "ensureGeoRegionColumns")
+	for _, col := range []string{"`latitude`", "`longitude`", "`timezone`"} {
+		if !strings.Contains(cols, col) {
+			t.Errorf("ensureGeoRegionColumns 缺少列 %s 的补列 DDL", col)
+		}
 	}
 }

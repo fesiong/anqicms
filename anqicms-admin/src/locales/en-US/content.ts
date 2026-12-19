@@ -676,6 +676,8 @@ export default {
   'content.place.region': 'Region',
   'content.place.region.add': 'Add region',
   'content.place.region.add-child': 'Add child',
+  'content.place.region.coordinates': 'Coordinates',
+  'content.place.region.coordinates.unset': 'Not set',
   'content.place.region.delete.confirm': 'Delete region {name}? This cannot be undone.',
   'content.place.region.delete.success': 'Region deleted',
   'content.place.region.edit': 'Edit region',
