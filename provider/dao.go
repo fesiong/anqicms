@@ -290,6 +290,14 @@ func AutoMigrateDB(db *gorm.DB, force bool) error {
 			log.Println("migrate table error ", err)
 			return err
 		}
+		// ai_article_plans 的唯一索引不能交给 gorm AutoMigrate 按模型 tag 创建：
+		// (type, keyword, place_id) 在 utf8mb4 下是 1005 字节，会超过 MyISAM 1000 /
+		// InnoDB COMPACT 767 上限直接报 1071。这里统一按 keyword_hash 摘要列显式迁移，
+		// 同时负责回填历史行、纠正同名旧索引/前缀索引（详见 ensureAiArticlePlanSchema）。
+		if err := ensureAiArticlePlanSchema(db); err != nil {
+			log.Println("migrate ai_article_plans schema error ", err)
+			return err
+		}
 		// 循环所有表，逐个删除 deleted_at
 		for _, table := range models {
 			// 检查表是否有 deleted_at 列
