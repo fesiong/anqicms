@@ -99,6 +99,7 @@ type Fetched struct {
 	Duration    time.Duration
 	Err         error
 	UA          string
+	Location    string // 3xx 响应的 Location 头（不跟随跳转时用于判定跳转目标）
 }
 
 // OK 表示拿到了可用于解析的响应。
@@ -108,10 +109,11 @@ func (f Fetched) OK() bool {
 
 // Fetcher 负责按 UA 池与并发上限抓取同源页面。
 type Fetcher struct {
-	client      *http.Client
-	base        *url.URL
-	concurrency int
-	uaPool      []string
+	client           *http.Client
+	noRedirectClient *http.Client
+	base             *url.URL
+	concurrency      int
+	uaPool           []string
 
 	mu      sync.Mutex
 	uaIndex int
@@ -149,7 +151,15 @@ func NewFetcher(baseURL string, timeout time.Duration, concurrency int) (*Fetche
 			return nil
 		},
 	}
-	return &Fetcher{client: client, base: base, concurrency: concurrency, uaPool: UAPool}, nil
+	// 不跟随任何跳转，供协议判定类检查（如 G-01 探测 http→https 是否 301）使用：
+	// 跟随跳转后只看得到最终 200，会把「301 到 https」误判成「直接 200」。
+	noRedirectClient := &http.Client{
+		Timeout: timeout,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	return &Fetcher{client: client, noRedirectClient: noRedirectClient, base: base, concurrency: concurrency, uaPool: UAPool}, nil
 }
 
 // nextUA 轮换 UA。并发抓取时各 goroutine 拿到不同 UA，避免整次审计
@@ -186,6 +196,18 @@ func (f *Fetcher) Resolve(raw string) string {
 
 // Get 抓取单个地址。
 func (f *Fetcher) Get(ctx context.Context, rawURL string) Fetched {
+	return f.get(ctx, rawURL, f.client)
+}
+
+// GetNoRedirect 抓取单个地址但不跟随跳转，返回原始 3xx 状态码与 Location。
+//
+// G-01 必须用这个：同域 http→https 的 301 会被默认客户端直接跟随，
+// 最终拿到 https 的 200，从而把「已强制跳转」误判成「未跳转」。
+func (f *Fetcher) GetNoRedirect(ctx context.Context, rawURL string) Fetched {
+	return f.get(ctx, rawURL, f.noRedirectClient)
+}
+
+func (f *Fetcher) get(ctx context.Context, rawURL string, client *http.Client) Fetched {
 	target := f.Resolve(rawURL)
 	if target == "" {
 		return Fetched{URL: rawURL, Err: errors.New("非本站地址，已跳过")}
@@ -200,7 +222,7 @@ func (f *Fetcher) Get(ctx context.Context, rawURL string) Fetched {
 	req.Header.Set("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
 
 	started := time.Now()
-	resp, err := f.client.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return Fetched{URL: target, Err: err, Duration: time.Since(started), UA: ua}
 	}
@@ -212,6 +234,7 @@ func (f *Fetcher) Get(ctx context.Context, rawURL string) Fetched {
 		FinalURL:    resp.Request.URL.String(),
 		StatusCode:  resp.StatusCode,
 		ContentType: resp.Header.Get("Content-Type"),
+		Location:    resp.Header.Get("Location"),
 		Body:        body,
 		Duration:    time.Since(started),
 		UA:          ua,

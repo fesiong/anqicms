@@ -24,17 +24,22 @@ func checkG01(c *auditContext) CheckResult {
 		return newResult("G-01", Partial, evidence...)
 	}
 	// 用 http 再打一次，验证是否 301/308 到 https。同源校验只比 host，scheme 不同仍可抓。
+	// 必须不跟随跳转：同域 http→https 的 301 一旦被客户端跟随，最终只会看到 https 的 200，
+	// 会把「已强制跳转」误判成「直接返回 200」。
 	httpURL := "http://" + base.Host + "/"
 	reqCtx, cancel := context.WithTimeout(context.Background(), c.opts.Timeout)
 	defer cancel()
-	f := c.fetcher.Get(reqCtx, httpURL)
+	f := c.fetcher.GetNoRedirect(reqCtx, httpURL)
 	switch {
 	case f.Err != nil:
 		evidence = append(evidence, "HTTP 版本不可达（可能已关闭 80 端口），按已强制 HTTPS 处理")
 		return newResult("G-01", Pass, evidence...)
-	case f.StatusCode >= 300 && f.StatusCode < 400 && strings.HasPrefix(strings.ToLower(f.FinalURL), "https://"):
+	case f.StatusCode >= 300 && f.StatusCode < 400 && redirectsToHTTPS(httpURL, f.Location):
 		evidence = append(evidence, fmt.Sprintf("HTTP 版本 %d 跳转到 HTTPS", f.StatusCode))
 		return newResult("G-01", Pass, evidence...)
+	case f.StatusCode >= 300 && f.StatusCode < 400:
+		evidence = append(evidence, fmt.Sprintf("HTTP 版本 %d 未跳转到 HTTPS（Location: %s）", f.StatusCode, f.Location))
+		return newResult("G-01", Partial, evidence...)
 	case f.StatusCode == 200:
 		evidence = append(evidence, "HTTP 版本直接返回 200，未跳转 HTTPS")
 		return newResult("G-01", Partial, evidence...)
@@ -42,6 +47,23 @@ func checkG01(c *auditContext) CheckResult {
 		evidence = append(evidence, fmt.Sprintf("HTTP 版本返回 %d", f.StatusCode))
 		return newResult("G-01", Partial, evidence...)
 	}
+}
+
+// redirectsToHTTPS 判断 3xx 的 Location 是否指向 https（支持相对地址）。
+func redirectsToHTTPS(baseURL, location string) bool {
+	location = strings.TrimSpace(location)
+	if location == "" {
+		return false
+	}
+	base, err := url.Parse(baseURL)
+	if err != nil {
+		return false
+	}
+	target, err := base.Parse(location)
+	if err != nil {
+		return false
+	}
+	return strings.EqualFold(target.Scheme, "https")
 }
 
 // checkG02 robots.txt 允许检索类 AI 爬虫。
