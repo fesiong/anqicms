@@ -29,6 +29,12 @@ type User struct {
 	Birthday    int64  `json:"birthday" gorm:"column:birthday;type:bigint(20);default:0"` // 生日
 	AvatarURL   string `json:"avatar_url" gorm:"column:avatar_url;type:varchar(255) not null;default:''"`
 	Introduce   string `json:"introduce" gorm:"column:introduce;type:varchar(1000) not null;default:''"` // 介绍
+	// Remark 是后台管理员给用户写的备注（用于核对用户），前台不展示、本人不可改。
+	// 列本身用 json:"-" 避免登录/注册/前台详情等接口顺带把内部备注吐出去；
+	// 后台接口通过 AdminRemark 投影成 JSON 的 remark 字段。
+	Remark string `json:"-" gorm:"column:remark;type:varchar(500) not null;default:''"`
+	// AdminRemark 只在后台用户接口填充（仅用于 JSON 输出）。
+	AdminRemark string `json:"remark,omitempty" gorm:"-"`
 	// JobTitle / Credentials / SocialProfiles 三者都进结构化数据的作者节点
 	// （author.jobTitle / hasCredential / sameAs），是 E-E-A-T 的资质信号。
 	// 后两列存「每行一条」的纯文本而不是 JSON 数组：前端 textarea 直传、

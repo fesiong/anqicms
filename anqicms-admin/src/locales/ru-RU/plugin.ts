@@ -1379,6 +1379,8 @@ export default {
   'plugin.user.credentials.description': 'По одной в строке, например «Инженер 1 категории», «Сертифицированный инженер по безопасности». Выводится в структурированных данных автора (hasCredential); указывайте только реальные действующие сертификаты.',
   'plugin.user.social-profiles': 'Социальные профили',
   'plugin.user.social-profiles.description': 'По одной полной ссылке в строке: личная страница, Zhihu, GitHub, публичный аккаунт. Выводится как sameAs автора, подтверждая, что автор — владелец этих аккаунтов.',
+  'plugin.user.remark': 'Примечание',
+  'plugin.user.remark.description': 'Видно только в админке, для сверки пользователя; на сайте не показывается.',
   'plugin.user.user-name': 'Имя пользователя',
   'plugin.user.first-name': 'Имя',
   'plugin.user.last-name': 'Фамилия',

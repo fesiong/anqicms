@@ -565,8 +565,8 @@ var domainIntentCatalog = append([]*IntentSpec{
 			"page":      {Type: "integer", Desc: "页码，从 1 开始（*_list / user_orders）", Default: 1},
 			"page_size": {Type: "integer", Desc: "每页条数（*_list / user_orders）", Default: 20},
 			"values": {Type: "object", Desc: "按 action 传：" +
-				"· user_update: **部分更新**，只传要改的字段；未传的 email/phone/group_id/status/job_title/credentials/social_profiles 等会自动沿用原值\n" +
-				"· user_create: user_name(必填、全站唯一，重名直接报错)、password(必填)、email、phone、group_id、status、job_title（职务）、credentials（资质，每行一条）、social_profiles（社交账号，每行一个 URL）（成功回执 data.id 即新建用户 ID）\n" +
+				"· user_update: **部分更新**，只传要改的字段；未传的 email/phone/group_id/status/job_title/credentials/social_profiles/remark 等会自动沿用原值\n" +
+				"· user_create: user_name(必填、全站唯一，重名直接报错)、password(必填)、email、phone、group_id、status、job_title（职务）、credentials（资质，每行一条）、social_profiles（社交账号，每行一个 URL）、remark（后台备注）（成功回执 data.id 即新建用户 ID）\n" +
 				"· group_save: title、description、level(整数，越大权限越高)、price、favorable_price\n" +
 				"· retailer_setting_save: allow_self(整数 0/1)、become_retailer(整数，0=需审核 1=自动成为分销员)\n" +
 				"· retailer_apply: is_retailer(整数 0/1)\n" +

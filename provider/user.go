@@ -240,6 +240,10 @@ func (w *Website) SaveUserInfo(req *request.UserRequest) (*model.User, error) {
 		v := normalizeAuthorLines(*req.SocialProfiles)
 		req.SocialProfiles = &v
 	}
+	if req.Remark != nil {
+		v := strings.TrimSpace(*req.Remark)
+		req.Remark = &v
+	}
 	if req.UpdateAll || req.UserName != "" {
 		user.UserName = req.UserName
 	}
@@ -250,6 +254,7 @@ func (w *Website) SaveUserInfo(req *request.UserRequest) (*model.User, error) {
 	library.Assign(&user.JobTitle, req.JobTitle, req.UpdateAll)
 	library.Assign(&user.Credentials, req.Credentials, req.UpdateAll)
 	library.Assign(&user.SocialProfiles, req.SocialProfiles, req.UpdateAll)
+	library.Assign(&user.Remark, req.Remark, req.UpdateAll)
 	library.Assign(&user.Phone, req.Phone, req.UpdateAll)
 	library.Assign(&user.Email, req.Email, req.UpdateAll)
 	library.Assign(&user.InviteCode, req.InviteCode, req.UpdateAll)

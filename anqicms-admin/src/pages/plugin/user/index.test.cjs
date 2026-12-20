@@ -45,3 +45,23 @@ test('balance form keeps amount and remark editable', () => {
     assert.doesNotMatch(block, /readonly/, `${name} 字段不能是只读的`);
   }
 });
+
+// 后台备注：列表要有 remark 列，编辑表单要有 remark 字段（仅后台显示和编辑）。
+test('plugin user page shows remark and has remark form field', () => {
+  assert.match(src, /dataIndex:\s*['"]remark['"]/, '用户列表应包含备注列');
+  assert.match(src, /plugin\.user\.remark/, '备注列应使用多语言标题');
+  const formSrc = fs.readFileSync(
+    path.join(__dirname, 'components/userForm/index.tsx'),
+    'utf8',
+  );
+  assert.match(formSrc, /name="remark"/, '用户编辑表单应包含 remark 字段');
+});
+
+// 用户组 VIP 过期时间显示在用户组列内，不单独占一列。
+test('expire time is rendered inside group column', () => {
+  const groupStart = src.indexOf("dataIndex: 'group_id'");
+  assert.ok(groupStart >= 0, '找不到用户组列');
+  const nextColumn = src.indexOf('title:', groupStart + 1);
+  const block = src.slice(groupStart, nextColumn > 0 ? nextColumn : undefined);
+  assert.match(block, /expire_time/, '用户组列应渲染 expire_time');
+});

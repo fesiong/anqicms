@@ -32,6 +32,7 @@ type UserRequest struct {
 	JobTitle       *string `json:"job_title"`       // 用户职务（仅后台可写；结构化数据 author.jobTitle 用）
 	Credentials    *string `json:"credentials"`     // 资质，每行一条（仅后台可写；结构化数据 author.hasCredential 用）
 	SocialProfiles *string `json:"social_profiles"` // 社交账号，每行一个 URL（仅后台可写；结构化数据 author.sameAs 用）
+	Remark         *string `json:"remark"`          // 后台备注（仅后台可写，用于管理员核对用户；前台不展示）
 	Phone          *string `json:"phone"`           // 手机号
 	PhoneCountry   *string `json:"phone_country"`   // 手机区号，未传不改（否则编辑资料会静默重置成 86）
 	Email          *string `json:"email"`           // 邮箱

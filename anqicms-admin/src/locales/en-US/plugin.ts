@@ -1486,6 +1486,8 @@ export default {
   'plugin.user.credentials.description': 'One per line, e.g. "First-Class Constructor" or "Certified Safety Engineer". Output as the author\'s hasCredential in structured data — only list certificates that are real and valid.',
   'plugin.user.social-profiles': 'Social profiles',
   'plugin.user.social-profiles.description': 'One full URL per line, e.g. a personal homepage, Zhihu, GitHub or a WeChat Official Account. Output as the author\'s sameAs so search engines can verify the person behind the account.',
+  'plugin.user.remark': 'Remark',
+  'plugin.user.remark.description': 'Admin-only note for verifying the user; never shown on the public site.',
   'plugin.user.user-name': 'Username',
   'plugin.user.first-name': 'First name',
   'plugin.user.last-name': 'Last name',

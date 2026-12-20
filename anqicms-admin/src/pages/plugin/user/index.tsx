@@ -116,6 +116,14 @@ const PluginUser: React.FC = () => {
       },
     },
     {
+      title: intl.formatMessage({ id: 'plugin.user.remark' }),
+      dataIndex: 'remark',
+      hideInSearch: true,
+      ellipsis: true,
+      width: 160,
+      render: (text) => text || '-',
+    },
+    {
       title: intl.formatMessage({ id: 'plugin.user.balance' }),
       dataIndex: 'balance',
       render: (text, record) => {
@@ -141,7 +149,17 @@ const PluginUser: React.FC = () => {
       title: intl.formatMessage({ id: 'plugin.user.group' }),
       dataIndex: 'group_id',
       render: (_, entity) => {
-        return entity.group?.title;
+        return (
+          <div>
+            <div>{entity.group?.title}</div>
+            {entity.expire_time > 0 && (
+              <div style={{ fontSize: 12, color: 'rgba(0, 0, 0, 0.45)' }}>
+                {intl.formatMessage({ id: 'plugin.user.expire' })}:{' '}
+                {dayjs(entity.expire_time * 1000).format('YYYY-MM-DD HH:mm')}
+              </div>
+            )}
+          </div>
+        );
       },
       renderFormItem: (_, { fieldProps }) => {
         return (

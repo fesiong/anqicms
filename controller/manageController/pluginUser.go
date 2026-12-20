@@ -210,6 +210,10 @@ func PluginUserList(ctx iris.Context) {
 		return tx
 	}
 	users, total := currentSite.GetUserList(ops, currentPage, pageSize)
+	// 备注列在模型上是 json:"-"，后台列表显式投影到 remark 字段。
+	for i := range users {
+		users[i].AdminRemark = users[i].Remark
+	}
 
 	ctx.JSON(iris.Map{
 		"code":  config.StatusOK,
@@ -235,6 +239,8 @@ func PluginUserDetail(ctx iris.Context) {
 		})
 		return
 	}
+
+	user.AdminRemark = user.Remark
 
 	ctx.JSON(iris.Map{
 		"code": config.StatusOK,

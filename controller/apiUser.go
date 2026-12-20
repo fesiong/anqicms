@@ -599,6 +599,9 @@ func ApiUpdateUserDetail(ctx iris.Context) {
 	// 由本人自填等于允许自助认证。一并置 nil，PATCH 语义下库里已有的值不受影响。
 	req.Credentials = nil
 	req.SocialProfiles = nil
+	// 后台备注只在后台显示和编辑：不允许登录用户自己写，避免污染管理员核对记录。
+	// UpdateUserInfo 是 PATCH 语义，置 nil = 不改库。
+	req.Remark = nil
 	userId := ctx.Values().GetUintDefault("userId", 0)
 
 	err := currentSite.UpdateUserInfo(userId, &req)

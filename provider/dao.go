@@ -461,6 +461,9 @@ func (w *Website) InitModelData() {
 	// users.credentials / social_profiles 是作者资质与社交账号（结构化数据
 	// author.hasCredential / author.sameAs）。同上，老库必须在这里幂等补。
 	_ = w.ensureUserAuthorColumns()
+	// users.remark 是后台管理员给用户的备注。同样不能只靠 AutoMigrateDB，
+	// 老站跑过当前版本后不会再迁移，缺列时后台保存用户会报 1054。
+	_ = w.ensureUserRemarkColumn()
 	// geo_audits 是 GEO 就绪度审计的不可变报告表。新装站走 AutoMigrateDB，
 	// 老站跑过当前版本后不会再迁移，必须在初始化时幂等补一次。
 	_ = w.ensureGeoAuditTable()
@@ -810,6 +813,33 @@ func (w *Website) ensureUserAuthorColumns() error {
 		}
 		log.Printf("users.%s 列已补齐", col.name)
 	}
+	return nil
+}
+
+// ensureUserRemarkColumn 幂等补 users.remark 列（后台管理员备注）。
+//
+// 与 job_title 同理：AutoMigrateDB 只在 last_run_version != config.Version 时跑，
+// 缺列时保存用户直接报 1054。列宽 500 与 model.User.Remark 的 gorm tag 逐字一致。
+func (w *Website) ensureUserRemarkColumn() error {
+	if w.DB == nil || !w.DB.Migrator().HasTable(&model.User{}) {
+		return nil
+	}
+	var count int64
+	if err := w.DB.Raw(
+		"SELECT COUNT(*) FROM information_schema.COLUMNS " +
+			"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'remark'").
+		Row().Scan(&count); err != nil {
+		log.Println("检查 users.remark 列失败：", err)
+		return err
+	}
+	if count > 0 {
+		return nil
+	}
+	if err := w.DB.Exec("ALTER TABLE `users` ADD COLUMN `remark` varchar(500) not null default ''").Error; err != nil {
+		log.Println("添加 users.remark 列失败：", err)
+		return err
+	}
+	log.Println("users.remark 列已补齐")
 	return nil
 }
 

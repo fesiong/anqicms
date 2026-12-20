@@ -1379,6 +1379,8 @@ export default {
   'plugin.user.credentials.description': '每行一条，例如“一级建造师”“注册安全工程师”。会作为作者的结构化数据资质（hasCredential）输出，只填真实有效的证书名称。',
   'plugin.user.social-profiles': '社交账号',
   'plugin.user.social-profiles.description': '每行一个完整链接，例如个人主页、知乎、GitHub、公众号。会作为作者的 sameAs 输出，用于确认“这个作者就是这个账号背后的人”。',
+  'plugin.user.remark': '备注',
+  'plugin.user.remark.description': '仅后台可见，用于管理员核对用户，前台不展示。',
   'plugin.user.user-name': '用户名',
   'plugin.user.first-name': '名字',
   'plugin.user.last-name': '姓氏',

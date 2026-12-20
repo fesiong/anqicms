@@ -402,6 +402,12 @@ const UserForm: React.FC<UserFormProps> = (props) => {
         })}
         fieldProps={{ rows: 3 }}
       />
+      <ProFormTextArea
+        name="remark"
+        label={intl.formatMessage({ id: 'plugin.user.remark' })}
+        extra={intl.formatMessage({ id: 'plugin.user.remark.description' })}
+        fieldProps={{ rows: 2 }}
+      />
       <ProFormRadio.Group
         name="is_retailer"
         label={intl.formatMessage({ id: 'plugin.user.is-retailer' })}

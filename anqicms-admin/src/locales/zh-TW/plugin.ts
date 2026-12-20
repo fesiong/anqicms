@@ -1646,6 +1646,8 @@ export default {
   'plugin.user.credentials.description': '每行一條，例如「一級建造師」「註冊安全工程師」。會作為作者的結構化資料資質（hasCredential）輸出，只填真實有效的證書名稱。',
   'plugin.user.social-profiles': '社交帳號',
   'plugin.user.social-profiles.description': '每行一個完整連結，例如個人主頁、知乎、GitHub、公眾號。會作為作者的 sameAs 輸出，用於確認「這個作者就是這個帳號背後的人」。',
+  'plugin.user.remark': '備註',
+  'plugin.user.remark.description': '僅後台可見，用於管理員核對使用者，前台不顯示。',
   'plugin.user.user-name': '使用者名稱',
   'plugin.user.first-name': '名字',
   'plugin.user.last-name': '姓氏',
