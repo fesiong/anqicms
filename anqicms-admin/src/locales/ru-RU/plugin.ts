@@ -2065,6 +2065,13 @@ export default {
   'plugin.coupon.has-minimum.no': 'Нет',
   'plugin.coupon.has-minimum.yes': 'Да',
   'plugin.coupon.need-money': 'Минимальная сумма заказа',
+  'plugin.coupon.need-integral': 'Требуемые баллы',
+  'plugin.coupon.need-integral.tip':
+    'Баллы, которые пользователь тратит при обмене этого купона; 0 — бесплатный обмен',
+  'plugin.coupon.need-integral.required':
+    'Укажите количество баллов для обмена (неотрицательное целое число)',
+  'plugin.coupon.integral.exchange-only':
+    'Купоны за баллы пользователи обменивают сами; массовая генерация в админке не поддерживается',
   'plugin.activity.title': 'Название акции',
   'plugin.activity.description': 'Описание акции',
   'plugin.activity.goods': 'Товары акции',

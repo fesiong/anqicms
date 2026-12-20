@@ -1429,10 +1429,19 @@ func (w *Website) CreateOrder(userId uint, req *request.OrderRequest) (*model.Or
 		if err != nil {
 			return nil, err
 		}
-		// 生成一个优惠券码
-		couponCode, err = w.MakeCouponCode(coupon.Id, int64(userId), 1)
-		if err != nil || couponCode == nil {
-			return nil, err
+		// 积分兑换券是「先兑换、后使用」：下单只读复用用户已兑换的未使用券码，
+		// 不能把积分扣分挂在下单链路上（否则自动发券、每次下单都扣分）。
+		if coupon.Type == config.CouponTypeIntegral {
+			couponCode, err = w.GetUserUnusedCouponCode(coupon.Id, int64(userId))
+			if err != nil || couponCode == nil {
+				return nil, errors.New(w.Tr("PleaseExchangeCouponFirst"))
+			}
+		} else {
+			// 生成一个优惠券码
+			couponCode, err = w.MakeCouponCode(coupon.Id, int64(userId), 1)
+			if err != nil || couponCode == nil {
+				return nil, err
+			}
 		}
 		couponCode.Coupon = coupon
 	}

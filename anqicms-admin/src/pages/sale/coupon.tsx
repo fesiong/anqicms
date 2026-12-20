@@ -184,6 +184,12 @@ const PluginCoupon: React.FC = () => {
       ),
     },
     {
+      title: intl.formatMessage({ id: 'plugin.coupon.need-integral' }),
+      hideInSearch: true,
+      dataIndex: 'need_integral',
+      render: (_, record) => (record.type === 6 ? record.need_integral : '-'),
+    },
+    {
       title: intl.formatMessage({ id: 'plugin.coupon.start-time' }),
       hideInSearch: true,
       sorter: true,

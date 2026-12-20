@@ -105,6 +105,8 @@ func (node *tagUserDetailNode) Execute(ctx *pongo2.ExecutionContext, writer pong
 		content = userDetail.Status
 	case "Balance":
 		content = userDetail.Balance
+	case "Integral":
+		content = userDetail.Integral
 	case "IsRetailer":
 		content = userDetail.IsRetailer
 	case "InviteCode":

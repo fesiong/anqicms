@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/kataras/iris/v12"
+	"gorm.io/gorm"
 	"kandaoni.com/anqicms/config"
 	"kandaoni.com/anqicms/library"
 	"kandaoni.com/anqicms/model"
@@ -550,6 +551,32 @@ func ApiGetUserDetail(ctx iris.Context) {
 		"code": config.StatusOK,
 		"msg":  nil,
 		"data": user,
+	})
+}
+
+// ApiGetIntegralLogs 分页返回当前登录用户的积分流水（id 倒序）。
+func ApiGetIntegralLogs(ctx iris.Context) {
+	currentSite := provider.CurrentSite(ctx)
+	currentPage := ctx.URLParamIntDefault("current", 1)
+	pageSize := ctx.URLParamIntDefault("pageSize", 20)
+	userId := ctx.Values().GetUintDefault("userId", 0)
+
+	logs, total, err := currentSite.GetIntegralLogs(func(tx *gorm.DB) *gorm.DB {
+		return tx.Where("`user_id` = ?", userId)
+	}, currentPage, pageSize)
+	if err != nil {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  err.Error(),
+		})
+		return
+	}
+
+	ctx.JSON(iris.Map{
+		"code":  config.StatusOK,
+		"msg":   "",
+		"total": total,
+		"data":  logs,
 	})
 }
 

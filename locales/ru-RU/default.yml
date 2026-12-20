@@ -841,6 +841,7 @@
 "Back": "Назад"
 "Info": "Информация"
 "CouponCodeCanNotUse": "Купон недоступен"
+"PleaseExchangeCouponFirst": "Сначала обменяйте этот купон за баллы"
 "CouponCodeValid": "Купон действителен"
 "PromptCannotBeEmpty": "Введите текст подсказки"
 "BatchUpdateDocumentTagsLog": "Пакетное обновление тегов документов: %v => %s"

@@ -2072,6 +2072,12 @@ export default {
   'plugin.coupon.has-minimum.no': '否',
   'plugin.coupon.has-minimum.yes': '是',
   'plugin.coupon.need-money': '最低訂單金額',
+  'plugin.coupon.need-integral': '所需積分',
+  'plugin.coupon.need-integral.tip':
+    '用戶兌換該優惠券需要消耗的積分；填 0 表示免費兌換',
+  'plugin.coupon.need-integral.required': '請填寫兌換所需積分（非負整數）',
+  'plugin.coupon.integral.exchange-only':
+    '積分兌換券由用戶使用積分自行兌換，不支持後台批量產生',
   'plugin.activity.title': '活動名稱',
   'plugin.activity.description': '活動介紹',
   'plugin.activity.goods': '活動商品',

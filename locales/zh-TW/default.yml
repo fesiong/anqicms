@@ -893,6 +893,7 @@
 "GoogleAuthDisable": "Google 登入已停用"
 "UpdateGoogleConfiguration": "更新 Google 登入設定"
 "CouponCodeCanNotUse": "優惠券無法使用"
+"PleaseExchangeCouponFirst": "請先使用積分兌換該優惠券"
 "CouponCodeValid": "優惠券有效"
 "UpdateAISettings": "更新 AI 模型設定"
 "PushUrlsSuccess": "URL 推送成功"

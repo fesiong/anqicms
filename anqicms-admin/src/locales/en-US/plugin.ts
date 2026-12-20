@@ -1944,6 +1944,13 @@ export default {
   'plugin.coupon.has-minimum.no': 'No',
   'plugin.coupon.has-minimum.yes': 'Yes',
   'plugin.coupon.need-money': 'Minimum order amount',
+  'plugin.coupon.need-integral': 'Points required',
+  'plugin.coupon.need-integral.tip':
+    'Points a user must spend to exchange this coupon; enter 0 for free exchange',
+  'plugin.coupon.need-integral.required':
+    'Please enter the points required (non-negative integer)',
+  'plugin.coupon.integral.exchange-only':
+    'Integral coupons are exchanged by users with their own points; batch generation in the admin is not supported',
   'plugin.activity.title': 'Activity Name',
   'plugin.activity.description': 'Activity Introduction',
   'plugin.activity.goods': 'Activity Products',

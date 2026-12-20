@@ -2,6 +2,7 @@ import { pluginSaveCoupon } from '@/services';
 import {
   ModalForm,
   ProFormDateTimePicker,
+  ProFormDependency,
   ProFormDigit,
   ProFormRadio,
   ProFormSelect,
@@ -66,6 +67,9 @@ const CouponForm: React.FC<CouponFormProps> = (props) => {
     }
     if (coupon.money_type === 2) {
       coupon.money = Number(coupon.percent);
+    }
+    if (coupon.type === 6) {
+      coupon.need_integral = Number(coupon.need_integral || 0);
     }
     await pluginSaveCoupon(coupon);
     hide();
@@ -173,6 +177,31 @@ const CouponForm: React.FC<CouponFormProps> = (props) => {
               },
             ]}
           />
+          <ProFormDependency name={['type']}>
+            {({ type }) =>
+              type === 6 && (
+                <ProFormDigit
+                  name="need_integral"
+                  label={intl.formatMessage({
+                    id: 'plugin.coupon.need-integral',
+                  })}
+                  min={0}
+                  fieldProps={{ precision: 0 }}
+                  rules={[
+                    {
+                      required: true,
+                      message: intl.formatMessage({
+                        id: 'plugin.coupon.need-integral.required',
+                      }),
+                    },
+                  ]}
+                  extra={intl.formatMessage({
+                    id: 'plugin.coupon.need-integral.tip',
+                  })}
+                />
+              )
+            }
+          </ProFormDependency>
           <ProFormRadio.Group
             label={intl.formatMessage({ id: 'plugin.coupon.status' })}
             name="status"

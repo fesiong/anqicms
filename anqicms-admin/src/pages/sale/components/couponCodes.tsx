@@ -14,7 +14,7 @@ import {
   ProTable,
 } from '@ant-design/pro-components';
 import { FormattedMessage, useIntl } from '@umijs/max';
-import { Button, Modal, Space, message } from 'antd';
+import { Button, Modal, Space, Typography, message } from 'antd';
 import dayjs from 'dayjs';
 import React, { useRef, useState } from 'react';
 
@@ -236,17 +236,28 @@ const CouponCodesModal: React.FC<CouponCodesProps> = (props) => {
           actionRef={actionRef}
           rowKey="id"
           search={false}
-          toolBarRender={() => [
-            <Button
-              type="primary"
-              key="add"
-              onClick={() => {
-                setAddOpen(true);
-              }}
-            >
-              <FormattedMessage id="plugin.coupon.code.generate" />
-            </Button>,
-          ]}
+          toolBarRender={() =>
+            props.coupon?.type === 6
+              ? [
+                  <Typography.Text
+                    key="integral-exchange-only"
+                    type="secondary"
+                  >
+                    <FormattedMessage id="plugin.coupon.integral.exchange-only" />
+                  </Typography.Text>,
+                ]
+              : [
+                  <Button
+                    type="primary"
+                    key="add"
+                    onClick={() => {
+                      setAddOpen(true);
+                    }}
+                  >
+                    <FormattedMessage id="plugin.coupon.code.generate" />
+                  </Button>,
+                ]
+          }
           tableAlertOptionRender={({ selectedRowKeys, onCleanSelected }) => (
             <Space>
               <Button

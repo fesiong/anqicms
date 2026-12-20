@@ -2063,6 +2063,12 @@ export default {
   'plugin.coupon.has-minimum.no': '否',
   'plugin.coupon.has-minimum.yes': '是',
   'plugin.coupon.need-money': '最低订单金额',
+  'plugin.coupon.need-integral': '所需积分',
+  'plugin.coupon.need-integral.tip':
+    '用户兑换该优惠券需要消耗的积分；填 0 表示免费兑换',
+  'plugin.coupon.need-integral.required': '请填写兑换所需积分（非负整数）',
+  'plugin.coupon.integral.exchange-only':
+    '积分兑换券由用户使用积分自行兑换，不支持后台批量生成',
   'plugin.activity.title': '活动名称',
   'plugin.activity.description': '活动介绍',
   'plugin.activity.goods': '活动商品',

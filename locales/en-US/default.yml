@@ -893,6 +893,7 @@
 "GoogleAuthDisable": "Google sign-in is disabled"
 "UpdateGoogleConfiguration": "Update Google sign-in configuration"
 "CouponCodeCanNotUse": "Coupon cannot be used"
+"PleaseExchangeCouponFirst": "Please redeem this coupon with points first"
 "CouponCodeValid": "Coupon is valid"
 "UpdateAISettings": "Update AI model settings"
 "PushUrlsSuccess": "URLs pushed successfully"

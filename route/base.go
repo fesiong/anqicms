@@ -99,6 +99,7 @@ func Register(app *iris.Application, systemFiles embed.FS) {
 		api.Get("/user/groups", controller.ApiGetUserGroups)
 		api.Get("/user/group/detail", controller.ApiGetUserGroupDetail)
 		api.Post("/user/password", middleware.UserAuth, controller.ApiUpdateUserPassword)
+		api.Get("/integral/logs", middleware.UserAuth, controller.ApiGetIntegralLogs)
 		api.Get("/orders", middleware.UserAuth, controller.ApiGetOrders)
 		api.Get("/orders/statistics", middleware.ShopModeGuard, middleware.UserAuth, controller.ApiGetOrdersStatistics)
 		api.Get("/orders/chart", middleware.ShopModeGuard, middleware.UserAuth, controller.ApiGetOrderChartData)

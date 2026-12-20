@@ -298,17 +298,30 @@ func ApiGetOrderCheckout(ctx iris.Context) {
 			})
 			return
 		}
-		// 生成一个优惠券码
-		couponCode, err = currentSite.MakeCouponCode(coupon.Id, int64(userId), 1)
-		if couponCode == nil {
-			if err == nil {
-				err = errors.New("fail to get coupon")
+		// 积分兑换券是「先兑换、后使用」：结算接口只读复用用户已兑换的未使用券码，
+		// 不能在这里隐式扣积分发券（否则每次打开结算页都会扣一次分）。
+		if coupon.Type == config.CouponTypeIntegral {
+			couponCode, err = currentSite.GetUserUnusedCouponCode(coupon.Id, int64(userId))
+			if err != nil || couponCode == nil {
+				ctx.JSON(iris.Map{
+					"code": config.StatusFailed,
+					"msg":  ctx.Tr("PleaseExchangeCouponFirst"),
+				})
+				return
 			}
-			ctx.JSON(iris.Map{
-				"code": config.StatusFailed,
-				"msg":  err.Error(),
-			})
-			return
+		} else {
+			// 生成一个优惠券码
+			couponCode, err = currentSite.MakeCouponCode(coupon.Id, int64(userId), 1)
+			if couponCode == nil {
+				if err == nil {
+					err = errors.New("fail to get coupon")
+				}
+				ctx.JSON(iris.Map{
+					"code": config.StatusFailed,
+					"msg":  err.Error(),
+				})
+				return
+			}
 		}
 		couponCode.Coupon = coupon
 	}

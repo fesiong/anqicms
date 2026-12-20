@@ -122,10 +122,19 @@ func ApiGenerateCouponCode(ctx iris.Context) {
 	}
 	userId := ctx.Values().GetUintDefault("userId", 0)
 	couponCode, err := currentSite.MakeCouponCode(req.Id, int64(userId), 1)
+	// nil 券码 + nil 错误是「假成功」：回 code=0 却什么都没发；统一按失败处理。
+	if err == nil && couponCode == nil {
+		err = errors.New("fail to get coupon")
+	}
 	if err != nil {
+		msg := err.Error()
+		// 积分不足给本地化文案；兑换券的其余哨兵错误本身就是面向用户的中文提示，原样透出。
+		if errors.Is(err, provider.ErrIntegralInsufficient) {
+			msg = ctx.Tr("InsufficientIntegral")
+		}
 		ctx.JSON(iris.Map{
 			"code": config.StatusFailed,
-			"msg":  err.Error(),
+			"msg":  msg,
 		})
 		return
 	}
@@ -186,17 +195,30 @@ func ApiCheckCoupon(ctx iris.Context) {
 			})
 			return
 		}
-		// 生成一个优惠券码
-		couponCode, err = currentSite.MakeCouponCode(coupon.Id, int64(userId), 1)
-		if couponCode == nil {
-			if err == nil {
-				err = errors.New("fail to get coupon")
+		// 积分兑换券是「先兑换、后使用」：校验接口只读复用用户已兑换的未使用券码，
+		// 不能在这里隐式扣积分发券（否则每次查价/验券都会扣一次分）。
+		if coupon.Type == config.CouponTypeIntegral {
+			couponCode, err = currentSite.GetUserUnusedCouponCode(coupon.Id, int64(userId))
+			if err != nil || couponCode == nil {
+				ctx.JSON(iris.Map{
+					"code": config.StatusFailed,
+					"msg":  ctx.Tr("PleaseExchangeCouponFirst"),
+				})
+				return
 			}
-			ctx.JSON(iris.Map{
-				"code": config.StatusFailed,
-				"msg":  ctx.Tr("CouponCodeCanNotUse"),
-			})
-			return
+		} else {
+			// 生成一个优惠券码
+			couponCode, err = currentSite.MakeCouponCode(coupon.Id, int64(userId), 1)
+			if couponCode == nil {
+				if err == nil {
+					err = errors.New("fail to get coupon")
+				}
+				ctx.JSON(iris.Map{
+					"code": config.StatusFailed,
+					"msg":  ctx.Tr("CouponCodeCanNotUse"),
+				})
+				return
+			}
 		}
 		couponCode.Coupon = coupon
 	}
