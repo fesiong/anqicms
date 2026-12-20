@@ -464,6 +464,9 @@ func (w *Website) InitModelData() {
 	// users.remark 是后台管理员给用户的备注。同样不能只靠 AutoMigrateDB，
 	// 老站跑过当前版本后不会再迁移，缺列时后台保存用户会报 1054。
 	_ = w.ensureUserRemarkColumn()
+	// users.phone_verified 记录手机号是否经过短信验证码验证（后台用户管理展示）。
+	// 同上：老站跑过当前版本后不会再自动迁移，必须在这里幂等补列。
+	_ = w.ensureUserPhoneVerifiedColumn()
 	// geo_audits 是 GEO 就绪度审计的不可变报告表。新装站走 AutoMigrateDB，
 	// 老站跑过当前版本后不会再迁移，必须在初始化时幂等补一次。
 	_ = w.ensureGeoAuditTable()
@@ -840,6 +843,39 @@ func (w *Website) ensureUserRemarkColumn() error {
 		return err
 	}
 	log.Println("users.remark 列已补齐")
+	return nil
+}
+
+// ensureUserPhoneVerifiedColumn 幂等补 users.phone_verified 列（手机号是否已验证）。
+//
+// 老站升级建列时做一次历史回填：本列出现之前系统没有单独记录验证状态，
+// 已绑定的手机号绝大多数来自短信登录/注册/换绑（均已验码），按非空视为已验证；
+// 之后后台手动改号或新录入的号码由业务代码明确置为未验证。
+func (w *Website) ensureUserPhoneVerifiedColumn() error {
+	if w.DB == nil || !w.DB.Migrator().HasTable(&model.User{}) {
+		return nil
+	}
+	var count int64
+	if err := w.DB.Raw(
+		"SELECT COUNT(*) FROM information_schema.COLUMNS " +
+			"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'phone_verified'").
+		Row().Scan(&count); err != nil {
+		log.Println("检查 users.phone_verified 列失败：", err)
+		return err
+	}
+	if count > 0 {
+		return nil
+	}
+	if err := w.DB.Exec("ALTER TABLE `users` ADD COLUMN `phone_verified` tinyint(1) not null default 0").Error; err != nil {
+		log.Println("添加 users.phone_verified 列失败：", err)
+		return err
+	}
+	// 列刚建好时的一次性回填（仅在新建列分支执行，不会反复覆盖后台改号后的状态）。
+	if err := w.DB.Exec("UPDATE `users` SET `phone_verified` = 1 WHERE `phone` <> ''").Error; err != nil {
+		log.Println("回填 users.phone_verified 失败：", err)
+		return err
+	}
+	log.Println("users.phone_verified 列已补齐")
 	return nil
 }
 

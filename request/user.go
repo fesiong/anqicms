@@ -132,6 +132,9 @@ type ApiRegisterRequest struct {
 	// 时跳过历史 VerifyCellphoneFormat 老正则——该老正则只服务邮箱/密码注册路径，
 	// 会误拒国际本地号，而规格 §6.2 六道闸门已由 sms.NormalizePhone 严格校验。
 	PhoneNormalized bool `json:"-"`
+	// PhoneVerified 是内部标记（json:"-"）：仅当注册请求的手机号已通过短信验证码校验
+	// （短信登录自动注册，或开启短信渠道的注册接口验码成功后）才由服务端置 true。
+	PhoneVerified bool `json:"-"`
 }
 
 type ApiLoginRequest struct {

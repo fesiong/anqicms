@@ -89,8 +89,9 @@ func (w *Website) BindUserPhone(userId uint, oldCode, newCountry, newPhone, newC
 		// ⑤ 更新，接 .Error 并检查 RowsAffected（硬教训 10）。
 		res := tx.Model(&model.User{}).Where("id = ?", userId).
 			Updates(map[string]interface{}{
-				"phone":         newP.Local,
-				"phone_country": newP.Country,
+				"phone":          newP.Local,
+				"phone_country":  newP.Country,
+				"phone_verified": true,
 			})
 		if res.Error != nil {
 			return res.Error

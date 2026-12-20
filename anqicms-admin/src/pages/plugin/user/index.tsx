@@ -93,6 +93,25 @@ const PluginUser: React.FC = () => {
     {
       title: intl.formatMessage({ id: 'plugin.user.phone' }),
       dataIndex: 'phone',
+      render: (text, record) => {
+        if (!text) {
+          return '-';
+        }
+        return (
+          <div>
+            <div>{`+${record.phone_country || '86'} ${text}`}</div>
+            {record.phone_verified ? (
+              <Tag color="green">
+                {intl.formatMessage({ id: 'plugin.user.verified' })}
+              </Tag>
+            ) : (
+              <Tag color="orange">
+                {intl.formatMessage({ id: 'plugin.user.unverified' })}
+              </Tag>
+            )}
+          </div>
+        );
+      },
     },
     {
       title: intl.formatMessage({ id: 'plugin.user.email' }),
@@ -101,7 +120,22 @@ const PluginUser: React.FC = () => {
       render: (text, record) => {
         return (
           <div>
-            {text || record.email}{' '}
+            {record.email ? (
+              <>
+                {text || record.email}{' '}
+                {record.email_verified ? (
+                  <Tag color="green">
+                    {intl.formatMessage({ id: 'plugin.user.verified' })}
+                  </Tag>
+                ) : (
+                  <Tag color="orange">
+                    {intl.formatMessage({ id: 'plugin.user.unverified' })}
+                  </Tag>
+                )}
+              </>
+            ) : (
+              '-'
+            )}{' '}
             {record.subscribed ? (
               <Tag color="green">
                 {intl.formatMessage({ id: 'plugin.user.subscribed' })}
@@ -154,8 +188,8 @@ const PluginUser: React.FC = () => {
             <div>{entity.group?.title}</div>
             {entity.expire_time > 0 && (
               <div style={{ fontSize: 12, color: 'rgba(0, 0, 0, 0.45)' }}>
-                {intl.formatMessage({ id: 'plugin.user.expire' })}:{' '}
-                {dayjs(entity.expire_time * 1000).format('YYYY-MM-DD HH:mm')}
+                <div>{intl.formatMessage({ id: 'plugin.user.expire' })}:</div>
+                {dayjs(entity.expire_time * 1000).format('YYYY-MM-DD')}
               </div>
             )}
           </div>

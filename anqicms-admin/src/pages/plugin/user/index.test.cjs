@@ -65,3 +65,38 @@ test('expire time is rendered inside group column', () => {
   const block = src.slice(groupStart, nextColumn > 0 ? nextColumn : undefined);
   assert.match(block, /expire_time/, '用户组列应渲染 expire_time');
 });
+
+// 手机区号要在列表可见、在编辑表单可改。
+test('phone country code is shown in list and editable in form', () => {
+  assert.match(src, /record\.phone_country/, '手机号列应展示区号');
+  const formSrc = fs.readFileSync(
+    path.join(__dirname, 'components/userForm/index.tsx'),
+    'utf8',
+  );
+  assert.match(formSrc, /name="phone_country"/, '用户编辑表单应包含 phone_country 字段');
+});
+
+// 邮箱/手机号验证状态：列表与编辑弹窗都要展示。
+test('email and phone verification status are displayed', () => {
+  assert.match(src, /record\.phone_verified/, '用户列表应展示手机号验证状态');
+  assert.match(src, /record\.email_verified/, '用户列表应展示邮箱验证状态');
+  const formSrc = fs.readFileSync(
+    path.join(__dirname, 'components/userForm/index.tsx'),
+    'utf8',
+  );
+  assert.match(formSrc, /phone_verified/, '编辑弹窗应展示手机号验证状态');
+  assert.match(formSrc, /email_verified/, '编辑弹窗应展示邮箱验证状态');
+});
+
+// 清空用户组过期时间/生日时，提交必须归一为 Unix 秒（0=清空），
+// 不能把 user state 里的 dayjs 对象序列化成 ISO 字符串导致后端 int64 解析报错。
+test('date fields normalize cleared values to unix seconds', () => {
+  const formSrc = fs.readFileSync(
+    path.join(__dirname, 'components/userForm/index.tsx'),
+    'utf8',
+  );
+  assert.match(formSrc, /value \? dayjs\(value\)\.unix\(\) : 0/, '日期 transform 清空时应回退 0');
+  assert.match(formSrc, /data\.expire_time = toUnixSeconds\(values\.expire_time\)/, '提交时应归一 expire_time');
+  assert.match(formSrc, /data\.birthday = toUnixSeconds\(values\.birthday\)/, '提交时应归一 birthday');
+  assert.match(formSrc, /Object\.assign\(\{\}, user, values\)/, '不应直接改写 user state 或漏掉覆盖');
+});

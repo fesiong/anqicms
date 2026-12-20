@@ -101,6 +101,10 @@ func (w *Website) GetUserInfoByEmail(email string) (*model.User, error) {
 // defaultPhoneCountry 是手机号默认区号，与 model.User.PhoneCountry 的列默认值一致。
 const defaultPhoneCountry = "86"
 
+// phoneCountryPattern 与短信模块 provider/sms 的区号规则保持一致：
+// 1-4 位数字且首位非 0（86、852、1、81 等）。
+var phoneCountryPattern = regexp.MustCompile(`^[1-9]\d{0,3}$`)
+
 // normalizePhoneCountry 把空区号按默认区号 86 处理。
 // GetUserInfoByPhoneCountry 与 createUserWithPhoneGuard 共用，避免两处各自硬编码 86。
 func normalizePhoneCountry(country string) string {
@@ -220,6 +224,7 @@ func (w *Website) SaveUserInfo(req *request.UserRequest) (*model.User, error) {
 		user = &model.User{}
 	}
 	oldGroupId := user.GroupId
+	oldPhone, oldPhoneCountry := user.Phone, user.PhoneCountry
 
 	// 指针字段的归一：nil 表示调用方没提这个字段，保持库里原值；
 	// UpdateAll（表单全量提交）时才把「没提」当成「清空」。
@@ -244,6 +249,16 @@ func (w *Website) SaveUserInfo(req *request.UserRequest) (*model.User, error) {
 		v := strings.TrimSpace(*req.Remark)
 		req.Remark = &v
 	}
+	// 手机区号（国家/地区码）：允许调用方带 + 号，落库只存纯数字；
+	// 格式与短信模块 NormalizePhone 共用同一规则（1-4 位数字、不以 0 开头），
+	// 否则存进去的脏值会让短信登录/发码整条链路报错。
+	if req.PhoneCountry != nil {
+		v := strings.TrimPrefix(strings.TrimSpace(*req.PhoneCountry), "+")
+		if v != "" && !phoneCountryPattern.MatchString(v) {
+			return nil, errors.New(w.Tr("IncorrectMobilePhoneNumber"))
+		}
+		req.PhoneCountry = &v
+	}
 	if req.UpdateAll || req.UserName != "" {
 		user.UserName = req.UserName
 	}
@@ -256,6 +271,14 @@ func (w *Website) SaveUserInfo(req *request.UserRequest) (*model.User, error) {
 	library.Assign(&user.SocialProfiles, req.SocialProfiles, req.UpdateAll)
 	library.Assign(&user.Remark, req.Remark, req.UpdateAll)
 	library.Assign(&user.Phone, req.Phone, req.UpdateAll)
+	library.Assign(&user.PhoneCountry, req.PhoneCountry, req.UpdateAll)
+	// 空区号（含全量表单清空、新用户未传）统一回落 86，与列默认值一致。
+	user.PhoneCountry = normalizePhoneCountry(strings.TrimSpace(user.PhoneCountry))
+	// 后台改了手机号或区号：原来的验证状态失效，必须重新经短信验证码验证。
+	// 未改号码时保留原状态（管理员只改备注/用户组不应把已验证号码打回未验证）。
+	if user.Phone != oldPhone || user.PhoneCountry != normalizePhoneCountry(oldPhoneCountry) {
+		user.PhoneVerified = false
+	}
 	library.Assign(&user.Email, req.Email, req.UpdateAll)
 	library.Assign(&user.InviteCode, req.InviteCode, req.UpdateAll)
 	library.Assign(&user.Birthday, req.Birthday, req.UpdateAll)
@@ -727,19 +750,20 @@ func (w *Website) RegisterUser(req *request.ApiRegisterRequest) (*model.User, er
 	// 用真实区号比对/落库，而不是留空回落 86。空值路径（邮箱注册）由 GORM
 	// default:'86' + R55 规范化保持既有行为一字不变。
 	user := model.User{
-		UserName:     req.UserName,
-		RealName:     req.RealName,
-		AvatarURL:    req.AvatarURL,
-		ParentId:     req.InviteId,
-		FirstName:    req.FirstName,
-		LastName:     req.LastName,
-		Birthday:     req.Birthday,
-		Introduce:    req.Introduce,
-		Phone:        req.Phone,
-		PhoneCountry: req.PhoneCountry,
-		Email:        req.Email,
-		GroupId:      w.PluginUser.DefaultGroupId,
-		Status:       w.PluginUser.GetDefaultStatus(),
+		UserName:      req.UserName,
+		RealName:      req.RealName,
+		AvatarURL:     req.AvatarURL,
+		ParentId:      req.InviteId,
+		FirstName:     req.FirstName,
+		LastName:      req.LastName,
+		Birthday:      req.Birthday,
+		Introduce:     req.Introduce,
+		Phone:         req.Phone,
+		PhoneCountry:  req.PhoneCountry,
+		PhoneVerified: req.PhoneVerified && req.Phone != "",
+		Email:         req.Email,
+		GroupId:       w.PluginUser.DefaultGroupId,
+		Status:        w.PluginUser.GetDefaultStatus(),
 	}
 	user.AvatarURL = strings.TrimPrefix(user.AvatarURL, w.PluginStorage.StorageUrl)
 	req.Password = strings.TrimSpace(req.Password)

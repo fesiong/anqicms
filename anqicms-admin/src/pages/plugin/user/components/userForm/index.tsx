@@ -92,6 +92,10 @@ const UserForm: React.FC<UserFormProps> = (props) => {
         if (data.birthday) {
           data.birthday = dayjs(data.birthday * 1000);
         }
+        // 老数据/未设置区号时与前端口径一致，默认展示 86，避免输入框为空看不出当前区号。
+        if (!data.phone_country) {
+          data.phone_country = '86';
+        }
         if (data.avatar_url) {
           data.avatar_url = data.full_avatar_url;
         }
@@ -126,8 +130,24 @@ const UserForm: React.FC<UserFormProps> = (props) => {
     initData();
   }, []);
 
+  // 日期字段统一归一为 Unix 秒：清空后表单值可能是 undefined/NaN，
+  // 而 user state 里仍留着初始化时的 dayjs 对象——直接并入请求体会被
+  // JSON.stringify 序列化成 ISO 字符串，后端按 int64 解析直接报错。
+  const toUnixSeconds = (value: any): number => {
+    if (!value) {
+      return 0;
+    }
+    if (dayjs.isDayjs(value)) {
+      return value.isValid() ? value.unix() : 0;
+    }
+    const parsed = dayjs(value);
+    return parsed.isValid() ? parsed.unix() : 0;
+  };
+
   const onSubmit = async (values: any) => {
-    const data = Object.assign(user, values);
+    const data = Object.assign({}, user, values);
+    data.expire_time = toUnixSeconds(values.expire_time);
+    data.birthday = toUnixSeconds(values.birthday);
 
     const res = await pluginSaveUserInfo(data);
     message.info(res.msg);
@@ -292,6 +312,25 @@ const UserForm: React.FC<UserFormProps> = (props) => {
     }));
   };
 
+  const renderVerifyStatus = (value: any, verified: boolean) => {
+    if (!value) {
+      return (
+        <span style={{ color: 'rgba(0, 0, 0, 0.45)' }}>
+          {intl.formatMessage({ id: 'plugin.user.not-bound' })}
+        </span>
+      );
+    }
+    return verified ? (
+      <Tag color="green">
+        {intl.formatMessage({ id: 'plugin.user.verified' })}
+      </Tag>
+    ) : (
+      <Tag color="orange">
+        {intl.formatMessage({ id: 'plugin.user.unverified' })}
+      </Tag>
+    );
+  };
+
   return fetched ? (
     <ModalForm
       width={600}
@@ -359,7 +398,7 @@ const UserForm: React.FC<UserFormProps> = (props) => {
         label={intl.formatMessage({ id: 'plugin.user.birthday' })}
         width="lg"
         transform={(value, namePath) => {
-          return { [namePath]: dayjs(value).unix() };
+          return { [namePath]: value ? dayjs(value).unix() : 0 };
         }}
       />
       <ProFormText
@@ -367,12 +406,30 @@ const UserForm: React.FC<UserFormProps> = (props) => {
         label={intl.formatMessage({ id: 'plugin.user.real-name' })}
       />
       <ProFormText
+        name="phone_country"
+        label={intl.formatMessage({ id: 'plugin.user.phone-country' })}
+        extra={intl.formatMessage({ id: 'plugin.user.phone-country.description' })}
+        placeholder="86"
+      />
+      <ProFormText
         name="phone"
         label={intl.formatMessage({ id: 'plugin.user.phone' })}
+        extra={
+          <>
+            {intl.formatMessage({ id: 'plugin.user.verify-status' })}: 
+            {renderVerifyStatus(user.phone, user.phone_verified)}
+          </>
+        }
       />
       <ProFormText
         name="email"
         label={intl.formatMessage({ id: 'plugin.user.email' })}
+        extra={
+          <>
+            {intl.formatMessage({ id: 'plugin.user.verify-status' })}: 
+            {renderVerifyStatus(user.email, user.email_verified)}
+          </>
+        }
       />
       <ProFormText
         name="password"
@@ -453,7 +510,7 @@ const UserForm: React.FC<UserFormProps> = (props) => {
         extra={intl.formatMessage({ id: 'plugin.user.expire.description' })}
         width="lg"
         transform={(value, namePath) => {
-          return { [namePath]: dayjs(value).unix() };
+          return { [namePath]: value ? dayjs(value).unix() : 0 };
         }}
       />
       <ProFormRadio.Group

@@ -61,6 +61,15 @@ func (w *Website) LoginViaSms(req *request.ApiLoginRequest) (*model.User, error)
 		if user.Status != config.UserStatusActive {
 			return nil, errors.New("UserNotActive")
 		}
+		// 本次已通过登录场景短信验证码，号码归属已确认：补记手机号已验证
+		// （历史数据或后台手动录入的手机号可能还是未验证状态）。
+		if !user.PhoneVerified {
+			if e := w.DB.Model(&model.User{}).Where("id = ?", user.Id).
+				UpdateColumn("phone_verified", true).Error; e != nil {
+				return nil, e
+			}
+			user.PhoneVerified = true
+		}
 		user.Token = w.GetUserAuthToken(user.Id, true)
 		_ = user.LogLogin(w.DB)
 		return user, nil
@@ -88,6 +97,7 @@ func (w *Website) LoginViaSms(req *request.ApiLoginRequest) (*model.User, error)
 			Phone:           phone.Local,
 			PhoneCountry:    phone.Country,
 			PhoneNormalized: true, // R85：sms.NormalizePhone 已严格校验，RegisterUser 据此跳过老正则
+			PhoneVerified:   true, // 登录场景验证码已校验通过
 		}
 		newUser, e := w.RegisterUser(regReq)
 		if e != nil {

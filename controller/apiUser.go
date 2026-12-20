@@ -70,6 +70,9 @@ func ApiRegister(ctx iris.Context) {
 				respondSmsError(ctx, currentSite, e)
 				return
 			}
+			// 只有真正通过注册场景验证码校验，手机号才算已验证；未配置短信渠道时
+			// 仅做格式归一化，不能标成已验证。
+			req.PhoneVerified = true
 		}
 	}
 	user, err := currentSite.RegisterUser(&req)
