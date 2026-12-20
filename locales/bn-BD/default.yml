@@ -93,3 +93,5 @@
 "PreviousPage": "আগের পৃষ্ঠা"
 "NextPage": "পরবর্তী পৃষ্ঠা"
 "TooManyRequests": "অনেক বেশি অনুরোধ, পরে আবার চেষ্টা করুন"
+"InsufficientIntegral": "পর্যাপ্ত ইন্টিগ্রাল নেই"
+"IntegralAmountCannotBeZero": "ইন্টিগ্রাল পরিবর্তন 0 হতে পারে না"

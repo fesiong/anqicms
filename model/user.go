@@ -56,6 +56,7 @@ type User struct {
 	Status        int    `json:"status" gorm:"column:status;type:tinyint(1) not null;default:0"`                 // 1 正常，0 待审核，-1 禁止
 	IsRetailer    int    `json:"is_retailer" gorm:"column:is_retailer;type:tinyint(1) not null;default:0"`       // 是否是分销员
 	Balance       int64  `json:"balance" gorm:"column:balance;type:bigint(20) not null;default:0;comment:'用户余额'"`
+	Integral      int64  `json:"integral" gorm:"column:integral;type:int(10) not null;default:0;comment:用户积分"`          // 用户积分：整数积分，不与余额（分）互换
 	TotalReward   int64  `json:"total_reward" gorm:"column:total_reward;type:bigint(20) not null;default:0;comment:''"` // 分销员累计收益
 	InviteCode    string `json:"invite_code" gorm:"column:invite_code;type:varchar(100) not null;default:'';index:idx_invite_code"`
 	LastLogin     int64  `json:"last_login" gorm:"column:last_login;type:bigint(20);default:0"`

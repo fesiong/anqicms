@@ -93,3 +93,5 @@
 "PreviousPage": "Halaman sebelumnya"
 "NextPage": "Halaman selanjutnya"
 "TooManyRequests": "Terlalu banyak permintaan, silakan coba lagi nanti"
+"InsufficientIntegral": "Poin tidak cukup"
+"IntegralAmountCannotBeZero": "Perubahan poin tidak boleh 0"

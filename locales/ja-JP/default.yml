@@ -93,3 +93,5 @@
 "PreviousPage": "前のページ"
 "NextPage": "次のページ"
 "TooManyRequests": "リクエストが多すぎます。しばらくしてから再度お試しください"
+"InsufficientIntegral": "ポイントが不足しています"
+"IntegralAmountCannotBeZero": "ポイント変動値は 0 にできません"

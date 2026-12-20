@@ -272,6 +272,21 @@ const (
 	CouponTypeActivity  = 7 // 活动奖品(小游戏奖品)
 )
 
+// 用户积分（users.integral / integral_logs）统一枚举。
+// 只保留这一套常量，不复用 anqicms 分支遗留的两套同值不同义常量。
+const (
+	IntegralLogTypeCharge      = 1  // 充值订单发放
+	IntegralLogTypeSystem      = 2  // 系统赠送（活动奖励等）
+	IntegralLogTypeRefund      = 7  // 退款扣回
+	IntegralLogTypeAdminAdjust = 10 // 后台手动调整（正负均可）
+	IntegralLogTypeExchange    = 11 // 优惠券积分兑换
+)
+
+// 积分流水状态
+const (
+	IntegralLogStatusNormal = 1 // 正常
+)
+
 const (
 	CouponMoneyTypeFixed    = 0 // 固定金额
 	CouponMoneyTypeRandom   = 1 // 随机金额

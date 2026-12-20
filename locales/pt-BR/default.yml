@@ -93,3 +93,5 @@
 "PreviousPage": "Página anterior"
 "NextPage": "Próxima página"
 "TooManyRequests": "Muitas solicitações, tente novamente mais tarde"
+"InsufficientIntegral": "Pontos insuficientes"
+"IntegralAmountCannotBeZero": "A alteração de pontos não pode ser 0"

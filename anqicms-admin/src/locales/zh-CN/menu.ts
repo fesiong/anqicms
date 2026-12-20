@@ -184,4 +184,5 @@ export default {
   'menu.customer.group': '顾客分组',
   'menu.customer.guestbook': '顾客留言',
   'menu.customer.wishlist': '愿望清单',
+  'menu.customer.integral': '积分记录',
 };

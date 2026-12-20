@@ -177,6 +177,7 @@ export default {
   'menu.customer.group': 'Customer Groups',
   'menu.customer.guestbook': 'Customer Messages',
   'menu.customer.wishlist': 'Wishlist',
+  'menu.customer.integral': 'Points history',
   'menu.statistic.conversion': 'Conversion rate',
   'menu.statistic.orders': 'Order statistics',
   'menu.statistic.products': 'Product overview',

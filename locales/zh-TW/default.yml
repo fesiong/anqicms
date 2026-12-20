@@ -905,3 +905,5 @@
 "GooglePlacesApiKeyNotSet": "未設定 Google Places API 金鑰"
 "QuotePrice": "報價"
 "UpdateGoogleMerchantConfiguration": "更新 Google Merchant 設定"
+"InsufficientIntegral": "積分不足"
+"IntegralAmountCannotBeZero": "積分變更值不能為 0"

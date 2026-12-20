@@ -431,6 +431,8 @@ func manageRoute(app *iris.Application, systemFiles embed.FS) {
 				user.Get("/detail", manageController.PluginUserDetail)
 				user.Post("/detail", manageController.PluginUserDetailForm)
 				user.Post("/balance", manageController.PluginUserChangeBalance)
+				user.Post("/integral", manageController.PluginUserChangeIntegral)
+				user.Get("/integral/logs", manageController.PluginUserIntegralLogs)
 				user.Post("/delete", manageController.PluginUserDelete)
 				user.Get("/group/list", manageController.PluginUserGroupList)
 				user.Get("/group/detail", manageController.PluginUserGroupDetail)

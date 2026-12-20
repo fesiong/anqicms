@@ -16,6 +16,7 @@ import { Button, Modal, Space, Tag, message } from 'antd';
 import dayjs from 'dayjs';
 import React, { useEffect, useRef, useState } from 'react';
 import BalanceForm from './components/balanceForm';
+import IntegralForm from './components/integralForm';
 import UserFieldSetting from './components/setting';
 import UserForm from './components/userForm';
 
@@ -24,6 +25,7 @@ const PluginUser: React.FC = () => {
   const [currentUser, setCurrentUser] = useState<any>({});
   const [editVisible, setEditVisible] = useState<boolean>(false);
   const [balanceVisible, setBalanceVisible] = useState<boolean>(false);
+  const [integralVisible, setIntegralVisible] = useState<boolean>(false);
   const [userGroups, setUserGroups] = useState<any[]>([]);
   const [userType, setUserType] = useState<string>('all');
   const intl = useIntl();
@@ -46,6 +48,11 @@ const PluginUser: React.FC = () => {
   const handleChangeBalance = (record: any) => {
     setCurrentUser(record);
     setBalanceVisible(true);
+  };
+
+  const handleChangeIntegral = (record: any) => {
+    setCurrentUser(record);
+    setIntegralVisible(true);
   };
 
   const handleDelete = (row: any) => {
@@ -169,6 +176,15 @@ const PluginUser: React.FC = () => {
       },
     },
     {
+      // 积分为整数，单位就是“积分”，不能像余额那样做除 100 的换算。
+      title: intl.formatMessage({ id: 'plugin.user.integral' }),
+      dataIndex: 'integral',
+      hideInSearch: true,
+      render: (text, record) => {
+        return <div>{record.integral ?? text ?? 0}</div>;
+      },
+    },
+    {
       title: intl.formatMessage({ id: 'plugin.user.avatar_url' }),
       dataIndex: 'full_avatar_url',
       hideInSearch: true,
@@ -280,6 +296,22 @@ const PluginUser: React.FC = () => {
             <FormattedMessage id="plugin.user.change-balance" />
           </a>
           <a
+            key="integral"
+            onClick={() => {
+              handleChangeIntegral(record);
+            }}
+          >
+            <FormattedMessage id="plugin.user.change-integral" />
+          </a>
+          <a
+            key="integral-logs"
+            onClick={() => {
+              history.push(`/customer/integral?user_id=${record.id}`);
+            }}
+          >
+            <FormattedMessage id="plugin.user.integral-logs" />
+          </a>
+          <a
             key="edit"
             onClick={() => {
               handleEditUser(record);
@@ -389,6 +421,21 @@ const PluginUser: React.FC = () => {
           }}
           onSubmit={async () => {
             setBalanceVisible(false);
+            if (actionRef.current) {
+              actionRef.current.reload();
+            }
+          }}
+        />
+      )}
+      {integralVisible && (
+        <IntegralForm
+          open={integralVisible}
+          user={currentUser}
+          onCancel={() => {
+            setIntegralVisible(false);
+          }}
+          onSubmit={async () => {
+            setIntegralVisible(false);
             if (actionRef.current) {
               actionRef.current.reload();
             }

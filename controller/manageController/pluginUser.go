@@ -2,6 +2,7 @@ package manageController
 
 import (
 	"encoding/json"
+	"errors"
 	"regexp"
 	"strings"
 
@@ -352,6 +353,115 @@ func PluginUserChangeBalance(ctx iris.Context) {
 	ctx.JSON(iris.Map{
 		"code": config.StatusOK,
 		"msg":  ctx.Tr("SaveSuccessfully"),
+	})
+}
+
+// PluginUserChangeIntegral 调整指定用户的积分，正数增加、负数扣减，变动值与原因必填。
+//
+// 参数说明：
+//   - 请求体 "user_id": 用户 ID。
+//   - 请求体 "amount": 积分变动值，正数增加、负数扣减，不能为 0。
+//   - 请求体 "remark": 调整原因，必填。
+func PluginUserChangeIntegral(ctx iris.Context) {
+	currentSite := provider.CurrentSite(ctx)
+	var req request.ApiUserIntegralRequest
+	if err := ctx.ReadJSON(&req); err != nil {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  err.Error(),
+		})
+		return
+	}
+
+	if req.Amount == 0 {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  ctx.Tr("IntegralAmountCannotBeZero"),
+		})
+		return
+	}
+
+	if strings.TrimSpace(req.Remark) == "" {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  ctx.Tr("PleaseEnterRemarks"),
+		})
+		return
+	}
+
+	_, err := currentSite.ChangeUserIntegral(req.UserId, req.Amount, config.IntegralLogTypeAdminAdjust, "", req.Remark)
+	if err != nil {
+		msg := err.Error()
+		switch {
+		case errors.Is(err, provider.ErrIntegralInsufficient):
+			msg = ctx.Tr("InsufficientIntegral")
+		case errors.Is(err, provider.ErrIntegralUserNotFound):
+			msg = ctx.Tr("UserDoesNotExist")
+		case errors.Is(err, provider.ErrIntegralAmountZero):
+			msg = ctx.Tr("IntegralAmountCannotBeZero")
+		case errors.Is(err, provider.ErrIntegralRemarkRequired):
+			msg = ctx.Tr("PleaseEnterRemarks")
+		}
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  msg,
+		})
+		return
+	}
+	currentSite.AddAdminLog(ctx, ctx.Tr("UpdateUserLog", req.UserId, "integral"))
+
+	ctx.JSON(iris.Map{
+		"code": config.StatusOK,
+		"msg":  ctx.Tr("SaveSuccessfully"),
+	})
+}
+
+// PluginUserIntegralLogs 分页查询用户积分流水，结果按 id 倒序。
+//
+// 参数说明：
+//   - 查询参数 "current": 当前页码，默认为 1。
+//   - 查询参数 "pageSize": 每页条数，默认为 20。
+//   - 查询参数 "user_id": 用户 ID 筛选，0 表示不筛选。
+//   - 查询参数 "type": 流水类型筛选，0 表示不筛选。
+//   - 查询参数 "start_time": created_time 下界（含），Unix 秒，0 表示不限。
+//   - 查询参数 "end_time": created_time 上界（含），Unix 秒，0 表示不限。
+func PluginUserIntegralLogs(ctx iris.Context) {
+	currentSite := provider.CurrentSite(ctx)
+	currentPage := ctx.URLParamIntDefault("current", 1)
+	pageSize := ctx.URLParamIntDefault("pageSize", 20)
+	userId := uint(ctx.URLParamIntDefault("user_id", 0))
+	logType := ctx.URLParamIntDefault("type", 0)
+	startTime := ctx.URLParamInt64Default("start_time", 0)
+	endTime := ctx.URLParamInt64Default("end_time", 0)
+
+	logs, total, err := currentSite.GetIntegralLogs(func(tx *gorm.DB) *gorm.DB {
+		if userId > 0 {
+			tx = tx.Where("`user_id` = ?", userId)
+		}
+		if logType > 0 {
+			tx = tx.Where("`type` = ?", logType)
+		}
+		if startTime > 0 {
+			tx = tx.Where("`created_time` >= ?", startTime)
+		}
+		if endTime > 0 {
+			tx = tx.Where("`created_time` <= ?", endTime)
+		}
+		return tx
+	}, currentPage, pageSize)
+	if err != nil {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  err.Error(),
+		})
+		return
+	}
+
+	ctx.JSON(iris.Map{
+		"code":  config.StatusOK,
+		"msg":   "",
+		"total": total,
+		"data":  logs,
 	})
 }
 

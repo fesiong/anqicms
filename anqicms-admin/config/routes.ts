@@ -204,6 +204,11 @@ export default [
         component: '@/pages/customer/wishlist',
       },
       {
+        path: '/customer/integral',
+        name: 'integral',
+        component: '@/pages/plugin/user/integral',
+      },
+      {
         path: '/customer/recycle',
         name: 'recycle',
         component: '@/pages/plugin/user/recycle',

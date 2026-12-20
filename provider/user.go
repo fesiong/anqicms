@@ -304,7 +304,9 @@ func (w *Website) SaveUserInfo(req *request.UserRequest) (*model.User, error) {
 		user.EncryptPassword(req.Password)
 	}
 
-	err = w.DB.Save(user).Error
+	// 积分只能走 ChangeUserIntegral 记账入口：Omit("integral") 防止整行保存
+	// 用请求开始时的旧值覆盖并发调整后的积分（新建用户则由列默认值 0 落库）。
+	err = w.DB.Omit("integral").Save(user).Error
 	if req.Id == 0 {
 		w.ProcessNewUser(user)
 	}
@@ -1273,7 +1275,8 @@ func (w *Website) UpdateUserInfo(userId uint, req *request.UserRequest) error {
 		user.GroupId = w.PluginUser.DefaultGroupId
 	}
 
-	if err := w.DB.Save(user).Error; err != nil {
+	// 同 SaveUserInfo：积分不在资料更新里写，避免整行保存覆盖管理员的积分调整。
+	if err := w.DB.Omit("integral").Save(user).Error; err != nil {
 		return err
 	}
 

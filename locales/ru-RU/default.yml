@@ -905,3 +905,5 @@
 "GooglePlacesApiKeyNotSet": "API-ключ Google Places не настроен"
 "QuotePrice": "Цена предложения"
 "UpdateGoogleMerchantConfiguration": "Обновление настроек Google Merchant"
+"InsufficientIntegral": "Недостаточно интегралов"
+"IntegralAmountCannotBeZero": "Изменение интегралов не может быть равно 0"

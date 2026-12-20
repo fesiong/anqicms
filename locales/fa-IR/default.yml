@@ -93,3 +93,5 @@
 "PreviousPage": "صفحه قبلی"
 "NextPage": "صفحه بعد"
 "TooManyRequests": "درخواست‌های بیش از حد، لطفاً بعداً دوباره تلاش کنید"
+"InsufficientIntegral": "امتیاز کافی نیست"
+"IntegralAmountCannotBeZero": "مقدار تغییر امتیاز نمی‌تواند 0 باشد"

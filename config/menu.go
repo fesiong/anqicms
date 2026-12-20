@@ -205,6 +205,15 @@ var DefaultMenuGroups = []*MenuGroup{
 				Name:     "客户回收站",
 				Backend:  "/plugin/user/recycle",
 			},
+			// 积分记录页（前端 /customer/integral）同时是管理员分组权限 KEY。
+			// 必须排在通用 /plugin/user（用户管理）之前，否则 AdminMenuPathForURI
+			// 会按前缀先命中 /plugin/commerce/user，新权限项永远勾不上。
+			{
+				Path:     "/customer/integral",
+				GroupKey: "plugin",
+				Name:     "积分记录",
+				Backend:  "/plugin/user/integral",
+			},
 			{
 				Path:     "/plugin/index",
 				GroupKey: "plugin",

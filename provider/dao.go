@@ -203,6 +203,8 @@ func AutoMigrateDB(db *gorm.DB, force bool) error {
 			&model.OrderAftersales{},
 			&model.Payment{},
 			&model.Finance{},
+			// 用户积分流水（users.integral 与之配套）
+			&model.IntegralLog{},
 			&model.Commission{},
 			&model.WechatMenu{},
 			&model.WechatMessage{},
@@ -464,6 +466,12 @@ func (w *Website) InitModelData() {
 	// users.remark 是后台管理员给用户的备注。同样不能只靠 AutoMigrateDB，
 	// 老站跑过当前版本后不会再迁移，缺列时后台保存用户会报 1054。
 	_ = w.ensureUserRemarkColumn()
+	// users.integral 是用户积分（整数积分）。老站跑过当前版本后不会再迁移，
+	// 缺列时积分记账会报 1054；只补列，不回填也不换算 balance。
+	_ = w.ensureUserIntegralColumn()
+	// integral_logs 是用户积分流水表（含 (user_id, id) 复合索引）。
+	// 新装站走 AutoMigrateDB，老站必须在这里幂等补表与索引。
+	_ = w.ensureIntegralLogTable()
 	// users.phone_verified 记录手机号是否经过短信验证码验证（后台用户管理展示）。
 	// 同上：老站跑过当前版本后不会再自动迁移，必须在这里幂等补列。
 	_ = w.ensureUserPhoneVerifiedColumn()
@@ -843,6 +851,114 @@ func (w *Website) ensureUserRemarkColumn() error {
 		return err
 	}
 	log.Println("users.remark 列已补齐")
+	return nil
+}
+
+// ensureUserIntegralColumn 幂等补 users.integral 列（用户积分，整数）。
+//
+// 与 remark 同理：AutoMigrateDB 只在 last_run_version != config.Version 时跑，
+// 缺列时积分记账会报 1054。列定义与 model.User.Integral 的 gorm tag 逐字一致
+// （int(10) / NOT NULL / DEFAULT 0 / COMMENT '用户积分'）。
+// 绝不回填、不换算 balance → integral：两者无汇率关系，默认 0 起步。
+func (w *Website) ensureUserIntegralColumn() error {
+	if w.DB == nil || !w.DB.Migrator().HasTable(&model.User{}) {
+		return nil
+	}
+	var count int64
+	if err := w.DB.Raw(
+		"SELECT COUNT(*) FROM information_schema.COLUMNS " +
+			"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'integral'").
+		Row().Scan(&count); err != nil {
+		log.Println("检查 users.integral 列失败：", err)
+		return err
+	}
+	if count > 0 {
+		return nil
+	}
+	if err := w.DB.Exec("ALTER TABLE `users` ADD COLUMN `integral` int(10) NOT NULL DEFAULT 0 COMMENT '用户积分'").Error; err != nil {
+		log.Println("添加 users.integral 列失败：", err)
+		return err
+	}
+	log.Println("users.integral 列已补齐")
+	return nil
+}
+
+// integralLogTableDDL 与 gorm AutoMigrate(&model.IntegralLog{}) 的建表产物逐字一致。
+const integralLogTableDDL = "CREATE TABLE IF NOT EXISTS `integral_logs` (" +
+	"`id` int(10) unsigned NOT NULL AUTO_INCREMENT," +
+	"`created_time` int(11) DEFAULT NULL," +
+	"`updated_time` int(11) DEFAULT NULL," +
+	"`user_id` bigint(20) NOT NULL DEFAULT 0," +
+	"`integral` bigint(20) NOT NULL DEFAULT 0," +
+	"`after_integral` bigint(20) NOT NULL DEFAULT 0," +
+	"`order_id` varchar(32) NOT NULL DEFAULT ''," +
+	"`remark` varchar(250) NOT NULL DEFAULT ''," +
+	"`status` tinyint(1) NOT NULL DEFAULT 0," +
+	"`type` tinyint(4) NOT NULL DEFAULT 0," +
+	"`task_id` int(10) NOT NULL DEFAULT 0," +
+	"PRIMARY KEY (`id`)," +
+	"KEY `idx_integral_logs_user_id_id` (`user_id`,`id`)," +
+	"KEY `idx_created_time` (`created_time`)," +
+	"KEY `idx_updated_time` (`updated_time`)," +
+	"KEY `idx_integral_logs_user_id` (`user_id`)," +
+	"KEY `idx_integral_logs_order_id` (`order_id`)" +
+	") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+
+// ensureIntegralLogTable 幂等补 integral_logs 表及其索引。
+//
+// 为什么不能只靠 AutoMigrateDB：它只在 last_run_version != config.Version 时执行。
+// 新装站由 AutoMigrateDB 按同一份 DDL 建表；老站（含从 anqicms 迁移来的库）走这里：
+//   - 缺表时 CREATE TABLE IF NOT EXISTS 建出与 AutoMigrate 一致的表结构；
+//   - 表已存在时不会重建，再按 information_schema.STATISTICS 逐个补齐缺失索引
+//     （包含按用户查流水分页用的复合索引 (user_id, id)）。
+//
+// 失败只记日志并返回聚合错误，由 InitModelData 容错继续启动。
+func (w *Website) ensureIntegralLogTable() error {
+	if w.DB == nil {
+		return nil
+	}
+	var errs []error
+	if !w.DB.Migrator().HasTable(&model.IntegralLog{}) {
+		if err := w.DB.Exec(integralLogTableDDL).Error; err != nil {
+			log.Println("创建 integral_logs 表失败：", err)
+			errs = append(errs, err)
+		} else {
+			log.Println("integral_logs 表已补齐")
+		}
+	}
+	indexes := []struct {
+		name string
+		cols string
+	}{
+		{"idx_integral_logs_user_id_id", "(`user_id`,`id`)"},
+		{"idx_created_time", "(`created_time`)"},
+		{"idx_updated_time", "(`updated_time`)"},
+		{"idx_integral_logs_user_id", "(`user_id`)"},
+		{"idx_integral_logs_order_id", "(`order_id`)"},
+	}
+	for _, idx := range indexes {
+		var count int64
+		if err := w.DB.Raw(
+			"SELECT COUNT(*) FROM information_schema.STATISTICS "+
+				"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'integral_logs' AND INDEX_NAME = ?", idx.name).
+			Row().Scan(&count); err != nil {
+			log.Printf("检查 integral_logs.%s 索引失败：%v", idx.name, err)
+			errs = append(errs, err)
+			continue
+		}
+		if count > 0 {
+			continue
+		}
+		if err := w.DB.Exec("ALTER TABLE `integral_logs` ADD INDEX `" + idx.name + "` " + idx.cols).Error; err != nil {
+			log.Printf("添加 integral_logs.%s 索引失败：%v", idx.name, err)
+			errs = append(errs, err)
+			continue
+		}
+		log.Printf("integral_logs.%s 索引已补齐", idx.name)
+	}
+	if len(errs) > 0 {
+		return errors.Join(errs...)
+	}
 	return nil
 }
 

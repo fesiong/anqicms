@@ -896,3 +896,5 @@
 "CustomFieldTextsTypeUnsupported": "自定义字段「%s」的条目类型「%s」不受支持"
 "CustomFieldTextsValueInvalid": "自定义字段「%s」的值「%s」与类型 %s 不匹配"
 "CustomFieldTextsValueNotInOptions": "自定义字段「%s」的值「%s」不在可选项中"
+"InsufficientIntegral": "积分不足"
+"IntegralAmountCannotBeZero": "积分变动值不能为 0"

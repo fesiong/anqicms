@@ -44,6 +44,29 @@ export async function pluginAddUserBalance(
   });
 }
 
+// 积分按整数记，单位就是“积分”，amount 传正数增加、负数扣减，这里不做任何换算。
+export async function pluginAddUserIntegral(
+  body: any,
+  options?: { [key: string]: any },
+) {
+  return post({
+    url: '/plugin/user/integral',
+    body,
+    options,
+  });
+}
+
+export async function pluginGetUserIntegralLogs(
+  params?: any,
+  options?: { [key: string]: any },
+) {
+  return get({
+    url: '/plugin/user/integral/logs',
+    params,
+    options,
+  });
+}
+
 export async function pluginDeleteUserInfo(
   body: any,
   options?: { [key: string]: any },

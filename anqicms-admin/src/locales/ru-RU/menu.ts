@@ -184,4 +184,5 @@ export default {
   'menu.customer.group': 'Группы клиентов',
   'menu.customer.guestbook': 'Сообщения клиентов',
   'menu.customer.wishlist': 'Список желаний',
+  'menu.customer.integral': 'История баллов',
 };

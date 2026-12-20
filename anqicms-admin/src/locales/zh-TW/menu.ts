@@ -177,6 +177,7 @@ export default {
   'menu.customer.group': '顧客分組',
   'menu.customer.guestbook': '顧客留言',
   'menu.customer.wishlist': '願望清單',
+  'menu.customer.integral': '積分紀錄',
   'menu.statistic.conversion': '轉換率',
   'menu.statistic.orders': '訂單統計',
   'menu.statistic.products': '產品概況',

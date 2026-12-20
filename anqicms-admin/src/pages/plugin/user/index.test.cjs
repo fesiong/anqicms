@@ -100,3 +100,230 @@ test('date fields normalize cleared values to unix seconds', () => {
   assert.match(formSrc, /data\.birthday = toUnixSeconds\(values\.birthday\)/, '提交时应归一 birthday');
   assert.match(formSrc, /Object\.assign\(\{\}, user, values\)/, '不应直接改写 user state 或漏掉覆盖');
 });
+
+// ---------- 用户积分（P0-7 / P0-8 / P0-9）----------
+
+const adminRoot = path.join(__dirname, '../../../..');
+const integralFormSrc = fs.readFileSync(
+  path.join(__dirname, 'components/integralForm/index.tsx'),
+  'utf8',
+);
+const integralPageSrc = fs.readFileSync(path.join(__dirname, 'integral.tsx'), 'utf8');
+const userServiceSrc = fs.readFileSync(
+  path.join(adminRoot, 'src/services/plugin/user.ts'),
+  'utf8',
+);
+const routesSrc = fs.readFileSync(path.join(adminRoot, 'config/routes.ts'), 'utf8');
+
+const langs = ['zh-CN', 'zh-TW', 'en-US', 'ru-RU'];
+const pluginLocaleSrc = {};
+const menuLocaleSrc = {};
+for (const lang of langs) {
+  pluginLocaleSrc[lang] = fs.readFileSync(
+    path.join(adminRoot, 'src/locales', lang, 'plugin.ts'),
+    'utf8',
+  );
+  menuLocaleSrc[lang] = fs.readFileSync(
+    path.join(adminRoot, 'src/locales', lang, 'menu.ts'),
+    'utf8',
+  );
+}
+
+// 取积分列定义块（从 dataIndex: 'integral' 到下一列 title 之前）。
+function integralColumnBlock() {
+  const start = src.indexOf("dataIndex: 'integral'");
+  assert.ok(start >= 0, '列表缺少积分列（dataIndex: integral）');
+  const nextColumnTitle = src.indexOf('title:', start + 1);
+  return src.slice(start, nextColumnTitle > 0 ? nextColumnTitle : undefined);
+}
+
+// 列表要展示积分且只展示一列；弹窗必须 import 与渲染成对出现（复用 balanceForm 的教训）。
+// 反向对照：删掉列 → 计数变 0 变红；复制一列 → 计数变 2 变红；只渲染不 import → 第二/三条变红。
+test('plugin user page shows one integral column and wires IntegralForm', () => {
+  assert.equal(
+    (src.match(/dataIndex:\s*['"]integral['"]/g) || []).length,
+    1,
+    '积分列应且仅出现一次',
+  );
+  assert.match(src, /plugin\.user\.integral'/, '积分列标题必须走多语言 key');
+  const block = integralColumnBlock();
+  assert.match(block, /hideInSearch:\s*true/, '积分列不参与搜索');
+  assert.match(src, /<IntegralForm\b/, '页面应渲染 IntegralForm');
+  assert.match(
+    src,
+    /import\s+IntegralForm\s+from\s+['"]\.\/components\/integralForm['"]/,
+    'IntegralForm 必须从 ./components/integralForm 导入',
+  );
+});
+
+// 积分是整数，单位就是“积分”：列表和弹窗都不能出现余额那套 /100 或 toFixed(2)。
+// 反向对照：把积分列/提交改成 record.integral / 100 或 amount * 100 时这些断言变红。
+test('integral value is never divided by 100 or formatted as currency', () => {
+  const block = integralColumnBlock();
+  assert.doesNotMatch(block, /\/\s*100\b/, '积分列不得除以 100');
+  assert.doesNotMatch(block, /toFixed\(2\)/, '积分列不得按金额格式化');
+  assert.doesNotMatch(integralFormSrc, /\/\s*100\b/, '积分表单不得除以 100');
+  assert.doesNotMatch(
+    integralFormSrc,
+    /Math\.round\(amount\s*\*\s*100\)/,
+    '积分提交不得像余额那样把金额乘以 100',
+  );
+  assert.match(integralFormSrc, /precision:\s*0/, '积分输入必须是整数');
+});
+
+// 行内新增“调整积分”和“积分记录”两个操作，key 不能和已有操作/彼此重复（重复 key 会丢操作）。
+// 反向对照：把 key 改成 "edit" 或删掉 integral-logs 的 key，计数/唯一性断言变红。
+test('row actions include unique integral and integral-logs keys', () => {
+  assert.equal((src.match(/key="integral"/g) || []).length, 1);
+  assert.equal((src.match(/key="integral-logs"/g) || []).length, 1);
+  assert.match(
+    src,
+    /history\.push\(`\/customer\/integral\?user_id=\$\{record\.id\}`\)/,
+    '积分记录入口应带 user_id 跳转到 /customer/integral',
+  );
+});
+
+// 调整积分必须调用新 service，并原样提交 user_id / amount / remark；正负号是 amount 本身，
+// 不做单位换算。反向对照：改传 balance / 改调 pluginAddUserBalance / 不传 remark 时变红。
+test('integral form submits user_id, amount and remark to pluginAddUserIntegral', () => {
+  assert.match(
+    integralFormSrc,
+    /import\s*\{\s*pluginAddUserIntegral\s*\}\s*from\s*['"]@\/services['"]/,
+    '必须复用 @/services 导出的 pluginAddUserIntegral',
+  );
+  assert.match(integralFormSrc, /user_id:\s*props\.user\??\.id/, '应传 user_id');
+  assert.match(integralFormSrc, /\bamount,/, '应原样传整数 amount');
+  assert.match(integralFormSrc, /\bremark,/, '应传 remark');
+  assert.match(integralFormSrc, /res\.code === 0/, '应按后端 code 判断成功');
+  assert.match(
+    integralFormSrc,
+    /message\.error\([\s\S]*res\.msg/,
+    '后端失败（如积分不足）应展示后端 msg',
+  );
+});
+
+// service 必须是契约里的两个端点，方法也不能写反。
+// 反向对照：把 URL 改成 /plugin/user/balance 或把 post/get 互换时变红。
+test('user service exposes integral endpoints with the agreed URLs', () => {
+  const addFn = userServiceSrc.match(
+    /export async function pluginAddUserIntegral\s*\([\s\S]*?\n\}/,
+  );
+  assert.ok(addFn, 'services/plugin/user.ts 缺少 pluginAddUserIntegral');
+  assert.match(
+    addFn[0],
+    /return post\(\{[\s\S]*url:\s*['"]\/plugin\/user\/integral['"]/,
+    'pluginAddUserIntegral 必须是 POST /plugin/user/integral',
+  );
+
+  const logsFn = userServiceSrc.match(
+    /export async function pluginGetUserIntegralLogs\s*\([\s\S]*?\n\}/,
+  );
+  assert.ok(logsFn, 'services/plugin/user.ts 缺少 pluginGetUserIntegralLogs');
+  assert.match(
+    logsFn[0],
+    /return get\(\{[\s\S]*url:\s*['"]\/plugin\/user\/integral\/logs['"]/,
+    'pluginGetUserIntegralLogs 必须是 GET /plugin/user/integral/logs',
+  );
+});
+
+// 积分记录页必须存在并接上新 service，日期筛选要转成 unix 秒的 start_time/end_time。
+// 反向对照：页面缺失、改回调 pluginGetFinances、漏掉协议需要的 time 字段都会变红。
+test('integral logs page calls pluginGetUserIntegralLogs with time range', () => {
+  assert.match(
+    integralPageSrc,
+    /pluginGetUserIntegralLogs\(/,
+    '积分记录页必须调用 pluginGetUserIntegralLogs',
+  );
+  assert.match(integralPageSrc, /res\.code === 0/, 'success 应按后端 code 判定');
+  assert.match(integralPageSrc, /res\.total/, '应返回 total 供分页');
+  assert.match(integralPageSrc, /query\.start_time\s*=/, '开始日期应转为 start_time');
+  assert.match(integralPageSrc, /query\.end_time\s*=/, '结束日期应转为 end_time');
+  assert.match(
+    integralPageSrc,
+    /URLSearchParams\(window\.location\.search\)/,
+    '应从 URL query 预填 user_id',
+  );
+  assert.match(integralPageSrc, /dayjs\(params\.start_date\)/, '日期应使用 dayjs 转换');
+});
+
+// 路由必须挂在 /customer 分组下，组件指向新页面。
+// 反向对照：删掉路由、把 name/component 写错时变红。
+test('/customer/integral route is registered under /customer', () => {
+  const customerStart = routesSrc.indexOf("path: '/customer'");
+  assert.ok(customerStart >= 0, '找不到 /customer 路由组');
+  const promotionStart = routesSrc.indexOf("path: '/promotion'", customerStart);
+  const block = routesSrc.slice(
+    customerStart,
+    promotionStart > 0 ? promotionStart : undefined,
+  );
+  assert.match(block, /path:\s*['"]\/customer\/integral['"]/, '缺少 /customer/integral 路由');
+  assert.match(block, /name:\s*['"]integral['"]/, '路由 name 应为 integral');
+  assert.match(
+    block,
+    /component:\s*['"]@\/pages\/plugin\/user\/integral['"]/,
+    '路由组件应指向 @/pages/plugin/user/integral',
+  );
+});
+
+const requiredIntegralLocaleKeys = [
+  'plugin.user.integral',
+  'plugin.user.change-integral',
+  'plugin.user.integral-logs',
+  'plugin.user.integral.tips',
+  'plugin.user.integral-current',
+  'plugin.user.integral-change',
+  'plugin.user.integral-remark',
+  'plugin.user.integral-remark.placeholder',
+  'plugin.user.integral.amount.placeholder',
+  'plugin.user.integral.error',
+  'plugin.user.integral.success',
+  'plugin.user.integral.amount.required',
+  'plugin.user.integral.remark.required',
+  'plugin.user.integral-type.charge',
+  'plugin.user.integral-type.system',
+  'plugin.user.integral-type.refund',
+  'plugin.user.integral-type.admin',
+  'plugin.user.integral-type.exchange',
+  'plugin.user.integral-log.user',
+  'plugin.user.integral-log.after',
+  'plugin.user.integral-log.type',
+  'plugin.user.integral-log.order',
+  'plugin.user.integral-log.time',
+  'plugin.user.integral-log.start-date',
+  'plugin.user.integral-log.end-date',
+];
+
+// 4 份语言包都必须补齐积分相关的列名/弹窗/枚举/记录页文案与菜单名。
+// 反向对照：删掉任意一份语言包里的任一 key 时变红。
+test('all four locales carry the integral keys and menu entry', () => {
+  for (const lang of langs) {
+    for (const id of requiredIntegralLocaleKeys) {
+      assert.ok(
+        pluginLocaleSrc[lang].includes(`'${id}':`),
+        `${lang} plugin.ts 缺少键 ${id}`,
+      );
+    }
+    assert.ok(
+      menuLocaleSrc[lang].includes("'menu.customer.integral':"),
+      `${lang} menu.ts 缺少菜单键 menu.customer.integral`,
+    );
+  }
+});
+
+// 页面里动态/静态引用的每个 plugin.user.integral* 键都必须在 4 份语言包中存在。
+// 反向对照：在页面新写一个 key 但漏加语言包，此测试会按实际引用集合变红。
+test('every plugin.user.integral key referenced by the UI exists in all locales', () => {
+  const sources = [src, integralFormSrc, integralPageSrc].join('\n');
+  const ids = [
+    ...new Set(sources.match(/plugin\.user\.[A-Za-z0-9._-]+/g) || []),
+  ].filter((id) => id.startsWith('plugin.user.integral'));
+  assert.ok(ids.length >= 20, `只解析出 ${ids.length} 个积分键，正则可能失效`);
+  for (const id of ids) {
+    for (const lang of langs) {
+      assert.ok(
+        pluginLocaleSrc[lang].includes(`'${id}':`),
+        `${lang} plugin.ts 缺少页面引用的键 ${id}`,
+      );
+    }
+  }
+});

@@ -905,3 +905,5 @@
 "GooglePlacesApiKeyNotSet": "Google Places API key is not configured"
 "QuotePrice": "Quoted price"
 "UpdateGoogleMerchantConfiguration": "Update Google Merchant configuration"
+"InsufficientIntegral": "Insufficient integral"
+"IntegralAmountCannotBeZero": "Integral change cannot be 0"
