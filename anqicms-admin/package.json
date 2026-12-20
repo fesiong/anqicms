@@ -22,7 +22,7 @@
     "@bytemd/react": "^1.22.0",
     "@tiptap/extension-code-block": "^3.31.3",
     "aieditor": "^2.0.0",
-    "antd": "^5.13.2",
+    "antd": "^5.29.3",
     "bytemd": "^1.22.0",
     "classnames": "^2.5.1",
     "hls.js": "^1.6.13",

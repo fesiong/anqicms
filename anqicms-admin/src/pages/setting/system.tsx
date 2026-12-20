@@ -465,6 +465,7 @@ const SettingSystemFrom: React.FC<any> = () => {
         />
         <ProFormCheckbox.Group
           name="spider_ban_kinds"
+          fieldProps={{ className: 'checkbox-group-block' }}
           label={intl.formatMessage({
             id: 'setting.system.spider-ban-kinds',
           })}

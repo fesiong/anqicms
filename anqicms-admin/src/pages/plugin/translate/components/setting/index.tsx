@@ -288,7 +288,7 @@ const TranslateSetting: React.FC<TranslateSettingProps> = ({ embedded }) => {
                   />
                 </Card>
               )}
-              <div style={{ marginTop: 16 }}>
+              <div className="mt-normal mb-normal">
                 <Button
                   onClick={handleTestConfig}
                   loading={testing}
