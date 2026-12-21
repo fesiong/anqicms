@@ -175,34 +175,49 @@ const StatisticsRow = ({
               <InfoCircleOutlined />
             </Tooltip>
           }
-          contentHeight={82}
+          contentHeight={120}
         >
           <Row style={{ textAlign: 'center' }}>
-            <Col flex={1}>
+            <Col flex="25%">
               <Statistic
                 title={intl.formatMessage({ id: 'dashboard.component.baidu' })}
                 value={data.include_count?.baidu_count}
               />
             </Col>
-            <Col flex={1}>
+            <Col flex="25%">
               <Statistic
                 title={intl.formatMessage({ id: 'dashboard.component.sogou' })}
                 value={data.include_count?.sogou_count}
               />
             </Col>
-            {/* <Col flex={1}>
-              <Statistic title={intl.formatMessage({ id: 'dashboard.component.soso' })} value={data.include_count?.so_count} />
-            </Col> */}
-            <Col flex={1}>
+            <Col flex="25%">
+              <Statistic
+                title={intl.formatMessage({ id: 'dashboard.component.so' })}
+                value={data.include_count?.so_count}
+              />
+            </Col>
+            <Col flex="25%">
               <Statistic
                 title={intl.formatMessage({ id: 'dashboard.component.bing' })}
                 value={data.include_count?.bing_count}
               />
             </Col>
-            <Col flex={1}>
+            <Col flex="25%">
               <Statistic
                 title={intl.formatMessage({ id: 'dashboard.component.google' })}
                 value={data.include_count?.google_count}
+              />
+            </Col>
+            <Col flex="25%">
+              <Statistic
+                title={intl.formatMessage({ id: 'dashboard.component.yandex' })}
+                value={data.include_count?.yandex_count}
+              />
+            </Col>
+            <Col flex="25%">
+              <Statistic
+                title={intl.formatMessage({ id: 'dashboard.component.yahoo' })}
+                value={data.include_count?.yahoo_count}
               />
             </Col>
           </Row>

@@ -74,4 +74,7 @@ export default {
   'dashboard.component.soso': 'Soso',
   'dashboard.component.bing': 'Bing',
   'dashboard.component.google': 'Google',
+  'dashboard.component.so': '360',
+  'dashboard.component.yandex': 'Yandex',
+  'dashboard.component.yahoo': 'Yahoo',
 };

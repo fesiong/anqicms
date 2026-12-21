@@ -43,6 +43,14 @@ const StatisticIncludeDetail: React.FC = () => {
       dataIndex: 'google_count',
       width: 80,
     },
+    {
+      title: intl.formatMessage({ id: 'statistic.indexing.yandex' }),
+      dataIndex: 'yandex_count',
+    },
+    {
+      title: intl.formatMessage({ id: 'statistic.indexing.yahoo' }),
+      dataIndex: 'yahoo_count',
+    },
   ];
 
   return (

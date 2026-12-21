@@ -137,7 +137,7 @@ func GetSpiderIncludeDetail(ctx iris.Context) {
 // GetSpiderInclude 获取搜索引擎蜘蛛收录统计图表数据。
 func GetSpiderInclude(ctx iris.Context) {
 	currentSite := provider.CurrentSubSite(ctx)
-	var result = make([]response.ChartData, 0, 30*5)
+	var result = make([]response.ChartData, 0, 30*7)
 
 	timeStamp := now.BeginningOfDay().AddDate(0, 0, -30).Unix()
 
@@ -146,34 +146,33 @@ func GetSpiderInclude(ctx iris.Context) {
 		Order("created_time asc").
 		Scan(&includeLogs)
 
-	lastDate := ""
+	labels := []string{
+		ctx.Tr("Baidu"), ctx.Tr("Sogou"), ctx.Tr("360"), ctx.Tr("Bing"),
+		ctx.Tr("Google"), ctx.Tr("Yandex"), ctx.Tr("Yahoo"),
+	}
+	// 同一天可能有多条记录（定时任务 + 邮件补抓），图表取当天最新一条。
+	latestByDate := make(map[string]model.SpiderInclude, len(includeLogs))
+	dates := make([]string, 0, len(includeLogs))
 	for _, v := range includeLogs {
 		date := time.Unix(v.CreatedTime, 0).Format("01-02")
-		if date == lastDate {
-			continue
+		if _, ok := latestByDate[date]; !ok {
+			dates = append(dates, date)
 		}
-		lastDate = date
-		result = append(result, response.ChartData{
-			Date:  date,
-			Label: ctx.Tr("Baidu"),
-			Value: v.BaiduCount,
-		}, response.ChartData{
-			Date:  date,
-			Label: ctx.Tr("Sogou"),
-			Value: v.SogouCount,
-		}, response.ChartData{
-			Date:  date,
-			Label: ctx.Tr("Soso"),
-			Value: v.SoCount,
-		}, response.ChartData{
-			Date:  date,
-			Label: ctx.Tr("Bing"),
-			Value: v.BingCount,
-		}, response.ChartData{
-			Date:  date,
-			Label: ctx.Tr("Google"),
-			Value: v.GoogleCount,
-		})
+		latestByDate[date] = v
+	}
+	for _, date := range dates {
+		v := latestByDate[date]
+		values := []int{
+			v.BaiduCount, v.SogouCount, v.SoCount, v.BingCount,
+			v.GoogleCount, v.YandexCount, v.YahooCount,
+		}
+		for i, label := range labels {
+			result = append(result, response.ChartData{
+				Date:  date,
+				Label: label,
+				Value: values[i],
+			})
+		}
 	}
 
 	ctx.JSON(iris.Map{

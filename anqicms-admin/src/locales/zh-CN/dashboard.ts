@@ -74,4 +74,7 @@ export default {
   'dashboard.component.soso': '搜搜',
   'dashboard.component.bing': '必应',
   'dashboard.component.google': '谷歌',
+  'dashboard.component.so': '360',
+  'dashboard.component.yandex': 'Yandex',
+  'dashboard.component.yahoo': 'Yahoo',
 };

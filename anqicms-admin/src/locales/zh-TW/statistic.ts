@@ -18,6 +18,8 @@ export default {
   'statistic.indexing.so': '360 收錄',
   'statistic.indexing.bing': '必應收錄',
   'statistic.indexing.google': 'Google 收錄',
+  'statistic.indexing.yandex': 'Yandex收錄',
+  'statistic.indexing.yahoo': 'Yahoo收錄',
   'statistic.indexing.detail': '收錄詳細記錄',
   'statistic.search.keyword': '搜尋詞',
   'statistic.search.ip': 'IP 位址',
