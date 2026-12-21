@@ -146,6 +146,10 @@ func AutoMigrateDB(db *gorm.DB, force bool) error {
 		// 强制转换archive表的title字段
 		forceChangeArchiveTitle(db)
 
+		// users.phone_verified 是后加列：记录迁移前是否已存在，列刚建出来时做一次
+		// 历史数据回填（已绑定手机号按已验证处理），之后由业务代码明确维护。
+		hadUserPhoneVerified := db.Migrator().HasTable(&model.User{}) &&
+			db.Migrator().HasColumn(&model.User{}, "phone_verified")
 		// 自动迁移数据库
 		var models = []interface{}{
 			&model.Admin{},
@@ -183,6 +187,7 @@ func AutoMigrateDB(db *gorm.DB, force bool) error {
 			&model.ArchiveFlag{},
 			&model.HtmlPushLog{},
 			&model.Archive{},
+			&model.ArchiveProduct{},
 			&model.ArchiveDraft{},
 			&model.TranslateLog{},
 			&model.TranslateHtmlLog{},
@@ -232,6 +237,8 @@ func AutoMigrateDB(db *gorm.DB, force bool) error {
 			&model.AiMcpAuditLog{},
 			&model.Place{},
 			&model.GeoRegion{},
+			&model.GeoAudit{},
+			&model.GeoCrawlDaily{},
 			&model.GeoBusiness{},
 			&model.PlaceGenTask{},
 			&model.PlacePublishTask{},
@@ -299,6 +306,15 @@ func AutoMigrateDB(db *gorm.DB, force bool) error {
 		if err := ensureAiArticlePlanSchema(db); err != nil {
 			log.Println("migrate ai_article_plans schema error ", err)
 			return err
+		}
+		// 下面两项是只跑一次的历史数据回填，AutoMigrate 只加列不回填数据。
+		if !hadUserPhoneVerified {
+			if err := backfillUserPhoneVerified(db); err != nil {
+				log.Println("回填 users.phone_verified 失败：", err)
+			}
+		}
+		if err := (&Website{DB: db}).backfillModuleKind(); err != nil {
+			log.Println("回填 modules.kind 失败：", err)
 		}
 		// 循环所有表，逐个删除 deleted_at
 		for _, table := range models {
@@ -441,91 +457,21 @@ func isBenignDuplicateUniqueIndex(db *gorm.DB, models []interface{}, err error) 
 }
 
 func (w *Website) InitModelData() {
-	// 老站库的 modules 表没有 kind 列，Automigrate 又只在版本变化时跑，
-	// 所以这里无条件补一次（幂等）。
-	_ = w.ensureModuleKindColumn()
-	// 用户组-可投稿栏目关系表：同样不能只靠 AutoMigrateDB（见 ensureUserGroupCategoryTable）。
-	_ = w.ensureUserGroupCategoryTable()
-	// PayPal 退款字段（payments.capture_id / order_refunds.terrace_id）：退款链路缺列直接报错。
-	_ = w.ensurePaypalColumns()
-	// sms_logs.template_id 历史列宽只有 varchar(64)，而 Twilio 的该槽承载整段
-	// 未渲染文案（英文文案普遍 > 64 字符），老库必须幂等加宽（R138）。
-	_ = w.ensureSmsLogTemplateColumn()
-	// statistic_logs.spider_count 历史列宽 varchar(250)：AI 蜘蛛纳入默认识别后
-	// 蜘蛛种类翻倍，JSON 会超长导致统计写入失败，老库必须幂等加宽。
-	_ = w.ensureStatisticSpiderColumn()
-	// comments.rating 是评价评分字段（1-5，0=未评分）。老库没有这一列，
-	// 而 AutoMigrateDB 只在版本变化时跑，必须在这里幂等补一次。
-	_ = w.ensureCommentRatingColumn()
-	// users.job_title 是结构化数据的作者职务。老库没有这一列，而 AutoMigrateDB
-	// 只在版本变化时跑，必须在这里幂等补一次，否则作者资质永远读不到。
-	_ = w.ensureUserJobTitleColumn()
-	// users.credentials / social_profiles 是作者资质与社交账号（结构化数据
-	// author.hasCredential / author.sameAs）。同上，老库必须在这里幂等补。
-	_ = w.ensureUserAuthorColumns()
-	// users.remark 是后台管理员给用户的备注。同样不能只靠 AutoMigrateDB，
-	// 老站跑过当前版本后不会再迁移，缺列时后台保存用户会报 1054。
-	_ = w.ensureUserRemarkColumn()
-	// users.integral 是用户积分（整数积分）。老站跑过当前版本后不会再迁移，
-	// 缺列时积分记账会报 1054；只补列，不回填也不换算 balance。
-	_ = w.ensureUserIntegralColumn()
-	// users.frozen_integral 是用户冻结积分（不可消费部分，可用积分 = integral - frozen_integral）。
-	// 同上：老站跑过当前版本后不会再迁移，缺列时冻结/解冻与可用积分查询会报 1054。
-	_ = w.ensureUserFrozenIntegralColumn()
-	// integral_logs 是用户积分流水表（含 (user_id, id) 复合索引）。
-	// 新装站走 AutoMigrateDB，老站必须在这里幂等补表与索引。
-	_ = w.ensureIntegralLogTable()
-	// orders.integral_amount 是积分充值订单的到账积分数。老站跑过当前版本后
-	// AutoMigrateDB 不会再跑，缺列时积分充值订单读写会报 1054。
-	_ = w.ensureOrderIntegralAmountColumn()
-	// users.phone_verified 记录手机号是否经过短信验证码验证（后台用户管理展示）。
-	// 同上：老站跑过当前版本后不会再自动迁移，必须在这里幂等补列。
-	_ = w.ensureUserPhoneVerifiedColumn()
-	// geo_audits 是 GEO 就绪度审计的不可变报告表。新装站走 AutoMigrateDB，
-	// 老站跑过当前版本后不会再迁移，必须在初始化时幂等补一次。
-	_ = w.ensureGeoAuditTable()
-	// 区域库（geo_regions）与业务线（geo_businesses）是城市区县分站的基础表。
-	// 同上：新装站走 AutoMigrateDB，老站必须在这里幂等补表并导入内置种子。
-	if err := w.ensureGeoRegionTables(); err != nil {
-		log.Printf("补建区域库表失败（不影响启动）：%v", err)
-	} else if _, err := w.ImportRegionSeeds(); err != nil {
-		log.Printf("导入区域种子失败（不影响启动）：%v", err)
-	} else if _, err := w.BackfillRegionSeedCoordinates(); err != nil {
-		log.Printf("回填区域坐标失败（不影响启动）：%v", err)
+	// 表结构（补表/补列/改列宽/索引）完全交给 AutoMigrateDB：版本升级或后台
+	// “更新数据库表结构”时都会触发 gorm AutoMigrate。这里只做数据初始化与回填，
+	// 不再重复维护一套幂等 DDL（ensure* 家族）。
+	_ = w.backfillModuleKind()
+	// 区域库种子与坐标回填是数据初始化；建表/补列由 AutoMigrateDB 负责。
+	if w.DB != nil && w.DB.Migrator().HasTable(&model.GeoRegion{}) {
+		if _, err := w.ImportRegionSeeds(); err != nil {
+			log.Printf("导入区域种子失败（不影响启动）：%v", err)
+		} else if _, err := w.BackfillRegionSeedCoordinates(); err != nil {
+			log.Printf("回填区域坐标失败（不影响启动）：%v", err)
+		}
 	}
-	// places 的站群字段（biz_id/region_id/level/theme/content_version 等）：
-	// AutoMigrateDB 只在版本变化时跑，老库必须在这里幂等补列。
-	if err := w.ensurePlaceColumns(); err != nil {
-		log.Printf("补建城市站站群字段失败（不影响启动）：%v", err)
-	}
-	// place_gen_tasks 是批量建站/删站的任务进度表。
-	// 同上：老站跑过当前版本后不会再迁移，缺表会让进度端点直接报 1146。
-	if err := w.ensurePlaceGenTaskTable(); err != nil {
-		log.Printf("补建批量建站任务表失败（不影响启动）：%v", err)
-	}
-	// place_publish_tasks 是内容工厂定量发布任务表（R-810）。
-	if err := w.ensurePlacePublishTaskTable(); err != nil {
-		log.Printf("补建定量发布任务表失败（不影响启动）：%v", err)
-	}
-	// ai_article_plans.place_id 与唯一键 (type, keyword, place_id)（R-801）。
-	if err := w.ensureAiArticlePlanPlaceColumn(); err != nil {
-		log.Printf("补建写作计划 place 维度失败（不影响启动）：%v", err)
-	}
-	// json_ld 是自定义 JSON-LD（archives / archive_drafts / categories 三张表）。
-	// 同样不能只靠 AutoMigrateDB：跑过当前版本的站点不会再迁移。
-	_ = w.ensureJsonLdColumns()
-	// 旧站升级不会建出 sms_codes / sms_logs / users.phone_country：
-	// AutoMigrateDB 只在 last_run_version != config.Version 时跑，跑过 3.8.4 的
-	// 站点不会再迁移。缺表发码报 1146、缺列注册报 1054，且会被错误出口归约成
-	// 「短信发送失败」而看不出根因。这里每次初始化都幂等补一次。
-	_ = w.ensureSmsSchema()
-	// 商品属性拆表（3.7.1 回填 + 3.8.0 删列），顺序与失败闸门见 initArchiveSchema。
+	// 商品属性拆表的数据回填与旧列清理（3.7.1 回填 + 3.8.0 删列），
+	// 顺序与失败闸门见 initArchiveSchema；同时注册查询后补全侧表属性的回调。
 	w.initArchiveSchema()
-	// 翻译文本缓存的 md5 必须是唯一索引：AI 引擎下一个页面 90 个 goroutine
-	// 会并发 FirstOrCreate 同一段文本，没有唯一约束就会插入重复行。
-	if err := w.ensureTranslateTextUniqueIndex(); err != nil {
-		log.Printf("补建翻译缓存唯一索引失败（不影响启动）：%v", err)
-	}
 	// 检查默认模型，如果没有，则添加, 默认的模型：1 文章，2 产品
 	var modules = []model.Module{
 		{
@@ -1080,12 +1026,22 @@ func (w *Website) ensureUserPhoneVerifiedColumn() error {
 		return err
 	}
 	// 列刚建好时的一次性回填（仅在新建列分支执行，不会反复覆盖后台改号后的状态）。
-	if err := w.DB.Exec("UPDATE `users` SET `phone_verified` = 1 WHERE `phone` <> ''").Error; err != nil {
+	if err := backfillUserPhoneVerified(w.DB); err != nil {
 		log.Println("回填 users.phone_verified 失败：", err)
 		return err
 	}
 	log.Println("users.phone_verified 列已补齐")
 	return nil
+}
+
+// backfillUserPhoneVerified 在 users.phone_verified 刚建出来时做一次性回填：
+// 已绑定的手机号绝大多数来自短信登录/注册/换绑（均已验码），按非空视为已验证。
+func backfillUserPhoneVerified(db *gorm.DB) error {
+	if db == nil || !db.Migrator().HasTable(&model.User{}) ||
+		!db.Migrator().HasColumn(&model.User{}, "phone_verified") {
+		return nil
+	}
+	return db.Model(&model.User{}).Where("phone <> ''").UpdateColumn("phone_verified", true).Error
 }
 
 // ensureGeoAuditTable 幂等补 geo_audits 表（GEO 就绪度审计报告）。

@@ -169,47 +169,8 @@ func TestPublishEndpointGoesThroughPermissionGate(t *testing.T) {
 	}
 }
 
-// TestInitModelDataEnsuresUserGroupCategoryTable 锁住关系表的幂等建表。
-//
-// AutoMigrateDB 只在 last_run_version != Version 时跑，漏掉这行的话
-// 老站升级后表根本不存在，读授权永远返回空 —— 表现为「配了权限也没用」。
-func TestInitModelDataEnsuresUserGroupCategoryTable(t *testing.T) {
-	fn := mustFindFunc(t, "dao.go", "InitModelData")
-
-	found := false
-	ast.Inspect(fn.Body, func(n ast.Node) bool {
-		call, ok := n.(*ast.CallExpr)
-		if !ok {
-			return true
-		}
-		if selector, ok := call.Fun.(*ast.SelectorExpr); ok {
-			if selector.Sel.Name == "ensureUserGroupCategoryTable" {
-				found = true
-			}
-		}
-		return true
-	})
-	if !found {
-		t.Fatal("InitModelData 必须调用 ensureUserGroupCategoryTable，否则老站缺表且无报错")
-	}
-
-	// 反向对照：同一个函数体里必须还能解析到别的调用，否则是遍历逻辑坏了。
-	hasOtherCall := false
-	ast.Inspect(fn.Body, func(n ast.Node) bool {
-		if call, ok := n.(*ast.CallExpr); ok {
-			if selector, ok := call.Fun.(*ast.SelectorExpr); ok && selector.Sel.Name != "ensureUserGroupCategoryTable" {
-				hasOtherCall = true
-			}
-		}
-		return true
-	})
-	if !hasOtherCall {
-		t.Fatal("反向对照失败：InitModelData 里除了目标调用什么都没解析到，断言已空转")
-	}
-}
-
 // TestUserGroupCategoryRegisteredForMigration 保证关系表进自动迁移清单
-// （新装机时由 AutoMigrateDB 建表，与 ensureUserGroupCategoryTable 互为兜底）。
+// （建表完全由 AutoMigrateDB 负责，InitModelData 不再做幂等建表）。
 func TestUserGroupCategoryRegisteredForMigration(t *testing.T) {
 	models := autoMigrateModels(t)
 	// 反向对照：一直都在的 UserGroup 都解析不到，说明提取逻辑失效。

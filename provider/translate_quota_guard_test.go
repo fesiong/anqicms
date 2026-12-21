@@ -299,9 +299,13 @@ func TestTranslateFileGuards(t *testing.T) {
 	if src := read("anqi.go"); !strings.Contains(src, "翻译接口返回条数不足") {
 		t.Fatal("AnqiTranslateHtml 缺少返回条数校验，少回条数会把页面文字清空")
 	}
-	// 4) 唯一索引补建必须挂进初始化流程。
-	if src := read("dao.go"); !strings.Contains(src, "ensureTranslateTextUniqueIndex") {
-		t.Fatal("InitModelData 未调用 ensureTranslateTextUniqueIndex，老站点永远建不上唯一索引")
+	// 4) md5 唯一索引必须由模型 tag 进入 AutoMigrateDB 的迁移链路。
+	models := autoMigrateModels(t)
+	if !models["TranslateTextLog"] {
+		t.Fatal("TranslateTextLog 未注册到 AutoMigrateDB 的 models 清单，翻译缓存表不会被迁移")
+	}
+	if src := read("../model/translateLog.go"); !strings.Contains(src, "uniqueIndex:idx_md5") {
+		t.Fatal("TranslateTextLog.Md5 缺少 uniqueIndex:idx_md5，AutoMigrate 不会建出唯一索引")
 	}
 	if src := read("translateIndex.go"); !strings.Contains(src, "ADD UNIQUE INDEX") {
 		t.Fatal("ensureTranslateTextUniqueIndex 必须真正创建唯一索引")
