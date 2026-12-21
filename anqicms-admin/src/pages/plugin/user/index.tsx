@@ -12,7 +12,7 @@ import {
   ProTable,
 } from '@ant-design/pro-components';
 import { FormattedMessage, history, useIntl } from '@umijs/max';
-import { Button, Modal, Space, Tag, message } from 'antd';
+import { Button, Dropdown, Modal, Space, Tag, message } from 'antd';
 import dayjs from 'dayjs';
 import React, { useEffect, useRef, useState } from 'react';
 import BalanceForm from './components/balanceForm';
@@ -288,30 +288,6 @@ const PluginUser: React.FC = () => {
       render: (_, record) => (
         <Space size={20}>
           <a
-            key="balance"
-            onClick={() => {
-              handleChangeBalance(record);
-            }}
-          >
-            <FormattedMessage id="plugin.user.change-balance" />
-          </a>
-          <a
-            key="integral"
-            onClick={() => {
-              handleChangeIntegral(record);
-            }}
-          >
-            <FormattedMessage id="plugin.user.change-integral" />
-          </a>
-          <a
-            key="integral-logs"
-            onClick={() => {
-              history.push(`/customer/integral?user_id=${record.id}`);
-            }}
-          >
-            <FormattedMessage id="plugin.user.integral-logs" />
-          </a>
-          <a
             key="edit"
             onClick={() => {
               handleEditUser(record);
@@ -319,14 +295,69 @@ const PluginUser: React.FC = () => {
           >
             <FormattedMessage id="setting.action.edit" />
           </a>
-          <a
-            key="delete"
-            onClick={() => {
-              handleDelete(record);
+          <Dropdown
+            key="more"
+            menu={{
+              items: [
+                {
+                  key: 'balance',
+                  label: (
+                    <a
+                      onClick={() => {
+                        handleChangeBalance(record);
+                      }}
+                    >
+                      <FormattedMessage id="plugin.user.change-balance" />
+                    </a>
+                  ),
+                },
+                {
+                  key: 'integral',
+                  label: (
+                    <a
+                      onClick={() => {
+                        handleChangeIntegral(record);
+                      }}
+                    >
+                      <FormattedMessage id="plugin.user.change-integral" />
+                    </a>
+                  ),
+                },
+                {
+                  key: 'integral-logs',
+                  label: (
+                    <a
+                      onClick={() => {
+                        history.push(`/customer/integral?user_id=${record.id}`);
+                      }}
+                    >
+                      <FormattedMessage id="plugin.user.integral-logs" />
+                    </a>
+                  ),
+                },
+                {
+                  type: 'divider',
+                },
+                {
+                  key: 'delete',
+                  label: (
+                    <a
+                      className="text-red"
+                      onClick={() => {
+                        handleDelete(record);
+                      }}
+                    >
+                      <FormattedMessage id="setting.system.delete" />
+                    </a>
+                  ),
+                },
+              ],
             }}
           >
-            <FormattedMessage id="setting.system.delete" />
-          </a>
+            <a>
+              <FormattedMessage id="content.action.more" />
+            </a>
+          </Dropdown>
         </Space>
       ),
     },

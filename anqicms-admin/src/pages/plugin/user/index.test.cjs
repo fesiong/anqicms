@@ -24,12 +24,22 @@ test('plugin user page declares the balance column once', () => {
   assert.equal(matches.length, 1, `账户余额列出现了 ${matches.length} 次`);
 });
 
-// 同一行的「更改余额 / 修改 / 删除」曾共用 key="edit"，React 会丢弃重复 key，
-// 表现为其中一个操作点了没反应。三个操作必须各有唯一 key。
-test('row actions use unique react keys', () => {
+// 同一行的操作曾共用 key="edit"，React 会丢弃重复 key，表现为点其中一个没反应。
+// 行操作只保留「编辑」+「更多」下拉，其它操作都收进更多菜单且 key 唯一。
+test('row actions use edit plus more dropdown with unique keys', () => {
   assert.equal((src.match(/key="edit"/g) || []).length, 1);
-  assert.equal((src.match(/key="balance"/g) || []).length, 1);
-  assert.equal((src.match(/key="delete"/g) || []).length, 1);
+  assert.equal((src.match(/key="more"/g) || []).length, 1);
+  for (const key of ['balance', 'integral', 'integral-logs', 'delete']) {
+    assert.equal(
+      (src.match(new RegExp(`key: '${key}'`, 'g')) || []).length,
+      1,
+      `更多菜单里的 ${key} key 应唯一`,
+    );
+  }
+  // 编辑必须直接暴露在行操作上，不放进下拉菜单。
+  const editIndex = src.indexOf('key="edit"');
+  const dropdownIndex = src.indexOf('<Dropdown');
+  assert.ok(editIndex >= 0 && dropdownIndex > editIndex, '编辑应在更多下拉之前直接展示');
 });
 
 // 余额表单曾经所有字段都带 readonly，金额和备注无法输入，提交等于空表单。
@@ -174,8 +184,8 @@ test('integral value is never divided by 100 or formatted as currency', () => {
 // 行内新增“调整积分”和“积分记录”两个操作，key 不能和已有操作/彼此重复（重复 key 会丢操作）。
 // 反向对照：把 key 改成 "edit" 或删掉 integral-logs 的 key，计数/唯一性断言变红。
 test('row actions include unique integral and integral-logs keys', () => {
-  assert.equal((src.match(/key="integral"/g) || []).length, 1);
-  assert.equal((src.match(/key="integral-logs"/g) || []).length, 1);
+  assert.equal((src.match(/key: 'integral'/g) || []).length, 1);
+  assert.equal((src.match(/key: 'integral-logs'/g) || []).length, 1);
   assert.match(
     src,
     /history\.push\(`\/customer\/integral\?user_id=\$\{record\.id\}`\)/,
@@ -284,6 +294,8 @@ const requiredIntegralLocaleKeys = [
   'plugin.user.integral-type.refund',
   'plugin.user.integral-type.admin',
   'plugin.user.integral-type.exchange',
+  'plugin.user.integral-type.register',
+  'plugin.user.integral-type.order-reward',
   'plugin.user.integral-log.user',
   'plugin.user.integral-log.after',
   'plugin.user.integral-log.type',
@@ -306,6 +318,35 @@ test('all four locales carry the integral keys and menu entry', () => {
     assert.ok(
       menuLocaleSrc[lang].includes("'menu.customer.integral':"),
       `${lang} menu.ts 缺少菜单键 menu.customer.integral`,
+    );
+  }
+});
+
+// 积分记录页：类型枚举必须把 3=注册赠送、4=订单完成奖励 映射到新多语言 key，
+// 且原有 1/2/7/10/11 不能被挤掉。
+// 反向对照：删掉 3/4 分支、把编号写错（如 3 映射到 charge）或删掉旧分支时断言变红。
+test('integral logs page maps type 3 and 4 to the new locale keys', () => {
+  const enumStart = integralPageSrc.indexOf('valueEnum: {');
+  assert.ok(enumStart >= 0, '积分记录页缺少类型 valueEnum');
+  const enumEnd = integralPageSrc.indexOf('title:', enumStart);
+  assert.ok(enumEnd > enumStart, '找不到类型列结束位置');
+  const enumBlock = integralPageSrc.slice(enumStart, enumEnd);
+  const expected = [
+    [1, 'charge'],
+    [2, 'system'],
+    [3, 'register'],
+    [4, 'order-reward'],
+    [7, 'refund'],
+    [10, 'admin'],
+    [11, 'exchange'],
+  ];
+  for (const [value, key] of expected) {
+    assert.match(
+      enumBlock,
+      new RegExp(
+        `\\b${value}:\\s*\\{\\s*text:\\s*intl\\.formatMessage\\(\\{\\s*id:\\s*'plugin\\.user\\.integral-type\\.${key}'`,
+      ),
+      `类型 ${value} 必须映射到 plugin.user.integral-type.${key}`,
     );
   }
 });
