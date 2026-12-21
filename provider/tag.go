@@ -57,7 +57,7 @@ func (w *Website) GetTagList(itemId int64, title string, categoryIds []uint, fir
 			db = db.Where(dialect.Q(db, "`id` IN(?)"), itemTagIds)
 		}
 		if title != "" {
-			db = db.Where(dialect.Q(db, "`title` like ?"), "%"+title+"%")
+			db = db.Where(dialect.Like(db, "`title` like ?"), "%"+title+"%")
 		}
 		if len(categoryIds) > 0 {
 			if len(categoryIds) == 1 {
@@ -69,7 +69,7 @@ func (w *Website) GetTagList(itemId int64, title string, categoryIds []uint, fir
 		return db
 	}
 
-	builder := apply(w.DB.WithContext(w.Ctx()).Model(&model.Tag{})).Order(order)
+	builder := apply(w.DB.WithContext(w.Ctx()).Model(&model.Tag{})).Order(dialect.RandOrder(w.DB, order))
 
 	if !needTotal {
 		// list 模式：跳过 count，total 退回本页条数（与 GetArchiveList 一致）。
@@ -84,7 +84,7 @@ func (w *Website) GetTagList(itemId int64, title string, categoryIds []uint, fir
 	var total int64
 	// 用参数化 SQL + Vars 做 EXPLAIN，杜绝 ToSQL 内联带来的反斜杠+引号注入（issue #93）。
 	sqlCount, countVars := w.dryRunSQL(func(tx *gorm.DB) *gorm.DB {
-		return apply(tx.WithContext(w.Ctx()).Model(&model.Tag{})).Order(order).Find(&[]*model.Tag{})
+		return apply(tx.WithContext(w.Ctx()).Model(&model.Tag{})).Order(dialect.RandOrder(tx, order)).Find(&[]*model.Tag{})
 	})
 	cacheKeyCount := "tag-list-count-" + library.Md5(fmt.Sprintf("%s|%#v", sqlCount, countVars))[8:24]
 	// Cache 可能是 nil（半初始化的站点，见 anchor_test.go 的注释），

@@ -14,7 +14,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/go-sql-driver/mysql"
 	"gorm.io/gorm"
 
 	"kandaoni.com/anqicms/model"
@@ -921,19 +920,11 @@ func channelConfigSignatureOf(channel *model.MessageChannel) channelConfigSignat
 	}
 }
 
-// isDuplicateKeyError 识别 MySQL 1062（唯一键冲突）。
-// 只认驱动返回的 *mysql.MySQLError：文本兜底（例如 strings.Contains(err, "1062")）
-// 会把错误消息里恰好带这个数字的其它错误（如连接号、ID）误判成唯一键冲突并静默吞掉。
-// 项目没有开启 gorm TranslateError，驱动错误类型是唯一可靠依据。
+// isDuplicateKeyError 识别唯一键冲突（MySQL 1062 / PostgreSQL 23505）。
+// 只认驱动返回的类型化错误（dialect.IsTypedDuplicateKey），绝不做文本数字匹配：
+// 错误消息里恰好带数字的其它错误会被误判成唯一键冲突并静默吞掉。
 func isDuplicateKeyError(err error) bool {
-	if err == nil {
-		return false
-	}
-	var mysqlErr *mysql.MySQLError
-	if errors.As(err, &mysqlErr) {
-		return mysqlErr.Number == 1062
-	}
-	return false
+	return dialect.IsTypedDuplicateKey(err)
 }
 
 // channelBindingAttemptKey 是 R21 的限速键摘要：站点 + 渠道 + 平台用户。

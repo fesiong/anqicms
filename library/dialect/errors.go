@@ -10,13 +10,16 @@ import (
 
 // PostgreSQL SQLSTATE values used by error classification.
 const (
-	PgUniqueViolation     = "23505"
-	PgNoDatabase          = "3D000"
-	PgDuplicateObject     = "42P07"
-	PgUndefinedColumn     = "42703"
-	PgUndefinedTable      = "42P01"
-	PgStringDataTooLong   = "22001"
-	PgForeignKeyViolation = "23503" // deliberately NOT classified as a duplicate key
+	PgUniqueViolation      = "23505"
+	PgNoDatabase           = "3D000"
+	PgDuplicateObject      = "42P07"
+	PgUndefinedColumn      = "42703"
+	PgUndefinedTable       = "42P01"
+	PgStringDataTooLong    = "22001"
+	PgForeignKeyViolation  = "23503" // deliberately NOT classified as a duplicate key
+	PgDeadlock             = "40P01"
+	PgLockNotAvailable     = "55P03"
+	PgSerializationFailure = "40001"
 )
 
 // MySQL server error numbers used by error classification.
@@ -113,6 +116,25 @@ func classifyError(err error) errorClass {
 // equivalents). A foreign-key violation (23503) is NOT a duplicate key.
 func IsDuplicateKey(err error) bool { return classifyError(err)&classDuplicateKey != 0 }
 
+// IsTypedDuplicateKey is the strict variant of IsDuplicateKey: it only
+// inspects typed driver errors (MySQL 1062 / PostgreSQL 23505) and never falls
+// back to matching digits or words in the message text. Call sites that must
+// not swallow unrelated errors (for example lease claiming) should use this.
+func IsTypedDuplicateKey(err error) bool {
+	if err == nil {
+		return false
+	}
+	var mysqlErr *mysql.MySQLError
+	if errors.As(err, &mysqlErr) {
+		return mysqlErr.Number == MySQLErrDuplicateKey
+	}
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) {
+		return strings.EqualFold(pgErr.Code, PgUniqueViolation)
+	}
+	return false
+}
+
 // IsNoDatabase reports MySQL 1049 / PostgreSQL 3D000.
 func IsNoDatabase(err error) bool { return classifyError(err)&classNoDatabase != 0 }
 
@@ -127,3 +149,29 @@ func IsUnknownTable(err error) bool { return classifyError(err)&classUnknownTabl
 
 // IsStringTooLong reports PostgreSQL 22001 (or MySQL "Data too long").
 func IsStringTooLong(err error) bool { return classifyError(err)&classStringTooLong != 0 }
+
+// IsRetryableTxError reports transient concurrency errors where rerunning the
+// whole transaction can succeed: MySQL 1213/1205/1020 and PostgreSQL
+// 40P01/55P03/40001. Business errors (including duplicate keys) are never
+// retryable.
+func IsRetryableTxError(err error) bool {
+	if err == nil {
+		return false
+	}
+	var mysqlErr *mysql.MySQLError
+	if errors.As(err, &mysqlErr) {
+		switch mysqlErr.Number {
+		case 1213, 1205, 1020:
+			return true
+		}
+		return false
+	}
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) {
+		switch strings.ToUpper(pgErr.Code) {
+		case PgDeadlock, PgLockNotAvailable, PgSerializationFailure:
+			return true
+		}
+	}
+	return false
+}

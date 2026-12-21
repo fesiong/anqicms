@@ -190,7 +190,7 @@ func (w *Website) GetCouponCodes(ops func(tx *gorm.DB) *gorm.DB, order string, p
 	}
 
 	tx.Count(&total)
-	tx.Order(order).Limit(pageSize).Offset(offset).Find(&couponCodes)
+	tx.Order(dialect.RandOrder(tx, order)).Limit(pageSize).Offset(offset).Find(&couponCodes)
 	var userIds []uint
 	for i := range couponCodes {
 		userIds = append(userIds, uint(couponCodes[i].UserId))

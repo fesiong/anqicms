@@ -96,3 +96,46 @@ func TestErrorClassificationReverse(t *testing.T) {
 		t.Fatal("mysql 1061 must be duplicate index name only")
 	}
 }
+
+func TestIsRetryableTxError(t *testing.T) {
+	retryable := []error{
+		&mysql.MySQLError{Number: 1213, Message: "Deadlock found"},
+		&mysql.MySQLError{Number: 1205, Message: "Lock wait timeout"},
+		&mysql.MySQLError{Number: 1020, Message: "Record has changed since last read"},
+		&pgconn.PgError{Code: PgDeadlock, Message: "deadlock detected"},
+		&pgconn.PgError{Code: PgLockNotAvailable, Message: "could not obtain lock"},
+		&pgconn.PgError{Code: PgSerializationFailure, Message: "could not serialize access"},
+	}
+	for _, err := range retryable {
+		if !IsRetryableTxError(err) {
+			t.Errorf("expected retryable: %v", err)
+		}
+	}
+	notRetryable := []error{
+		nil,
+		&mysql.MySQLError{Number: 1062, Message: "Duplicate entry"},
+		&pgconn.PgError{Code: PgUniqueViolation, Message: "duplicate key"},
+		&pgconn.PgError{Code: PgForeignKeyViolation, Message: "foreign key"},
+		errors.New("Error 1213 deadlock"),
+	}
+	for _, err := range notRetryable {
+		if IsRetryableTxError(err) {
+			t.Errorf("expected non-retryable: %v", err)
+		}
+	}
+}
+
+func TestIsTypedDuplicateKeyRejectsTextMatch(t *testing.T) {
+	if IsTypedDuplicateKey(errors.New("Error 1062 (23000): Duplicate entry 'x'")) {
+		t.Fatal("text containing 1062 must not be treated as typed duplicate key")
+	}
+	if !IsTypedDuplicateKey(&mysql.MySQLError{Number: 1062}) {
+		t.Fatal("mysql 1062 must be typed duplicate key")
+	}
+	if !IsTypedDuplicateKey(&pgconn.PgError{Code: PgUniqueViolation}) {
+		t.Fatal("pg 23505 must be typed duplicate key")
+	}
+	if IsTypedDuplicateKey(&pgconn.PgError{Code: PgForeignKeyViolation}) {
+		t.Fatal("pg 23503 must not be typed duplicate key")
+	}
+}

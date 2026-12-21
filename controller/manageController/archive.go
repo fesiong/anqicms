@@ -86,7 +86,7 @@ func ArchiveList(ctx iris.Context) {
 	offset := (currentPage - 1) * pageSize
 	if collect {
 		ops = func(tx *gorm.DB) *gorm.DB {
-			return tx.Where(dialect.Q(tx, "`origin_url` != ''")).Order(orderBy)
+			return tx.Where(dialect.Q(tx, "`origin_url` != ''")).Order(dialect.RandOrder(tx, orderBy))
 		}
 	} else {
 		// 必须传递分类
@@ -133,7 +133,7 @@ func ArchiveList(ctx iris.Context) {
 				// 这里的外层表已被 alias 成 archives（正式稿/草稿两条路径共用），
 				// 所以关联条件写 archives.id 对两边都成立。
 				tx = tx.Joins("LEFT JOIN archive_products ON archive_products.archive_id = archives.id").
-					Where("IFNULL(archive_products.product_type, 1) = ?", productType)
+					Where("COALESCE(archive_products.product_type, 1) = ?", productType)
 			}
 			if status == "delete" {
 				tx = tx.Where(dialect.Q(tx, "`status` = ?"), config.ContentStatusDelete)
@@ -159,12 +159,12 @@ func ArchiveList(ctx iris.Context) {
 					allArchives = currentSite.GetExplainCount("SELECT id FROM archive_drafts")
 				}
 				if allArchives > 5000000 {
-					tx = tx.Where(dialect.Q(tx, "`title` like ?"), title+"%")
+					tx = tx.Where(dialect.Like(tx, "`title` like ?"), title+"%")
 				} else {
-					tx = tx.Where(dialect.Q(tx, "`title` like ?"), "%"+title+"%")
+					tx = tx.Where(dialect.Like(tx, "`title` like ?"), "%"+title+"%")
 				}
 			}
-			tx = tx.Order(orderBy)
+			tx = tx.Order(dialect.RandOrder(tx, orderBy))
 			return tx
 		}
 	}
@@ -190,7 +190,7 @@ func ArchiveList(ctx iris.Context) {
 	var archiveIds []uint
 	builder.Limit(pageSize).Offset(offset).Select("archives.id").Pluck("id", &archiveIds)
 	if len(archiveIds) > 0 {
-		dbTable(currentSite.DB).Where("id IN (?)", archiveIds).Order(orderBy).Find(&archives)
+		dbTable(currentSite.DB).Where("id IN (?)", archiveIds).Order(dialect.RandOrder(currentSite.DB, orderBy)).Find(&archives)
 		for i := range archives {
 			archives[i].GetThumb(currentSite.PluginStorage.StorageUrl, currentSite.GetDefaultThumb(int(archives[i].Id)))
 			archives[i].Link = currentSite.GetUrl("archive", archives[i], 0)

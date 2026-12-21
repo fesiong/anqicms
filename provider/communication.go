@@ -8,6 +8,7 @@ import (
 	"gorm.io/gorm"
 	"kandaoni.com/anqicms/config"
 	"kandaoni.com/anqicms/library"
+	"kandaoni.com/anqicms/library/dialect"
 	"kandaoni.com/anqicms/model"
 	"kandaoni.com/anqicms/request"
 )
@@ -24,7 +25,7 @@ func (w *Website) GetCommunicationOrderList(ops func(tx *gorm.DB) *gorm.DB, orde
 		order = "id desc"
 	}
 
-	tx := w.DB.Model(&model.CommunicationOrder{}).Order(order)
+	tx := w.DB.Model(&model.CommunicationOrder{}).Order(dialect.RandOrder(w.DB, order))
 
 	if ops != nil {
 		tx = ops(tx)
@@ -260,7 +261,7 @@ func (w *Website) GetCommunicationMessages(commOrderId int64, q string, currentP
 	var list []*model.CommunicationMessage
 	tx := w.DB.Model(&model.CommunicationMessage{}).Where("comm_order_id = ?", commOrderId)
 	if q != "" {
-		tx = tx.Where("content like ?", "%"+q+"%")
+		tx = tx.Where(dialect.Like(tx, "content like ?"), "%"+q+"%")
 	}
 	tx.Count(&total)
 	err := tx.Order("id desc").Limit(pageSize).Offset(offset).Find(&list).Error

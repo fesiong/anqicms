@@ -80,7 +80,7 @@ func (node *tagGuestbookListNode) Execute(ctx *pongo2.ExecutionContext, writer p
 	status := 1
 	guestbookList, total, _ := currentSite.GetGuestbookList(func(tx *gorm.DB) *gorm.DB {
 		if keyword != "" {
-			tx = tx.Where("user_name like ? or contact like ? or content like ?", "%"+keyword+"%", "%"+keyword+"%", "%"+keyword+"%")
+			tx = tx.Where(dialect.Like(tx, "user_name like ? or contact like ? or content like ?"), "%"+keyword+"%", "%"+keyword+"%", "%"+keyword+"%")
 		}
 		return tx.Where(dialect.Q(tx, "`status` = ?"), status)
 	}, currentPage, limit)

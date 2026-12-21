@@ -164,7 +164,7 @@ func (w *Website) GetSubscribers(categoryId int64, keyword string, currentPage, 
 	}
 	if keyword != "" {
 		//模糊搜索
-		builder = builder.Where(dialect.Q(builder, "`email` like ?"), keyword+"%")
+		builder = builder.Where(dialect.Like(builder, "`email` like ?"), keyword+"%")
 	}
 	err := builder.Count(&total).Limit(pageSize).Offset(offset).Find(&subscribers).Error
 	if err != nil {

@@ -1047,7 +1047,7 @@ func GetDBWebsites(name, baseUrl string, page, pageSize int) ([]*model.Website, 
 	offset := (page - 1) * pageSize
 	tx := db.Model(&model.Website{}).Order("id asc")
 	if name != "" {
-		tx = tx.Where(dialect.Q(tx, "`name` LIKE ?"), "%"+name+"%")
+		tx = tx.Where(dialect.Like(tx, "`name` LIKE ?"), "%"+name+"%")
 	}
 	if baseUrl != "" {
 		ids := websites.Keys(baseUrl)

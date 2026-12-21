@@ -35,10 +35,10 @@ func PluginGetRetailers(ctx iris.Context) {
 			tx = tx.Where(dialect.Q(tx, "`id` = ?"), userId)
 		}
 		if userName != "" {
-			tx = tx.Where(dialect.Q(tx, "`user_name` like ?"), "%"+userName+"%")
+			tx = tx.Where(dialect.Like(tx, "`user_name` like ?"), "%"+userName+"%")
 		}
 		if realName != "" {
-			tx = tx.Where(dialect.Q(tx, "`real_name` like ?"), "%"+realName+"%")
+			tx = tx.Where(dialect.Like(tx, "`real_name` like ?"), "%"+realName+"%")
 		}
 		tx = tx.Order("id desc")
 		return tx

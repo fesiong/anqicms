@@ -191,7 +191,7 @@ func PluginPlaceList(ctx iris.Context) {
 			// 分页 / 非分页 / 筛选模式共用同一个 ops 闭包，title 条件始终一致。
 			// 行数估算走本请求内复用的 getPlaceRowsEstimate（底层仍是 currentSite.GetExplainCount）。
 			like := resolvePlaceTitleLikePattern(title, getPlaceRowsEstimate)
-			tx = tx.Where(dialect.Q(tx, "`title` like ?"), like)
+			tx = tx.Where(dialect.Like(tx, "`title` like ?"), like)
 		}
 		if bizId > 0 {
 			tx = tx.Where(dialect.Q(tx, "`biz_id` = ?"), bizId)

@@ -129,10 +129,10 @@ func PluginGetTranslateTextLog(ctx iris.Context) {
 	var logs []*model.TranslateTextLog
 	tx := currentSite.DB.Model(&model.TranslateTextLog{})
 	if text != "" {
-		tx = tx.Where("text like ?", text+"%")
+		tx = tx.Where(dialect.Like(tx, "text like ?"), text+"%")
 	}
 	if translated != "" {
-		tx = tx.Where("translated like ?", translated+"%")
+		tx = tx.Where(dialect.Like(tx, "translated like ?"), translated+"%")
 	}
 	offset := 0
 	if currentPage > 0 {

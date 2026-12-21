@@ -148,7 +148,7 @@ func HandleAiGenerateGetPlans(ctx iris.Context) {
 		tx = tx.Where(dialect.Q(tx, "`status` = ?"), status)
 	}
 	if len(keyword) > 0 {
-		tx = tx.Where(dialect.Q(tx, "`keyword` like ?"), keyword+"%")
+		tx = tx.Where(dialect.Like(tx, "`keyword` like ?"), keyword+"%")
 	}
 	offset := 0
 	if currentPage > 0 {

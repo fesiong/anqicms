@@ -172,7 +172,7 @@ func scanBacktickFile(t *testing.T, fset *token.FileSet, path string) ([]string,
 			return true
 		}
 		id, ok := sel.X.(*ast.Ident)
-		if !ok || id.Name != "dialect" || (sel.Sel.Name != "Q" && sel.Sel.Name != "RewriteBackticks") {
+		if !ok || id.Name != "dialect" || (sel.Sel.Name != "Q" && sel.Sel.Name != "RewriteBackticks" && sel.Sel.Name != "Like") {
 			return true
 		}
 		wrappedCalls++

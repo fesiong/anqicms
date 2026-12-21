@@ -26,7 +26,7 @@ func (w *Website) GetOrderReviews(ops func(tx *gorm.DB) *gorm.DB, order string, 
 		tx = ops(tx)
 	}
 	tx.Count(&total)
-	tx.Order(order).Offset(offset).Limit(pageSize).Find(&reviews)
+	tx.Order(dialect.RandOrder(tx, order)).Offset(offset).Limit(pageSize).Find(&reviews)
 	if len(reviews) > 0 {
 		var userIds []uint
 		var archiveIds []int64

@@ -37,7 +37,7 @@ func (w *Website) GetAnchorList(keyword string, currentPage, pageSize int) ([]*m
 	builder := w.DB.Model(&model.Anchor{}).Order("id desc")
 	if keyword != "" {
 		//模糊搜索
-		builder = builder.Where(dialect.Q(builder, "(`title` like ? OR `link` like ?)"), "%"+keyword+"%", "%"+keyword+"%")
+		builder = builder.Where(dialect.Like(builder, "(`title` like ? OR `link` like ?)"), "%"+keyword+"%", "%"+keyword+"%")
 	}
 
 	err := builder.Count(&total).Limit(pageSize).Offset(offset).Find(&anchors).Error

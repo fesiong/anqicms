@@ -468,7 +468,18 @@ func (w *Website) ChannelRuleSave(req *request.ChannelRuleRequest) (*ChannelRule
 		return nil, errors.New("保存通知规则失败")
 	}
 	if res.RowsAffected == 0 {
-		return nil, errChannelRuleNotFound
+		// MySQL 的 affected-rows 只统计「实际改变」的行：同值重复保存（updated_time
+		// 落在同一秒）也会是 0。PostgreSQL 则返回匹配行数。不能把 0 直接当成不存在，
+		// 必须回查确认，否则 MySQL 下同值保存会被误判成规则不存在。
+		var count int64
+		if err := w.DB.Model(&model.NotificationRule{}).
+			Where(dialect.Q(w.DB, "`id` = ? AND `site_id` = ?"), req.Id, w.Id).Count(&count).Error; err != nil {
+			log.Printf("[channel] 站点 %d 回读通知规则 %d 失败：%s", w.Id, req.Id, sanitizePlatformMessage(err.Error()))
+			return nil, errors.New("保存通知规则失败")
+		}
+		if count == 0 {
+			return nil, errChannelRuleNotFound
+		}
 	}
 	var rule model.NotificationRule
 	if err := w.DB.Where(dialect.Q(w.DB, "`id` = ? AND `site_id` = ?"), req.Id, w.Id).Take(&rule).Error; err != nil {
@@ -620,7 +631,17 @@ func (w *Website) ChannelTemplateSave(req *request.ChannelTemplateRequest) (*Cha
 		return nil, errors.New("保存通知模板失败")
 	}
 	if res.RowsAffected == 0 {
-		return nil, errChannelTemplateNotFound
+		// 同值保存（updated_time 同一秒）在 MySQL 下 RowsAffected 为 0、在
+		// PostgreSQL 下为 1；必须回查区分「行不存在」与「值没变」。
+		var count int64
+		if err := w.DB.Model(&model.NotificationTemplate{}).
+			Where(dialect.Q(w.DB, "`id` = ? AND `site_id` = ?"), req.Id, w.Id).Count(&count).Error; err != nil {
+			log.Printf("[channel] 站点 %d 回读通知模板 %d 失败：%s", w.Id, req.Id, sanitizePlatformMessage(err.Error()))
+			return nil, errors.New("保存通知模板失败")
+		}
+		if count == 0 {
+			return nil, errChannelTemplateNotFound
+		}
 	}
 	var tpl model.NotificationTemplate
 	if err := w.DB.Where(dialect.Q(w.DB, "`id` = ? AND `site_id` = ?"), req.Id, w.Id).Take(&tpl).Error; err != nil {

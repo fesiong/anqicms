@@ -4,6 +4,7 @@ import (
 	"github.com/kataras/iris/v12"
 	"gorm.io/gorm"
 	"kandaoni.com/anqicms/config"
+	"kandaoni.com/anqicms/library/dialect"
 	"kandaoni.com/anqicms/provider"
 	"kandaoni.com/anqicms/request"
 )
@@ -22,7 +23,7 @@ func PluginActivityList(ctx iris.Context) {
 
 	coupons, total := currentSite.GetActivities(func(tx *gorm.DB) *gorm.DB {
 		if title != "" {
-			tx = tx.Where("title like ?", "%"+title+"%")
+			tx = tx.Where(dialect.Like(tx, "title like ?"), "%"+title+"%")
 		}
 		return tx
 	}, "id desc", currentPage, pageSize)

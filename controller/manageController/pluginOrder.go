@@ -42,7 +42,7 @@ func PluginOrderList(ctx iris.Context) {
 		}
 		if userName != "" {
 			var userIds []uint
-			currentSite.DB.Model(&model.User{}).Where(dialect.Q(currentSite.DB, "`user_name` LIKE ?"), "%"+userName+"%").Pluck("id", &userIds)
+			currentSite.DB.Model(&model.User{}).Where(dialect.Like(currentSite.DB, "`user_name` LIKE ?"), "%"+userName+"%").Pluck("id", &userIds)
 			tx = tx.Where(dialect.Q(tx, "`user_id` IN (?)"), userIds)
 		}
 		return tx

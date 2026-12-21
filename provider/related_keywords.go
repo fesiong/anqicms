@@ -51,7 +51,7 @@ func (w *Website) getRelatedKeywordArchives(req *request.ApiArchiveListRequest, 
 			pattern = keywords + "%"
 		}
 		archives, _, err := w.GetArchiveList(func(tx *gorm.DB) *gorm.DB {
-			return filters(tx).Where(dialect.Q(tx, "`keywords` like ?"), pattern)
+			return filters(tx).Where(dialect.Like(tx, "`keywords` like ?"), pattern)
 		}, "archives.id DESC", 0, req.Limit, req.Offset)
 		if err != nil {
 			log.Printf("related keywords query failed: %v", err)

@@ -2,6 +2,7 @@ package provider
 
 import (
 	"html"
+	"kandaoni.com/anqicms/library/dialect"
 	"kandaoni.com/anqicms/model"
 	"kandaoni.com/anqicms/request"
 )
@@ -53,7 +54,7 @@ func (w *Website) GetCommentList(archiveId int64, userId uint, order string, cur
 		order = "id desc"
 	}
 	if order != "" {
-		builder = builder.Order(order)
+		builder = builder.Order(dialect.RandOrder(builder, order))
 	}
 	if err := builder.Count(&total).Limit(pageSize).Offset(offset).Find(&comments).Error; err != nil {
 		return nil, 0, err

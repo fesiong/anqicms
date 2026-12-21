@@ -302,7 +302,7 @@ func AdminList(ctx iris.Context) {
 			tx = tx.Where(dialect.Q(tx, "`group_id` = ?"), groupId)
 		}
 		if userName != "" {
-			tx = tx.Where(dialect.Q(tx, "`user_name` like ?"), "%"+userName+"%")
+			tx = tx.Where(dialect.Like(tx, "`user_name` like ?"), "%"+userName+"%")
 		}
 		tx = tx.Order("id desc")
 		return tx

@@ -30,7 +30,7 @@ func PluginGuestbookList(ctx iris.Context) {
 
 	guestbookList, total, err := currentSite.GetGuestbookList(func(tx *gorm.DB) *gorm.DB {
 		if keyword != "" {
-			tx = tx.Where("user_name like ? or contact like ? or content like ?", "%"+keyword+"%", "%"+keyword+"%", "%"+keyword+"%")
+			tx = tx.Where(dialect.Like(tx, "user_name like ? or contact like ? or content like ?"), "%"+keyword+"%", "%"+keyword+"%", "%"+keyword+"%")
 		}
 		tmpStatus := ctx.URLParam("status")
 		status := -1

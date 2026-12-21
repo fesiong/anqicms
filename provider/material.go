@@ -23,7 +23,7 @@ func (w *Website) GetMaterialList(categoryId uint, keyword string, currentPage, 
 	builder := w.DB.Model(&model.Material{}).Order("id desc")
 	if keyword != "" {
 		//模糊搜索
-		builder = builder.Where(dialect.Q(builder, "(`title` like ?)"), "%"+keyword+"%")
+		builder = builder.Where(dialect.Like(builder, "(`title` like ?)"), "%"+keyword+"%")
 	}
 	if categoryId != 0 {
 		// 查询指定分类的素材
@@ -409,7 +409,7 @@ func (w *Website) GetMaterialByTitle(title string) (*model.Material, error) {
 		title = string([]rune(title)[:30])
 	}
 	var material model.Material
-	err := w.DB.Where(dialect.Q(w.DB, "`title` like ?"), title+"%").Take(&material).Error
+	err := w.DB.Where(dialect.Like(w.DB, "`title` like ?"), title+"%").Take(&material).Error
 	if err != nil {
 		return nil, err
 	}

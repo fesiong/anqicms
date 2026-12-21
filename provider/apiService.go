@@ -636,7 +636,7 @@ func (w *Website) ApiGetArchives(req *request.ApiArchiveListRequest) ([]*model.A
 				// LEFT JOIN + IFNULL 保住"普通商品没有侧表行"的情况，见
 				// manageController/archive.go 同一处判断的说明。
 				tx = tx.Joins("LEFT JOIN archive_products ON archive_products.archive_id = archives.id").
-					Where("IFNULL(archive_products.product_type, 1) = ?", req.ProductType)
+					Where("COALESCE(archive_products.product_type, 1) = ?", req.ProductType)
 			}
 			if req.Flag != "" {
 				tx = tx.Joins("INNER JOIN archive_flags ON archives.id = archive_flags.archive_id and archive_flags.flag = ?", req.Flag)
@@ -789,9 +789,9 @@ func (w *Website) ApiGetArchives(req *request.ApiArchiveListRequest) ([]*model.A
 				var allArchives int64
 				allArchives = w.GetExplainCount("SELECT id FROM archives")
 				if allArchives > 100000 {
-					tx = tx.Where(dialect.Q(tx, "`title` like ?"), req.Q+"%")
+					tx = tx.Where(dialect.Like(tx, "`title` like ?"), req.Q+"%")
 				} else {
-					tx = tx.Where(dialect.Q(tx, "`title` like ?"), "%"+req.Q+"%")
+					tx = tx.Where(dialect.Like(tx, "`title` like ?"), "%"+req.Q+"%")
 				}
 			}
 			return tx
@@ -2030,7 +2030,16 @@ func (w *Website) GetArchiveOptionsFilter() []response.FilterGroup {
 		for k, v := range skuTitles {
 			if len(v) > 0 {
 				var valueTitles []model.ArchiveOptionValue
-				w.DB.Model(model.ArchiveOptionValue{}).Where("option_id IN (?)", v).Group("title").Find(&valueTitles)
+				valueQuery := w.DB.Model(model.ArchiveOptionValue{}).Where("option_id IN (?)", v)
+				if dialect.Of(w.DB).Kind() == dialect.Postgres {
+					// PostgreSQL 严格要求非聚合列出现在 GROUP BY 中；GROUP BY title 却
+					// SELECT 全部列会直接报 42803。DISTINCT ON (title) 保持「每个标题
+					// 取一行」的语义，MySQL 路径仍走原来的 GROUP BY（R1）。
+					valueQuery = valueQuery.Select("DISTINCT ON (title) *").Order("title, id")
+				} else {
+					valueQuery = valueQuery.Group("title")
+				}
+				valueQuery.Find(&valueTitles)
 				if len(valueTitles) == 0 {
 					continue
 				}

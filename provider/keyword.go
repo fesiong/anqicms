@@ -73,7 +73,7 @@ func (w *Website) GetKeywordList(keyword string, currentPage, pageSize int) ([]*
 	builder := w.DB.Model(&model.Keyword{}).Order("id desc")
 	if keyword != "" {
 		//模糊搜索
-		builder = builder.Where(dialect.Q(builder, "(`title` like ?)"), "%"+keyword+"%")
+		builder = builder.Where(dialect.Like(builder, "(`title` like ?)"), "%"+keyword+"%")
 	}
 
 	err := builder.Count(&total).Limit(pageSize).Offset(offset).Find(&keywords).Error

@@ -19,7 +19,7 @@ func (w *Website) GetRedirectList(keyword string, currentPage, pageSize int) ([]
 	builder := w.DB.Model(&model.Redirect{}).Order("id desc")
 	if keyword != "" {
 		//模糊搜索
-		builder = builder.Where(dialect.Q(builder, "(`from_url` like ?)"), "%"+keyword+"%")
+		builder = builder.Where(dialect.Like(builder, "(`from_url` like ?)"), "%"+keyword+"%")
 	}
 
 	err := builder.Count(&total).Limit(pageSize).Offset(offset).Find(&redirects).Error

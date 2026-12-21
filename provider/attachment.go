@@ -816,7 +816,7 @@ func (w *Website) GetAttachmentList(categoryId uint, folderId uint, q string, is
 		builder = builder.Where(dialect.Q(builder, "`is_image` = ?"), isImage)
 	}
 	if q != "" {
-		builder = builder.Where(dialect.Q(builder, "`file_name` like ?"), "%"+q+"%")
+		builder = builder.Where(dialect.Like(builder, "`file_name` like ?"), "%"+q+"%")
 	}
 	builder = builder.Where(dialect.Q(builder, "`status` = 1")).Order("updated_time desc")
 	if err := builder.Count(&total).Limit(pageSize).Offset(offset).Find(&attachments).Error; err != nil {
@@ -1223,10 +1223,10 @@ func (w *Website) GetRandImageFromCategory(categoryId int, title string) string 
 	// 根据分类每次只取其中一张
 	var attach model.Attachment
 	if categoryId >= 0 {
-		w.DB.Model(&model.Attachment{}).Where("category_id = ? and is_image = ?", categoryId, 1).Order("rand()").Limit(1).Take(&attach)
+		w.DB.Model(&model.Attachment{}).Where("category_id = ? and is_image = ?", categoryId, 1).Order(dialect.RandOrder(w.DB, "rand()")).Limit(1).Take(&attach)
 	} else if categoryId == -1 {
 		// 全部图片，所以每次只取其中一张
-		w.DB.Model(&model.Attachment{}).Where("is_image = ?", 1).Order("rand()").Limit(1).Take(&attach)
+		w.DB.Model(&model.Attachment{}).Where("is_image = ?", 1).Order(dialect.RandOrder(w.DB, "rand()")).Limit(1).Take(&attach)
 	} else if categoryId == -2 {
 		// 尝试关键词匹配图片名称
 		// 每次只取其中一张
@@ -1237,12 +1237,12 @@ func (w *Website) GetRandImageFromCategory(categoryId int, title string) string 
 		var queries []string
 		var args []interface{}
 		for _, word := range keywordSplit {
-			queries = append(queries, "file_name like ?")
+			queries = append(queries, dialect.Like(tx, "file_name like ?"))
 			args = append(args, "%"+word+"%")
 		}
 		tx = tx.Where(strings.Join(queries, " OR "), args...)
 
-		tx.Order("rand()").Limit(1).Take(&attach)
+		tx.Order(dialect.RandOrder(w.DB, "rand()")).Limit(1).Take(&attach)
 	}
 	if len(attach.FileLocation) > 0 {
 		img = w.PluginStorage.StorageUrl + "/" + attach.FileLocation
@@ -1255,7 +1255,7 @@ func (w *Website) GetCategoryImages(categoryId int) []*response.TinyAttachment {
 	// 根据分类读取
 	var attaches []*response.TinyAttachment
 	if categoryId >= 0 {
-		w.DB.Model(&model.Attachment{}).Where("category_id = ? and is_image = ?", categoryId, 1).Order("rand()").Scan(&attaches)
+		w.DB.Model(&model.Attachment{}).Where("category_id = ? and is_image = ?", categoryId, 1).Order(dialect.RandOrder(w.DB, "rand()")).Scan(&attaches)
 	} else {
 		// 全部图片
 		w.DB.Model(&model.Attachment{}).Where("is_image = ?", 1).Scan(&attaches)

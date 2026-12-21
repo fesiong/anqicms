@@ -197,16 +197,16 @@ func PluginUserList(ctx iris.Context) {
 			tx = tx.Where(dialect.Q(tx, "`group_id` = ?"), userId)
 		}
 		if q != "" {
-			tx = tx.Where(dialect.Q(tx, "`user_name` like ? or `real_name` like ? or `phone` like ?"), "%"+q+"%", "%"+q+"%", "%"+q+"%")
+			tx = tx.Where(dialect.Like(tx, "`user_name` like ? or `real_name` like ? or `phone` like ?"), "%"+q+"%", "%"+q+"%", "%"+q+"%")
 		} else {
 			if phone != "" {
 				tx = tx.Where(dialect.Q(tx, "`phone` = ?"), phone)
 			}
 			if userName != "" {
-				tx = tx.Where(dialect.Q(tx, "`user_name` like ?"), "%"+userName+"%")
+				tx = tx.Where(dialect.Like(tx, "`user_name` like ?"), "%"+userName+"%")
 			}
 			if realName != "" {
-				tx = tx.Where(dialect.Q(tx, "`real_name` like ?"), "%"+realName+"%")
+				tx = tx.Where(dialect.Like(tx, "`real_name` like ?"), "%"+realName+"%")
 			}
 		}
 		if status != "" {

@@ -35,7 +35,7 @@ func CategoryList(ctx iris.Context) {
 		ops = func(tx *gorm.DB) *gorm.DB {
 			tx = tx.Where(dialect.Q(tx, "`type` = ?"), config.CategoryTypePage).Order("sort asc")
 			if title != "" {
-				tx = tx.Where(dialect.Q(tx, "`title` like ?"), "%"+title+"%")
+				tx = tx.Where(dialect.Like(tx, "`title` like ?"), "%"+title+"%")
 			}
 			return tx
 		}
@@ -46,7 +46,7 @@ func CategoryList(ctx iris.Context) {
 				tx = tx.Where(dialect.Q(tx, "`module_id` = ?"), moduleId)
 			}
 			if title != "" {
-				tx = tx.Where(dialect.Q(tx, "`title` like ?"), "%"+title+"%")
+				tx = tx.Where(dialect.Like(tx, "`title` like ?"), "%"+title+"%")
 			}
 			return tx
 		}

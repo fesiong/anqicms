@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/flosch/pongo2/v6"
+	"kandaoni.com/anqicms/library/dialect"
 	"kandaoni.com/anqicms/provider"
 )
 
@@ -94,7 +95,8 @@ func (node *tagSqlNode) Execute(ctx *pongo2.ExecutionContext, writer pongo2.Temp
 			// 非法SQL，但不返回错误
 			return nil
 		}
-		where = parsedWhere
+		// MySQL 的 LIKE 默认不区分大小写，PostgreSQL 区分；统一走 dialect.Like。
+		where = dialect.Like(currentSite.DB, parsedWhere)
 		whereParams = params
 	}
 	// 验证 table 是否存在
@@ -110,7 +112,7 @@ func (node *tagSqlNode) Execute(ctx *pongo2.ExecutionContext, writer pongo2.Temp
 			dbQuery = dbQuery.Where(where, whereParams...)
 		}
 		if order != "" {
-			dbQuery = dbQuery.Order(order)
+			dbQuery = dbQuery.Order(dialect.RandOrder(dbQuery, order))
 		}
 		err2 := dbQuery.Take(&result).Error
 		if err2 != nil {
@@ -126,7 +128,7 @@ func (node *tagSqlNode) Execute(ctx *pongo2.ExecutionContext, writer pongo2.Temp
 		}
 		dbQuery = dbQuery.Limit(limit).Offset(offset)
 		if order != "" {
-			dbQuery = dbQuery.Order(order)
+			dbQuery = dbQuery.Order(dialect.RandOrder(dbQuery, order))
 		}
 		dbQuery.Find(&resultList)
 		ctx.Private[node.name] = resultList

@@ -1,13 +1,12 @@
 package provider
 
 import (
-	"errors"
 	"log"
 	"math/rand"
 	"time"
 
-	"github.com/go-sql-driver/mysql"
 	"gorm.io/gorm"
+	"kandaoni.com/anqicms/library/dialect"
 )
 
 // 短信落库事务的有界重试（缺陷：8 路不同号码并发发码时，sms_codes 的
@@ -23,23 +22,14 @@ const smsTxMaxAttempts = 3
 var smsTxRetryDelays = [...]time.Duration{20 * time.Millisecond, 60 * time.Millisecond}
 
 // smsIsRetryableTxError 判断 err 是否是可以靠「整段事务重跑」消解的并发冲突。
-// 用 *mysql.MySQLError.Number 判定，绝不用字符串匹配（错误文本会随驱动/语言变化）。
+// 用驱动错误类型/编号判定（dialect.IsRetryableTxError），绝不用字符串匹配。
 //
-// 1213 deadlock、1205 lock wait timeout 是显式死锁/锁等待；1020
+// MySQL 1213 deadlock、1205 lock wait timeout 是显式死锁/锁等待；1020
 // "Record has changed since last read" 是实测中同一段「范围 Delete + 并发 Create」
 // 触发的瞬时读一致性冲突（8 路并发实测偶发），整段重跑即可消解，不是业务错误。
+// PostgreSQL 对应 40P01（死锁）、55P03（锁不可用）、40001（序列化失败）。
 func smsIsRetryableTxError(err error) bool {
-	if err == nil {
-		return false
-	}
-	var myErr *mysql.MySQLError
-	if errors.As(err, &myErr) {
-		switch myErr.Number {
-		case 1213, 1205, 1020:
-			return true
-		}
-	}
-	return false
+	return dialect.IsRetryableTxError(err)
 }
 
 // smsTxBackoff 在退避基数上叠加 0~20ms 随机抖动，避免并发请求在同一时刻再次撞车（惊群）。

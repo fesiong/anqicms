@@ -307,7 +307,7 @@ func (w *Website) GetArchiveList(ops func(tx *gorm.DB) *gorm.DB, order string, c
 			if ops != nil {
 				tx = ops(tx)
 			}
-			return tx.Order(order).Limit(pageSize).Offset(offset).Find(&[]*model.Archive{})
+			return tx.Order(dialect.RandOrder(tx, order)).Limit(pageSize).Offset(offset).Find(&[]*model.Archive{})
 		})
 		cacheKey = "archive-list-" + library.Md5(fmt.Sprintf("%s|%#v", sql, vars))[8:24]
 		err := w.Cache.Get(cacheKey, &archives)
@@ -341,7 +341,7 @@ func (w *Website) GetArchiveList(ops func(tx *gorm.DB) *gorm.DB, order string, c
 			if ops != nil {
 				tx = ops(tx)
 			}
-			return tx.Order(order).Find(&[]*model.Archive{})
+			return tx.Order(dialect.RandOrder(tx, order)).Find(&[]*model.Archive{})
 		})
 		cacheKeyCount := "archive-list-count" + library.Md5(fmt.Sprintf("%s|%#v", sqlCount, countVars))[8:24]
 		err := w.Cache.Get(cacheKeyCount, &total)
@@ -361,16 +361,16 @@ func (w *Website) GetArchiveList(ops func(tx *gorm.DB) *gorm.DB, order string, c
 		// 分页提速，先查出ID，再查询结果
 		// 先查询ID：直接走参数化链式查询，不再 ToSQL 内联后 Raw 执行
 		var archiveIds []int64
-		if err := builder.Limit(pageSize).Offset(offset).Select("archives.id").Order(order).Pluck("archives.id", &archiveIds).Error; err != nil {
+		if err := builder.Limit(pageSize).Offset(offset).Select("archives.id").Order(dialect.RandOrder(w.DB, order)).Pluck("archives.id", &archiveIds).Error; err != nil {
 			return nil, 0, err
 		}
 		if len(archiveIds) > 0 {
 			if draft {
-				if err := w.DB.Table(dialect.Q(w.DB, "`archive_drafts` as archives")).Where("id IN (?)", archiveIds).Order(order).Find(&archives).Error; err != nil {
+				if err := w.DB.Table(dialect.Q(w.DB, "`archive_drafts` as archives")).Where("id IN (?)", archiveIds).Order(dialect.RandOrder(w.DB, order)).Find(&archives).Error; err != nil {
 					return nil, 0, err
 				}
 			} else {
-				if err := w.DB.Model(&model.Archive{}).Where("id IN (?)", archiveIds).Order(order).Find(&archives).Error; err != nil {
+				if err := w.DB.Model(&model.Archive{}).Where("id IN (?)", archiveIds).Order(dialect.RandOrder(w.DB, order)).Find(&archives).Error; err != nil {
 					return nil, 0, err
 				}
 			}
@@ -427,16 +427,16 @@ func (w *Website) GetArchiveList(ops func(tx *gorm.DB) *gorm.DB, order string, c
 		}
 		// 直接走参数化 Pluck，不再 ToSQL 内联后 Raw 执行
 		var archiveIds []int64
-		if err := builder.Limit(pageSize).Offset(offset).Order(order).Select("archives.id").Pluck("archives.id", &archiveIds).Error; err != nil {
+		if err := builder.Limit(pageSize).Offset(offset).Order(dialect.RandOrder(w.DB, order)).Select("archives.id").Pluck("archives.id", &archiveIds).Error; err != nil {
 			return nil, 0, err
 		}
 		if len(archiveIds) > 0 {
 			if draft {
-				if err := w.DB.Table(dialect.Q(w.DB, "`archive_drafts` as archives")).Where("id IN (?)", archiveIds).Order(order).Find(&archives).Error; err != nil {
+				if err := w.DB.Table(dialect.Q(w.DB, "`archive_drafts` as archives")).Where("id IN (?)", archiveIds).Order(dialect.RandOrder(w.DB, order)).Find(&archives).Error; err != nil {
 					return nil, 0, err
 				}
 			} else {
-				if err := w.DB.Model(&model.Archive{}).Where("id IN (?)", archiveIds).Order(order).Find(&archives).Error; err != nil {
+				if err := w.DB.Model(&model.Archive{}).Where("id IN (?)", archiveIds).Order(dialect.RandOrder(w.DB, order)).Find(&archives).Error; err != nil {
 					return nil, 0, err
 				}
 			}
@@ -506,6 +506,34 @@ func (w *Website) getExplainCountParams(sql string, vars ...interface{}) (int64,
 	}
 	if !explainCountSafe(sql) {
 		return 0, nil
+	}
+	if dialect.Of(w.DB).Kind() == dialect.Postgres {
+		// PostgreSQL 的 EXPLAIN 文本输出不是 MySQL 的 rows 列；用 FORMAT JSON
+		// 读取根节点的 Plan Rows 估算值，语义与 MySQL 的 EXPLAIN rows 列一致。
+		var raw []byte
+		if err := w.DB.Session(&gorm.Session{PrepareStmt: false}).
+			Raw("EXPLAIN (FORMAT JSON) "+sql, vars...).Row().Scan(&raw); err != nil {
+			return 0, err
+		}
+		if len(raw) == 0 {
+			return 0, errors.New("EXPLAIN returned no rows")
+		}
+		var plans []struct {
+			Plan struct {
+				PlanRows float64 `json:"Plan Rows"`
+			} `json:"Plan"`
+		}
+		if err := json.Unmarshal(raw, &plans); err != nil {
+			return 0, err
+		}
+		if len(plans) == 0 {
+			return 0, errors.New("EXPLAIN returned no rows")
+		}
+		n := int64(plans[0].Plan.PlanRows)
+		if n < 0 {
+			return 0, errors.New("negative EXPLAIN row estimate")
+		}
+		return n, nil
 	}
 	tx := w.DB.Session(&gorm.Session{PrepareStmt: false}).Raw("EXPLAIN "+sql, vars...).Scan(&result)
 	if tx.Error != nil {
