@@ -695,7 +695,7 @@ const PluginMultiLang: React.FC<any> = () => {
               })}
             />
             <div
-              className="link"
+              className="link mb-normal"
               style={{ marginTop: 8 }}
               onClick={() => {
                 history.push('/setting/ai?tab=translate');
