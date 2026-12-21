@@ -107,6 +107,14 @@ const CustomFieldTextsEditor: React.FC<CustomFieldTextsEditorProps> = (props) =>
     emit([...items, createTextsItem()]);
   };
 
+  const addItemValue = (index: number) => {
+    const item = items[index];
+    if (!item) {
+      return;
+    }
+    updateItem(index, { values: [...(item.values || []), ''] });
+  };
+
   const renderOptionEditor = (
     item: CustomFieldTextsItem,
     index: number,
@@ -372,15 +380,6 @@ const CustomFieldTextsEditor: React.FC<CustomFieldTextsEditorProps> = (props) =>
             />
           );
         })}
-        {type === 'text' && (
-          <Tag
-            color="blue"
-            style={{ cursor: 'pointer', width: 'fit-content' }}
-            onClick={() => updateItem(index, { values: [...values, ''] })}
-          >
-            {intl.formatMessage({ id: 'content.param.add-value' })}
-          </Tag>
-        )}
       </Space>
     );
   };
@@ -448,7 +447,7 @@ const CustomFieldTextsEditor: React.FC<CustomFieldTextsEditorProps> = (props) =>
                 })
               : intl.formatMessage({ id: 'content.param.item-value' })}
           </div>
-          <div className="text-action" />
+          <div className="text-action texts-row-actions" />
         </div>
         {items.map((item, index) => {
           const type = normalizeTextsItemType(item.type);
@@ -481,7 +480,20 @@ const CustomFieldTextsEditor: React.FC<CustomFieldTextsEditorProps> = (props) =>
                 />
               </div>
               <div className="text-value">{renderValueEditor(item, index)}</div>
-              <div className="text-action">
+              <div className="text-action texts-row-actions">
+                {type === 'text' && (
+                  <Tag
+                    color="blue"
+                    style={{ cursor: 'pointer' }}
+                    onClick={() => addItemValue(index)}
+                    title={intl.formatMessage({ id: 'content.param.add-value' })}
+                    aria-label={intl.formatMessage({
+                      id: 'content.param.add-value',
+                    })}
+                  >
+                    <PlusOutlined />
+                  </Tag>
+                )}
                 <Tag
                   style={{ cursor: 'pointer' }}
                   onClick={() => moveItem(index, -1)}
