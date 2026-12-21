@@ -1102,6 +1102,7 @@ export default {
   'plugin.pay.stripe': 'Stripe',
   'plugin.pay.xunhupay': '虎皮椒支付',
   'plugin.pay.nowpayment': 'NOWPayments 加密貨幣',
+'plugin.pay.waffo': 'Waffo 支付',
   'plugin.pay.balance': '餘額付款',
   'plugin.pay.offline': '線下付款',
   'plugin.pay.account-id': '帳戶ID',
@@ -1218,6 +1219,16 @@ export default {
   'plugin.pay.nowpayment.api-url': '閘道位址',
   'plugin.pay.api-url.description':
     '留空使用官方位址。虎皮椒官方建議把閘道做成可配置變數，主站故障時切備用網域',
+  'plugin.pay.waffo.api-key': 'API Key',
+  'plugin.pay.waffo.private-key': '商戶私鑰（Merchant Private Key）',
+  'plugin.pay.waffo.private-key.description':
+    'Waffo 商戶後台產生的 RSA 私鑰，支援 Base64 PKCS#8 或未加密 PKCS#8 PEM，用於請求簽名',
+  'plugin.pay.waffo.merchant-id': '商戶號（Merchant ID）',
+  'plugin.pay.waffo.public-key': 'Waffo 公鑰（Waffo Public Key）',
+  'plugin.pay.waffo.public-key.description':
+    'Waffo 商戶後台 Integration 頁複製的公鑰（Base64 / PEM），用於校驗回調與介面回應簽名',
+  'plugin.pay.waffo.price-currency': '計價幣種',
+  'plugin.pay.waffo.api-url': '閘道位址',
   'plugin.push.engine': '搜尋引擎',
   'plugin.push.result': '推播結果',
   'plugin.push.name': '名稱',

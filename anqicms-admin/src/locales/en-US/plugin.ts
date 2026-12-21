@@ -979,6 +979,7 @@ export default {
   'plugin.pay.stripe': 'Stripe',
   'plugin.pay.xunhupay': 'XunhuPay',
   'plugin.pay.nowpayment': 'NOWPayments (Crypto)',
+'plugin.pay.waffo': 'Waffo',
   'plugin.pay.balance': 'Balance payment',
   'plugin.pay.offline': 'Offline payment',
   'plugin.pay.account-id': 'Account ID',
@@ -1905,6 +1906,16 @@ export default {
   'plugin.pay.nowpayment.api-url': 'Gateway URL',
   'plugin.pay.api-url.description':
     'Leave empty to use the official gateway. XunhuPay recommends keeping it configurable so you can switch to a backup domain',
+  'plugin.pay.waffo.api-key': 'API Key',
+  'plugin.pay.waffo.private-key': 'Merchant Private Key',
+  'plugin.pay.waffo.private-key.description':
+    'RSA private key from Waffo Dashboard (Base64 PKCS#8 or unencrypted PKCS#8 PEM), used to sign requests',
+  'plugin.pay.waffo.merchant-id': 'Merchant ID',
+  'plugin.pay.waffo.public-key': 'Waffo Public Key',
+  'plugin.pay.waffo.public-key.description':
+    'Waffo public key from Dashboard > Integration (Base64 / PEM), used to verify webhook and API response signatures',
+  'plugin.pay.waffo.price-currency': 'Price Currency',
+  'plugin.pay.waffo.api-url': 'Gateway URL',
   'plugin.sendmail.signup-verify': 'Signup Verification',
   'plugin.sendmail.signup-verify.no': 'No',
   'plugin.sendmail.signup-verify.yes': 'Yes',

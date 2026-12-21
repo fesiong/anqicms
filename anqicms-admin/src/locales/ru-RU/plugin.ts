@@ -955,6 +955,7 @@ export default {
   'plugin.pay.stripe': 'Stripe',
   'plugin.pay.xunhupay': 'XunhuPay',
   'plugin.pay.nowpayment': 'NOWPayments (криптовалюта)',
+'plugin.pay.waffo': 'Waffo',
   'plugin.pay.balance': 'Оплата балансом',
   'plugin.pay.offline': 'Оплата вне сайта',
   'plugin.pay.account-id': 'ID аккаунта',
@@ -1918,6 +1919,16 @@ export default {
   'plugin.pay.nowpayment.api-url': 'Адрес шлюза',
   'plugin.pay.api-url.description':
     'Оставьте пустым для официального адреса. XunhuPay рекомендует сделать шлюз настраиваемым, чтобы переключаться на резервный домен при сбое основного',
+  'plugin.pay.waffo.api-key': 'API Key',
+  'plugin.pay.waffo.private-key': 'Приватный ключ продавца',
+  'plugin.pay.waffo.private-key.description':
+    'RSA-приватный ключ из панели Waffo (Base64 PKCS#8 или незашифрованный PKCS#8 PEM) для подписи запросов',
+  'plugin.pay.waffo.merchant-id': 'Merchant ID',
+  'plugin.pay.waffo.public-key': 'Публичный ключ Waffo',
+  'plugin.pay.waffo.public-key.description':
+    'Публичный ключ Waffo из раздела Integration (Base64 / PEM) для проверки подписи вебхуков и ответов API',
+  'plugin.pay.waffo.price-currency': 'Валюта расчёта',
+  'plugin.pay.waffo.api-url': 'Адрес шлюза',
   'plugin.sendmail.use-brevo': 'Использовать email-маркетинг Brevo',
   'plugin.sendmail.use-brevo.yes': 'Да',
   'plugin.sendmail.use-brevo.no': 'Нет',

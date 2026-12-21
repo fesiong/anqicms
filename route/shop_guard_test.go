@@ -56,6 +56,7 @@ var expectedShopGuardRoutes = map[string]bool{
 	"POST /stripe/pay":                 true, // 注册于 notify Party，实际完整路径 /notify/stripe/pay
 	"POST /xunhupay/pay":               true, // 同上，/notify/xunhupay/pay
 	"POST /nowpayment/pay":             true, // 同上，/notify/nowpayment/pay
+	"POST /waffo/pay":                  true, // 同上，/notify/waffo/pay
 }
 
 // TestShopGuardRoutesLocked 解析 route/base.go，收集所有挂了 ShopModeGuard 的路由，

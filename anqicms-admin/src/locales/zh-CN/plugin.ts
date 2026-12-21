@@ -955,6 +955,7 @@ export default {
   'plugin.pay.stripe': 'Stripe',
   'plugin.pay.xunhupay': '虎皮椒支付',
   'plugin.pay.nowpayment': 'NOWPayments 加密货币',
+'plugin.pay.waffo': 'Waffo 支付',
   'plugin.pay.balance': '余额支付',
   'plugin.pay.offline': '线下支付',
   'plugin.pay.account-id': '账户ID',
@@ -1910,6 +1911,16 @@ export default {
   'plugin.pay.nowpayment.api-url': '网关地址',
   'plugin.pay.api-url.description':
     '留空使用官方地址。虎皮椒官方建议把网关做成可配置变量，主站故障时切备用域名',
+  'plugin.pay.waffo.api-key': 'API Key',
+  'plugin.pay.waffo.private-key': '商户私钥（Merchant Private Key）',
+  'plugin.pay.waffo.private-key.description':
+    'Waffo 商户后台生成的 RSA 私钥，支持 Base64 PKCS#8 或未加密 PKCS#8 PEM，用于请求签名',
+  'plugin.pay.waffo.merchant-id': '商户号（Merchant ID）',
+  'plugin.pay.waffo.public-key': 'Waffo 公钥（Waffo Public Key）',
+  'plugin.pay.waffo.public-key.description':
+    'Waffo 商户后台 Integration 页复制的公钥（Base64 / PEM），用于校验回调和接口响应签名',
+  'plugin.pay.waffo.price-currency': '计价币种',
+  'plugin.pay.waffo.api-url': '网关地址',
   'plugin.sendmail.use-brevo': '使用 Brevo 邮件营销服务',
   'plugin.sendmail.use-brevo.yes': '是',
   'plugin.sendmail.use-brevo.no': '否',

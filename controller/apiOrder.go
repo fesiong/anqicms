@@ -1121,6 +1121,8 @@ func ApiCreateOrderPayment(ctx iris.Context) {
 		createXunhupayPayment(ctx, payment)
 	} else if req.PayWay == config.PayWayNowpayment {
 		createNowpaymentPayment(ctx, payment)
+	} else if req.PayWay == config.PayWayWaffo {
+		createWaffoPayment(ctx, payment)
 	} else if req.PayWay == config.PayWayBalance {
 		createBalancePayment(ctx, payment, order)
 	} else {
@@ -1709,6 +1711,57 @@ func createNowpaymentPayment(ctx iris.Context, payment *model.Payment) {
 			"payment_id": string(invoice.Id),
 			"amount":     payment.Amount,
 			"currency":   provider.NowpaymentPriceCurrency(account),
+		},
+	})
+}
+
+// createWaffoPayment Waffo 下单：创建一次性支付订单，返回托管收银台 jump_url。
+// paymentRequestId 用本地 payment.PaymentId，回调与主动查单都按它映射；acquiringOrderId 落 terrace_id。
+func createWaffoPayment(ctx iris.Context, payment *model.Payment) {
+	currentSite := provider.CurrentSite(ctx)
+	account := currentSite.GetSingleValidPaymentAccount(config.PayWayWaffo, payment.Amount)
+	if account == nil {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  currentSite.TplTr("UnableToCreatePaymentOrder"),
+		})
+		return
+	}
+	frontUrl := currentSite.System.BaseUrl
+	if currentSite.System.FrontUrl != "" {
+		frontUrl = currentSite.System.FrontUrl
+	}
+
+	notifyUrl := strings.TrimRight(currentSite.System.BaseUrl, "/") + "/notify/waffo/pay"
+	created, err := currentSite.CreateWaffoOrder(payment, account, notifyUrl, frontUrl+"/account/index", frontUrl+"/account/index")
+	if err != nil {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  err.Error(),
+		})
+		return
+	}
+	jumpUrl, err := created.CheckoutURL()
+	if err != nil {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  err.Error(),
+		})
+		return
+	}
+	currentSite.DB.Model(payment).UpdateColumn("payment_account_id", account.Id)
+	payment.PaymentAccountId = account.Id
+
+	ctx.JSON(iris.Map{
+		"code": config.StatusOK,
+		"msg":  "",
+		"data": iris.Map{
+			"pay_way":            config.PayWayWaffo,
+			"jump_url":           jumpUrl,
+			"payment_id":         payment.PaymentId,
+			"acquiring_order_id": created.AcquiringOrderId,
+			"amount":             payment.Amount,
+			"currency":           provider.WaffoCurrency(account),
 		},
 	})
 }

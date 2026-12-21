@@ -216,6 +216,7 @@ func Register(app *iris.Application, systemFiles embed.FS) {
 		notify.Post("/stripe/pay", middleware.ShopModeGuard, controller.NotifyStripe)
 		notify.Post("/xunhupay/pay", middleware.ShopModeGuard, controller.NotifyXunhupay)
 		notify.Post("/nowpayment/pay", middleware.ShopModeGuard, controller.NotifyNowpayment)
+		notify.Post("/waffo/pay", middleware.ShopModeGuard, controller.NotifyWaffo)
 	}
 
 	returnParty := app.Party("/return")

@@ -349,6 +349,8 @@ func (w *Website) SyncPendingRefunds() {
 			state = w.syncWechatRefundState(ctx, payment, refund)
 		case config.PayWayStripe:
 			state = w.syncStripeRefundState(ctx, payment, refund)
+		case config.PayWayWaffo:
+			state = w.syncWaffoRefundState(ctx, payment, refund)
 		default:
 			// 虎皮椒等没有「查退款」接口的渠道，只能等它自己的退款通知
 			continue

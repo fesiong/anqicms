@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	"strings"
 
 	"github.com/go-pay/gopay"
 	"github.com/go-pay/gopay/paypal"
@@ -725,6 +726,126 @@ func NotifyNowpayment(ctx iris.Context) {
 	}
 
 	ctx.StatusCode(http.StatusOK)
+}
+
+// NotifyWaffo Waffo Webhook 回调：PAYMENT_NOTIFICATION / REFUND_NOTIFICATION。
+//
+// 安全要点：必须用 X-SIGNATURE + Waffo 公钥校验**原始 body** 后才处理；成功回
+// {"message":"success"}，失败回 {"message":"failed"}（HTTP 200，Waffo 据此重试最多 8 次）。
+// 退款分支必须排在所有「payment.PaidTime > 0 直接返回」之前：退款单一定已支付。
+func NotifyWaffo(ctx iris.Context) {
+	currentSite := provider.CurrentSite(ctx)
+	body, err := ctx.GetBody()
+	signature := ctx.GetHeader("X-SIGNATURE")
+
+	respond := func(message string) {
+		ctx.ContentType("application/json")
+		ctx.StatusCode(http.StatusOK)
+		_, _ = ctx.WriteString(`{"message":"` + message + `"}`)
+	}
+	reject := func(reason string, detail interface{}) {
+		library.DebugLog(currentSite.CachePath, "waffo.log", "rejected", reason, detail)
+		respond("failed")
+	}
+
+	if err != nil || len(body) == 0 {
+		reject("empty-body", err)
+		return
+	}
+	event, err := provider.ParseWaffoWebhook(body)
+	if err != nil {
+		reject("parse-failed", err)
+		return
+	}
+
+	switch event.EventType {
+	case provider.WaffoEventRefund:
+		result, err := event.RefundResult()
+		if err != nil {
+			reject("refund-result-invalid", err)
+			return
+		}
+		refund, err := currentSite.GetOrderRefundByRefundId(result.RefundRequestId)
+		if err != nil {
+			reject("refund-not-found", result.RefundRequestId)
+			return
+		}
+		payment, err := currentSite.GetPaymentInfoByOrderId(refund.OrderId)
+		if err != nil {
+			reject("refund-payment-not-found", refund.OrderId)
+			return
+		}
+		account, err := currentSite.GetPaymentAccountById(payment.PaymentAccountId)
+		if err != nil {
+			reject("refund-account-not-found", payment.PaymentAccountId)
+			return
+		}
+		if err = provider.VerifyWaffoSignature(body, signature, account.PayConfig.WebhookId); err != nil {
+			reject("refund-sign-verify-failed", err)
+			return
+		}
+		library.DebugLog(currentSite.CachePath, "waffo.log", "refund", result.RefundRequestId, result.RefundStatus)
+		if err = currentSite.HandleWaffoRefundNotify(result.RefundRequestId, result.RefundStatus, result.AcquiringRefundOrderId); err != nil {
+			reject("refund-process-failed", err)
+			return
+		}
+		respond("success")
+
+	case provider.WaffoEventPayment:
+		result, err := event.PaymentResult()
+		if err != nil {
+			reject("payment-result-invalid", err)
+			return
+		}
+		payment, err := currentSite.GetPaymentInfoByPaymentId(result.PaymentRequestId)
+		if err != nil {
+			reject("payment-not-found", result.PaymentRequestId)
+			return
+		}
+		account, err := currentSite.GetPaymentAccountById(payment.PaymentAccountId)
+		if err != nil {
+			reject("account-not-found", payment.PaymentAccountId)
+			return
+		}
+		if err = provider.VerifyWaffoSignature(body, signature, account.PayConfig.WebhookId); err != nil {
+			reject("sign-verify-failed", err)
+			return
+		}
+		library.DebugLog(currentSite.CachePath, "waffo.log", "payment", result.PaymentRequestId, result.OrderStatus)
+		// 未到账状态（PAY_IN_PROGRESS / AUTHORIZATION_REQUIRED / AUTHED_WAITING_CAPTURE / ORDER_CLOSE）
+		// 只记日志并确认收到，绝不能标成已支付。
+		if !provider.WaffoOrderIsPaid(result.OrderStatus) {
+			respond("success")
+			return
+		}
+		if payment.PaidTime > 0 {
+			respond("success")
+			return
+		}
+		amountFen, aErr := provider.WaffoAmountFen(result.OrderAmount)
+		if aErr != nil || amountFen != payment.Amount {
+			reject("amount-mismatch", fmt.Sprintf("notify %q -> %d fen, payment %d fen (%v)", result.OrderAmount, amountFen, payment.Amount, aErr))
+			return
+		}
+		if strings.TrimSpace(result.OrderCurrency) != "" &&
+			!strings.EqualFold(strings.TrimSpace(result.OrderCurrency), provider.WaffoCurrency(account)) {
+			reject("currency-mismatch", fmt.Sprintf("notify %q, account %q", result.OrderCurrency, provider.WaffoCurrency(account)))
+			return
+		}
+		terraceId := strings.TrimSpace(result.AcquiringOrderId)
+		if terraceId == "" {
+			terraceId = payment.TerraceId
+		}
+		if err = currentSite.MarkPaymentPaid(payment, terraceId, "", ""); err != nil {
+			reject("mark-paid-failed", err)
+			return
+		}
+		respond("success")
+
+	default:
+		library.DebugLog(currentSite.CachePath, "waffo.log", "ignored-event", event.EventType)
+		respond("success")
+	}
 }
 
 // SubscribeMsgPopup 订阅消息弹框事件

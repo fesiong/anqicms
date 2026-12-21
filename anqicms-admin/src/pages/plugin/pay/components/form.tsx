@@ -63,6 +63,10 @@ const PaymentAccountForm: React.FC<PayFormProps> = (props) => {
       label: intl.formatMessage({ id: 'plugin.pay.nowpayment' }),
     },
     {
+      value: 'waffo',
+      label: intl.formatMessage({ id: 'plugin.pay.waffo' }),
+    },
+    {
       value: 'balance',
       label: intl.formatMessage({ id: 'plugin.pay.balance' }),
     },
@@ -558,6 +562,63 @@ const PaymentAccountForm: React.FC<PayFormProps> = (props) => {
                 })}
                 width="lg"
                 placeholder="https://api.nowpayments.io"
+                extra={intl.formatMessage({
+                  id: 'plugin.pay.api-url.description',
+                })}
+              />
+            </>
+          )}
+          {payWay === 'waffo' && (
+            <>
+              <ProFormText
+                name={['pay_config', 'app_id']}
+                label={intl.formatMessage({
+                  id: 'plugin.pay.waffo.api-key',
+                })}
+                width="lg"
+              />
+              <ProFormText
+                name={['pay_config', 'app_secret']}
+                label={intl.formatMessage({
+                  id: 'plugin.pay.waffo.private-key',
+                })}
+                width="lg"
+                extra={intl.formatMessage({
+                  id: 'plugin.pay.waffo.private-key.description',
+                })}
+              />
+              <ProFormText
+                name={['pay_config', 'account']}
+                label={intl.formatMessage({
+                  id: 'plugin.pay.waffo.merchant-id',
+                })}
+                width="lg"
+              />
+              <ProFormText
+                name={['pay_config', 'webhook_id']}
+                label={intl.formatMessage({
+                  id: 'plugin.pay.waffo.public-key',
+                })}
+                width="lg"
+                extra={intl.formatMessage({
+                  id: 'plugin.pay.waffo.public-key.description',
+                })}
+              />
+              <ProFormText
+                name={['pay_config', 'price_currency']}
+                label={intl.formatMessage({
+                  id: 'plugin.pay.waffo.price-currency',
+                })}
+                width="lg"
+                placeholder="USD"
+              />
+              <ProFormText
+                name={['pay_config', 'api_url']}
+                label={intl.formatMessage({
+                  id: 'plugin.pay.waffo.api-url',
+                })}
+                width="lg"
+                placeholder="https://api.waffo.com"
                 extra={intl.formatMessage({
                   id: 'plugin.pay.api-url.description',
                 })}

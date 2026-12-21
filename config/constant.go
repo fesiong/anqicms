@@ -127,6 +127,7 @@ const (
 	PayWayStripe     = "stripe"     // stripe
 	PayWayNowpayment = "nowpayment" // nowpayment（加密货币，NOWPayments）
 	PayWayXunhupay   = "xunhupay"   // 虎皮椒（个人微信/支付宝聚合）
+	PayWayWaffo      = "waffo"      // Waffo（waffo.com 全球收单，托管收银台）
 )
 
 const (

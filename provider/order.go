@@ -840,6 +840,34 @@ func (w *Website) SetOrderRefund(order *model.Order, status int) error {
 				// RD 退款中：保持待处理，等虎皮椒的退款通知
 				return nil
 			}
+		} else if payment.PayWay == config.PayWayWaffo {
+			// Waffo 退款：refundRequestId 用本地 refund.RefundId 作幂等键，acquiringOrderId 用下单
+			// 返回的 payment.TerraceId；REFUND_IN_PROGRESS 只算受理，等通知或 SyncPendingRefunds 收尾。
+			account, aErr := w.GetPaymentAccountById(payment.PaymentAccountId)
+			if aErr != nil {
+				return aErr
+			}
+			notifyUrl := ""
+			if w.System != nil {
+				notifyUrl = strings.TrimRight(w.System.BaseUrl, "/") + "/notify/waffo/pay"
+			}
+			state, wErr := w.RefundWaffoPayment(account, payment, refund, notifyUrl)
+			if wErr != nil {
+				refund.Status = config.OrderRefundStatusFailed
+				refund.Remark = truncateRunes(wErr.Error(), 255)
+				w.DB.Model(refund).UpdateColumns(map[string]interface{}{
+					"status": refund.Status,
+					"remark": refund.Remark,
+				})
+				return wErr
+			}
+			refundSettled = true
+			if aErr := w.ApplyRefundGatewayState(refund, order, state, refund.TerraceId, waffoRefundRemark(state)); aErr != nil {
+				return aErr
+			}
+			if state != refundSettleDone {
+				return nil
+			}
 		} else if payment.PayWay == config.PayWayNowpayment {
 			// NOWPayments 没有退款 API（退款只能走 payout 手动出金），这里**不能**静默通过：
 			// 空分支会一路把 refund 标成「已退款」、订单算成退款完成，实际一分钱没退。
@@ -934,6 +962,18 @@ func (w *Website) GetOrderRefundByOrderId(orderId string) (*model.OrderRefund, e
 	}
 
 	return &order, nil
+}
+
+// GetOrderRefundByRefundId 按本地退款单号定位退款单（Waffo 退款通知的 refundRequestId 就是它）。
+func (w *Website) GetOrderRefundByRefundId(refundId string) (*model.OrderRefund, error) {
+	if strings.TrimSpace(refundId) == "" {
+		return nil, errors.New("refund id is empty")
+	}
+	var refund model.OrderRefund
+	if err := w.DB.Model(&model.OrderRefund{}).Where("`refund_id` = ?", refundId).Take(&refund).Error; err != nil {
+		return nil, err
+	}
+	return &refund, nil
 }
 
 func (w *Website) SuccessPaidOrder(order *model.Order, payment *model.Payment) error {
@@ -2810,6 +2850,34 @@ func (w *Website) TraceQuery(payment *model.Payment) error {
 		if NowpaymentIsPaid(string(invoice.PaymentStatus)) {
 			return w.MarkPaymentPaid(payment, "", "", "")
 		}
+	} else if payment.PayWay == config.PayWayWaffo {
+		// Waffo 主动查单：paymentRequestId 就是本地 payment.PaymentId；只有 PAY_SUCCESS 算到账。
+		account, err := w.GetPaymentAccountById(payment.PaymentAccountId)
+		if err != nil {
+			return err
+		}
+		inquiry, err := w.InquiryWaffoOrder(account, payment.PaymentId)
+		if err != nil {
+			return err
+		}
+		if !WaffoOrderIsPaid(inquiry.OrderStatus) {
+			return nil
+		}
+		amountFen, err := WaffoAmountFen(inquiry.OrderAmount)
+		if err != nil {
+			return err
+		}
+		if amountFen != payment.Amount {
+			return fmt.Errorf("waffo order amount mismatch: gateway %s (%d fen), payment %d fen", inquiry.OrderAmount, amountFen, payment.Amount)
+		}
+		if strings.TrimSpace(inquiry.OrderCurrency) != "" && !strings.EqualFold(strings.TrimSpace(inquiry.OrderCurrency), WaffoCurrency(account)) {
+			return fmt.Errorf("waffo order currency mismatch: gateway %s, account %s", inquiry.OrderCurrency, WaffoCurrency(account))
+		}
+		terraceId := strings.TrimSpace(inquiry.AcquiringOrderId)
+		if terraceId == "" {
+			terraceId = payment.TerraceId
+		}
+		return w.MarkPaymentPaid(payment, terraceId, "", "")
 	}
 
 	return nil

@@ -50,6 +50,10 @@ const PluginPay: React.FC = () => {
       label: intl.formatMessage({ id: 'plugin.pay.nowpayment' }),
     },
     {
+      value: 'waffo',
+      label: intl.formatMessage({ id: 'plugin.pay.waffo' }),
+    },
+    {
       value: 'balance',
       label: intl.formatMessage({ id: 'plugin.pay.balance' }),
     },
