@@ -944,3 +944,4 @@
 "StatisticHttpCode": "狀態碼"
 "StatisticUserAgent": "請求 UA"
 "ExportStatisticDetail": "匯出存取記錄"
+"InvalidTimezone": "無效的時區"

@@ -310,7 +310,7 @@ func (w *Website) aggregateArchiveStat(dimension string, rangeStart, rangeEnd in
 	// 用 DATE_FORMAT 让 MySQL 直接返回周期字符串：与 ChartDateSQL 同理，
 	// 走 DATE()/YEAR() 会被驱动按 parseTime=True 解析成 time.Time，再落到
 	// string 字段就变成 RFC3339 长串（见 ChartDateSQL 顶部说明）。
-	periodExpr := fmt.Sprintf("DATE_FORMAT(FROM_UNIXTIME(a.`created_time`), '%s')", mysqlLayout)
+	periodExpr := TimezoneDateSQL("a.`created_time`", mysqlLayout)
 	var rows []archiveStatRow
 	err := w.DB.Table("`archives` as a").
 		Select("a.`module_id` as `group_id`, "+periodExpr+" as `period`, COUNT(*) as `total`").
@@ -327,7 +327,7 @@ func (w *Website) aggregateArchiveStat(dimension string, rangeStart, rangeEnd in
 // 判定与后台文档列表（ArchiveList）保持一致，两边口径才不会打架。
 func (w *Website) aggregateArchiveStatByCategory(dimension string, rangeStart, rangeEnd int64) ([]archiveStatRow, error) {
 	_, mysqlLayout, _ := archiveStatLayout(dimension)
-	periodExpr := fmt.Sprintf("DATE_FORMAT(FROM_UNIXTIME(a.`created_time`), '%s')", mysqlLayout)
+	periodExpr := TimezoneDateSQL("a.`created_time`", mysqlLayout)
 
 	query := w.DB.Table("`archives` as a")
 	column := "a.`category_id`"

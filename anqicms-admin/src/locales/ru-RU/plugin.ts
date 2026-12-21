@@ -1666,6 +1666,9 @@ export default {
   'plugin.multilang.name': 'Название',
   'plugin.multilang.is-main': 'Основной сайт',
   'plugin.multilang.domain': 'Домен',
+  'plugin.multilang.timezone': 'Часовой пояс',
+  'plugin.multilang.timezone-description':
+    'Часовой пояс для отображения времени на этом языковом сайте. После сохранения кеш страниц этого языка будет очищен',
   'plugin.multilang.language': 'Язык',
   'plugin.multilang.sync-time': 'Время синхронизации контента',
   'setting.multilang.sync': 'Синхронизировать контент',

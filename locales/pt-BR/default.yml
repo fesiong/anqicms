@@ -132,3 +132,4 @@
 "StatisticHttpCode": "Código de status"
 "StatisticUserAgent": "User-Agent da solicitação"
 "ExportStatisticDetail": "Exportar registros de acesso"
+"InvalidTimezone": "Fuso horário inválido"

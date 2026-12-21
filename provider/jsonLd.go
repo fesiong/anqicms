@@ -166,7 +166,7 @@ func (w *Website) buildJsonLdReviews(archiveId int64) []interface{} {
 			review := iris.Map{
 				"@type":         "Review",
 				"reviewBody":    r.Content,
-				"datePublished": time.Unix(r.CreatedTime, 0).Format("2006-01-02T15:04:05+08:00"),
+				"datePublished": time.Unix(r.CreatedTime, 0).In(w.GetLocation()).Format(time.RFC3339),
 				"author": iris.Map{
 					"@type": "Person",
 					"name":  r.UserName,
@@ -204,7 +204,7 @@ func (w *Website) buildJsonLdReviews(archiveId int64) []interface{} {
 		review := iris.Map{
 			"@type":         "Review",
 			"reviewBody":    comment.Content,
-			"datePublished": time.Unix(comment.CreatedTime, 0).Format("2006-01-02T15:04:05+08:00"),
+			"datePublished": time.Unix(comment.CreatedTime, 0).In(w.GetLocation()).Format(time.RFC3339),
 			"author": iris.Map{
 				"@type": "Person",
 				"name":  comment.UserName,
@@ -755,10 +755,10 @@ func (w *Website) buildDetailJsonLd(schemaType string, archive *model.Archive, w
 	}
 
 	if archive.CreatedTime > 0 {
-		jsonLd["datePublished"] = time.Unix(archive.CreatedTime, 0).Format("2006-01-02T15:04:05+08:00")
+		jsonLd["datePublished"] = time.Unix(archive.CreatedTime, 0).In(w.GetLocation()).Format(time.RFC3339)
 	}
 	if archive.UpdatedTime > 0 {
-		jsonLd["dateModified"] = time.Unix(archive.UpdatedTime, 0).Format("2006-01-02T15:04:05+08:00")
+		jsonLd["dateModified"] = time.Unix(archive.UpdatedTime, 0).In(w.GetLocation()).Format(time.RFC3339)
 	}
 
 	if setting.IncludeAuthor {
@@ -964,10 +964,10 @@ func (w *Website) buildItemList(archives []*model.Archive, listType string, sche
 				subItem["image"] = setting.DefaultImage
 			}
 			if archive.CreatedTime > 0 {
-				subItem["datePublished"] = time.Unix(archive.CreatedTime, 0).Format("2006-01-02T15:04:05+08:00")
+				subItem["datePublished"] = time.Unix(archive.CreatedTime, 0).In(w.GetLocation()).Format(time.RFC3339)
 			}
 			if archive.UpdatedTime > 0 {
-				subItem["dateModified"] = time.Unix(archive.UpdatedTime, 0).Format("2006-01-02T15:04:05+08:00")
+				subItem["dateModified"] = time.Unix(archive.UpdatedTime, 0).In(w.GetLocation()).Format(time.RFC3339)
 			}
 
 			item["item"] = subItem
@@ -1063,10 +1063,10 @@ func (w *Website) buildPageDetailJsonLd(viewData map[string]interface{}, webInfo
 	}
 
 	if page.CreatedTime > 0 {
-		pageLd["datePublished"] = time.Unix(page.CreatedTime, 0).Format("2006-01-02T15:04:05+08:00")
+		pageLd["datePublished"] = time.Unix(page.CreatedTime, 0).In(w.GetLocation()).Format(time.RFC3339)
 	}
 	if page.UpdatedTime > 0 {
-		pageLd["dateModified"] = time.Unix(page.UpdatedTime, 0).Format("2006-01-02T15:04:05+08:00")
+		pageLd["dateModified"] = time.Unix(page.UpdatedTime, 0).In(w.GetLocation()).Format(time.RFC3339)
 	}
 
 	if isAboutPage {
@@ -1650,10 +1650,10 @@ func (w *Website) jsonLdCustomTokens(raw string, archive *model.Archive, page *m
 		tokens["{archive.keywords}"] = archive.Keywords
 		tokens["{archive.url}"] = webInfo.CanonicalUrl
 		if archive.CreatedTime > 0 {
-			tokens["{archive.published}"] = time.Unix(archive.CreatedTime, 0).Format("2006-01-02T15:04:05+08:00")
+			tokens["{archive.published}"] = time.Unix(archive.CreatedTime, 0).In(w.GetLocation()).Format(time.RFC3339)
 		}
 		if archive.UpdatedTime > 0 {
-			tokens["{archive.modified}"] = time.Unix(archive.UpdatedTime, 0).Format("2006-01-02T15:04:05+08:00")
+			tokens["{archive.modified}"] = time.Unix(archive.UpdatedTime, 0).In(w.GetLocation()).Format(time.RFC3339)
 		}
 	}
 	if page != nil {

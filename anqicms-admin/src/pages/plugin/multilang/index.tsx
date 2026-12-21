@@ -15,6 +15,7 @@ import {
   pluginSyncMultiLangSiteContent,
 } from '@/services';
 import { getLanguageIcon, supportLanguages } from '@/utils';
+import { getTimezoneOptions } from '@/pages/setting/timezoneOptions';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import {
   ActionType,
@@ -385,13 +386,15 @@ const PluginMultiLang: React.FC<any> = () => {
   };
 
   const handleAddSite = () => {
+    // 新增语言站点默认沿用主站点时区，避免空白回显。
+    const newSite = { timezone: defaultSite?.timezone || '' };
     if (multiSites.length > 1) {
       checkVip(() => {
-        setCurrentSite({});
+        setCurrentSite(newSite);
         setEditVisible(true);
       }, intl.formatMessage({ id: 'plugin.multilang.vip-tip' }));
     } else {
-      setCurrentSite({});
+      setCurrentSite(newSite);
       setEditVisible(true);
     }
   };
@@ -417,6 +420,12 @@ const PluginMultiLang: React.FC<any> = () => {
           {supportLanguages.find((item) => item.value === text)?.label || text}
         </div>
       ),
+    },
+    {
+      title: intl.formatMessage({ id: 'plugin.multilang.timezone' }),
+      dataIndex: 'timezone',
+      hidden: siteType !== 'single',
+      render: (text: any) => <span>{text || '-'}</span>,
     },
     {
       title: intl.formatMessage({ id: 'plugin.multilang.icon' }),
@@ -822,6 +831,24 @@ const PluginMultiLang: React.FC<any> = () => {
               extra={intl.formatMessage({
                 id: 'plugin.multilang.base_url.description',
               })}
+            />
+          )}
+          {siteType === 'single' && (
+            <ProFormSelect
+              name="timezone"
+              label={intl.formatMessage({
+                id: 'plugin.multilang.timezone',
+              })}
+              extra={intl.formatMessage({
+                id: 'plugin.multilang.timezone-description',
+              })}
+              fieldProps={{
+                showSearch: true,
+                optionFilterProp: 'label',
+              }}
+              request={async () =>
+                getTimezoneOptions(currentSite.timezone || defaultSite.timezone)
+              }
             />
           )}
           <ProFormSelect

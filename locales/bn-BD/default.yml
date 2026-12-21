@@ -132,3 +132,4 @@
 "StatisticHttpCode": "স্ট্যাটাস কোড"
 "StatisticUserAgent": "অনুরোধের UA"
 "ExportStatisticDetail": "ভিজিট রেকর্ড এক্সপোর্ট করুন"
+"InvalidTimezone": "অবৈধ টাইম জোন"

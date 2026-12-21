@@ -880,6 +880,9 @@ export default {
   'plugin.multilang.name': '名稱',
   'plugin.multilang.is-main': '主站點',
   'plugin.multilang.domain': '網域',
+  'plugin.multilang.timezone': '時區',
+  'plugin.multilang.timezone-description':
+    '該語言站點展示時間所使用的時區，修改後該語言的頁面快取會自動清理',
   'plugin.multilang.language': '語言',
   'plugin.multilang.sync-time': '內容同步時間',
   'plugin.multilang.open.name': '是否開啟多語系站點支援',

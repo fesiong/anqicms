@@ -132,7 +132,7 @@ func ArchiveDetail(ctx iris.Context) {
 		category.Link = currentSite.GetUrl("category", category, 0)
 	}
 
-	createTime := time.Unix(archive.CreatedTime, 0)
+	createTime := time.Unix(archive.CreatedTime, 0).In(currentSite.GetLocation())
 	year := ctx.Params().GetString("year")
 	month := ctx.Params().GetString("month")
 	day := ctx.Params().GetString("day")

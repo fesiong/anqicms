@@ -72,6 +72,7 @@ func (w *Website) GetMultiLangSites(mainId uint, all bool) []config.MultiLangSit
 	}
 
 	var multiLangSites = make([]config.MultiLangSite, 0, 100)
+	mainTimezone := mainSite.GetTimezone()
 	// 先添加主站点
 	var link string
 	tmpSite := config.MultiLangSite{
@@ -81,6 +82,7 @@ func (w *Website) GetMultiLangSites(mainId uint, all bool) []config.MultiLangSit
 		Status:       mainSite.Initialed,
 		ParentId:     0,
 		LanguageIcon: mainSite.LanguageIcon,
+		Timezone:     mainTimezone,
 		IsCurrent:    w.Id == mainSite.Id,
 		IsMain:       true,
 	}
@@ -122,6 +124,7 @@ func (w *Website) GetMultiLangSites(mainId uint, all bool) []config.MultiLangSit
 					Status:       allSites[i].Initialed,
 					ParentId:     allSites[i].ParentId,
 					LanguageIcon: allSites[i].LanguageIcon,
+					Timezone:     allSites[i].GetTimezone(),
 					IsMain:       false,
 					IsCurrent:    w.Id == allSites[i].Id,
 					ErrorMsg:     allSites[i].ErrorMsg,
@@ -151,6 +154,12 @@ func (w *Website) GetMultiLangSites(mainId uint, all bool) []config.MultiLangSit
 	} else {
 		// single 模式
 		for i := range mainSite.MultiLanguage.SubSites {
+			subTimezone := mainTimezone
+			if tz := strings.TrimSpace(mainSite.MultiLanguage.SubSites[i].Timezone); tz != "" {
+				if name, err := NormalizeTimezone(tz); err == nil {
+					subTimezone = name
+				}
+			}
 			subSite := config.MultiLangSite{
 				Id:           mainSite.MultiLanguage.SubSites[i].Id,
 				RootPath:     mainSite.RootPath,
@@ -158,6 +167,7 @@ func (w *Website) GetMultiLangSites(mainId uint, all bool) []config.MultiLangSit
 				Status:       true,
 				ParentId:     mainId,
 				LanguageIcon: mainSite.MultiLanguage.SubSites[i].LanguageIcon,
+				Timezone:     subTimezone,
 				IsCurrent:    w.Id == mainSite.MultiLanguage.SubSites[i].Id,
 				IsMain:       false,
 				Language:     mainSite.MultiLanguage.SubSites[i].Language,
@@ -277,18 +287,46 @@ func (w *Website) SaveMultiLangSite(req *request.PluginMultiLangSiteRequest) err
 	if err != nil {
 		return err
 	}
+	mainSite := GetWebsite(req.ParentId)
+	if mainSite == nil {
+		mainSite = w
+	}
+	reqTimezone := strings.TrimSpace(req.Timezone)
 
 	// 不允许和主站点相同
 	if req.Id == req.ParentId {
+		normalizedTz := ""
+		if reqTimezone != "" {
+			normalizedTz, err = NormalizeTimezone(reqTimezone)
+			if err != nil {
+				return errors.New(w.Tr("InvalidTimezone"))
+			}
+		}
 		// 只能修改language_icon
 		err = db.Model(&model.Website{}).Where("id = ?", req.Id).UpdateColumns(map[string]interface{}{
 			"language_icon": req.LanguageIcon,
 		}).Error
-		if err == nil {
-			w.LanguageIcon = req.LanguageIcon
+		if err != nil {
+			return err
 		}
-		return err
-		//return errors.New(w.Tr("ErrorSameSite"))
+		w.LanguageIcon = req.LanguageIcon
+		// 主站点也是语言站点之一：在这里改时区等价于系统设置的时区修改，立即全局生效并清缓存。
+		if normalizedTz != "" && mainSite != nil && mainSite.System != nil && mainSite.System.Timezone != normalizedTz {
+			oldTz := mainSite.System.Timezone
+			mainSite.System.Timezone = normalizedTz
+			if err = mainSite.SaveSettingValue(SystemSettingKey, mainSite.System); err != nil {
+				mainSite.System.Timezone = oldTz
+				return err
+			}
+			if applyErr := ApplyTimezone(normalizedTz); applyErr != nil {
+				log.Printf("site %d: apply timezone %q failed: %v", mainSite.Id, normalizedTz, applyErr)
+			}
+			mainSite.RemoveHtmlCache()
+			mainSite.DeleteMultiLangCacheAll()
+		} else if normalizedTz != "" {
+			_ = ApplyTimezone(normalizedTz)
+		}
+		return nil
 	}
 	if req.Language != "other" {
 		if req.Language == mainDBSite.Language {
@@ -301,6 +339,31 @@ func (w *Website) SaveMultiLangSite(req *request.PluginMultiLangSiteRequest) err
 				return errors.New(w.Tr("ErrorLanguageDuplicate"))
 			}
 		}
+	}
+	// 仅主站点模式下每个语言站点单独存时区；multi 模式各语言是独立站点，各自走系统设置。
+	timezone := reqTimezone
+	if w.MultiLanguage.SiteType != config.MultiLangSiteTypeMulti {
+		if timezone == "" && mainSite != nil && mainSite.MultiLanguage != nil {
+			// 兼容未携带 timezone 的旧调用：保留已有配置，新建则跟随主站点时区。
+			for i := range mainSite.MultiLanguage.SubSites {
+				sub := mainSite.MultiLanguage.SubSites[i]
+				if (req.Id > 0 && sub.Id == req.Id) || (req.Language != "" && sub.Language == req.Language) {
+					timezone = strings.TrimSpace(sub.Timezone)
+					break
+				}
+			}
+		}
+		if timezone == "" && mainSite != nil && mainSite.System != nil {
+			timezone = strings.TrimSpace(mainSite.System.Timezone)
+		}
+		if timezone == "" {
+			timezone = DefaultTimezone
+		}
+		normalizedTz, tzErr := NormalizeTimezone(timezone)
+		if tzErr != nil {
+			return errors.New(w.Tr("InvalidTimezone"))
+		}
+		timezone = normalizedTz
 	}
 	var targetSite *Website
 	if w.MultiLanguage.SiteType == config.MultiLangSiteTypeMulti {
@@ -352,20 +415,42 @@ func (w *Website) SaveMultiLangSite(req *request.PluginMultiLangSiteRequest) err
 			System: &config.SystemConfig{
 				Language: req.Language,
 				BaseUrl:  req.BaseUrl,
+				Timezone: timezone,
 			},
 		}
 	}
+	oldTimezone := ""
+	if mainSite != nil && mainSite.MultiLanguage != nil {
+		for i := range mainSite.MultiLanguage.SubSites {
+			sub := mainSite.MultiLanguage.SubSites[i]
+			if (req.Id > 0 && sub.Id == req.Id) || (req.Language != "" && sub.Language == req.Language) {
+				oldTimezone = strings.TrimSpace(sub.Timezone)
+				break
+			}
+		}
+	}
 	// 加入到语言列表
-	mainSite := GetWebsite(req.ParentId)
 	langSite := config.MultiLangSite{
 		Id:           targetSite.Id,
 		Language:     targetSite.System.Language,
 		BaseUrl:      targetSite.System.BaseUrl,
 		LanguageIcon: targetSite.LanguageIcon,
 	}
+	if timezone != "" {
+		langSite.Timezone = timezone
+	}
 	mainSite.MultiLanguage.SaveSite(langSite)
 	// 更新setting
-	_ = w.SaveSettingValue(MultiLangSettingKey, mainSite.MultiLanguage)
+	if err = w.SaveSettingValue(MultiLangSettingKey, mainSite.MultiLanguage); err != nil {
+		return err
+	}
+	// 时区变化后该语言已翻译的页面与主站缓存里的日期都可能过期，清掉对应缓存。
+	if langSite.Timezone != "" && langSite.Timezone != oldTimezone {
+		if req.Language != "" {
+			mainSite.DeleteMultiLangCacheForLanguage(req.Language)
+		}
+		mainSite.RemoveHtmlCache()
+	}
 
 	return nil
 }
@@ -1219,6 +1304,18 @@ func (w *Website) DeleteMultiLangCache(uris []string) {
 			}
 		}
 	}
+}
+
+// DeleteMultiLangCacheForLanguage 删除「仅主站点」模式下指定语言的页面翻译缓存。
+func (w *Website) DeleteMultiLangCacheForLanguage(lang string) {
+	if lang == "" || w.MultiLanguage == nil || !w.MultiLanguage.Open ||
+		w.MultiLanguage.SiteType != config.MultiLangSiteTypeSingle {
+		return
+	}
+	if filepath.Base(lang) != lang || lang == "." || lang == ".." {
+		return
+	}
+	_ = os.RemoveAll(w.CachePath + "multiLang/" + lang)
 }
 
 func (w *Website) DeleteMultiLangCacheAll() {

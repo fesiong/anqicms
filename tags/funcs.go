@@ -5,16 +5,40 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/flosch/pongo2/v6"
+	"kandaoni.com/anqicms/provider"
 )
 
+// TimestampToDate 按进程/站点当前时区格式化时间戳（非模板上下文调用，如邮件模板）。
 func TimestampToDate(in interface{}, layout string, args ...string) string {
+	return timestampToDateIn(in, layout, provider.CurrentLocation(), args...)
+}
+
+// TemplateTimestampToDate 是模板里 stampToDate 的上下文感知版本：
+// 仅主站点多语言模式下，不同语言站点的时区不同，必须从当前渲染的
+// website 副本上取 Location，而不是依赖进程级 time.Local。
+func TemplateTimestampToDate(execCtx *pongo2.ExecutionContext, in interface{}, layout string, args ...string) string {
+	loc := provider.CurrentLocation()
+	if execCtx != nil {
+		if website, ok := execCtx.Public["website"].(*provider.Website); ok && website != nil {
+			loc = website.GetLocation()
+		}
+	}
+	return timestampToDateIn(in, layout, loc, args...)
+}
+
+func timestampToDateIn(in interface{}, layout string, loc *time.Location, args ...string) string {
 	in2, _ := strconv.ParseInt(fmt.Sprint(in), 10, 64)
 	if in2 == 0 {
 		return ""
 	}
-	t := time.Unix(in2, 0)
+	if loc == nil {
+		loc = provider.CurrentLocation()
+	}
+	t := time.Unix(in2, 0).In(loc)
 	if layout == "diff" {
-		now := time.Now()
+		now := time.Now().In(loc)
 		diff := now.Sub(t)
 		diffType := ""
 		if len(args) > 0 {
@@ -42,7 +66,7 @@ func TimestampToDate(in interface{}, layout string, args ...string) string {
 		if len(args) > 0 {
 			lang = strings.ToLower(args[0])
 		}
-		now := time.Now()
+		now := time.Now().In(loc)
 		// 计算时间差，如果是过去时间则显示已过去多久，如果是未来时间则显示还剩多久
 		var diff time.Duration
 		var isFuture bool

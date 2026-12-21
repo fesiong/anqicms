@@ -1788,6 +1788,9 @@ export default {
   'plugin.multilang.name': 'Name',
   'plugin.multilang.is-main': 'Main site',
   'plugin.multilang.domain': 'Domain',
+  'plugin.multilang.timezone': 'Timezone',
+  'plugin.multilang.timezone-description':
+    'Timezone used when displaying dates for this language site. Its page cache is cleared automatically after saving',
   'plugin.multilang.language': 'Language',
   'plugin.multilang.sync-time': 'Content sync time',
   'setting.multilang.sync': 'Sync content',

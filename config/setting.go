@@ -27,6 +27,7 @@ type SystemConfig struct {
 	TemplateType   int           `json:"template_type"`        // 模板类型：0=自适应，1=代码适配，2=PC+手机独立模板
 	TemplateUrl    string        `json:"template_url" ast:"-"` // template 的静态文件目录
 	Language       string        `json:"language"`             // 站点语言
+	Timezone       string        `json:"timezone"`             // 站点时区（IANA 名称，如 Asia/Shanghai），全局生效：发布时间、定时任务、统计日期等
 	ExtraFields    []CustomField `json:"extra_fields" ast:"-"` // 用户自定义字段
 	Favicon        string        `json:"favicon" ast:"-"`
 	DefaultSite    bool          `json:"default_site" ast:"-"` // 是否是默认站点，每次读取的时候会检查

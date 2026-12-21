@@ -71,6 +71,11 @@ func (bootstrap *Bootstrap) Serve() {
 	// 进程入口显式打开，且必须在 InitWebsites 之前。
 	provider.EnableNotifyWorkerOnInit()
 	provider.EnableVideoWorkerOnInit()
+	// 时区变更后重建 cron 调度器：调度器在创建时捕获 Location，
+	// 系统设置里改时区后若不重建，「每天 8 点」等按时刻触发的任务仍按旧时区执行。
+	provider.SetTimezoneChangeHook(func(string) {
+		crond.Reload()
+	})
 
 	// 顺序：装路由/i18n/模板 → 开端口 → 后台做站点初始化（含库表迁移）。
 	//
@@ -165,7 +170,7 @@ func (bootstrap *Bootstrap) Init() {
 		pugEngine.Reload(true)
 	}
 
-	pugEngine.AddFunc("stampToDate", tags.TimestampToDate)
+	pugEngine.AddFunc("stampToDate", tags.TemplateTimestampToDate)
 	pugEngine.AddFunc("priceFormat", tags.PriceFormat)
 	pugEngine.AddFunc("range", tags.Range)
 	pugEngine.AddFunc("CustomFunc", tags.CustomFunc)

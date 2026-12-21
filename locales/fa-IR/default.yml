@@ -132,3 +132,4 @@
 "StatisticHttpCode": "کد وضعیت"
 "StatisticUserAgent": "عامل کاربر درخواست"
 "ExportStatisticDetail": "خروجی گزارش بازدید"
+"InvalidTimezone": "منطقه زمانی نامعتبر است"

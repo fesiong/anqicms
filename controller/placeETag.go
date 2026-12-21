@@ -78,6 +78,12 @@ func applyPlaceETag(ctx iris.Context, etag string) bool {
 
 // cacheRenderedHtml 写入当前请求的页面缓存（分站页自动附带 R-626 元数据）。
 func cacheRenderedHtml(ctx iris.Context, currentSite *provider.Website, body []byte) {
+	// 仅主站点模式下的非主语言是内部渲染请求（带 Language 头），
+	// 渲染结果只用于翻译成目标语言，不能覆盖主站同路径的 HTML 缓存
+	// （否则按该语言时区格式化出的日期会污染主站缓存）。
+	if currentSite != nil && currentSite.IsSingleModeLanguageRender(ctx) {
+		return
+	}
 	mobileTemplate := ctx.Values().GetBoolDefault("mobileTemplate", false)
 	host := library.GetHost(ctx)
 	if place := requestPlace(ctx); place != nil {

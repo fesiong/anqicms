@@ -944,3 +944,4 @@
 "StatisticHttpCode": "Код состояния"
 "StatisticUserAgent": "User-Agent запроса"
 "ExportStatisticDetail": "Экспорт журнала посещений"
+"InvalidTimezone": "Недопустимый часовой пояс"

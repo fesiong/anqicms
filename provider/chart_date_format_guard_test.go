@@ -20,13 +20,18 @@ import (
 // 同一份数据在 Go 侧分支里是 time.Unix(..).Format("2006-01-02")，两种格式混在同一个
 // 接口里，前端按 label 合并系列时也对不上。
 //
-// 约定：按天分组必须走 ChartDateSQL（DATE_FORMAT 出字符串），不要退回裸 DATE()。
-const chartDateForbidden = "DATE(FROM_UNIXTIME("
+// 另外 FROM_UNIXTIME 按 MySQL 会话时区换算，系统设置里改时区后日期分组不会跟随；
+// 统一走 ChartDateSQL/TimezoneDateSQL（基于传入的 UTC 偏移做 TIMESTAMPADD）。
+//
+// 约定：按天分组必须走 ChartDateSQL（DATE_FORMAT 出字符串），不要退回裸 DATE()，
+// 也不要直接写 FROM_UNIXTIME。
+const chartDateForbidden = "FROM_UNIXTIME("
 
 // TestChartDateSQLContract 钉住助手产出的格式。
 func TestChartDateSQLContract(t *testing.T) {
+	withTestTimezone(t, "Asia/Shanghai")
 	got := ChartDateSQL("created_time")
-	want := "DATE_FORMAT(FROM_UNIXTIME(`created_time`), '%Y-%m-%d') AS `date`"
+	want := "DATE_FORMAT(TIMESTAMPADD(SECOND, `created_time` + (28800), '1970-01-01 00:00:00'), '%Y-%m-%d') AS `date`"
 	if got != want {
 		t.Errorf("ChartDateSQL 产出变了\n got: %s\nwant: %s", got, want)
 	}
@@ -53,7 +58,7 @@ func TestChartDateGuardIsNotVacuous(t *testing.T) {
 	bad := filepath.Join(dir, "badchart.go")
 	src := "package badchart\n\n" +
 		"func q() string {\n" +
-		"\treturn \"DATE(FROM_UNIXTIME(created_time)) AS `date`\"\n" +
+		"\treturn \"FROM_UNIXTIME(created_time)\"\n" +
 		"}\n"
 	if err := os.WriteFile(bad, []byte(src), 0o644); err != nil {
 		t.Fatalf("准备反向对照文件失败：%v", err)
@@ -69,7 +74,7 @@ func TestChartDateGuardIsNotVacuous(t *testing.T) {
 	// 同时确认注释里的这句说明不会被误判成 SQL 违规。
 	okFile := filepath.Join(dir, "commentonly.go")
 	okSrc := "package commentonly\n\n" +
-		"// 不要写成 DATE(FROM_UNIXTIME(x))，要用 ChartDateSQL\n" +
+		"// 不要写成 FROM_UNIXTIME(x)，要用 ChartDateSQL\n" +
 		"func k() int { return 1 }\n"
 	if err := os.WriteFile(okFile, []byte(okSrc), 0o644); err != nil {
 		t.Fatalf("准备注释对照文件失败：%v", err)

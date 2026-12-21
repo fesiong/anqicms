@@ -1657,6 +1657,9 @@ export default {
   'plugin.multilang.name': '名称',
   'plugin.multilang.is-main': '主站点',
   'plugin.multilang.domain': '域名',
+  'plugin.multilang.timezone': '时区',
+  'plugin.multilang.timezone-description':
+    '该语言站点展示时间所使用的时区，修改后该语言的页面缓存会自动清理',
   'plugin.multilang.language': '语言',
   'plugin.multilang.sync-time': '内容同步时间',
   'setting.multilang.sync': '同步内容',

@@ -48,6 +48,9 @@ export default {
   'setting.system.language': 'Default language pack',
   'setting.system.language-description':
     'Built-in frontend text is displayed according to the selected language pack',
+  'setting.system.timezone': 'Timezone',
+  'setting.system.timezone-description':
+    'Timezone used for publish times, scheduled tasks, statistics dates, etc. Changes take effect globally immediately',
   'setting.system.admin-url': 'Admin panel URL',
   'setting.system.admin-url-placeholder':
     'A domain starting with http or https',

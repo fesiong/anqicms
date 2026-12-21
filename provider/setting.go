@@ -167,9 +167,23 @@ func (w *Website) LoadSystemSetting(value string) {
 	if w.System.Language == "" {
 		w.System.Language = "zh-CN"
 	}
+	if w.System.Timezone == "" {
+		w.System.Timezone = DefaultTimezone
+	}
 	// 默认站点
 	if w.Id == 1 {
 		w.System.DefaultSite = true
+	}
+	// 时区是进程级全局状态（time.Local），多站点共享同一进程时以默认站点为准，
+	// 避免并发初始化时各站点互相覆盖。后台保存时会对全进程立即生效。
+	if w.System.DefaultSite {
+		if err := ApplyTimezone(w.System.Timezone); err != nil {
+			log.Printf("site %d: invalid timezone %q, falling back to %s: %v", w.Id, w.System.Timezone, DefaultTimezone, err)
+			w.System.Timezone = DefaultTimezone
+			_ = ApplyTimezone(DefaultTimezone)
+		}
+	} else if _, err := NormalizeTimezone(w.System.Timezone); err != nil {
+		w.System.Timezone = DefaultTimezone
 	}
 }
 
@@ -806,6 +820,19 @@ func (w *Website) LoadMultiLangSetting(value string) {
 	}
 	if w.MultiLanguage.SiteType == "" {
 		w.MultiLanguage.SiteType = config.MultiLangSiteTypeMulti
+	}
+	// 语言站点时区做一次校验/规范化：历史脏值不能阻断启动，非法值清空后回落主站点时区。
+	for i := range w.MultiLanguage.SubSites {
+		tz := strings.TrimSpace(w.MultiLanguage.SubSites[i].Timezone)
+		if tz == "" {
+			continue
+		}
+		if normalized, err := NormalizeTimezone(tz); err == nil {
+			w.MultiLanguage.SubSites[i].Timezone = normalized
+		} else {
+			log.Printf("site %d: language %q has invalid timezone %q, falling back to main site timezone", w.Id, w.MultiLanguage.SubSites[i].Language, tz)
+			w.MultiLanguage.SubSites[i].Timezone = ""
+		}
 	}
 	w.MultiLanguage.DefaultLanguage = w.System.Language
 	return

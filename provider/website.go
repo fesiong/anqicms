@@ -128,10 +128,14 @@ type Website struct {
 	// 一些缓存内容
 	languages    map[string]string
 	backLanguage string
-	ctx          iris.Context // 这个类型是指针，因此只能在拷贝后赋值
-	Template     *StoreTemplates
-	ShopCountLog *ShopCountLog
-	MailService  *MailService
+	// 请求级时区覆盖：仅主站点多语言模式下，同一个 Website 副本按语言切换时区用；
+	// 不影响进程级 time.Local，避免并发请求互相污染。
+	requestTimezone string
+	requestLocation *time.Location
+	ctx             iris.Context // 这个类型是指针，因此只能在拷贝后赋值
+	Template        *StoreTemplates
+	ShopCountLog    *ShopCountLog
+	MailService     *MailService
 	// ai
 	AiSrv *AiChatService
 	// mcp server (per-site, 同 AiSrv 模式)
@@ -731,15 +735,22 @@ func matchWebsiteByRequest(ctx iris.Context) *Website {
 	return matchRootAndFallback(values, host, ctx)
 }
 
+// contextMultiLangSiteLanguage 记录本次请求命中的多语言语言站点（未命中不设置）。
+// 只认这个显式标记，不直接拿 i18n locale 推断，避免浏览器语言 Cookie 误伤主站页面。
+const contextMultiLangSiteLanguage = "multiLangSiteLanguage"
+
 // 克隆网站配置并添加上下文
 func cloneWithContext(w *Website, ctx iris.Context) *Website {
 	cloned := *w
 	cloned.ctx = ctx
+	cloned.requestTimezone = ""
+	cloned.requestLocation = nil
 	if ctx != nil {
 		// 同 createDefaultWebsite：GetLocale() 可能返回 nil，不能直接解引用。
 		if locale := ctx.GetLocale(); locale != nil {
 			cloned.backLanguage = locale.Language()
 		}
+		cloned.resolveRequestTimezone(ctx)
 	}
 	return &cloned
 }
@@ -853,6 +864,7 @@ func handleMultiLanguage(w *Website, host, uri string, ctx iris.Context) *Websit
 	langSite := mainSite.MultiLanguage.GetSite(lang)
 	if langSite != nil {
 		ctx.SetLanguage(langSite.Language)
+		ctx.Values().Set(contextMultiLangSiteLanguage, langSite.Language)
 		// 如果是 single 形式的，就返回主站点
 		if mainSite.MultiLanguage.SiteType == config.MultiLangSiteTypeSingle {
 			ctx.Values().Set("siteId", mainSite.Id)
@@ -935,6 +947,7 @@ func handleHostMatch(w *Website, ctx iris.Context) *Website {
 		langSite := mainSite.MultiLanguage.GetSite(lang)
 		if langSite != nil {
 			ctx.SetLanguage(langSite.Language)
+			ctx.Values().Set(contextMultiLangSiteLanguage, langSite.Language)
 			// 如果是 single 形式的，就返回主站点
 			if mainSite.MultiLanguage.SiteType == config.MultiLangSiteTypeSingle {
 				ctx.Values().Set("siteId", mainSite.Id)

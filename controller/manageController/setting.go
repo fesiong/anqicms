@@ -126,6 +126,17 @@ func SettingSystemForm(ctx iris.Context) {
 	// 开关没生效，所以在入口处收敛成白名单（与 texts type 的做法一致）。
 	req.SpiderBanKinds = normalizeSpiderBanKinds(req.SpiderBanKinds)
 
+	// 时区必须是可加载的 IANA 名称，规范化后落库；非法值直接拒绝，避免保存成功但全局未生效。
+	timezone, tzErr := provider.NormalizeTimezone(req.Timezone)
+	if tzErr != nil {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  ctx.Tr("InvalidTimezone"),
+		})
+		return
+	}
+	req.Timezone = timezone
+
 	req.AdminUrl = strings.TrimSpace(req.AdminUrl)
 	if req.AdminUrl != "" && !strings.HasPrefix(req.AdminUrl, "http") {
 		ctx.JSON(iris.Map{
@@ -182,6 +193,7 @@ func SettingSystemForm(ctx iris.Context) {
 	currentSite.System.FrontUrl = req.FrontUrl
 	currentSite.System.MobileUrl = req.MobileUrl
 	currentSite.System.Language = req.Language
+	currentSite.System.Timezone = req.Timezone
 	currentSite.System.ExtraFields = req.ExtraFields
 
 	err = currentSite.SaveSettingValue(provider.SystemSettingKey, currentSite.System)
@@ -191,6 +203,10 @@ func SettingSystemForm(ctx iris.Context) {
 			"msg":  err.Error(),
 		})
 		return
+	}
+	// 时区落库后立即进程级生效（time.Local），并通知 cron 等捕获了旧 Location 的组件重载。
+	if err = provider.ApplyTimezone(currentSite.System.Timezone); err != nil {
+		log.Printf("site %d: apply timezone %q failed: %v", currentSite.Id, currentSite.System.Timezone, err)
 	}
 	// 按类别拦截蜘蛛、站点网址等变化会改变默认 robots 内容，同步已保存的
 	// 自动生成版 robots.txt（用户自定义内容不动）。

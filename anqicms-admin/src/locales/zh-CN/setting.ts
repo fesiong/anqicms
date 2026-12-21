@@ -44,6 +44,9 @@ export default {
   'setting.system.language': '默认语言包',
   'setting.system.language-description':
     '前端一些内置的文字，会按语言包的设定来显示',
+  'setting.system.timezone': '时区',
+  'setting.system.timezone-description':
+    '站点使用的时区，用于发布时间、定时任务、统计日期等，修改后全局立即生效',
   'setting.system.admin-url': '后台地址',
   'setting.system.admin-url-placeholder': 'http或https开头的域名',
   'setting.system.admin-url-description-before':

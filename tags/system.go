@@ -101,7 +101,7 @@ func (node *tagSystemNode) Execute(ctx *pongo2.ExecutionContext, writer pongo2.T
 		if args["format"] != nil {
 			format = args["format"].String()
 		}
-		nowTime := time.Now()
+		nowTime := time.Now().In(currentSite.GetLocation())
 		if format != "" {
 			content = nowTime.Format(format)
 		} else {

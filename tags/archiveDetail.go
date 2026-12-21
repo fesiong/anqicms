@@ -170,9 +170,9 @@ func (node *tagArchiveDetailNode) Execute(ctx *pongo2.ExecutionContext, writer p
 		}
 		content = archiveDetail.Link
 	case "CreatedTime":
-		content = time.Unix(archiveDetail.CreatedTime, 0).Format(format)
+		content = time.Unix(archiveDetail.CreatedTime, 0).In(currentSite.GetLocation()).Format(format)
 	case "UpdatedTime":
-		content = time.Unix(archiveDetail.UpdatedTime, 0).Format(format)
+		content = time.Unix(archiveDetail.UpdatedTime, 0).In(currentSite.GetLocation()).Format(format)
 	case "Flag", "Flags":
 		if archiveDetail.Flag == "" {
 			archiveDetail.Flag = currentSite.GetArchiveFlags(archiveDetail.Id)

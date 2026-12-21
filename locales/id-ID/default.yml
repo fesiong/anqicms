@@ -132,3 +132,4 @@
 "StatisticHttpCode": "Kode status"
 "StatisticUserAgent": "User-Agent permintaan"
 "ExportStatisticDetail": "Ekspor catatan kunjungan"
+"InvalidTimezone": "Zona waktu tidak valid"

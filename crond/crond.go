@@ -10,11 +10,27 @@ import (
 	"kandaoni.com/anqicms/provider"
 )
 
-var crontab *cron.Cron
+var (
+	crontabMu    sync.Mutex
+	crontab      *cron.Cron
+	cronLocation *time.Location
+)
 
 func Crond() {
+	// cron 在创建时捕获时区（默认 time.Local），系统设置修改时区后需要重建调度器，
+	// 否则「每天 8 点」仍按旧时区触发。已有调度器且时区未变时直接返回，避免重复启动。
+	loc := provider.CurrentLocation()
+	crontabMu.Lock()
+	defer crontabMu.Unlock()
+	if crontab != nil && cronLocation == loc {
+		return
+	}
+	if crontab != nil {
+		crontab.Stop()
+		crontab = nil
+	}
 	// 使用 WithChain + Recover 防止 panic 导致整个调度器崩溃
-	crontab = cron.New(cron.WithSeconds(), cron.WithChain(cron.Recover(cron.DefaultLogger)))
+	crontab = cron.New(cron.WithSeconds(), cron.WithLocation(loc), cron.WithChain(cron.Recover(cron.DefaultLogger)))
 	//每天执行
 	crontab.AddFunc("@daily", dailyTask)
 	// 每天8点执行
@@ -25,12 +41,22 @@ func Crond() {
 	crontab.AddFunc("1 */10 * * * *", hourly10MinuteTask)
 	// 每分钟执行
 	crontab.AddFunc("1 * * * * *", minutelyTask)
+	cronLocation = loc
 	crontab.Start()
 }
 
+// Reload 在全局时区变化后重建调度器，让所有按时刻触发的任务跟随新时区。
+func Reload() {
+	Crond()
+}
+
 func Stop() {
+	crontabMu.Lock()
+	defer crontabMu.Unlock()
 	if crontab != nil {
 		crontab.Stop()
+		crontab = nil
+		cronLocation = nil
 	}
 }
 

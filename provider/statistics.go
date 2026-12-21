@@ -28,8 +28,9 @@ type SpiderData struct {
 // JSON 序列化成 RFC3339 的 "2026-11-05T00:00:00+08:00"，前端图表 x 轴就显示这一长串。
 // 用 DATE_FORMAT 让 MySQL 直接返回字符串，落到 string 字段就是约定的 2006-01-02，
 // 与 Go 侧 time.Unix(..).Format("2006-01-02") 的分支保持一致。
+// 日期换算走 TimezoneDateSQL：按系统设置里的全局时区算，不依赖 MySQL 会话时区。
 func ChartDateSQL(column string) string {
-	return "DATE_FORMAT(FROM_UNIXTIME(`" + column + "`), '%Y-%m-%d') AS `date`"
+	return TimezoneDateSQL("`"+column+"`", "%Y-%m-%d") + " AS `date`"
 }
 
 func (w *Website) StatisticSpider() []response.ChartData {

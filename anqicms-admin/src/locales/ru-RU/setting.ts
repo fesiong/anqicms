@@ -44,6 +44,9 @@ export default {
   'setting.system.language': 'Языковой пакет по умолчанию',
   'setting.system.language-description':
     'Отдельные встроенные тексты публичной части сайта отображаются на выбранном языке',
+  'setting.system.timezone': 'Часовой пояс',
+  'setting.system.timezone-description':
+    'Часовой пояс сайта для времени публикации, расписаний, дат статистики и т. д. Изменение сразу применяется глобально',
   'setting.system.admin-url': 'Адрес панели управления',
   'setting.system.admin-url-placeholder': 'Домен, начинающийся с http или https',
   'setting.system.admin-url-description-before':

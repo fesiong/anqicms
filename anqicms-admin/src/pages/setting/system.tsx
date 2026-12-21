@@ -19,6 +19,7 @@ import {
 import { FormattedMessage, useIntl, useModel } from '@umijs/max';
 import { Button, Card, Col, message, Modal, Row, Upload } from 'antd';
 import React, { useEffect, useRef, useState } from 'react';
+import { getTimezoneOptions } from './timezoneOptions';
 
 const SettingSystemFrom: React.FC<any> = () => {
   const formRef = useRef<ProFormInstance>();
@@ -320,6 +321,21 @@ const SettingSystemFrom: React.FC<any> = () => {
           extra={intl.formatMessage({
             id: 'setting.system.language-description',
           })}
+        />
+        <ProFormSelect
+          name="timezone"
+          width="lg"
+          label={intl.formatMessage({
+            id: 'setting.system.timezone',
+          })}
+          extra={intl.formatMessage({
+            id: 'setting.system.timezone-description',
+          })}
+          fieldProps={{
+            showSearch: true,
+            optionFilterProp: 'label',
+          }}
+          request={async () => getTimezoneOptions(setting.system?.timezone)}
         />
       </div>
     ),

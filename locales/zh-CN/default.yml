@@ -935,3 +935,4 @@
 "StatisticHttpCode": "状态码"
 "StatisticUserAgent": "请求UA"
 "ExportStatisticDetail": "导出访问记录"
+"InvalidTimezone": "无效的时区"

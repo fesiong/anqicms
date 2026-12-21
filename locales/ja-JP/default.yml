@@ -132,3 +132,4 @@
 "StatisticHttpCode": "ステータスコード"
 "StatisticUserAgent": "リクエストUA"
 "ExportStatisticDetail": "アクセス記録をエクスポート"
+"InvalidTimezone": "無効なタイムゾーンです"

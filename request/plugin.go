@@ -230,6 +230,7 @@ type PluginMultiLangSiteRequest struct {
 	Language     string `json:"language"`      // 语言
 	LanguageIcon string `json:"language_icon"` // 语言图标
 	BaseUrl      string `json:"base_url"`      // 站点根 URL（多语言路由类型为 domain 的时候需要填写）
+	Timezone     string `json:"timezone"`      // 时区（仅主站点模式，每个语言站点可单独设置）
 }
 
 type PluginMultiLangSiteSyncRequest struct {

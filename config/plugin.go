@@ -276,6 +276,7 @@ type MultiLangSite struct {
 	LanguageEmoji string `json:"language_emoji,omitempty"`
 	LanguageName  string `json:"language_name,omitempty"`
 	Language      string `json:"language"`
+	Timezone      string `json:"timezone,omitempty"` // 该语言站点使用的时区（仅主站点模式下生效，为空则跟随主站点）
 	IsMain        bool   `json:"is_main"`
 	IsCurrent     bool   `json:"is_current,omitempty"`
 	Link          string `json:"link,omitempty"`
