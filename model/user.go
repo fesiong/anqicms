@@ -47,21 +47,22 @@ type User struct {
 	Phone          string `json:"phone" gorm:"column:phone;type:varchar(20) not null;default:'';index"`
 	// PhoneVerified 记录手机号是否经过短信验证码验证（短信登录自动注册 / 短信注册 / 短信换绑），
 	// 后台手动填写的手机号默认未验证。与 email_verified 同口径，供后台用户管理核对。
-	PhoneVerified bool   `json:"phone_verified" gorm:"column:phone_verified;type:tinyint(1) not null;default:0"`
-	PhoneCountry  string `json:"phone_country" gorm:"column:phone_country;type:varchar(8);not null;default:'86'"`
-	GroupId       uint   `json:"group_id" gorm:"column:group_id;type:int(10) unsigned not null;default:0"`
-	GoogleId      string `json:"google_id" gorm:"column:google_id;type:varchar(255) not null;default:''"`
-	Password      string `json:"-" gorm:"column:password;type:varchar(255) not null;default:''"`
-	ResetPassword bool   `json:"reset_password" gorm:"column:reset_password;type:tinyint(1) not null;default:0"` // 是否需要重置密码，重置密码可以不用旧密码，因为tauth2登录，没有密码
-	Status        int    `json:"status" gorm:"column:status;type:tinyint(1) not null;default:0"`                 // 1 正常，0 待审核，-1 禁止
-	IsRetailer    int    `json:"is_retailer" gorm:"column:is_retailer;type:tinyint(1) not null;default:0"`       // 是否是分销员
-	Balance       int64  `json:"balance" gorm:"column:balance;type:bigint(20) not null;default:0;comment:'用户余额'"`
-	Integral      int64  `json:"integral" gorm:"column:integral;type:int(10) not null;default:0;comment:用户积分"`          // 用户积分：整数积分，不与余额（分）互换
-	TotalReward   int64  `json:"total_reward" gorm:"column:total_reward;type:bigint(20) not null;default:0;comment:''"` // 分销员累计收益
-	InviteCode    string `json:"invite_code" gorm:"column:invite_code;type:varchar(100) not null;default:'';index:idx_invite_code"`
-	LastLogin     int64  `json:"last_login" gorm:"column:last_login;type:bigint(20);default:0"`
-	ExpireTime    int64  `json:"expire_time" gorm:"column:expire_time;type:bigint(20);default:0"`
-	BrevoId       int64  `json:"brevo_id" gorm:"column:brevo_id;type:bigint(20);defaul:0;index"` // brevo contact's id
+	PhoneVerified  bool   `json:"phone_verified" gorm:"column:phone_verified;type:tinyint(1) not null;default:0"`
+	PhoneCountry   string `json:"phone_country" gorm:"column:phone_country;type:varchar(8);not null;default:'86'"`
+	GroupId        uint   `json:"group_id" gorm:"column:group_id;type:int(10) unsigned not null;default:0"`
+	GoogleId       string `json:"google_id" gorm:"column:google_id;type:varchar(255) not null;default:''"`
+	Password       string `json:"-" gorm:"column:password;type:varchar(255) not null;default:''"`
+	ResetPassword  bool   `json:"reset_password" gorm:"column:reset_password;type:tinyint(1) not null;default:0"` // 是否需要重置密码，重置密码可以不用旧密码，因为tauth2登录，没有密码
+	Status         int    `json:"status" gorm:"column:status;type:tinyint(1) not null;default:0"`                 // 1 正常，0 待审核，-1 禁止
+	IsRetailer     int    `json:"is_retailer" gorm:"column:is_retailer;type:tinyint(1) not null;default:0"`       // 是否是分销员
+	Balance        int64  `json:"balance" gorm:"column:balance;type:bigint(20) not null;default:0;comment:'用户余额'"`
+	Integral       int64  `json:"integral" gorm:"column:integral;type:int(10) not null;default:0;comment:用户积分"`                 // 用户积分：整数积分，不与余额（分）互换
+	FrozenIntegral int64  `json:"frozen_integral" gorm:"column:frozen_integral;type:int(10) not null;default:0;comment:用户冻结积分"` // 用户冻结积分：可用积分 = integral - frozen_integral
+	TotalReward    int64  `json:"total_reward" gorm:"column:total_reward;type:bigint(20) not null;default:0;comment:''"`        // 分销员累计收益
+	InviteCode     string `json:"invite_code" gorm:"column:invite_code;type:varchar(100) not null;default:'';index:idx_invite_code"`
+	LastLogin      int64  `json:"last_login" gorm:"column:last_login;type:bigint(20);default:0"`
+	ExpireTime     int64  `json:"expire_time" gorm:"column:expire_time;type:bigint(20);default:0"`
+	BrevoId        int64  `json:"brevo_id" gorm:"column:brevo_id;type:bigint(20);defaul:0;index"` // brevo contact's id
 	// 是否订阅
 	Subscribed bool  `json:"subscribed" gorm:"column:subscribed;type:tinyint(1) not null;default:0"`
 	OrderCount int64 `json:"order_count" gorm:"column:order_count;type:bigint(20) not null;default:0"`

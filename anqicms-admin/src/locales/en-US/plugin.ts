@@ -1517,20 +1517,30 @@ export default {
   'plugin.user.balance.error': 'Balance change failed',
   'plugin.user.integral': 'Points',
   'plugin.user.change-integral': 'Adjust points',
+  'plugin.user.integral-operation': 'Operation',
+  'plugin.user.integral-operation.adjust': 'Adjust points',
+  'plugin.user.integral-operation.freeze': 'Freeze points',
+  'plugin.user.integral-operation.unfreeze': 'Unfreeze points',
   'plugin.user.integral-logs': 'Points history',
   'plugin.user.integral.tips':
     'You can add points to or deduct points from the current account (whole numbers only, unit: points). A value greater than 0 adds points, and less than 0 deducts them. Please enter a valid reason.',
   'plugin.user.integral-current': 'Current points',
+  'plugin.user.integral-frozen': 'Frozen points',
+  'plugin.user.integral-available': 'Available points',
   'plugin.user.integral-readonly-tip':
     'Points are shown read-only here. Use "Adjust points" to change them.',
   'plugin.user.integral-change': 'Points change',
+  'plugin.user.integral.freeze-amount': 'Points to freeze/unfreeze',
   'plugin.user.integral-remark': 'Points change note',
   'plugin.user.integral-remark.placeholder':
     'Enter the reason for adjusting points (required)',
   'plugin.user.integral.amount.placeholder': 'Positive adds, negative deducts',
+  'plugin.user.integral.freeze.amount.placeholder':
+    'Enter a positive whole number',
   'plugin.user.integral.error': 'Failed to adjust points',
   'plugin.user.integral.success': 'Points adjusted successfully',
   'plugin.user.integral.amount.required': 'Enter a whole number of points that is not 0',
+  'plugin.user.integral.freeze.amount.required': 'Enter a whole number greater than 0',
   'plugin.user.integral.remark.required': 'Enter a note for the points change',
   'plugin.user.integral-type.charge': 'Top-up',
   'plugin.user.integral-type.system': 'System reward',
@@ -1539,8 +1549,13 @@ export default {
   'plugin.user.integral-type.exchange': 'Points redemption',
   'plugin.user.integral-type.register': 'Registration bonus',
   'plugin.user.integral-type.order-reward': 'Order completion reward',
+  'plugin.user.integral-type.freeze': 'Points frozen',
+  'plugin.user.integral-type.unfreeze': 'Points unfrozen',
+  'plugin.user.integral-type.expire': 'Points expired',
   'plugin.user.integral-log.user': 'User',
   'plugin.user.integral-log.after': 'Points after',
+  'plugin.user.integral-log.frozen-change': 'Frozen change',
+  'plugin.user.integral-log.after-frozen': 'Frozen after',
   'plugin.user.integral-log.type': 'Type',
   'plugin.user.integral-log.order': 'Order',
   'plugin.user.integral-log.time': 'Time',
@@ -1593,6 +1608,12 @@ export default {
   'plugin.user.register_integral': 'Registration bonus points',
   'plugin.user.register_integral.description':
     'Points granted after a new user registers successfully; set to 0 to disable',
+  'plugin.user.integral_max': 'Points limit',
+  'plugin.user.integral_max.description':
+    'Maximum points balance (only limits non-top-up increases); 0 means unlimited',
+  'plugin.user.integral_expire_days': 'Points validity (days)',
+  'plugin.user.integral_expire_days.description':
+    'Unused points expire if no points are earned within this many days since the last earning (frozen points excluded); 0 means never expire',
   'plugin.user.default_status.description':
     'The default status for newly registered users. If Pending review is selected, an administrator must approve them before they can use the account.',
   'plugin.user.default_group_id.description':

@@ -711,7 +711,7 @@ var domainIntentCatalog = append([]*IntentSpec{
 		Params: map[string]ParamSpec{
 			"action":     {Type: "string", Desc: "操作", Required: true, Enum: []string{"list"}},
 			"user_id":    {Type: "integer", Desc: "会员 ID 筛选（不传或 0=全部）"},
-			"type":       {Type: "integer", Desc: "流水类型：1=充值订单发放 2=系统赠送 3=注册赠送 4=订单完成奖励 7=订单退款扣回 10=后台手动调整 11=优惠券积分兑换（0/不传=全部）"},
+			"type":       {Type: "integer", Desc: "流水类型：1=充值订单发放 2=系统赠送 3=注册赠送 4=订单完成奖励 7=订单退款扣回 10=后台手动调整 11=优惠券积分兑换 12=积分冻结 13=积分解冻 14=积分过期清零（0/不传=全部）"},
 			"start_time": {Type: "integer", Desc: "创建时间下界，Unix 秒（含）；0/不传=不限"},
 			"end_time":   {Type: "integer", Desc: "创建时间上界，Unix 秒（含）；0/不传=不限"},
 			"page":       {Type: "integer", Desc: "页码，从 1 开始", Default: 1},

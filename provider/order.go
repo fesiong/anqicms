@@ -513,9 +513,15 @@ func (w *Website) SetOrderFinished(order *model.Order) error {
 			}
 		}
 	} else if order.UserId > 0 && w.PluginOrder != nil && w.PluginOrder.FinishIntegral > 0 {
-		if _, err = w.ChangeUserIntegralTx(tx, order.UserId, w.PluginOrder.FinishIntegral, config.IntegralLogTypeOrderReward, order.OrderId, w.Tr("OrderCompletionReward")); err != nil && !errors.Is(err, ErrIntegralUserNotFound) {
-			tx.Rollback()
-			return err
+		if _, err = w.ChangeUserIntegralTx(tx, order.UserId, w.PluginOrder.FinishIntegral, config.IntegralLogTypeOrderReward, order.OrderId, w.Tr("OrderCompletionReward")); err != nil {
+			if errors.Is(err, ErrIntegralUserNotFound) || errors.Is(err, ErrIntegralLimitExceeded) {
+				// 用户不存在或本次奖励会超出积分上限：跳过发放，不阻断订单完成。
+				log.Printf("订单完成奖励积分跳过（order_id=%s）：%v", order.OrderId, err)
+				err = nil
+			} else {
+				tx.Rollback()
+				return err
+			}
 		}
 	}
 	if err = tx.Commit().Error; err != nil {
@@ -1117,11 +1123,15 @@ func (w *Website) checkIntegralRefundable(order *model.Order) error {
 	if order == nil || order.IntegralAmount <= 0 {
 		return nil
 	}
-	var integral int64
+	var integral, frozenIntegral int64
 	if err := w.DB.Model(&model.User{}).Where("`id` = ?", order.UserId).Pluck("integral", &integral).Error; err != nil {
 		return err
 	}
-	if integral < order.IntegralAmount {
+	if err := w.DB.Model(&model.User{}).Where("`id` = ?", order.UserId).Pluck("frozen_integral", &frozenIntegral).Error; err != nil {
+		return err
+	}
+	// 冻结部分不可用于扣回，以可用积分（integral - frozen_integral）判断。
+	if integral-frozenIntegral < order.IntegralAmount {
 		return errors.New(w.Tr("IntegralRefundInsufficient"))
 	}
 	return nil

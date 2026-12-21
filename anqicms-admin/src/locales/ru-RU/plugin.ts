@@ -1410,22 +1410,33 @@ export default {
   'plugin.user.balance.error': 'Не удалось изменить баланс',
   'plugin.user.integral': 'Баллы',
   'plugin.user.change-integral': 'Изменить баллы',
+  'plugin.user.integral-operation': 'Тип операции',
+  'plugin.user.integral-operation.adjust': 'Корректировать баллы',
+  'plugin.user.integral-operation.freeze': 'Заморозить баллы',
+  'plugin.user.integral-operation.unfreeze': 'Разморозить баллы',
   'plugin.user.integral-logs': 'История баллов',
   'plugin.user.integral.tips':
     'Можно начислить или списать баллы у текущего аккаунта (только целые числа, единица — баллы). Больше 0 — начислить, меньше 0 — списать. Укажите обоснованную причину.',
   'plugin.user.integral-current': 'Текущие баллы',
+  'plugin.user.integral-frozen': 'Замороженные баллы',
+  'plugin.user.integral-available': 'Доступные баллы',
   'plugin.user.integral-readonly-tip':
     'Баллы показаны только для чтения; для изменения используйте «Изменить баллы»',
   'plugin.user.integral-change': 'Изменение баллов',
+  'plugin.user.integral.freeze-amount': 'Баллы для заморозки/разморозки',
   'plugin.user.integral-remark': 'Комментарий к изменению баллов',
   'plugin.user.integral-remark.placeholder':
     'Укажите причину изменения баллов (обязательно)',
   'plugin.user.integral.amount.placeholder':
     'Положительное — начислить, отрицательное — списать',
+  'plugin.user.integral.freeze.amount.placeholder':
+    'Введите положительное целое число',
   'plugin.user.integral.error': 'Не удалось изменить баллы',
   'plugin.user.integral.success': 'Баллы изменены',
   'plugin.user.integral.amount.required':
     'Введите целое число баллов, не равное 0',
+  'plugin.user.integral.freeze.amount.required':
+    'Введите целое число больше 0',
   'plugin.user.integral.remark.required':
     'Укажите комментарий к изменению баллов',
   'plugin.user.integral-type.charge': 'Пополнение',
@@ -1435,8 +1446,13 @@ export default {
   'plugin.user.integral-type.exchange': 'Обмен баллов',
   'plugin.user.integral-type.register': 'Начисление за регистрацию',
   'plugin.user.integral-type.order-reward': 'Награда за завершение заказа',
+  'plugin.user.integral-type.freeze': 'Заморозка баллов',
+  'plugin.user.integral-type.unfreeze': 'Разморозка баллов',
+  'plugin.user.integral-type.expire': 'Истечение баллов',
   'plugin.user.integral-log.user': 'Пользователь',
   'plugin.user.integral-log.after': 'Баллы после',
+  'plugin.user.integral-log.frozen-change': 'Изменение заморозки',
+  'plugin.user.integral-log.after-frozen': 'Заморожено после',
   'plugin.user.integral-log.type': 'Тип',
   'plugin.user.integral-log.order': 'Заказ',
   'plugin.user.integral-log.time': 'Время',
@@ -1487,6 +1503,12 @@ export default {
   'plugin.user.register_integral': 'Баллы за регистрацию',
   'plugin.user.register_integral.description':
     'Количество баллов, начисляемых после успешной регистрации нового пользователя; 0 — не начислять',
+  'plugin.user.integral_max': 'Лимит баллов',
+  'plugin.user.integral_max.description':
+    'Максимальный баланс баллов (ограничивает только начисления не за пополнение); 0 — без ограничений',
+  'plugin.user.integral_expire_days': 'Срок действия баллов (дней)',
+  'plugin.user.integral_expire_days.description':
+    'Неиспользованные баллы сгорают, если с последнего начисления прошло больше указанного числа дней (замороженные не учитываются); 0 — бессрочно',
   'plugin.user.default_status.description':
     'Статус новых пользователей по умолчанию; при выборе «Ожидает проверки» администратор должен одобрить аккаунт вручную',
   'plugin.user.default_group_id.description':

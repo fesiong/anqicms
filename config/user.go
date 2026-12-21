@@ -7,6 +7,8 @@ type PluginUserConfig struct {
 	RequireEmailVerify bool           `json:"require_email_verify"` // 未验证邮箱禁止登录/下单（默认关闭）
 	EmailUniqueLogin   bool           `json:"email_unique_login"`   // 允许用户名重复，邮箱作为唯一登录标识并强制邮箱登录（默认关闭）
 	RegisterIntegral   int64          `json:"register_integral"`    // 新用户注册赠送积分数量，0 表示不赠送
+	IntegralMax        int64          `json:"integral_max"`         // 用户积分余额上限，0 表示不限制（仅限制非充值来源的正数增加）
+	IntegralExpireDays int64          `json:"integral_expire_days"` // 积分有效期天数，0 表示永不过期（自最近一次获得积分起算）
 }
 
 func (p *PluginUserConfig) GetDefaultStatus() int {

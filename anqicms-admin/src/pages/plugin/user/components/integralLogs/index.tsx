@@ -95,6 +95,27 @@ const PluginUserIntegralLogsTable: React.FC<IntegralLogsProps> = (props) => {
           : record.after_integral,
     },
     {
+      title: intl.formatMessage({
+        id: 'plugin.user.integral-log.frozen-change',
+      }),
+      dataIndex: 'frozen_integral',
+      hideInSearch: true,
+      render: (_, record) => {
+        const frozen = Number(record.frozen_integral) || 0;
+        if (!frozen) {
+          return '-';
+        }
+        return frozen > 0 ? `+${frozen}` : frozen;
+      },
+    },
+    {
+      title: intl.formatMessage({ id: 'plugin.user.integral-log.after-frozen' }),
+      dataIndex: 'after_frozen_integral',
+      hideInSearch: true,
+      render: (_, record) =>
+        !record.after_frozen_integral ? '-' : record.after_frozen_integral,
+    },
+    {
       title: intl.formatMessage({ id: 'plugin.user.integral-log.type' }),
       dataIndex: 'type',
       valueEnum: {
@@ -120,6 +141,15 @@ const PluginUserIntegralLogsTable: React.FC<IntegralLogsProps> = (props) => {
         },
         11: {
           text: intl.formatMessage({ id: 'plugin.user.integral-type.exchange' }),
+        },
+        12: {
+          text: intl.formatMessage({ id: 'plugin.user.integral-type.freeze' }),
+        },
+        13: {
+          text: intl.formatMessage({ id: 'plugin.user.integral-type.unfreeze' }),
+        },
+        14: {
+          text: intl.formatMessage({ id: 'plugin.user.integral-type.expire' }),
         },
       },
     },

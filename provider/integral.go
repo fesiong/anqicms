@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 	"kandaoni.com/anqicms/config"
 	"kandaoni.com/anqicms/model"
 	"kandaoni.com/anqicms/request"
@@ -20,6 +21,8 @@ var (
 	ErrIntegralRemarkRequired = errors.New("integral remark is required")
 	ErrIntegralUserNotFound   = errors.New("integral user not found")
 	ErrIntegralInsufficient   = errors.New("insufficient integral")
+	ErrIntegralLimitExceeded  = errors.New("integral limit exceeded")
+	ErrIntegralFreezeExceeded = errors.New("integral freeze exceeded")
 )
 
 // ChangeUserIntegral 统一积分记账入口。
@@ -46,9 +49,11 @@ func (w *Website) ChangeUserIntegral(userId uint, amount int64, logType int, ord
 //
 // 约定：
 //   - 不在内部 Begin/Commit，方便与其它写操作（如发券、改订单状态）同生共死；
-//   - 用一条条件更新 `integral = integral + ? WHERE id = ? AND integral + ? >= 0`
-//     同时完成并发超扣防护与「用户是否存在 / 积分是否足够」的区分；
-//   - AfterIntegral 必须在事务内重读当前值，不能用更新前的值推算（并发下不准）。
+//   - 负向扣减用一条条件更新 `integral = integral + ? WHERE id = ? AND integral - frozen_integral + ? >= 0`
+//     同时完成并发超扣防护（冻结部分不可消费）与「用户是否存在 / 积分是否足够」的区分；
+//   - 正向增加在配置了积分上限（IntegralMax > 0）且非充值来源时追加
+//     `AND integral + ? <= ?` 原子防超限；充值订单到账不受上限约束；
+//   - AfterIntegral / AfterFrozenIntegral 必须在事务内重读当前值，不能用更新前的值推算（并发下不准）。
 func (w *Website) ChangeUserIntegralTx(tx *gorm.DB, userId uint, amount int64, logType int, orderId, remark string) (*model.IntegralLog, error) {
 	if tx == nil {
 		return nil, errors.New("integral transaction is nil")
@@ -64,14 +69,35 @@ func (w *Website) ChangeUserIntegralTx(tx *gorm.DB, userId uint, amount int64, l
 		return nil, ErrIntegralRemarkRequired
 	}
 
-	res := tx.Model(&model.User{}).
-		Where("`id` = ? AND `integral` + ? >= 0", userId, amount).
-		UpdateColumn("integral", gorm.Expr("`integral` + ?", amount))
+	// 积分上限：只限制非充值来源的正数增加（后台调整、注册赠送、订单奖励、系统赠送等）。
+	// 积分充值订单到账（Charge）不受上限约束：用户付了钱必须按实到账。
+	var maxIntegral int64
+	if amount > 0 && logType != config.IntegralLogTypeCharge && w.PluginUser != nil {
+		maxIntegral = w.PluginUser.IntegralMax
+	}
+
+	var res *gorm.DB
+	if amount > 0 {
+		if maxIntegral > 0 {
+			res = tx.Model(&model.User{}).
+				Where("`id` = ? AND `integral` + ? <= ?", userId, amount, maxIntegral).
+				UpdateColumn("integral", gorm.Expr("`integral` + ?", amount))
+		} else {
+			res = tx.Model(&model.User{}).
+				Where("`id` = ?", userId).
+				UpdateColumn("integral", gorm.Expr("`integral` + ?", amount))
+		}
+	} else {
+		res = tx.Model(&model.User{}).
+			Where("`id` = ? AND `integral` - `frozen_integral` + ? >= 0", userId, amount).
+			UpdateColumn("integral", gorm.Expr("`integral` + ?", amount))
+	}
 	if res.Error != nil {
 		return nil, res.Error
 	}
 	if res.RowsAffected == 0 {
-		// 条件更新影响 0 行：要么用户不存在，要么扣减后为负（积分不足）。
+		// 条件更新影响 0 行：要么用户不存在，要么扣减后为负（积分不足），
+		// 要么正向增加会超过积分上限。
 		var count int64
 		if err := tx.Model(&model.User{}).Where("`id` = ?", userId).Count(&count).Error; err != nil {
 			return nil, err
@@ -79,23 +105,131 @@ func (w *Website) ChangeUserIntegralTx(tx *gorm.DB, userId uint, amount int64, l
 		if count == 0 {
 			return nil, ErrIntegralUserNotFound
 		}
+		if amount > 0 && maxIntegral > 0 {
+			return nil, ErrIntegralLimitExceeded
+		}
 		return nil, ErrIntegralInsufficient
 	}
 
-	// 事务内重读变更后的积分，保证流水 AfterIntegral 与库中最终值一致。
-	var afterIntegral int64
-	if err := tx.Model(&model.User{}).Where("`id` = ?", userId).Pluck("integral", &afterIntegral).Error; err != nil {
+	// 事务内重读变更后的积分与冻结积分，保证流水 AfterIntegral / AfterFrozenIntegral 与库中最终值一致。
+	var afterIntegral, afterFrozen int64
+	if err := tx.Model(&model.User{}).
+		Select("`integral`, `frozen_integral`").
+		Where("`id` = ?", userId).
+		Row().Scan(&afterIntegral, &afterFrozen); err != nil {
 		return nil, err
 	}
 
 	logRow := &model.IntegralLog{
-		UserId:        userId,
-		Integral:      amount,
-		AfterIntegral: afterIntegral,
-		OrderId:       orderId,
-		Type:          logType,
-		Remark:        remark,
-		Status:        config.IntegralLogStatusNormal,
+		UserId:              userId,
+		Integral:            amount,
+		AfterIntegral:       afterIntegral,
+		FrozenIntegral:      0,
+		AfterFrozenIntegral: afterFrozen,
+		OrderId:             orderId,
+		Type:                logType,
+		Remark:              remark,
+		Status:              config.IntegralLogStatusNormal,
+	}
+	if err := tx.Create(logRow).Error; err != nil {
+		return nil, err
+	}
+	return logRow, nil
+}
+
+// FreezeUserIntegral 冻结/解冻用户积分。
+//
+// amount > 0 冻结（可用积分转入冻结），amount < 0 解冻（冻结积分转回可用）。
+// 冻结与解冻都不改变用户总积分，只改变 users.frozen_integral；与流水写入在同一事务内完成。
+func (w *Website) FreezeUserIntegral(userId uint, amount int64, remark string) (*model.IntegralLog, error) {
+	if w == nil || w.DB == nil {
+		return nil, errors.New("database is not initialized")
+	}
+	var logRow *model.IntegralLog
+	err := w.DB.Transaction(func(tx *gorm.DB) error {
+		var err error
+		logRow, err = w.FreezeUserIntegralTx(tx, userId, amount, remark)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return logRow, nil
+}
+
+// FreezeUserIntegralTx 在调用方给定的事务内冻结/解冻积分并写入流水。
+//
+// 约定：
+//   - amount > 0 冻结：条件更新 `frozen_integral = frozen_integral + ? WHERE id = ? AND integral - frozen_integral >= ?`，
+//     只能冻结可用积分（integral - frozen_integral）；
+//   - amount < 0 解冻（delta = -amount）：条件更新 `frozen_integral = frozen_integral - ? WHERE id = ? AND frozen_integral >= ?`，
+//     不能解冻超过当前冻结的部分；
+//   - 条件更新影响 0 行时区分「用户不存在」与「超出可冻结/可解冻积分」（ErrIntegralFreezeExceeded）；
+//   - 流水 Integral=0（总积分不变）、FrozenIntegral=amount（冻结变动值）、AfterIntegral=当前总积分、
+//     AfterFrozenIntegral=变动后冻结积分，Type 为冻结(12)/解冻(13)。
+func (w *Website) FreezeUserIntegralTx(tx *gorm.DB, userId uint, amount int64, remark string) (*model.IntegralLog, error) {
+	if tx == nil {
+		return nil, errors.New("integral transaction is nil")
+	}
+	if userId == 0 {
+		return nil, ErrIntegralUserNotFound
+	}
+	if amount == 0 {
+		return nil, ErrIntegralAmountZero
+	}
+	remark = strings.TrimSpace(remark)
+	if remark == "" {
+		return nil, ErrIntegralRemarkRequired
+	}
+
+	var res *gorm.DB
+	if amount > 0 {
+		res = tx.Model(&model.User{}).
+			Where("`id` = ? AND `integral` - `frozen_integral` >= ?", userId, amount).
+			UpdateColumn("frozen_integral", gorm.Expr("`frozen_integral` + ?", amount))
+	} else {
+		delta := -amount
+		res = tx.Model(&model.User{}).
+			Where("`id` = ? AND `frozen_integral` >= ?", userId, delta).
+			UpdateColumn("frozen_integral", gorm.Expr("`frozen_integral` - ?", delta))
+	}
+	if res.Error != nil {
+		return nil, res.Error
+	}
+	if res.RowsAffected == 0 {
+		var count int64
+		if err := tx.Model(&model.User{}).Where("`id` = ?", userId).Count(&count).Error; err != nil {
+			return nil, err
+		}
+		if count == 0 {
+			return nil, ErrIntegralUserNotFound
+		}
+		return nil, ErrIntegralFreezeExceeded
+	}
+
+	// 事务内重读当前总积分与冻结积分，流水记录库中最终值。
+	var afterIntegral, afterFrozen int64
+	if err := tx.Model(&model.User{}).
+		Select("`integral`, `frozen_integral`").
+		Where("`id` = ?", userId).
+		Row().Scan(&afterIntegral, &afterFrozen); err != nil {
+		return nil, err
+	}
+
+	logType := config.IntegralLogTypeFreeze
+	if amount < 0 {
+		logType = config.IntegralLogTypeUnfreeze
+	}
+	logRow := &model.IntegralLog{
+		UserId:              userId,
+		Integral:            0,
+		AfterIntegral:       afterIntegral,
+		FrozenIntegral:      amount,
+		AfterFrozenIntegral: afterFrozen,
+		OrderId:             "",
+		Type:                logType,
+		Remark:              remark,
+		Status:              config.IntegralLogStatusNormal,
 	}
 	if err := tx.Create(logRow).Error; err != nil {
 		return nil, err
@@ -204,6 +338,12 @@ func (w *Website) integralLogTypeName(logType int) string {
 		return w.Tr("IntegralLogTypeAdminAdjust")
 	case config.IntegralLogTypeExchange:
 		return w.Tr("IntegralLogTypeExchange")
+	case config.IntegralLogTypeFreeze:
+		return w.Tr("IntegralLogTypeFreeze")
+	case config.IntegralLogTypeUnfreeze:
+		return w.Tr("IntegralLogTypeUnfreeze")
+	case config.IntegralLogTypeExpire:
+		return w.Tr("IntegralLogTypeExpire")
 	default:
 		return strconv.Itoa(logType)
 	}
@@ -315,6 +455,106 @@ func (w *Website) ExportIntegralLogs(req *request.IntegralLogExportRequest) (hea
 		}
 	}
 	return header, content
+}
+
+// integralExpireBatchSize 积分过期清理每批扫描的用户数。
+const integralExpireBatchSize = 200
+
+// ExpireUserIntegrals 按站点配置的积分有效期清理过期积分，返回本次实际清零的用户数。
+//
+// 语义：自最近一次正数流水（获得积分）起算，超过 IntegralExpireDays 天未再获得积分，
+// 则未使用积分（可用积分 = integral - frozen_integral）过期清零；冻结部分不参与过期。
+// 没有任何正数流水的用户（如历史迁移积分）不自动过期，避免误清历史余额。
+// 单用户失败只记日志并继续处理其它用户，最后返回计数与首个错误。
+func (w *Website) ExpireUserIntegrals(now int64) (int, error) {
+	if w == nil || w.DB == nil {
+		return 0, nil
+	}
+	if w.PluginUser == nil || w.PluginUser.IntegralExpireDays <= 0 {
+		return 0, nil
+	}
+	cutoff := now - w.PluginUser.IntegralExpireDays*86400
+	expired := 0
+	var firstErr error
+	var lastId uint
+	for {
+		var userIds []uint
+		if err := w.DB.Model(&model.User{}).
+			Where("`id` > ? AND `integral` - `frozen_integral` > 0", lastId).
+			Order("`id` asc").
+			Limit(integralExpireBatchSize).
+			Pluck("id", &userIds).Error; err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			break
+		}
+		if len(userIds) == 0 {
+			break
+		}
+		lastId = userIds[len(userIds)-1]
+		for _, userId := range userIds {
+			did, err := w.expireUserIntegral(userId, cutoff)
+			if err != nil {
+				log.Printf("积分过期清理失败（user_id=%d）：%v", userId, err)
+				if firstErr == nil {
+					firstErr = err
+				}
+				continue
+			}
+			if did {
+				expired++
+			}
+		}
+		if len(userIds) < integralExpireBatchSize {
+			break
+		}
+	}
+	return expired, firstErr
+}
+
+// expireUserIntegral 在独立事务内检查并清零单个用户的过期可用积分。
+//
+// 返回 true 表示确实执行了清零（写入了过期流水）。
+// 事务内用 SELECT ... FOR UPDATE 锁住用户行，避免与并发积分变动/冻结交叉。
+func (w *Website) expireUserIntegral(userId uint, cutoff int64) (bool, error) {
+	did := false
+	err := w.DB.Transaction(func(tx *gorm.DB) error {
+		var user model.User
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Select("`id`, `integral`, `frozen_integral`").
+			Where("`id` = ?", userId).
+			Take(&user).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return nil
+			}
+			return err
+		}
+		available := user.Integral - user.FrozenIntegral
+		if available <= 0 {
+			return nil
+		}
+		var lastTime int64
+		if err := tx.Raw(
+			"SELECT COALESCE(MAX(`created_time`), 0) FROM `integral_logs` WHERE `user_id` = ? AND `integral` > 0", userId).
+			Scan(&lastTime).Error; err != nil {
+			return err
+		}
+		// 无正数流水（如历史迁移积分）不自动过期；最近一次获得积分未超过有效期也不处理。
+		if lastTime == 0 || lastTime > cutoff {
+			return nil
+		}
+		// 只清零可用部分：冻结部分保留（例如 integral=100 frozen=40 → 扣 -60 后 40/40）。
+		if _, err := w.ChangeUserIntegralTx(tx, userId, -available, config.IntegralLogTypeExpire, "", w.Tr("IntegralExpired")); err != nil {
+			return err
+		}
+		did = true
+		return nil
+	})
+	if err != nil {
+		return false, err
+	}
+	return did, nil
 }
 
 // registerIntegralMarker 注册赠送积分流水的去重标记（写入 integral_logs.order_id）。

@@ -1,6 +1,7 @@
 package crond
 
 import (
+	"log"
 	"math/rand"
 	"sync"
 	"time"
@@ -44,6 +45,8 @@ func dailyTask() {
 	CheckLLMsUpdateFrequency()
 	// 同步 brevo 数据
 	SyncBrevo()
+	// 每天清理一次过期积分
+	expireUserIntegrals()
 }
 
 func daily8HourTask() {
@@ -107,6 +110,24 @@ func cleanStatistics() {
 			continue
 		}
 		w.CleanStatistics()
+	}
+}
+
+// expireUserIntegrals 按各站点配置的积分有效期清理过期积分。
+// 半初始化站点（DB/PluginUser 为 nil）由 ExpireUserIntegrals 内部判空安全跳过。
+func expireUserIntegrals() {
+	now := time.Now().Unix()
+	for _, w := range provider.GetWebsites() {
+		if w == nil || !w.Initialed || w.DB == nil {
+			continue
+		}
+		count, err := w.ExpireUserIntegrals(now)
+		if err != nil {
+			log.Printf("站点 %d 过期积分清理出错：%v", w.Id, err)
+		}
+		if count > 0 {
+			log.Printf("站点 %d 已清零 %d 个用户的过期积分", w.Id, count)
+		}
 	}
 }
 

@@ -93,12 +93,21 @@ func PluginUserFieldsSettingForm(ctx iris.Context) {
 		})
 		return
 	}
+	if req.IntegralMax < 0 || req.IntegralExpireDays < 0 {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  ctx.Tr("IntegralConfigInvalid"),
+		})
+		return
+	}
 
 	currentSite.PluginUser.DefaultGroupId = req.DefaultGroupId
 	currentSite.PluginUser.DefaultStatus = req.DefaultStatus
 	currentSite.PluginUser.RequireEmailVerify = req.RequireEmailVerify
 	currentSite.PluginUser.EmailUniqueLogin = req.EmailUniqueLogin
 	currentSite.PluginUser.RegisterIntegral = req.RegisterIntegral
+	currentSite.PluginUser.IntegralMax = req.IntegralMax
+	currentSite.PluginUser.IntegralExpireDays = req.IntegralExpireDays
 	currentSite.PluginUser.Fields = fields
 
 	err = currentSite.SaveSettingValue(provider.UserSettingKey, currentSite.PluginUser)
@@ -404,6 +413,8 @@ func PluginUserChangeIntegral(ctx iris.Context) {
 		switch {
 		case errors.Is(err, provider.ErrIntegralInsufficient):
 			msg = ctx.Tr("InsufficientIntegral")
+		case errors.Is(err, provider.ErrIntegralLimitExceeded):
+			msg = ctx.Tr("IntegralLimitExceeded")
 		case errors.Is(err, provider.ErrIntegralUserNotFound):
 			msg = ctx.Tr("UserDoesNotExist")
 		case errors.Is(err, provider.ErrIntegralAmountZero):
@@ -418,6 +429,65 @@ func PluginUserChangeIntegral(ctx iris.Context) {
 		return
 	}
 	currentSite.AddAdminLog(ctx, ctx.Tr("UpdateUserLog", req.UserId, "integral"))
+
+	ctx.JSON(iris.Map{
+		"code": config.StatusOK,
+		"msg":  ctx.Tr("SaveSuccessfully"),
+	})
+}
+
+// PluginUserFreezeIntegral 冻结或解冻指定用户的积分，变动值与原因必填。
+//
+// 参数说明：
+//   - 请求体 "user_id": 用户 ID。
+//   - 请求体 "amount": 冻结积分变动值，正数冻结、负数解冻，不能为 0。
+//   - 请求体 "remark": 冻结/解冻原因，必填。
+func PluginUserFreezeIntegral(ctx iris.Context) {
+	currentSite := provider.CurrentSite(ctx)
+	var req request.ApiUserIntegralFreezeRequest
+	if err := ctx.ReadJSON(&req); err != nil {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  err.Error(),
+		})
+		return
+	}
+
+	if req.Amount == 0 {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  ctx.Tr("IntegralAmountCannotBeZero"),
+		})
+		return
+	}
+
+	if strings.TrimSpace(req.Remark) == "" {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  ctx.Tr("PleaseEnterRemarks"),
+		})
+		return
+	}
+
+	if _, err := currentSite.FreezeUserIntegral(req.UserId, req.Amount, req.Remark); err != nil {
+		msg := err.Error()
+		switch {
+		case errors.Is(err, provider.ErrIntegralFreezeExceeded):
+			msg = ctx.Tr("IntegralFreezeExceeded")
+		case errors.Is(err, provider.ErrIntegralUserNotFound):
+			msg = ctx.Tr("UserDoesNotExist")
+		case errors.Is(err, provider.ErrIntegralAmountZero):
+			msg = ctx.Tr("IntegralAmountCannotBeZero")
+		case errors.Is(err, provider.ErrIntegralRemarkRequired):
+			msg = ctx.Tr("PleaseEnterRemarks")
+		}
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  msg,
+		})
+		return
+	}
+	currentSite.AddAdminLog(ctx, ctx.Tr("UpdateUserLog", req.UserId, "integral_freeze"))
 
 	ctx.JSON(iris.Map{
 		"code": config.StatusOK,

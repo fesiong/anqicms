@@ -283,6 +283,9 @@ const (
 	IntegralLogTypeRefund      = 7  // 退款扣回
 	IntegralLogTypeAdminAdjust = 10 // 后台手动调整（正负均可）
 	IntegralLogTypeExchange    = 11 // 优惠券积分兑换
+	IntegralLogTypeFreeze      = 12 // 积分冻结（可用积分转入冻结，总积分不变）
+	IntegralLogTypeUnfreeze    = 13 // 积分解冻（冻结积分转回可用，总积分不变）
+	IntegralLogTypeExpire      = 14 // 积分过期清零（仅清零可用部分，冻结部分保留）
 )
 
 // 积分流水状态

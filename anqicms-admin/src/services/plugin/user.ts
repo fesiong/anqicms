@@ -56,6 +56,18 @@ export async function pluginAddUserIntegral(
   });
 }
 
+// 冻结/解冻积分：amount 正数冻结、负数解冻，单位就是“积分”，这里不做任何换算。
+export async function pluginFreezeUserIntegral(
+  body: any,
+  options?: { [key: string]: any },
+) {
+  return post({
+    url: '/plugin/user/integral/freeze',
+    body,
+    options,
+  });
+}
+
 export async function pluginGetUserIntegralLogs(
   params?: any,
   options?: { [key: string]: any },

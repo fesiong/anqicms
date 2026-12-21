@@ -144,6 +144,22 @@ const UserFieldSetting: React.FC<UserFieldSettingProps> = (props) => {
     }));
   };
 
+  // 积分上限（0=不限制）：同样用不可变更新写入 setting，避免保存时被吞掉。
+  const handleSetIntegralMax = (value: number) => {
+    setSetting((prev: any) => ({
+      ...prev,
+      integral_max: Number(value) || 0,
+    }));
+  };
+
+  // 积分有效期天数（0=永不过期）：随整包提交，保存时由后端校验非负。
+  const handleSetIntegralExpireDays = (value: number) => {
+    setSetting((prev: any) => ({
+      ...prev,
+      integral_expire_days: Number(value) || 0,
+    }));
+  };
+
   const columns: ProColumns<any>[] = [
     {
       title: intl.formatMessage({ id: 'content.module.field.name' }),
@@ -292,6 +308,34 @@ const UserFieldSetting: React.FC<UserFieldSettingProps> = (props) => {
             min: 0,
             value: setting.register_integral ?? 0,
             onChange: handleSetRegisterIntegral,
+          }}
+        />
+        <ProFormDigit
+          name="integral_max"
+          label={intl.formatMessage({ id: 'plugin.user.integral_max' })}
+          extra={intl.formatMessage({
+            id: 'plugin.user.integral_max.description',
+          })}
+          fieldProps={{
+            precision: 0,
+            min: 0,
+            step: 1,
+            value: setting.integral_max ?? 0,
+            onChange: handleSetIntegralMax,
+          }}
+        />
+        <ProFormDigit
+          name="integral_expire_days"
+          label={intl.formatMessage({ id: 'plugin.user.integral_expire_days' })}
+          extra={intl.formatMessage({
+            id: 'plugin.user.integral_expire_days.description',
+          })}
+          fieldProps={{
+            precision: 0,
+            min: 0,
+            step: 1,
+            value: setting.integral_expire_days ?? 0,
+            onChange: handleSetIntegralExpireDays,
           }}
         />
         <ProTable<any>

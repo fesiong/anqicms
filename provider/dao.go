@@ -469,6 +469,9 @@ func (w *Website) InitModelData() {
 	// users.integral 是用户积分（整数积分）。老站跑过当前版本后不会再迁移，
 	// 缺列时积分记账会报 1054；只补列，不回填也不换算 balance。
 	_ = w.ensureUserIntegralColumn()
+	// users.frozen_integral 是用户冻结积分（不可消费部分，可用积分 = integral - frozen_integral）。
+	// 同上：老站跑过当前版本后不会再迁移，缺列时冻结/解冻与可用积分查询会报 1054。
+	_ = w.ensureUserFrozenIntegralColumn()
 	// integral_logs 是用户积分流水表（含 (user_id, id) 复合索引）。
 	// 新装站走 AutoMigrateDB，老站必须在这里幂等补表与索引。
 	_ = w.ensureIntegralLogTable()
@@ -886,6 +889,35 @@ func (w *Website) ensureUserIntegralColumn() error {
 	return nil
 }
 
+// ensureUserFrozenIntegralColumn 幂等补 users.frozen_integral 列（用户冻结积分）。
+//
+// 与 integral 同理：AutoMigrateDB 只在 last_run_version != config.Version 时跑，
+// 缺列时积分冻结/解冻与可用积分查询会报 1054。列定义与 model.User.FrozenIntegral
+// 的 gorm tag 逐字一致（int(10) / NOT NULL / DEFAULT 0 / COMMENT '用户冻结积分'）。
+// 默认 0 起步，不回填。
+func (w *Website) ensureUserFrozenIntegralColumn() error {
+	if w.DB == nil || !w.DB.Migrator().HasTable(&model.User{}) {
+		return nil
+	}
+	var count int64
+	if err := w.DB.Raw(
+		"SELECT COUNT(*) FROM information_schema.COLUMNS " +
+			"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'frozen_integral'").
+		Row().Scan(&count); err != nil {
+		log.Println("检查 users.frozen_integral 列失败：", err)
+		return err
+	}
+	if count > 0 {
+		return nil
+	}
+	if err := w.DB.Exec("ALTER TABLE `users` ADD COLUMN `frozen_integral` int(10) NOT NULL DEFAULT 0 COMMENT '用户冻结积分'").Error; err != nil {
+		log.Println("添加 users.frozen_integral 列失败：", err)
+		return err
+	}
+	log.Println("users.frozen_integral 列已补齐")
+	return nil
+}
+
 // integralLogTableDDL 与 gorm AutoMigrate(&model.IntegralLog{}) 的建表产物逐字一致。
 const integralLogTableDDL = "CREATE TABLE IF NOT EXISTS `integral_logs` (" +
 	"`id` int(10) unsigned NOT NULL AUTO_INCREMENT," +
@@ -894,6 +926,8 @@ const integralLogTableDDL = "CREATE TABLE IF NOT EXISTS `integral_logs` (" +
 	"`user_id` bigint(20) NOT NULL DEFAULT 0," +
 	"`integral` bigint(20) NOT NULL DEFAULT 0," +
 	"`after_integral` bigint(20) NOT NULL DEFAULT 0," +
+	"`frozen_integral` bigint(20) NOT NULL DEFAULT 0," +
+	"`after_frozen_integral` bigint(20) NOT NULL DEFAULT 0," +
 	"`order_id` varchar(32) NOT NULL DEFAULT ''," +
 	"`remark` varchar(250) NOT NULL DEFAULT ''," +
 	"`status` tinyint(1) NOT NULL DEFAULT 0," +
@@ -928,6 +962,35 @@ func (w *Website) ensureIntegralLogTable() error {
 		} else {
 			log.Println("integral_logs 表已补齐")
 		}
+	}
+	// 表已存在（老站/刚建表）时幂等补冻结积分两列：新装站由上面的 DDL 一次建全，
+	// 老站缺列会导致积分流水读写报 1054。
+	columns := []struct {
+		name string
+		ddl  string
+	}{
+		{"frozen_integral", "ALTER TABLE `integral_logs` ADD COLUMN `frozen_integral` bigint(20) NOT NULL DEFAULT 0"},
+		{"after_frozen_integral", "ALTER TABLE `integral_logs` ADD COLUMN `after_frozen_integral` bigint(20) NOT NULL DEFAULT 0"},
+	}
+	for _, col := range columns {
+		var count int64
+		if err := w.DB.Raw(
+			"SELECT COUNT(*) FROM information_schema.COLUMNS "+
+				"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'integral_logs' AND COLUMN_NAME = ?", col.name).
+			Row().Scan(&count); err != nil {
+			log.Printf("检查 integral_logs.%s 列失败：%v", col.name, err)
+			errs = append(errs, err)
+			continue
+		}
+		if count > 0 {
+			continue
+		}
+		if err := w.DB.Exec(col.ddl).Error; err != nil {
+			log.Printf("添加 integral_logs.%s 列失败：%v", col.name, err)
+			errs = append(errs, err)
+			continue
+		}
+		log.Printf("integral_logs.%s 列已补齐", col.name)
 	}
 	indexes := []struct {
 		name string

@@ -177,6 +177,13 @@ type ApiUserIntegralRequest struct {
 	Remark string `json:"remark"`  // 调整原因
 }
 
+// ApiUserIntegralFreezeRequest 后台冻结/解冻用户积分的请求。
+type ApiUserIntegralFreezeRequest struct {
+	UserId uint   `json:"user_id"` // 用户 ID
+	Amount int64  `json:"amount"`  // 冻结积分变动值：正数冻结、负数解冻，不能为 0
+	Remark string `json:"remark"`  // 冻结/解冻原因，必填
+}
+
 // IntegralLogExportRequest 后台导出用户积分流水的请求。
 //
 // 筛选语义与 GET /plugin/user/integral/logs 保持一致：

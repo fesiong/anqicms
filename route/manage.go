@@ -432,6 +432,7 @@ func manageRoute(app *iris.Application, systemFiles embed.FS) {
 				user.Post("/detail", manageController.PluginUserDetailForm)
 				user.Post("/balance", manageController.PluginUserChangeBalance)
 				user.Post("/integral", manageController.PluginUserChangeIntegral)
+				user.Post("/integral/freeze", manageController.PluginUserFreezeIntegral)
 				user.Get("/integral/logs", manageController.PluginUserIntegralLogs)
 				user.Post("/integral/logs/export", manageController.PluginUserIntegralLogsExport)
 				user.Post("/delete", manageController.PluginUserDelete)

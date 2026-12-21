@@ -395,6 +395,17 @@ const UserForm: React.FC<UserFormProps> = (props) => {
         <span>{user.integral ?? 0}</span>
       </ProFormText>
       <ProFormText
+        label={intl.formatMessage({ id: 'plugin.user.integral-frozen' })}
+      >
+        {/* 冻结积分与可用积分同样是整数原值，只读展示。 */}
+        <span>{user.frozen_integral ?? 0}</span>
+      </ProFormText>
+      <ProFormText
+        label={intl.formatMessage({ id: 'plugin.user.integral-available' })}
+      >
+        <span>{(user.integral ?? 0) - (user.frozen_integral ?? 0)}</span>
+      </ProFormText>
+      <ProFormText
         name="first_name"
         label={intl.formatMessage({ id: 'plugin.user.first-name' })}
       />
