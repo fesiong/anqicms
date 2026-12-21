@@ -41,6 +41,20 @@ func (w *Website) ensureModuleKindColumn() error {
 		}
 		w.DeleteCacheModules()
 	}
+	if err := w.backfillModuleKind(); err != nil {
+		return err
+	}
+	w.DeleteCacheModules()
+	return nil
+}
+
+// backfillModuleKind 一次性回填历史模块的 kind（列由 AutoMigrate 负责）。
+// 回填用 setting 标记只做一次：否则每次开机都会把 table_name=product 的模型
+// 刷成 product，用户在后台手工改过的类型永远改不回来。
+func (w *Website) backfillModuleKind() error {
+	if w.DB == nil || !w.DB.Migrator().HasTable(&model.Module{}) {
+		return nil
+	}
 	const flagKey = "upgrade_module_kind"
 	if w.GetSettingValue(flagKey) != "" {
 		return nil

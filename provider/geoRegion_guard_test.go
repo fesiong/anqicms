@@ -8,25 +8,28 @@ import (
 	"testing"
 )
 
-// TestInitModelDataWiresRegionLibrary 锁定区域库的初始化接线。
+// TestInitModelDataWiresRegionLibrary 锁定区域库的数据初始化接线。
 //
-// 三件事缺一不可：
-// ① 建表（老库不会自动迁移）；
-// ② 导入内置种子（否则区域库是空的，没法批量建站）；
-// ③ 补齐 places 的站群字段（老库缺列会让分站保存直接报错）。
-//
-// 这段接线放在 InitModelData 里，是因为 AutoMigrateDB 只在版本变化时跑。
+// 建表/补列由 AutoMigrateDB 负责（GeoRegion / GeoBusiness / Place 都在迁移清单里），
+// InitModelData 只保留数据初始化：导入内置种子、回填种子坐标。
 func TestInitModelDataWiresRegionLibrary(t *testing.T) {
 	src := readFuncSourceByName(t, "dao.go", "InitModelData")
 	for _, must := range []string{
-		"ensureGeoRegionTables",
 		"ImportRegionSeeds",
 		"BackfillRegionSeedCoordinates",
-		"ensurePlaceColumns",
 	} {
 		if !strings.Contains(src, must) {
-			t.Errorf("InitModelData 没有调用 %s：老库拿不到区域库/站群字段", must)
+			t.Errorf("InitModelData 没有调用 %s：区域库种子/坐标回填丢失", must)
 		}
+	}
+	models := autoMigrateModels(t)
+	for _, modelName := range []string{"GeoRegion", "GeoBusiness", "Place"} {
+		if !models[modelName] {
+			t.Errorf("%s 未注册到 AutoMigrateDB 的 models 清单：新装/升级建不出区域库或分站表", modelName)
+		}
+	}
+	if !models["Admin"] {
+		t.Fatal("反向对照失败：Admin 未在解析结果中，模型清单提取逻辑失效")
 	}
 }
 

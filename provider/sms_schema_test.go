@@ -3,22 +3,18 @@ package provider
 import (
 	"database/sql"
 	"fmt"
-	"go/ast"
-	"go/parser"
-	"go/token"
-	"os"
 	"testing"
 	"time"
 
 	"kandaoni.com/anqicms/model"
 )
 
-// 旧站升级不会建出短信表（AutoMigrateDB 只在版本变化时跑）。
-// 本文件验证 ensureSmsSchema 不依赖版本号、可重复执行，并且能把被删掉的
-// 表/列补回来。删除动作一律用 RENAME 到备份名再恢复，避免毁掉共享开发库的数据。
+// 短信相关的表/列由 AutoMigrateDB 的 models 清单负责建出来（版本升级或后台
+// “更新数据库表结构”都会触发）；InitModelData 不再调用 ensureSmsSchema。
+// 本文件保留 ensureSmsSchema 本身的可重复执行/补建回归用例，并锁住模型已进迁移清单。
 //
 // 反向对照：
-//   - 删掉 InitModelData 里的 `_ = w.ensureSmsSchema()` → TestSmsSchemaWiredIntoInitModelData 变红；
+//   - 把 SmsCode/SmsLog 从 AutoMigrateDB models 清单删掉 → TestSmsSchemaRegisteredForMigration 变红；
 //   - 删掉 ensureSmsSchema 里的建表/加列步骤 → Recreates/Adds 两个用例变红。
 
 func TestSmsSchemaEnsureIdempotent(t *testing.T) {
@@ -39,41 +35,17 @@ func TestSmsSchemaEnsureIdempotent(t *testing.T) {
 	}
 }
 
-// TestSmsSchemaWiredIntoInitModelData 防止「函数写好了但没接进启动流程」：
-// ensureSmsSchema 只有被 InitModelData 每次调用，才能覆盖「版本号没变」的老站升级。
-func TestSmsSchemaWiredIntoInitModelData(t *testing.T) {
-	src, err := os.ReadFile("dao.go")
-	if err != nil {
-		t.Fatalf("读取 dao.go 失败：%v", err)
+// TestSmsSchemaRegisteredForMigration 锁住短信表进入 AutoMigrateDB 的 models 清单：
+// 表结构交给 gorm AutoMigrate，InitModelData 不再做幂等补表。
+func TestSmsSchemaRegisteredForMigration(t *testing.T) {
+	models := autoMigrateModels(t)
+	if !models["User"] {
+		t.Fatal("反向对照失败：User 未在解析结果中，模型清单提取逻辑失效")
 	}
-	f, err := parser.ParseFile(token.NewFileSet(), "dao.go", src, 0)
-	if err != nil {
-		t.Fatalf("解析 dao.go 失败：%v", err)
-	}
-	var body *ast.BlockStmt
-	for _, decl := range f.Decls {
-		fn, ok := decl.(*ast.FuncDecl)
-		if ok && fn.Name.Name == "InitModelData" && fn.Body != nil {
-			body = fn.Body
-			break
+	for _, name := range []string{"SmsCode", "SmsLog"} {
+		if !models[name] {
+			t.Fatalf("%s 未注册到 AutoMigrateDB 的 models 清单：新装/升级建不出短信表", name)
 		}
-	}
-	if body == nil {
-		t.Fatal("dao.go 里找不到 InitModelData 函数体")
-	}
-	found := false
-	ast.Inspect(body, func(n ast.Node) bool {
-		call, ok := n.(*ast.CallExpr)
-		if !ok {
-			return true
-		}
-		if sel, ok := call.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "ensureSmsSchema" {
-			found = true
-		}
-		return true
-	})
-	if !found {
-		t.Fatal("InitModelData 未调用 ensureSmsSchema：老站升级仍然不会建出短信表")
 	}
 }
 

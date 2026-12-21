@@ -27,22 +27,18 @@ func readTestSource(t *testing.T, path string) string {
 }
 
 func TestPlacePublishTaskWiring(t *testing.T) {
-	dao := readTestSource(t, "dao.go")
-	start := strings.Index(dao, "func (w *Website) InitModelData()")
-	if start < 0 {
-		t.Fatal("未找到 InitModelData")
+	models := autoMigrateModels(t)
+	if !models["Admin"] {
+		t.Fatal("反向对照失败：Admin 未在解析结果中，模型清单提取逻辑失效")
 	}
-	initBody := dao[start:]
-	if end := strings.Index(initBody[len("func"):], "\nfunc "); end >= 0 {
-		initBody = initBody[:end+len("func")]
+	for _, name := range []string{"PlacePublishTask", "PlaceGenTask", "AiArticlePlan"} {
+		if !models[name] {
+			t.Fatalf("%s 未注册到 AutoMigrateDB 的 models 清单（表结构由 AutoMigrate 负责）", name)
+		}
 	}
-	if !sourceContainsAll(initBody, "ensurePlacePublishTaskTable(", "ensureAiArticlePlanPlaceColumn(") {
-		t.Fatal("InitModelData 未同时调用 ensurePlacePublishTaskTable 与 ensureAiArticlePlanPlaceColumn")
-	}
-	// 反向对照：把调用从源码里删掉，检查函数必须返回 false。
-	broken := strings.ReplaceAll(initBody, "ensurePlacePublishTaskTable(", "ensureRemovedTable(")
-	if sourceContainsAll(broken, "ensurePlacePublishTaskTable(", "ensureAiArticlePlanPlaceColumn(") {
-		t.Fatal("反向对照失效：移除调用后仍判定包含")
+	// 反向对照：不存在的模型名必须查不到，证明 map 不是恒真。
+	if models["DefinitelyMissingModel"] {
+		t.Fatal("反向对照失效：不存在的模型名被判定为已注册")
 	}
 
 	crondSrc := readTestSource(t, "../crond/crond.go")
