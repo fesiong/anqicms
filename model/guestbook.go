@@ -27,6 +27,5 @@ func (e ExtraData) Value() (driver.Value, error) {
 
 // Scan 这里不报错
 func (e *ExtraData) Scan(data interface{}) error {
-	_ = json.Unmarshal(data.([]byte), &e)
-	return nil
+	return scanJSON(data, e)
 }

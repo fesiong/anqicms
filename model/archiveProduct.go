@@ -2,7 +2,6 @@ package model
 
 import (
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 	"kandaoni.com/anqicms/config"
 	"kandaoni.com/anqicms/library/dialect"
 )
@@ -165,7 +164,9 @@ func (a *Archive) AfterSave(tx *gorm.DB) error {
 		// 否则下次读出来还是旧配置。
 		return db.Where(dialect.Q(db, "`archive_id` = ?"), a.Id).Delete(&ArchiveProduct{}).Error
 	}
-	return db.Clauses(clause.OnConflict{UpdateAll: true}).Create(p).Error
+	// archive_products 主键是 archive_id（没有自增 id），冲突键必须显式给出；
+	// PostgreSQL 的 ON CONFLICT DO UPDATE 不能靠推断，MySQL 侧忽略该字段行为不变。
+	return dialect.UpsertAll(db, p, "archive_id").Error
 }
 
 // AfterFind 是批量回调之外的兜底路径。

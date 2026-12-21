@@ -1365,10 +1365,18 @@ func AddTranslateLog(result *AnqiTranslateTextRequest) {
 		Md5:         md5Str,
 	}
 
-	db.Model(&model.TranslateLog{}).Clauses(clause.OnConflict{
-		Columns:   []clause.Column{{Name: "md5"}},
-		UpdateAll: true,
-	}).Where(dialect.Q(db, "`md5` = ?"), md5Str).Create(&logData)
+	q := db.Model(&model.TranslateLog{})
+	if dialect.Of(db).Kind() == dialect.Postgres {
+		// translate_logs.md5 只有普通索引（翻译日志允许重复），不是唯一约束：
+		// PG 的 ON CONFLICT ("md5") 会直接报 42P10。MySQL 侧该冲突键在非唯一
+		// 索引下同样从不命中（等价于普通 INSERT），因此 PG 走普通插入保持语义一致。
+		q.Create(&logData)
+	} else {
+		q.Clauses(clause.OnConflict{
+			Columns:   []clause.Column{{Name: "md5"}},
+			UpdateAll: true,
+		}).Where(dialect.Q(db, "`md5` = ?"), md5Str).Create(&logData)
+	}
 }
 
 func AddTranslateHtmlLog(result *AnqiTranslateHtmlResult) {

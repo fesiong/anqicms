@@ -51,8 +51,7 @@ func (v ShopCount) Value() (driver.Value, error) {
 }
 
 func (v *ShopCount) Scan(data interface{}) error {
-	_ = json.Unmarshal(data.([]byte), &v)
-	return nil
+	return scanJSON(data, v)
 }
 
 func (v VisitCount) Value() (driver.Value, error) {
@@ -60,8 +59,7 @@ func (v VisitCount) Value() (driver.Value, error) {
 }
 
 func (v *VisitCount) Scan(data interface{}) error {
-	_ = json.Unmarshal(data.([]byte), &v)
-	return nil
+	return scanJSON(data, v)
 }
 
 type SpiderCount map[string]int
@@ -71,6 +69,5 @@ func (s SpiderCount) Value() (driver.Value, error) {
 }
 
 func (s *SpiderCount) Scan(data interface{}) error {
-	_ = json.Unmarshal(data.([]byte), &s)
-	return nil
+	return scanJSON(data, s)
 }

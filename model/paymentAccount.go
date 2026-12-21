@@ -60,6 +60,5 @@ func (e PayConfig) Value() (driver.Value, error) {
 
 // Scan 这里不报错
 func (e *PayConfig) Scan(data interface{}) error {
-	_ = json.Unmarshal(data.([]byte), &e)
-	return nil
+	return scanJSON(data, e)
 }

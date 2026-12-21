@@ -93,8 +93,7 @@ func (e ArchiveOptionValues) Value() (driver.Value, error) {
 
 // Scan 这里不报错
 func (e *ArchiveOptionValues) Scan(data interface{}) error {
-	_ = json.Unmarshal(data.([]byte), &e)
-	return nil
+	return scanJSON(data, e)
 }
 
 func (a *ArchiveOptionValue) GetThumb(storageUrl, defaultThumb string) string {

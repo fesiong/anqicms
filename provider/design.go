@@ -16,7 +16,6 @@ import (
 	"strings"
 	"time"
 
-	"gorm.io/gorm/clause"
 	"kandaoni.com/anqicms/config"
 	"kandaoni.com/anqicms/library"
 	"kandaoni.com/anqicms/model"
@@ -1357,7 +1356,8 @@ func (w *Website) restoreSingleData(name string, reader io.ReadCloser) {
 				v.Key == SmsSettingKey {
 				continue
 			}
-			w.DB.Clauses(clause.OnConflict{UpdateAll: true}).Create(&v)
+			// settings 的主键是 key，不是 id。
+			dialect.UpsertAll(w.DB, &v, "key")
 		}
 		w.InitSetting()
 	} else if name == "modules" {
@@ -1378,7 +1378,7 @@ func (w *Website) restoreSingleData(name string, reader io.ReadCloser) {
 				}
 			}
 			v.Database = w.Mysql.Database
-			w.DB.Clauses(clause.OnConflict{UpdateAll: true}).Create(&v)
+			dialect.UpsertAll(w.DB, &v, "id")
 			// 更新模型数据
 			tplPath := w.GetTemplateDir() + "/" + v.TableName
 			v.Migrate(w.DB, tplPath, true)
@@ -1391,7 +1391,7 @@ func (w *Website) restoreSingleData(name string, reader io.ReadCloser) {
 			return
 		}
 		for _, v := range categories {
-			w.DB.Clauses(clause.OnConflict{UpdateAll: true}).Create(&v)
+			dialect.UpsertAll(w.DB, &v, "id")
 		}
 		w.DeleteCacheCategories()
 	} else if name == "archives" {
@@ -1424,7 +1424,7 @@ func (w *Website) restoreSingleData(name string, reader io.ReadCloser) {
 					}
 				}
 			}
-			w.DB.Clauses(clause.OnConflict{UpdateAll: true}).Create(&v)
+			dialect.UpsertAll(w.DB, &v, "id")
 		}
 		w.DeleteCacheFixedLinks()
 	} else if name == "archiveData" {
@@ -1434,7 +1434,7 @@ func (w *Website) restoreSingleData(name string, reader io.ReadCloser) {
 			return
 		}
 		for _, v := range archiveData {
-			w.DB.Clauses(clause.OnConflict{UpdateAll: true}).Create(&v)
+			dialect.UpsertAll(w.DB, &v, "id")
 		}
 	} else if name == "archiveCategories" {
 		var archiveCategories []model.ArchiveCategory
@@ -1443,7 +1443,7 @@ func (w *Website) restoreSingleData(name string, reader io.ReadCloser) {
 			return
 		}
 		for _, v := range archiveCategories {
-			w.DB.Clauses(clause.OnConflict{UpdateAll: true}).Create(&v)
+			dialect.UpsertAll(w.DB, &v, "id")
 		}
 	} else if name == "archiveRelations" {
 		var archiveRelations []model.ArchiveRelation
@@ -1452,7 +1452,7 @@ func (w *Website) restoreSingleData(name string, reader io.ReadCloser) {
 			return
 		}
 		for _, v := range archiveRelations {
-			w.DB.Clauses(clause.OnConflict{UpdateAll: true}).Create(&v)
+			dialect.UpsertAll(w.DB, &v, "id")
 		}
 	} else if name == "archiveFlags" {
 		var archiveFlags []model.ArchiveFlag
@@ -1461,7 +1461,7 @@ func (w *Website) restoreSingleData(name string, reader io.ReadCloser) {
 			return
 		}
 		for _, v := range archiveFlags {
-			w.DB.Clauses(clause.OnConflict{UpdateAll: true}).Create(&v)
+			dialect.UpsertAll(w.DB, &v, "id")
 		}
 	} else if name == "tags" {
 		var tags []model.Tag
@@ -1470,7 +1470,7 @@ func (w *Website) restoreSingleData(name string, reader io.ReadCloser) {
 			return
 		}
 		for _, v := range tags {
-			w.DB.Clauses(clause.OnConflict{UpdateAll: true}).Create(&v)
+			dialect.UpsertAll(w.DB, &v, "id")
 		}
 	} else if name == "tagData" {
 		var tagData []model.TagData
@@ -1479,7 +1479,7 @@ func (w *Website) restoreSingleData(name string, reader io.ReadCloser) {
 			return
 		}
 		for _, v := range tagData {
-			w.DB.Clauses(clause.OnConflict{UpdateAll: true}).Create(&v)
+			dialect.UpsertAll(w.DB, &v, "id")
 		}
 	} else if name == "tagContents" {
 		var tagContents []model.TagContent
@@ -1488,7 +1488,7 @@ func (w *Website) restoreSingleData(name string, reader io.ReadCloser) {
 			return
 		}
 		for _, v := range tagContents {
-			w.DB.Clauses(clause.OnConflict{UpdateAll: true}).Create(&v)
+			dialect.UpsertAll(w.DB, &v, "id")
 		}
 	} else if name == "anchors" {
 		var anchors []model.Anchor
@@ -1497,7 +1497,7 @@ func (w *Website) restoreSingleData(name string, reader io.ReadCloser) {
 			return
 		}
 		for _, v := range anchors {
-			w.DB.Clauses(clause.OnConflict{UpdateAll: true}).Create(&v)
+			dialect.UpsertAll(w.DB, &v, "id")
 		}
 	} else if name == "anchorData" {
 		var anchorData []model.AnchorData
@@ -1506,7 +1506,7 @@ func (w *Website) restoreSingleData(name string, reader io.ReadCloser) {
 			return
 		}
 		for _, v := range anchorData {
-			w.DB.Clauses(clause.OnConflict{UpdateAll: true}).Create(&v)
+			dialect.UpsertAll(w.DB, &v, "id")
 		}
 	} else if name == "attachments" {
 		var attachments []model.Attachment
@@ -1515,7 +1515,7 @@ func (w *Website) restoreSingleData(name string, reader io.ReadCloser) {
 			return
 		}
 		for _, v := range attachments {
-			w.DB.Clauses(clause.OnConflict{UpdateAll: true}).Create(&v)
+			dialect.UpsertAll(w.DB, &v, "id")
 		}
 	} else if name == "comments" {
 		var comments []model.Comment
@@ -1524,7 +1524,7 @@ func (w *Website) restoreSingleData(name string, reader io.ReadCloser) {
 			return
 		}
 		for _, v := range comments {
-			w.DB.Clauses(clause.OnConflict{UpdateAll: true}).Create(&v)
+			dialect.UpsertAll(w.DB, &v, "id")
 		}
 	} else if name == "guestbooks" {
 		var guestbooks []model.Guestbook
@@ -1533,7 +1533,7 @@ func (w *Website) restoreSingleData(name string, reader io.ReadCloser) {
 			return
 		}
 		for _, v := range guestbooks {
-			w.DB.Clauses(clause.OnConflict{UpdateAll: true}).Create(&v)
+			dialect.UpsertAll(w.DB, &v, "id")
 		}
 	} else if name == "keywords" {
 		var keywords []model.Keyword
@@ -1542,7 +1542,7 @@ func (w *Website) restoreSingleData(name string, reader io.ReadCloser) {
 			return
 		}
 		for _, v := range keywords {
-			w.DB.Clauses(clause.OnConflict{UpdateAll: true}).Create(&v)
+			dialect.UpsertAll(w.DB, &v, "id")
 		}
 	} else if name == "links" {
 		var links []model.Link
@@ -1551,7 +1551,7 @@ func (w *Website) restoreSingleData(name string, reader io.ReadCloser) {
 			return
 		}
 		for _, v := range links {
-			w.DB.Clauses(clause.OnConflict{UpdateAll: true}).Create(&v)
+			dialect.UpsertAll(w.DB, &v, "id")
 		}
 	} else if name == "materials" {
 		var materials []model.Material
@@ -1560,7 +1560,7 @@ func (w *Website) restoreSingleData(name string, reader io.ReadCloser) {
 			return
 		}
 		for _, v := range materials {
-			w.DB.Clauses(clause.OnConflict{UpdateAll: true}).Create(&v)
+			dialect.UpsertAll(w.DB, &v, "id")
 		}
 	} else if name == "materialCategories" {
 		var materialCategories []model.MaterialCategory
@@ -1569,7 +1569,7 @@ func (w *Website) restoreSingleData(name string, reader io.ReadCloser) {
 			return
 		}
 		for _, v := range materialCategories {
-			w.DB.Clauses(clause.OnConflict{UpdateAll: true}).Create(&v)
+			dialect.UpsertAll(w.DB, &v, "id")
 		}
 	} else if name == "materialData" {
 		var materialData []model.MaterialData
@@ -1578,7 +1578,7 @@ func (w *Website) restoreSingleData(name string, reader io.ReadCloser) {
 			return
 		}
 		for _, v := range materialData {
-			w.DB.Clauses(clause.OnConflict{UpdateAll: true}).Create(&v)
+			dialect.UpsertAll(w.DB, &v, "id")
 		}
 	} else if name == "navTypes" {
 		var navTypes []model.NavType
@@ -1587,7 +1587,7 @@ func (w *Website) restoreSingleData(name string, reader io.ReadCloser) {
 			return
 		}
 		for _, v := range navTypes {
-			w.DB.Clauses(clause.OnConflict{UpdateAll: true}).Create(&v)
+			dialect.UpsertAll(w.DB, &v, "id")
 		}
 	} else if name == "navs" {
 		var navs []model.Nav
@@ -1596,7 +1596,7 @@ func (w *Website) restoreSingleData(name string, reader io.ReadCloser) {
 			return
 		}
 		for _, v := range navs {
-			w.DB.Clauses(clause.OnConflict{UpdateAll: true}).Create(&v)
+			dialect.UpsertAll(w.DB, &v, "id")
 		}
 		w.DeleteCacheNavs()
 	} else if name == "redirects" {
@@ -1606,7 +1606,7 @@ func (w *Website) restoreSingleData(name string, reader io.ReadCloser) {
 			return
 		}
 		for _, v := range redirects {
-			w.DB.Clauses(clause.OnConflict{UpdateAll: true}).Create(&v)
+			dialect.UpsertAll(w.DB, &v, "id")
 		}
 		w.DeleteCacheRedirects()
 	} else if name == "userGroups" {
@@ -1616,7 +1616,7 @@ func (w *Website) restoreSingleData(name string, reader io.ReadCloser) {
 			return
 		}
 		for _, v := range userGroups {
-			w.DB.Clauses(clause.OnConflict{UpdateAll: true}).Create(&v)
+			dialect.UpsertAll(w.DB, &v, "id")
 		}
 	} else if name == "places" {
 		var places []model.Place
@@ -1625,7 +1625,7 @@ func (w *Website) restoreSingleData(name string, reader io.ReadCloser) {
 			return
 		}
 		for _, v := range places {
-			w.DB.Clauses(clause.OnConflict{UpdateAll: true}).Create(&v)
+			dialect.UpsertAll(w.DB, &v, "id")
 		}
 		w.DeleteCachePlaces()
 	} else if name == "geoBusinesses" {
@@ -1635,7 +1635,7 @@ func (w *Website) restoreSingleData(name string, reader io.ReadCloser) {
 			return
 		}
 		for _, v := range businesses {
-			w.DB.Clauses(clause.OnConflict{UpdateAll: true}).Create(&v)
+			dialect.UpsertAll(w.DB, &v, "id")
 		}
 	} else if name == "geoRegions" {
 		var regions []model.GeoRegion
@@ -1644,7 +1644,7 @@ func (w *Website) restoreSingleData(name string, reader io.ReadCloser) {
 			return
 		}
 		for _, v := range regions {
-			w.DB.Clauses(clause.OnConflict{UpdateAll: true}).Create(&v)
+			dialect.UpsertAll(w.DB, &v, "id")
 		}
 		w.DeleteCacheRegions()
 	} else if name == "placePublishTasks" {
@@ -1656,7 +1656,9 @@ func (w *Website) restoreSingleData(name string, reader io.ReadCloser) {
 		for _, v := range tasks {
 			// 自定义结构体推断不出表名，必须显式指定；用 UpdateAll 只覆盖配置列，
 			// 目标站点已有的游标/计数等运行时字段不动。
-			w.DB.Table("place_publish_tasks").Clauses(clause.OnConflict{UpdateAll: true}).Create(&v)
+			// 自定义结构体推断不出表名，必须显式指定；用 UpdateAll 只覆盖配置列，
+			// 目标站点已有的游标/计数等运行时字段不动。冲突键是模型主键 id。
+			dialect.UpsertAll(w.DB.Table("place_publish_tasks"), &v, "id")
 		}
 	} else {
 		name = strings.ReplaceAll(name, "\\", "/")
