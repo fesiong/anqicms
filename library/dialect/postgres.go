@@ -19,13 +19,13 @@ func (d postgresDialect) QuoteIdent(name string) string { return quoteIdent(Post
 const pgIndexBaseFrom = `FROM pg_catalog.pg_index ix
 JOIN pg_catalog.pg_class ic ON ic.oid = ix.indexrelid
 JOIN pg_catalog.pg_namespace ns ON ns.oid = ic.relnamespace
-WHERE ix.indrelid = pg_catalog.to_regclass(pg_catalog.format('%I.%I', current_schema(), ?))
+WHERE ix.indrelid = pg_catalog.to_regclass(pg_catalog.format('%I.%I', current_schema(), ?::text))
   AND ns.nspname = current_schema()
-  AND ic.relname = ?`
+  AND ic.relname = ?::text`
 
 func (postgresDialect) TableExists(db *gorm.DB, table string) (bool, error) {
 	return existsRows(db,
-		"SELECT CASE WHEN pg_catalog.to_regclass(pg_catalog.format('%I.%I', current_schema(), ?)) IS NOT NULL THEN 1 ELSE 0 END AS c",
+		"SELECT CASE WHEN pg_catalog.to_regclass(pg_catalog.format('%I.%I', current_schema(), ?::text)) IS NOT NULL THEN 1 ELSE 0 END AS c",
 		table)
 }
 
@@ -88,7 +88,7 @@ JOIN pg_catalog.pg_class ic ON ic.oid = ix.indexrelid
 JOIN pg_catalog.pg_namespace ns ON ns.oid = ic.relnamespace
 CROSS JOIN LATERAL unnest(ix.indkey::int2[]) WITH ORDINALITY AS k(attnum, ord)
 JOIN pg_catalog.pg_attribute a ON a.attrelid = ix.indrelid AND a.attnum = k.attnum
-WHERE ix.indrelid = pg_catalog.to_regclass(pg_catalog.format('%I.%I', current_schema(), ?))
+WHERE ix.indrelid = pg_catalog.to_regclass(pg_catalog.format('%I.%I', current_schema(), ?::text))
   AND ns.nspname = current_schema()
   AND ic.relname = ?
 ORDER BY k.ord`

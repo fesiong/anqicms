@@ -19,6 +19,7 @@ import (
 	"github.com/kataras/iris/v12/i18n"
 	"kandaoni.com/anqicms/config"
 	"kandaoni.com/anqicms/library"
+	"kandaoni.com/anqicms/library/dialect"
 	"kandaoni.com/anqicms/model"
 	"kandaoni.com/anqicms/pkg/ai/eino"
 	"kandaoni.com/anqicms/provider/sms"
@@ -950,7 +951,7 @@ func (w *Website) LoadAiSetting(value string) *eino.Configs {
 		if w.DB == nil {
 			return &settings
 		}
-		if err := w.DB.Model(&model.Setting{}).Where("`key` = ?", AiSettingKey).Pluck("value", &value).Error; err != nil {
+		if err := w.DB.Model(&model.Setting{}).Where(dialect.Of(w.DB).QuoteIdent("key")+" = ?", AiSettingKey).Pluck("value", &value).Error; err != nil {
 			return &settings
 		}
 		if value == "" {
@@ -1196,7 +1197,7 @@ func (w *Website) GetSettingValue(key string) string {
 	if w.DB == nil {
 		return value
 	}
-	w.DB.Model(&model.Setting{}).Where("`key` = ?", key).Pluck("value", &value)
+	w.DB.Model(&model.Setting{}).Where(dialect.Of(w.DB).QuoteIdent("key")+" = ?", key).Pluck("value", &value)
 	return value
 }
 

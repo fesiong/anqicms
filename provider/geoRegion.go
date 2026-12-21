@@ -13,6 +13,7 @@ import (
 	"gorm.io/gorm/clause"
 	"kandaoni.com/anqicms/config"
 	"kandaoni.com/anqicms/library"
+	"kandaoni.com/anqicms/library/dialect"
 	"kandaoni.com/anqicms/model"
 	"kandaoni.com/anqicms/request"
 )
@@ -70,7 +71,7 @@ func (w *Website) ensureGeoRegionTables() error {
 		if w.DB.Migrator().HasTable(m) {
 			continue
 		}
-		if err := w.DB.Set("gorm:table_options", "DEFAULT CHARSET=utf8mb4").AutoMigrate(m); err != nil {
+		if err := w.DB.Set("gorm:table_options", dialect.Of(w.DB).TableOptions()).AutoMigrate(m); err != nil {
 			log.Println("创建区域库表失败：", err)
 			return err
 		}
@@ -86,6 +87,9 @@ func (w *Website) ensureGeoRegionColumns() error {
 	if w.DB == nil || !w.DB.Migrator().HasTable(&model.GeoRegion{}) {
 		return nil
 	}
+	if dialect.Of(w.DB).Kind() == dialect.Postgres {
+		return w.ensureGeoRegionColumnsPostgres()
+	}
 	columns := []struct {
 		name string
 		ddl  string
@@ -99,6 +103,35 @@ func (w *Website) ensureGeoRegionColumns() error {
 			continue
 		}
 		if err := w.DB.Exec(col.ddl).Error; err != nil {
+			log.Printf("补建 geo_regions.%s 列失败：%v", col.name, err)
+			return err
+		}
+		log.Printf("geo_regions.%s 列已补齐", col.name)
+	}
+	return nil
+}
+
+// ensureGeoRegionColumnsPostgres 是 ensureGeoRegionColumns 的 PostgreSQL 分支，
+// 列定义仍以 MySQL 写法给出，由 dialect.AddColumnIfMissingMySQL 负责类型翻译。
+func (w *Website) ensureGeoRegionColumnsPostgres() error {
+	d := dialect.Of(w.DB)
+	for _, col := range []struct {
+		name string
+		def  string
+	}{
+		{"latitude", "decimal(10,6) not null default 0"},
+		{"longitude", "decimal(10,6) not null default 0"},
+		{"timezone", "varchar(100) not null default ''"},
+	} {
+		exists, err := d.ColumnExists(w.DB, "geo_regions", col.name)
+		if err != nil {
+			log.Printf("补建 geo_regions.%s 列失败：%v", col.name, err)
+			return err
+		}
+		if exists {
+			continue
+		}
+		if err := dialect.AddColumnIfMissingMySQL(w.DB, "geo_regions", col.name, col.def); err != nil {
 			log.Printf("补建 geo_regions.%s 列失败：%v", col.name, err)
 			return err
 		}
@@ -199,7 +232,7 @@ func (w *Website) BackfillRegionSeedCoordinates() (int, error) {
 	}
 	var ids []uint
 	if err := w.DB.Model(&model.GeoRegion{}).
-		Where("`latitude` = 0 AND `longitude` = 0").
+		Where(dialect.Of(w.DB).QuoteIdent("latitude")+" = 0 AND "+dialect.Of(w.DB).QuoteIdent("longitude")+" = 0").
 		Pluck("id", &ids).Error; err != nil {
 		return 0, err
 	}
@@ -210,7 +243,7 @@ func (w *Website) BackfillRegionSeedCoordinates() (int, error) {
 			continue
 		}
 		res := w.DB.Model(&model.GeoRegion{}).
-			Where("`id` = ? AND `latitude` = 0 AND `longitude` = 0", id).
+			Where(dialect.Of(w.DB).QuoteIdent("id")+" = ? AND "+dialect.Of(w.DB).QuoteIdent("latitude")+" = 0 AND "+dialect.Of(w.DB).QuoteIdent("longitude")+" = 0", id).
 			Updates(map[string]interface{}{
 				"latitude":  item.Latitude,
 				"longitude": item.Longitude,
@@ -256,7 +289,7 @@ func (w *Website) regionIndex() *geoRegionIndex {
 		}
 	}
 	var regions []*model.GeoRegion
-	if err := w.DB.Model(&model.GeoRegion{}).Order("`id` asc").Find(&regions).Error; err != nil {
+	if err := w.DB.Model(&model.GeoRegion{}).Order(dialect.Of(w.DB).QuoteIdent("id") + " asc").Find(&regions).Error; err != nil {
 		log.Println("加载区域库失败：", err)
 		return nil
 	}
@@ -540,8 +573,8 @@ func (w *Website) SaveGeoRegion(req *request.GeoRegionRequest) (*model.GeoRegion
 			MaxId uint
 		}
 		if err := w.DB.Model(&model.GeoRegion{}).
-			Where("`id` >= ?", 1000000).
-			Select("COALESCE(MAX(`id`), 999999) AS max_id").
+			Where(dialect.Of(w.DB).QuoteIdent("id")+" >= ?", 1000000).
+			Select("COALESCE(MAX(" + dialect.Of(w.DB).QuoteIdent("id") + "), 999999) AS max_id").
 			Scan(&maxId).Error; err != nil {
 			return nil, err
 		}
@@ -605,7 +638,7 @@ func (w *Website) SaveGeoRegion(req *request.GeoRegionRequest) (*model.GeoRegion
 	}
 
 	if req.Id > 0 {
-		if err := w.DB.Model(&model.GeoRegion{}).Where("`id` = ?", region.Id).
+		if err := w.DB.Model(&model.GeoRegion{}).Where(dialect.Of(w.DB).QuoteIdent("id")+" = ?", region.Id).
 			Updates(map[string]interface{}{
 				"name":        region.Name,
 				"pinyin":      region.Pinyin,
@@ -700,11 +733,11 @@ func (w *Website) DeleteGeoRegion(id uint) (int64, error) {
 		return 0, errors.New("该区域下还有 " + strconv.FormatInt(children, 10) + " 个启用子级，请先删除子级")
 	}
 	var used int64
-	w.DB.Model(&model.Place{}).Where("`region_id` = ?", id).Count(&used)
+	w.DB.Model(&model.Place{}).Where(dialect.Of(w.DB).QuoteIdent("region_id")+" = ?", id).Count(&used)
 	if used > 0 {
 		return used, errors.New("该区域下还有分站，请先删除分站")
 	}
-	if err := w.DB.Where("`id` = ?", id).Delete(&model.GeoRegion{}).Error; err != nil {
+	if err := w.DB.Where(dialect.Of(w.DB).QuoteIdent("id")+" = ?", id).Delete(&model.GeoRegion{}).Error; err != nil {
 		return 0, err
 	}
 	w.DeleteCacheRegions()
@@ -717,7 +750,7 @@ func (w *Website) CountRegionChildren(id uint) int64 {
 		return 0
 	}
 	var count int64
-	w.DB.Model(&model.GeoRegion{}).Where("`parent_id` = ? AND `status` = 1", id).Count(&count)
+	w.DB.Model(&model.GeoRegion{}).Where(dialect.Of(w.DB).QuoteIdent("parent_id")+" = ? AND "+dialect.Of(w.DB).QuoteIdent("status")+" = 1", id).Count(&count)
 	return count
 }
 
@@ -729,6 +762,9 @@ func (w *Website) CountRegionChildren(id uint) int64 {
 func (w *Website) ensurePlaceColumns() error {
 	if w.DB == nil || !w.DB.Migrator().HasTable(&model.Place{}) {
 		return nil
+	}
+	if dialect.Of(w.DB).Kind() == dialect.Postgres {
+		return w.ensurePlaceColumnsPostgres()
 	}
 	columns := []struct {
 		name string
@@ -783,13 +819,61 @@ func (w *Website) ensurePlaceColumns() error {
 	return nil
 }
 
+// ensurePlaceColumnsPostgres 是 ensurePlaceColumns 的 PostgreSQL 分支：
+// 列定义沿用 MySQL 写法交给方言翻译，索引走 dialect.AddIndexIfMissing。
+func (w *Website) ensurePlaceColumnsPostgres() error {
+	d := dialect.Of(w.DB)
+	for _, col := range []struct {
+		name string
+		def  string
+	}{
+		{"biz_id", "int(10) unsigned not null default 0"},
+		{"region_id", "int(10) unsigned not null default 0"},
+		{"level", "tinyint(1) unsigned not null default 0"},
+		{"theme", "varchar(100) not null default ''"},
+		{"siblings_json", "text default null"},
+		{"content_version", "bigint(20) not null default 0"},
+		{"published_at", "bigint(20) not null default 0"},
+		{"expire_at", "bigint(20) not null default 0"},
+		{"frozen_at", "bigint(20) not null default 0"},
+	} {
+		exists, err := d.ColumnExists(w.DB, "places", col.name)
+		if err != nil {
+			log.Printf("添加 places.%s 列失败：%v", col.name, err)
+			return err
+		}
+		if exists {
+			continue
+		}
+		if err := dialect.AddColumnIfMissingMySQL(w.DB, "places", col.name, col.def); err != nil {
+			log.Printf("添加 places.%s 列失败：%v", col.name, err)
+			return err
+		}
+		log.Printf("places.%s 列已补齐", col.name)
+	}
+	for _, idx := range []struct {
+		name string
+		cols []string
+	}{
+		{"idx_place_biz_id", []string{"biz_id"}},
+		{"idx_place_region_id", []string{"region_id"}},
+		{"idx_place_biz_sort", []string{"biz_id", "sort", "id"}},
+		{"idx_place_region_sort", []string{"region_id", "sort", "id"}},
+		{"idx_place_parent_biz_sort", []string{"parent_id", "biz_id", "sort", "id"}},
+		{"idx_place_status_pub_sort", []string{"status", "published_at", "sort", "id"}},
+	} {
+		_ = dialect.AddIndexIfMissing(w.DB, "places", idx.name, false, idx.cols...)
+	}
+	return nil
+}
+
 // GetGeoRegionByCode 按行政区划代码取区域。
 func (w *Website) GetGeoRegionByCode(code string) *model.GeoRegion {
 	if code == "" || w.DB == nil {
 		return nil
 	}
 	var region model.GeoRegion
-	if err := w.DB.Where("`code` = ?", code).First(&region).Error; err != nil {
+	if err := w.DB.Where(dialect.Of(w.DB).QuoteIdent("code")+" = ?", code).First(&region).Error; err != nil {
 		return nil
 	}
 	return &region
@@ -837,13 +921,13 @@ func (w *Website) findParentPlaceId(bizId uint, regionId uint) uint {
 	// 父链的倒数第二个（区县 → 市；直辖市区县 → 市本身）
 	parentRegion := path[len(path)-2]
 	q := w.DB.Model(&model.Place{}).
-		Where("`biz_id` = ? AND `region_id` = ?", bizId, parentRegion.Id)
+		Where(dialect.Of(w.DB).QuoteIdent("biz_id")+" = ? AND "+dialect.Of(w.DB).QuoteIdent("region_id")+" = ?", bizId, parentRegion.Id)
 	if bizId == 0 {
 		// 无业务线时只认批次层级分站（level>0），不把手工分站误当父级。
-		q = q.Where("`level` > 0")
+		q = q.Where(dialect.Of(w.DB).QuoteIdent("level") + " > 0")
 	}
 	var parent model.Place
-	err := q.Order("`id` asc").First(&parent).Error
+	err := q.Order(dialect.Of(w.DB).QuoteIdent("id") + " asc").First(&parent).Error
 	if err != nil {
 		return 0
 	}

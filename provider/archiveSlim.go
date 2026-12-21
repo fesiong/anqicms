@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"kandaoni.com/anqicms/library/dialect"
 	"kandaoni.com/anqicms/model"
 )
 
@@ -79,6 +80,8 @@ func (w *Website) ensureArchiveSlimSchema() error {
 		return nil
 	}
 
+	d := dialect.Of(w.DB)
+	isPG := d.Kind() == dialect.Postgres
 	for _, table := range archiveSlimTables {
 		if !w.DB.Migrator().HasTable(table) {
 			continue
@@ -86,7 +89,11 @@ func (w *Website) ensureArchiveSlimSchema() error {
 		var drops []string
 		for _, col := range archiveObsoleteColumns {
 			if w.DB.Migrator().HasColumn(table, col) {
-				drops = append(drops, "DROP COLUMN `"+col+"`")
+				if isPG {
+					drops = append(drops, "DROP COLUMN "+d.QuoteIdent(col))
+				} else {
+					drops = append(drops, "DROP COLUMN `"+col+"`")
+				}
 			}
 		}
 		if len(drops) == 0 {
@@ -95,6 +102,9 @@ func (w *Website) ensureArchiveSlimSchema() error {
 		// 一条 ALTER 删完：MySQL 8 单条多列 DROP 只重建一次表，
 		// 逐列执行会把整表重建 29 次（万行库就是几十秒的表锁）。
 		sql := fmt.Sprintf("ALTER TABLE `%s` %s", table, strings.Join(drops, ", "))
+		if isPG {
+			sql = "ALTER TABLE " + d.QuoteIdent(table) + " " + strings.Join(drops, ", ")
+		}
 		started := time.Now()
 		if err := w.DB.Exec(sql).Error; err != nil {
 			return fmt.Errorf("表 %s 删除历史列失败：%w", table, err)
@@ -130,7 +140,11 @@ func (w *Website) dropArchiveRedundantIndexes() error {
 			log.Printf("升级 3.8.0：跳过索引 %s（列 %v 不是 %s 的前缀 %v）", pair.drop, dropCols, pair.keep, keepCols)
 			continue
 		}
-		if err := w.DB.Exec("ALTER TABLE `" + table + "` DROP INDEX `" + pair.drop + "`").Error; err != nil {
+		if dialect.Of(w.DB).Kind() == dialect.Postgres {
+			if err := dialect.DropIndex(w.DB, table, pair.drop); err != nil {
+				return fmt.Errorf("删除冗余索引 %s 失败：%w", pair.drop, err)
+			}
+		} else if err := w.DB.Exec("ALTER TABLE `" + table + "` DROP INDEX `" + pair.drop + "`").Error; err != nil {
 			return fmt.Errorf("删除冗余索引 %s 失败：%w", pair.drop, err)
 		}
 	}
@@ -154,7 +168,11 @@ func (w *Website) fixArchiveUpdatedTimeIndex() error {
 		// 已经是正确的 updated_time 索引，什么都不用做。
 		return nil
 	}
-	if err := w.DB.Exec("ALTER TABLE `" + table + "` DROP INDEX `" + index + "`").Error; err != nil {
+	if dialect.Of(w.DB).Kind() == dialect.Postgres {
+		if err := dialect.DropIndex(w.DB, table, index); err != nil {
+			return fmt.Errorf("删除错建的 %s 失败：%w", index, err)
+		}
+	} else if err := w.DB.Exec("ALTER TABLE `" + table + "` DROP INDEX `" + index + "`").Error; err != nil {
 		return fmt.Errorf("删除错建的 %s 失败：%w", index, err)
 	}
 	if !w.DB.Migrator().HasColumn(table, "updated_time") {
@@ -166,7 +184,7 @@ func (w *Website) fixArchiveUpdatedTimeIndex() error {
 	if w.DB.Migrator().HasIndex(table, index) {
 		return nil
 	}
-	if err := w.DB.Exec("CREATE INDEX `" + index + "` ON `" + table + "` (`updated_time`)").Error; err != nil {
+	if err := dialect.AddIndexIfMissing(w.DB, table, index, false, "updated_time"); err != nil {
 		return fmt.Errorf("重建 %s（updated_time 列）失败：%w", index, err)
 	}
 	return nil
@@ -177,6 +195,14 @@ func (w *Website) fixArchiveUpdatedTimeIndex() error {
 // 不用 GORM Migrator 的接口：它没有"取索引列"的方法，而这些迁移的判断
 // 恰恰依赖"同名索引在不同库里可能索引不同列"这个事实。
 func (w *Website) indexColumns(table, index string) []string {
+	d := dialect.Of(w.DB)
+	if d.Kind() == dialect.Postgres {
+		cols, err := d.IndexColumns(w.DB, table, index)
+		if err != nil {
+			return nil
+		}
+		return cols
+	}
 	rows, err := w.DB.Raw(
 		"SELECT COLUMN_NAME FROM information_schema.STATISTICS "+
 			"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ? "+

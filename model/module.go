@@ -4,10 +4,12 @@ import (
 	"database/sql/driver"
 	"encoding/json"
 	"os"
+	"strings"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 	"kandaoni.com/anqicms/config"
+	"kandaoni.com/anqicms/library/dialect"
 )
 
 // 模型类型（模块 = 内容模型，决定前台按什么模板与 schema 渲染）。
@@ -90,25 +92,50 @@ func (a *moduleFields) Scan(data interface{}) error {
 }
 
 func (m *Module) Migrate(tx *gorm.DB, tplPath string, focus bool) {
+	d := dialect.Of(tx)
+	isPG := d.Kind() == dialect.Postgres
 	if !tx.Migrator().HasTable(m.TableName) {
-		tx.Exec("CREATE TABLE `?` (`id` bigint(20) NOT NULL AUTO_INCREMENT, PRIMARY KEY (`id`)) DEFAULT CHARSET=utf8mb4;", gorm.Expr(m.TableName))
+		if isPG {
+			tx.Exec("CREATE TABLE IF NOT EXISTS " + d.QuoteIdent(m.TableName) +
+				` ("id" bigserial NOT NULL, PRIMARY KEY ("id"))`)
+		} else {
+			tx.Exec("CREATE TABLE `?` (`id` bigint(20) NOT NULL AUTO_INCREMENT, PRIMARY KEY (`id`)) DEFAULT CHARSET=utf8mb4;", gorm.Expr(m.TableName))
+		}
 	}
 	// 根据表单字段，生成数据
 	for _, field := range m.Fields {
 		field.CheckSetFilter()
 		column := field.GetFieldColumn()
 		if !m.HasColumn(tx, field.FieldName) {
-			//创建语句
-			tx.Exec("ALTER TABLE ? ADD COLUMN ?", clause.Table{Name: m.TableName}, gorm.Expr(column))
+			if isPG {
+				// PostgreSQL 不接受 ? 作为标识符占位符，列定义由方言翻译后补列。
+				def := strings.TrimPrefix(column, "`"+field.FieldName+"` ")
+				_ = dialect.AddColumnIfMissingMySQL(tx, m.TableName, field.FieldName, def)
+			} else {
+				//创建语句
+				tx.Exec("ALTER TABLE ? ADD COLUMN ?", clause.Table{Name: m.TableName}, gorm.Expr(column))
+			}
 		} else if focus {
-			//更新语句
-			tx.Exec("ALTER TABLE ? MODIFY COLUMN ?", clause.Table{Name: m.TableName}, gorm.Expr(column))
+			if isPG {
+				// PostgreSQL 没有 MODIFY COLUMN：拆出类型后走 ALTER COLUMN ... TYPE。
+				if pgType := moduleColumnTypeDef(column, field.FieldName); pgType != "" {
+					_ = tx.Exec("ALTER TABLE " + d.QuoteIdent(m.TableName) +
+						" ALTER COLUMN " + d.QuoteIdent(field.FieldName) + " TYPE " + pgType).Error
+				}
+			} else {
+				//更新语句
+				tx.Exec("ALTER TABLE ? MODIFY COLUMN ?", clause.Table{Name: m.TableName}, gorm.Expr(column))
+			}
 		}
 
 		if field.IsFilter {
 			idxName := "idx_" + field.FieldName
 			if !m.HasIndex(tx, idxName) {
-				tx.Exec("CREATE INDEX `?` ON `?` (`?`)", gorm.Expr(idxName), gorm.Expr(m.TableName), gorm.Expr(field.FieldName))
+				if isPG {
+					_ = dialect.AddIndexIfMissing(tx, m.TableName, idxName, false, field.FieldName)
+				} else {
+					tx.Exec("CREATE INDEX `?` ON `?` (`?`)", gorm.Expr(idxName), gorm.Expr(m.TableName), gorm.Expr(field.FieldName))
+				}
 			}
 		}
 	}
@@ -129,7 +156,22 @@ func (m *Module) Migrate(tx *gorm.DB, tplPath string, focus bool) {
 	}
 }
 
+// moduleColumnTypeDef 从 GetFieldColumn 生成的 MySQL 列定义（形如 "`x` varchar(190) DEFAULT NULL"）
+// 中提取类型部分并翻译为 PostgreSQL 类型，供 ALTER COLUMN ... TYPE 使用。
+func moduleColumnTypeDef(column, fieldName string) string {
+	def := strings.TrimPrefix(column, "`"+fieldName+"` ")
+	upper := strings.ToUpper(def)
+	if idx := strings.Index(upper, " DEFAULT "); idx >= 0 {
+		def = def[:idx]
+	}
+	return dialect.TranslateMySQLType(strings.TrimSpace(def))
+}
+
 func (m *Module) HasColumn(tx *gorm.DB, field string) bool {
+	if dialect.Of(tx).Kind() == dialect.Postgres {
+		exists, err := dialect.Of(tx).ColumnExists(tx, m.TableName, field)
+		return err == nil && exists
+	}
 	var count int64
 	tx.Raw(
 		"SELECT count(*) FROM INFORMATION_SCHEMA.columns WHERE table_schema = ? AND table_name = ? AND column_name = ?",
@@ -140,6 +182,10 @@ func (m *Module) HasColumn(tx *gorm.DB, field string) bool {
 }
 
 func (m *Module) HasIndex(tx *gorm.DB, name string) bool {
+	if dialect.Of(tx).Kind() == dialect.Postgres {
+		exists, err := dialect.Of(tx).IndexExists(tx, m.TableName, name)
+		return err == nil && exists
+	}
 	var count int64
 	tx.Raw(
 		"SELECT count(*) FROM information_schema.statistics WHERE table_schema = ? AND table_name = ? AND index_name = ?",

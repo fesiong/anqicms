@@ -23,6 +23,7 @@ import (
 	"gorm.io/gorm/clause"
 	"kandaoni.com/anqicms/config"
 	"kandaoni.com/anqicms/library"
+	"kandaoni.com/anqicms/library/dialect"
 	"kandaoni.com/anqicms/model"
 	"kandaoni.com/anqicms/request"
 )
@@ -1336,18 +1337,44 @@ func (w *Website) GetUserFields() []*config.CustomField {
 
 func (w *Website) MigrateUserTable(fields []*config.CustomField, focus bool) {
 	tableName := "users"
+	isPG := w.DB != nil && dialect.Of(w.DB).Kind() == dialect.Postgres
 	// 根据表单字段，生成数据
 	for _, field := range fields {
 		field.CheckSetFilter()
 		column := field.GetFieldColumn()
 		if !w.DB.Migrator().HasColumn(model.User{}, field.FieldName) {
-			//创建语句
-			w.DB.Exec("ALTER TABLE ? ADD COLUMN ?", clause.Table{Name: tableName}, gorm.Expr(column))
+			if isPG {
+				// PostgreSQL 不接受 ? 作为标识符占位符，列定义由方言翻译后补列。
+				def := strings.TrimPrefix(column, "`"+field.FieldName+"` ")
+				_ = dialect.AddColumnIfMissingMySQL(w.DB, tableName, field.FieldName, def)
+			} else {
+				//创建语句
+				w.DB.Exec("ALTER TABLE ? ADD COLUMN ?", clause.Table{Name: tableName}, gorm.Expr(column))
+			}
 		} else if focus {
-			//更新语句
-			w.DB.Exec("ALTER TABLE ? MODIFY COLUMN ?", clause.Table{Name: tableName}, gorm.Expr(column))
+			if isPG {
+				// PostgreSQL 没有 MODIFY COLUMN：拆出类型后走 ALTER COLUMN ... TYPE。
+				if pgType := pgColumnTypeDef(column, field.FieldName); pgType != "" {
+					d := dialect.Of(w.DB)
+					_ = w.DB.Exec("ALTER TABLE " + d.QuoteIdent(tableName) + " ALTER COLUMN " + d.QuoteIdent(field.FieldName) + " TYPE " + pgType).Error
+				}
+			} else {
+				//更新语句
+				w.DB.Exec("ALTER TABLE ? MODIFY COLUMN ?", clause.Table{Name: tableName}, gorm.Expr(column))
+			}
 		}
 	}
+}
+
+// pgColumnTypeDef 从 GetFieldColumn 生成的 MySQL 列定义（形如 "`x` varchar(190) DEFAULT NULL"）
+// 中提取类型部分并翻译为 PostgreSQL 类型，供 ALTER COLUMN ... TYPE 使用。
+func pgColumnTypeDef(column, fieldName string) string {
+	def := strings.TrimPrefix(column, "`"+fieldName+"` ")
+	upper := strings.ToUpper(def)
+	if idx := strings.Index(upper, " DEFAULT "); idx >= 0 {
+		def = def[:idx]
+	}
+	return dialect.TranslateMySQLType(strings.TrimSpace(def))
 }
 
 func (w *Website) DeleteUserField(fieldName string) error {

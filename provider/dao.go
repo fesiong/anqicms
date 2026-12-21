@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/driver/mysql"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
@@ -93,9 +94,13 @@ func initPostgresDB(cfg *config.MysqlConfig) (db *gorm.DB, err error) {
 		Logger:                                   defaultLogger,
 	}
 	open := func(database string) (*gorm.DB, error) {
+		// P2 finding: with PreferSimpleProtocol the pgx driver cannot see the
+		// target column type and encodes driver.Valuer []byte results (the many
+		// json.Marshal-based columns) as bytea hex ("\\x7b..." stored in a text
+		// column). The extended protocol lets PG resolve the parameter as text,
+		// so []byte is sent verbatim, matching MySQL behaviour.
 		base := postgres.New(postgres.Config{
-			DSN:                  postgresDSN(cfg, database),
-			PreferSimpleProtocol: true,
+			DSN: postgresDSN(cfg, database),
 		})
 		pgBase, ok := base.(*postgres.Dialector)
 		if !ok {
@@ -222,12 +227,13 @@ func initMySQLDB(cfg *config.MysqlConfig) (*gorm.DB, error) {
 func AutoMigrateDB(db *gorm.DB, force bool) error {
 	if !force {
 		var lastVersion string
-		db.Model(&model.Setting{}).Where("`key` = ?", LastRunVersionKey).Pluck("value", &lastVersion)
+		db.Model(&model.Setting{}).Where(dialect.Of(db).QuoteIdent("key")+" = ?", LastRunVersionKey).Pluck("value", &lastVersion)
 		if lastVersion != config.Version {
 			force = true
 		}
 	}
 	if force {
+		d := dialect.Of(db)
 		// 强制转换archive表的title字段
 		forceChangeArchiveTitle(db)
 
@@ -372,7 +378,7 @@ func AutoMigrateDB(db *gorm.DB, force bool) error {
 		}
 		//自动迁移数据库
 		// MySQL's TableOptions() is exactly "DEFAULT CHARSET=utf8mb4"; PostgreSQL returns "".
-		err := db.Set("gorm:table_options", dialect.Of(db).TableOptions()).AutoMigrate(models...)
+		err := db.Set("gorm:table_options", d.TableOptions()).AutoMigrate(models...)
 
 		// 1061「Duplicate key name」在目标唯一索引已被建好时是"意图已达成"，
 		// 不该让整站迁移失败并留下半初始化站点。详见 isBenignDuplicateUniqueIndex。
@@ -413,7 +419,9 @@ func AutoMigrateDB(db *gorm.DB, force bool) error {
 		for _, table := range models {
 			// 检查表是否有 deleted_at 列
 			if db.Migrator().HasColumn(table, "deleted_at") {
-				db.Unscoped().Where("`deleted_at` is not null").Delete(table)
+				// QuoteIdent keeps the MySQL predicate byte-for-byte identical and emits
+				// the PostgreSQL double-quoted form.
+				db.Unscoped().Where(d.QuoteIdent("deleted_at") + " is not null").Delete(table)
 				_ = db.Migrator().DropColumn(table, "deleted_at")
 			}
 		}
@@ -434,9 +442,12 @@ func AutoMigrateDB(db *gorm.DB, force bool) error {
 					}
 				}
 			}
-			columnString := "`" + strings.Join(columns, "`,`") + "`"
-			db.Exec("INSERT INTO `archive_drafts` (?) SELECT ? FROM `archives` WHERE `status` != 1", gorm.Expr(columnString), gorm.Expr(columnString))
-			db.Where("`status` != 1").Delete(model.Archive{})
+			columnString := joinQuotedIdents(d, columns)
+			db.Exec("INSERT INTO "+d.QuoteIdent("archive_drafts")+
+				" (?) SELECT ? FROM "+d.QuoteIdent("archives")+
+				" WHERE "+d.QuoteIdent("status")+" != 1",
+				gorm.Expr(columnString), gorm.Expr(columnString))
+			db.Where(d.QuoteIdent("status") + " != 1").Delete(model.Archive{})
 			_ = db.Migrator().DropColumn(&model.Archive{}, "status")
 		}
 		if db.Migrator().HasColumn(&model.Archive{}, "flag") {
@@ -458,7 +469,7 @@ func AutoMigrateDB(db *gorm.DB, force bool) error {
 						Flag:      flag,
 						ArchiveId: tinyArc.Id,
 					}
-					db.Model(&model.ArchiveFlag{}).Where("`archive_id` = ? AND `flag` = ?", arcFlag.ArchiveId, arcFlag.Flag).FirstOrCreate(&arcFlag)
+					db.Model(&model.ArchiveFlag{}).Where(d.QuoteIdent("archive_id")+" = ? AND "+d.QuoteIdent("flag")+" = ?", arcFlag.ArchiveId, arcFlag.Flag).FirstOrCreate(&arcFlag)
 				}
 			}
 			// 移除字段
@@ -477,14 +488,50 @@ func AutoMigrateDB(db *gorm.DB, force bool) error {
 	return nil
 }
 
-var duplicateKeyNameRe = regexp.MustCompile(`Duplicate key name '([^']+)'`)
+var (
+	duplicateKeyNameRe = regexp.MustCompile(`Duplicate key name '([^']+)'`)
+	// PostgreSQL 42P07: relation "uni_xxx" already exists.
+	duplicatePGIndexNameRe = regexp.MustCompile(`relation "([^"]+)" already exists`)
+)
 
 // duplicateKeyName 从 MySQL 1061 报错里取出索引名；不是 1061 返回空串。
+// 正则语义保持不变（R1）。
 func duplicateKeyName(err error) string {
 	if err == nil {
 		return ""
 	}
 	m := duplicateKeyNameRe.FindStringSubmatch(err.Error())
+	if len(m) != 2 {
+		return ""
+	}
+	return m[1]
+}
+
+// duplicateIndexName 提取「重复索引」报错里的索引名：
+//   - MySQL: 仍走 duplicateKeyName（1061 原文正则，行为逐字不变）；
+//   - PostgreSQL: 42P07（duplicate_object），索引名在 pgconn.PgError.Message
+//     的 relation "<name>" already exists 中；只有 IsDuplicateIndexName 成立
+//     时才提取，其它 "already exists" 错误返回空串。
+func duplicateIndexName(db *gorm.DB, err error) string {
+	if err == nil {
+		return ""
+	}
+	if db == nil {
+		return duplicateKeyName(err)
+	}
+	d := dialect.Of(db)
+	if d.Kind() != dialect.Postgres {
+		return duplicateKeyName(err)
+	}
+	if !d.IsDuplicateIndexName(err) {
+		return ""
+	}
+	msg := err.Error()
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Message != "" {
+		msg = pgErr.Message
+	}
+	m := duplicatePGIndexNameRe.FindStringSubmatch(msg)
 	if len(m) != 2 {
 		return ""
 	}
@@ -523,8 +570,11 @@ func expectedUniqueColumnForName(namer schema.Namer, models []interface{}, name 
 // 这时报 1061 但目标其实已达成。放行前必须同时确认：名字是某个 unique 字段的期望约束名，
 // 且库里该索引确实唯一、且只覆盖该列 —— 避免把真正的索引冲突误吞掉。
 func isBenignDuplicateUniqueIndex(db *gorm.DB, models []interface{}, err error) bool {
-	name := duplicateKeyName(err)
-	if name == "" || db == nil {
+	if db == nil {
+		return false
+	}
+	name := duplicateIndexName(db, err)
+	if name == "" {
 		return false
 	}
 	m, column, ok := expectedUniqueColumnForName(db.NamingStrategy, models, name)
@@ -553,6 +603,7 @@ func (w *Website) InitModelData() {
 	// 表结构（补表/补列/改列宽/索引）完全交给 AutoMigrateDB：版本升级或后台
 	// “更新数据库表结构”时都会触发 gorm AutoMigrate。这里只做数据初始化与回填，
 	// 不再重复维护一套幂等 DDL（ensure* 家族）。
+	d := dialect.Of(w.DB)
 	_ = w.backfillModuleKind()
 	// 区域库种子与坐标回填是数据初始化；建表/补列由 AutoMigrateDB 负责。
 	if w.DB != nil && w.DB.Migrator().HasTable(&model.GeoRegion{}) {
@@ -593,7 +644,7 @@ func (w *Website) InitModelData() {
 	for _, m := range modules {
 		m.Database = w.Mysql.Database
 		var dbModule model.Module
-		w.DB.Model(&model.Module{}).Where("`id` = ?", m.Id).Take(&dbModule)
+		w.DB.Model(&model.Module{}).Where(d.QuoteIdent("id")+" = ?", m.Id).Take(&dbModule)
 		if dbModule.Id == 0 {
 			w.DB.Create(&m)
 			// 并生成表
@@ -625,7 +676,7 @@ func (w *Website) InitModelData() {
 		Status:      1,
 		Setting:     model.GroupSetting{},
 	}
-	w.DB.Where("`id` = 1").FirstOrCreate(&adminGroup)
+	w.DB.Where(d.QuoteIdent("id") + " = 1").FirstOrCreate(&adminGroup)
 	// user table
 	w.MigrateUserTable(w.PluginUser.Fields, false)
 	// set default user groups
@@ -1168,8 +1219,9 @@ func (w *Website) ensureGeoCrawlDailyTable() error {
 	if w.DB == nil {
 		return nil
 	}
+	d := dialect.Of(w.DB)
 	if !w.DB.Migrator().HasTable(&model.GeoCrawlDaily{}) {
-		if err := w.DB.Set("gorm:table_options", "DEFAULT CHARSET=utf8mb4").
+		if err := w.DB.Set("gorm:table_options", d.TableOptions()).
 			AutoMigrate(&model.GeoCrawlDaily{}); err != nil {
 			log.Println("创建 geo_crawl_daily 表失败：", err)
 			return err
@@ -1177,53 +1229,38 @@ func (w *Website) ensureGeoCrawlDailyTable() error {
 		log.Println("geo_crawl_daily 表已补齐")
 		return nil
 	}
-	var colCount int64
-	if err := w.DB.Raw(
-		"SELECT COUNT(*) FROM information_schema.COLUMNS " +
-			"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'geo_crawl_daily' AND COLUMN_NAME = 'place_id'").
-		Row().Scan(&colCount); err != nil {
+	const indexName = "idx_geo_crawl_day_vendor_kind"
+	hasPlaceID, err := d.ColumnExists(w.DB, "geo_crawl_daily", "place_id")
+	if err != nil {
 		log.Printf("检查 geo_crawl_daily.place_id 列失败：%v", err)
 		return err
 	}
-	if colCount == 0 {
-		if err := w.DB.Exec(
-			"ALTER TABLE `geo_crawl_daily` ADD COLUMN `place_id` int(10) unsigned NOT NULL DEFAULT 0").Error; err != nil {
+	if !hasPlaceID {
+		if err := dialect.AddColumnIfMissingMySQL(w.DB, "geo_crawl_daily", "place_id",
+			"int(10) unsigned NOT NULL DEFAULT 0"); err != nil {
 			log.Printf("添加 geo_crawl_daily.place_id 列失败：%v", err)
 			return err
 		}
 		log.Println("geo_crawl_daily.place_id 列已补齐")
 	}
-	var idxCount int64
-	if err := w.DB.Raw(
-		"SELECT COUNT(*) FROM information_schema.STATISTICS " +
-			"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'geo_crawl_daily' " +
-			"AND INDEX_NAME = 'idx_geo_crawl_day_vendor_kind' AND COLUMN_NAME = 'place_id'").
-		Row().Scan(&idxCount); err != nil {
+	idxColumns, err := d.IndexColumns(w.DB, "geo_crawl_daily", indexName)
+	if err != nil {
 		log.Printf("检查 geo_crawl_daily 唯一索引失败：%v", err)
 		return err
 	}
-	if idxCount > 0 {
-		return nil
+	for _, column := range idxColumns {
+		if column == "place_id" {
+			return nil
+		}
 	}
-	var oldIdxCount int64
-	if err := w.DB.Raw(
-		"SELECT COUNT(*) FROM information_schema.STATISTICS " +
-			"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'geo_crawl_daily' " +
-			"AND INDEX_NAME = 'idx_geo_crawl_day_vendor_kind'").
-		Row().Scan(&oldIdxCount); err != nil {
-		log.Printf("检查 geo_crawl_daily 旧索引失败：%v", err)
-		return err
-	}
-	if oldIdxCount > 0 {
-		if err := w.DB.Exec(
-			"ALTER TABLE `geo_crawl_daily` DROP INDEX `idx_geo_crawl_day_vendor_kind`").Error; err != nil {
+	if len(idxColumns) > 0 {
+		if err := dropIndexForDialect(w.DB, "geo_crawl_daily", indexName); err != nil {
 			log.Printf("删除 geo_crawl_daily 旧索引失败：%v", err)
 			return err
 		}
 	}
-	if err := w.DB.Exec(
-		"ALTER TABLE `geo_crawl_daily` ADD UNIQUE INDEX `idx_geo_crawl_day_vendor_kind` " +
-			"(`statistic_date`, `vendor`, `kind`, `place_id`)").Error; err != nil {
+	if err := addUniqueIndexForDialect(w.DB, "geo_crawl_daily", indexName,
+		"statistic_date", "vendor", "kind", "place_id"); err != nil {
 		log.Printf("重建 geo_crawl_daily 唯一索引失败：%v", err)
 		return err
 	}
@@ -1264,14 +1301,6 @@ func (w *Website) ensureJsonLdColumns() error {
 	return nil
 }
 
-func getTableEngine(db *gorm.DB, tableName string) (string, error) {
-	var tableStatus = make(map[string]interface{})
-	db.Raw(fmt.Sprintf("SHOW TABLE STATUS LIKE '%s'", tableName)).Scan(&tableStatus)
-	if engine, ok := tableStatus["Engine"].(string); ok {
-		return engine, nil
-	}
-	return "", errors.New("not found engine")
-}
 func getColumns(db *gorm.DB, dst interface{}) ([]string, error) {
 	columnsTypes, err := db.Migrator().ColumnTypes(dst)
 	if err != nil {
@@ -1286,9 +1315,55 @@ func getColumns(db *gorm.DB, dst interface{}) ([]string, error) {
 	return columns, nil
 }
 
+// joinQuotedIdents renders a column list for the dialect's identifier quote
+// character. On MySQL it reproduces the historical backtick-quoted,
+// comma-joined spelling exactly (including the empty-list case), so MySQL SQL
+// stays byte-for-byte identical (R1).
+func joinQuotedIdents(d dialect.Dialect, names []string) string {
+	if len(names) == 0 {
+		return d.QuoteIdent("")
+	}
+	quoted := make([]string, len(names))
+	for i, name := range names {
+		quoted[i] = d.QuoteIdent(name)
+	}
+	return strings.Join(quoted, ",")
+}
+
+// dropIndexForDialect drops an index. MySQL keeps the historical
+// "ALTER TABLE `t` DROP INDEX `i`" statement byte-for-byte (R1); PostgreSQL
+// uses DROP INDEX IF EXISTS through the dialect helper.
+func dropIndexForDialect(db *gorm.DB, table, index string) error {
+	d := dialect.Of(db)
+	if d.Kind() == dialect.Postgres {
+		return dialect.DropIndex(db, table, index)
+	}
+	return db.Exec("ALTER TABLE " + d.QuoteIdent(table) + " DROP INDEX " + d.QuoteIdent(index)).Error
+}
+
+// addUniqueIndexForDialect creates a unique index. MySQL keeps the historical
+// "ALTER TABLE `t` ADD UNIQUE INDEX ..." statement byte-for-byte (R1);
+// PostgreSQL uses CREATE UNIQUE INDEX IF NOT EXISTS through the dialect helper.
+func addUniqueIndexForDialect(db *gorm.DB, table, index string, columns ...string) error {
+	d := dialect.Of(db)
+	if d.Kind() == dialect.Postgres {
+		return dialect.AddIndexIfMissing(db, table, index, true, columns...)
+	}
+	quoted := make([]string, len(columns))
+	for i, column := range columns {
+		quoted[i] = d.QuoteIdent(column)
+	}
+	return db.Exec("ALTER TABLE " + d.QuoteIdent(table) + " ADD UNIQUE INDEX " +
+		d.QuoteIdent(index) + " (" + strings.Join(quoted, ", ") + ")").Error
+}
+
 // forceChangeArchiveTitle
 // 强制修改标题，使其符合mysql 5.6的190长度
 func forceChangeArchiveTitle(db *gorm.DB) {
+	// PostgreSQL 的 varchar 没有 MySQL 5.6 的 190 字符索引长度限制，无需截断。
+	if dialect.Of(db).Kind() == dialect.Postgres {
+		return
+	}
 	columnsTypes, err := db.Migrator().ColumnTypes(&model.Archive{})
 	if err != nil {
 		return

@@ -20,6 +20,7 @@ package provider
 //     "迁移失败"和"迁移成功但慢"在日志里长得一模一样。
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"log"
@@ -35,6 +36,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/schema"
 	"kandaoni.com/anqicms/config"
+	"kandaoni.com/anqicms/library/dialect"
 	"kandaoni.com/anqicms/model"
 )
 
@@ -255,20 +257,34 @@ func videoTaskSchemaStatus(db *gorm.DB) (bool, error) {
 			return false, nil
 		}
 	}
-	var columns []struct {
-		ColumnName string `gorm:"column:column_name"`
-		DataType   string `gorm:"column:data_type"`
-	}
-	if err := db.Raw(
-		"SELECT COLUMN_NAME, DATA_TYPE FROM information_schema.COLUMNS "+
-			"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME IN ?",
-		"video_tasks", videoTaskTimeColumns,
-	).Scan(&columns).Error; err != nil {
-		return false, fmt.Errorf("inspect video_tasks timestamp columns: %w", err)
-	}
-	types := make(map[string]string, len(columns))
-	for _, column := range columns {
-		types[column.ColumnName] = column.DataType
+	types := make(map[string]string, len(videoTaskTimeColumns))
+	if dialect.Of(db).Kind() == dialect.Postgres {
+		d := dialect.Of(db)
+		for _, column := range videoTaskTimeColumns {
+			dataType, err := d.ColumnDataType(db, "video_tasks", column)
+			if errors.Is(err, sql.ErrNoRows) {
+				continue
+			}
+			if err != nil {
+				return false, fmt.Errorf("inspect video_tasks timestamp columns: %w", err)
+			}
+			types[column] = dataType
+		}
+	} else {
+		var columns []struct {
+			ColumnName string `gorm:"column:column_name"`
+			DataType   string `gorm:"column:data_type"`
+		}
+		if err := db.Raw(
+			"SELECT COLUMN_NAME, DATA_TYPE FROM information_schema.COLUMNS "+
+				"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME IN ?",
+			"video_tasks", videoTaskTimeColumns,
+		).Scan(&columns).Error; err != nil {
+			return false, fmt.Errorf("inspect video_tasks timestamp columns: %w", err)
+		}
+		for _, column := range columns {
+			types[column.ColumnName] = column.DataType
+		}
 	}
 	for _, column := range videoTaskTimeColumns {
 		if !strings.EqualFold(types[column], "bigint") {
@@ -287,20 +303,34 @@ func migrateVideoTaskTimeColumns(db *gorm.DB) error {
 	if db == nil || !db.Migrator().HasTable(&model.VideoTask{}) {
 		return nil
 	}
-	var columns []struct {
-		ColumnName string `gorm:"column:column_name"`
-		DataType   string `gorm:"column:data_type"`
-	}
-	if err := db.Raw(
-		"SELECT COLUMN_NAME, DATA_TYPE FROM information_schema.COLUMNS "+
-			"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME IN ?",
-		"video_tasks", videoTaskTimeColumns,
-	).Scan(&columns).Error; err != nil {
-		return err
-	}
-	types := make(map[string]string, len(columns))
-	for _, column := range columns {
-		types[column.ColumnName] = column.DataType
+	types := make(map[string]string, len(videoTaskTimeColumns))
+	if dialect.Of(db).Kind() == dialect.Postgres {
+		d := dialect.Of(db)
+		for _, column := range videoTaskTimeColumns {
+			dataType, err := d.ColumnDataType(db, "video_tasks", column)
+			if errors.Is(err, sql.ErrNoRows) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			types[column] = dataType
+		}
+	} else {
+		var columns []struct {
+			ColumnName string `gorm:"column:column_name"`
+			DataType   string `gorm:"column:data_type"`
+		}
+		if err := db.Raw(
+			"SELECT COLUMN_NAME, DATA_TYPE FROM information_schema.COLUMNS "+
+				"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME IN ?",
+			"video_tasks", videoTaskTimeColumns,
+		).Scan(&columns).Error; err != nil {
+			return err
+		}
+		for _, column := range columns {
+			types[column.ColumnName] = column.DataType
+		}
 	}
 	legacy := make([]string, 0, len(videoTaskTimeColumns))
 	for _, column := range videoTaskTimeColumns {
@@ -312,9 +342,17 @@ func migrateVideoTaskTimeColumns(db *gorm.DB) error {
 	if len(legacy) == 0 {
 		return nil
 	}
+	d := dialect.Of(db)
+	isPG := d.Kind() == dialect.Postgres
 	for _, column := range legacy {
 		staging := column + "_unix"
 		if db.Migrator().HasColumn(&model.VideoTask{}, staging) {
+			continue
+		}
+		if isPG {
+			if err := dialect.AddColumnIfMissingMySQL(db, "video_tasks", staging, "BIGINT NOT NULL DEFAULT 0"); err != nil {
+				return err
+			}
 			continue
 		}
 		if err := db.Exec(fmt.Sprintf(
@@ -328,7 +366,6 @@ func migrateVideoTaskTimeColumns(db *gorm.DB) error {
 			return err
 		}
 	}
-	changes := make([]string, 0, len(legacy)*2+2)
 	dropRetryIndex := false
 	dropCreatedIndex := false
 	for _, column := range legacy {
@@ -339,6 +376,29 @@ func migrateVideoTaskTimeColumns(db *gorm.DB) error {
 			dropCreatedIndex = true
 		}
 	}
+	if isPG {
+		if dropRetryIndex && db.Migrator().HasIndex(&model.VideoTask{}, "idx_status_retry") {
+			if err := dialect.DropIndex(db, "video_tasks", "idx_status_retry"); err != nil {
+				return err
+			}
+		}
+		if dropCreatedIndex && db.Migrator().HasIndex(&model.VideoTask{}, "idx_created_time") {
+			if err := dialect.DropIndex(db, "video_tasks", "idx_created_time"); err != nil {
+				return err
+			}
+		}
+		for _, column := range legacy {
+			if err := dialect.DropColumnIfMissing(db, "video_tasks", column); err != nil {
+				return err
+			}
+			if err := db.Exec("ALTER TABLE " + d.QuoteIdent("video_tasks") +
+				" RENAME COLUMN " + d.QuoteIdent(column+"_unix") + " TO " + d.QuoteIdent(column)).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	changes := make([]string, 0, len(legacy)*2+2)
 	if dropRetryIndex && db.Migrator().HasIndex(&model.VideoTask{}, "idx_status_retry") {
 		changes = append(changes, "DROP INDEX `idx_status_retry`")
 	}
@@ -359,6 +419,12 @@ func migrateVideoTaskTimeColumns(db *gorm.DB) error {
 
 func backfillVideoTaskUnixColumn(db *gorm.DB, column string) error {
 	const batchSize = 500
+	d := dialect.Of(db)
+	table := d.QuoteIdent("video_tasks")
+	quotedColumn := d.QuoteIdent(column)
+	quotedStaging := d.QuoteIdent(column + "_unix")
+	selectSQL := fmt.Sprintf("SELECT id, %s AS value FROM %s WHERE id > ? ORDER BY id LIMIT ?", quotedColumn, table)
+	updateSQL := fmt.Sprintf("UPDATE %s SET %s = ? WHERE id = ?", table, quotedStaging)
 	var lastID uint64
 	for {
 		var rows []struct {
@@ -366,11 +432,7 @@ func backfillVideoTaskUnixColumn(db *gorm.DB, column string) error {
 			Value *time.Time
 		}
 		// DATETIME 历来由 loc=Local 扫描，必须在 Go 侧取 Unix，不能依赖 MySQL 会话时区。
-		if err := db.Raw(
-			fmt.Sprintf("SELECT id, `%s` AS value FROM `video_tasks` WHERE id > ? ORDER BY id LIMIT ?", column),
-			lastID,
-			batchSize,
-		).Scan(&rows).Error; err != nil {
+		if err := db.Raw(selectSQL, lastID, batchSize).Scan(&rows).Error; err != nil {
 			return err
 		}
 		if len(rows) == 0 {
@@ -381,11 +443,7 @@ func backfillVideoTaskUnixColumn(db *gorm.DB, column string) error {
 			if row.Value != nil && !row.Value.IsZero() {
 				timestamp = row.Value.Unix()
 			}
-			if err := db.Exec(
-				fmt.Sprintf("UPDATE `video_tasks` SET `%s_unix` = ? WHERE id = ?", column),
-				timestamp,
-				row.ID,
-			).Error; err != nil {
+			if err := db.Exec(updateSQL, timestamp, row.ID).Error; err != nil {
 				return err
 			}
 			lastID = row.ID

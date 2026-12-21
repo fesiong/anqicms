@@ -31,6 +31,7 @@ import (
 	"gorm.io/gorm/clause"
 	"kandaoni.com/anqicms/config"
 	"kandaoni.com/anqicms/library"
+	"kandaoni.com/anqicms/library/dialect"
 	"kandaoni.com/anqicms/model"
 	"kandaoni.com/anqicms/provider/fulltext"
 	"kandaoni.com/anqicms/request"
@@ -2134,7 +2135,7 @@ func (w *Website) UpgradeMultiCategory() {
 		// 变量别叫 archives：这里只需要 id/category_id，用 Scan 取窄结构没问题，
 		// 但同名变量会让「禁止 Scan 取 model.Archive」的护栏误报。
 		var tinyArchives []*tinyArchive
-		w.DB.Model(&model.Archive{}).Where("`id` > ?", lastId).Order("id asc").Limit(1000).Scan(&tinyArchives)
+		w.DB.Model(&model.Archive{}).Where(dialect.Of(w.DB).QuoteIdent("id")+" > ?", lastId).Order("id asc").Limit(1000).Scan(&tinyArchives)
 		if len(tinyArchives) == 0 {
 			break
 		}

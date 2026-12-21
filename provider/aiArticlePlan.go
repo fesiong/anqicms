@@ -8,6 +8,7 @@ import (
 
 	"gorm.io/gorm"
 	"kandaoni.com/anqicms/config"
+	"kandaoni.com/anqicms/library/dialect"
 	"kandaoni.com/anqicms/model"
 )
 
@@ -20,7 +21,8 @@ const (
 
 func (w *Website) GetAiArticlePlanByReqId(reqId int64) (*model.AiArticlePlan, error) {
 	var plan model.AiArticlePlan
-	err := w.DB.Where("`req_id` = ?", reqId).Take(&plan).Error
+	q := dialect.Of(w.DB).QuoteIdent
+	err := w.DB.Where(q("req_id")+" = ?", reqId).Take(&plan).Error
 
 	if err != nil {
 		return nil, err
@@ -31,7 +33,8 @@ func (w *Website) GetAiArticlePlanByReqId(reqId int64) (*model.AiArticlePlan, er
 
 func (w *Website) GetAiArticlePlanById(id uint) (*model.AiArticlePlan, error) {
 	var plan model.AiArticlePlan
-	err := w.DB.Where("`id` = ?", id).Take(&plan).Error
+	q := dialect.Of(w.DB).QuoteIdent
+	err := w.DB.Where(q("id")+" = ?", id).Take(&plan).Error
 
 	if err != nil {
 		return nil, err
@@ -48,7 +51,8 @@ func (w *Website) GetAiArticlePlanByKeyword(planType int, keyword string, placeI
 	if len(placeId) > 0 {
 		pid = placeId[0]
 	}
-	err := w.DB.Where("`type` = ? and `keyword` = ? and `place_id` = ?", planType, keyword, pid).Take(&plan).Error
+	q := dialect.Of(w.DB).QuoteIdent
+	err := w.DB.Where(q("type")+" = ? and "+q("keyword")+" = ? and "+q("place_id")+" = ?", planType, keyword, pid).Take(&plan).Error
 
 	if err != nil {
 		return nil, err
@@ -127,16 +131,14 @@ func ensureAiArticlePlanSchema(db *gorm.DB) error {
 		return nil
 	}
 	if !db.Migrator().HasColumn(&model.AiArticlePlan{}, "place_id") {
-		if err := db.Exec("ALTER TABLE `ai_article_plans` ADD COLUMN `place_id` int(10) unsigned NOT NULL DEFAULT 0").
-			Error; err != nil {
+		if err := addAiArticlePlanColumn(db, "place_id", "int(10) unsigned NOT NULL DEFAULT 0"); err != nil {
 			log.Printf("添加 ai_article_plans.place_id 列失败：%v", err)
 			return err
 		}
 		log.Println("ai_article_plans.place_id 列已补齐")
 	}
 	if !db.Migrator().HasColumn(&model.AiArticlePlan{}, aiArticlePlanHashColumn) {
-		if err := db.Exec("ALTER TABLE `ai_article_plans` ADD COLUMN `keyword_hash` char(64) NOT NULL DEFAULT ''").
-			Error; err != nil {
+		if err := addAiArticlePlanColumn(db, aiArticlePlanHashColumn, "char(64) NOT NULL DEFAULT ''"); err != nil {
 			log.Printf("添加 ai_article_plans.keyword_hash 列失败：%v", err)
 			return err
 		}
@@ -156,7 +158,7 @@ func ensureAiArticlePlanSchema(db *gorm.DB) error {
 		// 同名旧索引不纠正就会一直被当成“唯一键已存在”，继续保留超限或前缀误判语义。
 		// 必须在恢复字符集**之前**删掉：旧索引在 utf8mb3 下未超限，转回 utf8mb4 时
 		// 重建索引会再次超过 MyISAM/COMPACT 的上限。
-		if err := db.Exec("ALTER TABLE `ai_article_plans` DROP INDEX `" + aiArticlePlanUniqueIndex + "`").Error; err != nil {
+		if err := dropAiArticlePlanUniqueIndex(db); err != nil {
 			log.Printf("移除旧版 ai_article_plans 唯一索引失败：%v", err)
 			return err
 		}
@@ -170,8 +172,7 @@ func ensureAiArticlePlanSchema(db *gorm.DB) error {
 	if indexExists {
 		return nil
 	}
-	if err := db.Exec("ALTER TABLE `ai_article_plans` ADD UNIQUE INDEX `" + aiArticlePlanUniqueIndex + "` (`type`, `keyword_hash`, `place_id`)").
-		Error; err != nil {
+	if err := addAiArticlePlanUniqueIndex(db); err != nil {
 		if isDuplicateEntryError(err) {
 			log.Printf("创建 ai_article_plans 唯一索引失败：存在重复的 (type, keyword, place_id) 历史数据，请清理重复行后重启；本次不阻断启动：%v", err)
 			return nil
@@ -191,14 +192,15 @@ type aiArticlePlanHashRow struct {
 // backfillAiArticlePlanKeywordHash 按 id 分批回填空的关键词摘要。
 // 用 Go 侧同一份 AiArticlePlanKeywordHash，保证回填结果与写入路径（BeforeSave）完全一致。
 func backfillAiArticlePlanKeywordHash(db *gorm.DB) error {
+	q := dialect.Of(db).QuoteIdent
 	lastID := uint(0)
 	updated := 0
 	for {
 		var rows []aiArticlePlanHashRow
 		if err := db.Raw(
-			"SELECT `id`, `keyword` FROM `ai_article_plans` "+
-				"WHERE `id` > ? AND (`keyword_hash` IS NULL OR `keyword_hash` = '') "+
-				"ORDER BY `id` ASC LIMIT ?", lastID, aiArticlePlanHashBatch).
+			"SELECT "+q("id")+", "+q("keyword")+" FROM "+q(aiArticlePlanTable)+" "+
+				"WHERE "+q("id")+" > ? AND ("+q(aiArticlePlanHashColumn)+" IS NULL OR "+q(aiArticlePlanHashColumn)+" = '') "+
+				"ORDER BY "+q("id")+" ASC LIMIT ?", lastID, aiArticlePlanHashBatch).
 			Scan(&rows).Error; err != nil {
 			return err
 		}
@@ -209,12 +211,12 @@ func backfillAiArticlePlanKeywordHash(db *gorm.DB) error {
 			caseSQL strings.Builder
 			args    = make([]interface{}, 0, len(rows)*2+len(rows))
 		)
-		caseSQL.WriteString("UPDATE `ai_article_plans` SET `keyword_hash` = CASE `id`")
+		caseSQL.WriteString("UPDATE " + q(aiArticlePlanTable) + " SET " + q(aiArticlePlanHashColumn) + " = CASE " + q("id"))
 		for _, row := range rows {
 			caseSQL.WriteString(" WHEN ? THEN ?")
 			args = append(args, row.Id, model.AiArticlePlanKeywordHash(row.Keyword))
 		}
-		caseSQL.WriteString(" END WHERE `id` IN (")
+		caseSQL.WriteString(" END WHERE " + q("id") + " IN (")
 		for i, row := range rows {
 			if i > 0 {
 				caseSQL.WriteString(",")
@@ -243,6 +245,10 @@ func backfillAiArticlePlanKeywordHash(db *gorm.DB) error {
 // 代价是无法保存部分生僻字和 Emoji，而且四字节写入直接报错。摘要索引建好后
 // 原有长度限制已不存在，这里自动恢复 utf8mb4，保证“四字节字符可正常读写”。
 func ensureAiArticlePlanUTF8MB4(db *gorm.DB) error {
+	// PostgreSQL 没有 MySQL 的 utf8mb3/utf8mb4 字符集切换，表始终是 UTF-8。
+	if dialect.Of(db).Kind() == dialect.Postgres {
+		return nil
+	}
 	var charset string
 	if err := db.Raw(
 		"SELECT `CHARACTER_SET_NAME` FROM information_schema.COLUMNS " +
@@ -269,6 +275,11 @@ type aiArticlePlanIndexColumn struct {
 }
 
 func aiArticlePlanUniqueIndexColumns(db *gorm.DB) ([]aiArticlePlanIndexColumn, bool, error) {
+	// 保留原有 MySQL information_schema 查询（含 SUB_PART 前缀索引判定）不动，
+	// PostgreSQL 走 pg_catalog 元数据查询；PG 没有前缀索引，列齐且唯一即匹配。
+	if dialect.Of(db).Kind() == dialect.Postgres {
+		return postgresAiArticlePlanUniqueIndexColumns(db)
+	}
 	var cols []aiArticlePlanIndexColumn
 	if err := db.Raw(
 		"SELECT `NON_UNIQUE`, `SEQ_IN_INDEX`, `COLUMN_NAME`, `SUB_PART` FROM `information_schema`.`STATISTICS` "+
@@ -276,6 +287,37 @@ func aiArticlePlanUniqueIndexColumns(db *gorm.DB) ([]aiArticlePlanIndexColumn, b
 			"ORDER BY `SEQ_IN_INDEX` ASC", aiArticlePlanUniqueIndex).
 		Scan(&cols).Error; err != nil {
 		return nil, false, err
+	}
+	return cols, len(cols) > 0, nil
+}
+
+// postgresAiArticlePlanUniqueIndexColumns 用方言元数据接口读取同名索引的
+// 唯一性与列顺序，结果映射回 aiArticlePlanIndexColumn（PG 无 SUB_PART，恒为 NULL）。
+func postgresAiArticlePlanUniqueIndexColumns(db *gorm.DB) ([]aiArticlePlanIndexColumn, bool, error) {
+	d := dialect.Of(db)
+	exists, err := d.IndexExists(db, aiArticlePlanTable, aiArticlePlanUniqueIndex)
+	if err != nil || !exists {
+		return nil, false, err
+	}
+	unique, err := d.IndexIsUnique(db, aiArticlePlanTable, aiArticlePlanUniqueIndex)
+	if err != nil {
+		return nil, false, err
+	}
+	names, err := d.IndexColumns(db, aiArticlePlanTable, aiArticlePlanUniqueIndex)
+	if err != nil {
+		return nil, false, err
+	}
+	nonUnique := 1
+	if unique {
+		nonUnique = 0
+	}
+	cols := make([]aiArticlePlanIndexColumn, 0, len(names))
+	for i, name := range names {
+		cols = append(cols, aiArticlePlanIndexColumn{
+			NonUnique:  nonUnique,
+			SeqInIndex: i + 1,
+			ColumnName: name,
+		})
 	}
 	return cols, len(cols) > 0, nil
 }
@@ -320,11 +362,34 @@ func formatAiArticlePlanIndexColumns(cols []aiArticlePlanIndexColumn) string {
 }
 
 func isDuplicateEntryError(err error) bool {
-	if err == nil {
-		return false
+	return dialect.IsDuplicateKey(err)
+}
+
+// addAiArticlePlanColumn 补齐列：MySQL 保持历史 ALTER 原文（R1），
+// PostgreSQL 走 AddColumnIfMissingMySQL 自动翻译 MySQL 类型串。
+func addAiArticlePlanColumn(db *gorm.DB, column, mysqlColDef string) error {
+	if dialect.Of(db).Kind() == dialect.Postgres {
+		return dialect.AddColumnIfMissingMySQL(db, aiArticlePlanTable, column, mysqlColDef)
 	}
-	msg := err.Error()
-	return strings.Contains(msg, "1062") || strings.Contains(msg, "Duplicate entry")
+	return db.Exec("ALTER TABLE `" + aiArticlePlanTable + "` ADD COLUMN `" + column + "` " + mysqlColDef).Error
+}
+
+// dropAiArticlePlanUniqueIndex 删除同名旧索引：MySQL 保持 ALTER ... DROP INDEX 原文，
+// PostgreSQL 走方言 DropIndex（DROP INDEX IF EXISTS）。
+func dropAiArticlePlanUniqueIndex(db *gorm.DB) error {
+	if dialect.Of(db).Kind() == dialect.Postgres {
+		return dialect.DropIndex(db, aiArticlePlanTable, aiArticlePlanUniqueIndex)
+	}
+	return db.Exec("ALTER TABLE `ai_article_plans` DROP INDEX `" + aiArticlePlanUniqueIndex + "`").Error
+}
+
+// addAiArticlePlanUniqueIndex 建唯一索引：MySQL 保持历史 ALTER ... ADD UNIQUE INDEX 原文，
+// PostgreSQL 走方言 AddIndexIfMissing（CREATE UNIQUE INDEX IF NOT EXISTS）。
+func addAiArticlePlanUniqueIndex(db *gorm.DB) error {
+	if dialect.Of(db).Kind() == dialect.Postgres {
+		return dialect.AddIndexIfMissing(db, aiArticlePlanTable, aiArticlePlanUniqueIndex, true, "type", "keyword_hash", "place_id")
+	}
+	return db.Exec("ALTER TABLE `ai_article_plans` ADD UNIQUE INDEX `" + aiArticlePlanUniqueIndex + "` (`type`, `keyword_hash`, `place_id`)").Error
 }
 
 // SyncAiArticlePlan 从服务器中拉取进行中的任务
@@ -333,7 +398,8 @@ func (w *Website) SyncAiArticlePlan() {
 	//	return
 	//}
 	var plans []*model.AiArticlePlan
-	w.DB.Model(&model.AiArticlePlan{}).Where("`status` = ? and `use_self` = 0", config.AiArticleStatusDoing).Find(&plans)
+	q := dialect.Of(w.DB).QuoteIdent
+	w.DB.Model(&model.AiArticlePlan{}).Where(q("status")+" = ? and "+q("use_self")+" = ?", config.AiArticleStatusDoing, false).Find(&plans)
 
 	if len(plans) == 0 {
 		return

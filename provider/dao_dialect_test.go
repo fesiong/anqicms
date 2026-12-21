@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
@@ -21,7 +22,7 @@ func TestPgDialectorDataTypeOf(t *testing.T) {
 		{name: "tinyint stays numeric", raw: "tinyint(1)", want: "smallint"},
 		{name: "decimal precision", raw: "decimal(12,2)", want: "numeric(12,2)"},
 		{name: "varchar", raw: "varchar(190) not null", want: "varchar(190) not null"},
-		{name: "text alias", raw: "longtext default null", want: "text default null"},
+		{name: "text alias strips default null", raw: "longtext default null", want: "text"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -72,41 +73,58 @@ func TestPgDialectorManualIDIdentity(t *testing.T) {
 	}
 }
 
-// TestPgDialectorBoolDefaultNormalisation guards the P0 finding where a Go
-// bool field carries a numeric MySQL tag (8 models do). GORM parses the
-// default as a bool, which PG rejects as `smallint ... DEFAULT false`.
-func TestPgDialectorBoolDefaultNormalisation(t *testing.T) {
+// TestPgDialectorBoolFieldMapsToBoolean guards the P0/P2 finding where 14 Go
+// bool fields carry a MySQL `tinyint(1)` tag (8 model files). GORM derives
+// DEFAULT and parameter binding from the Go type, so the column must map to
+// PostgreSQL boolean (smallint would reject both DEFAULT false and bool args).
+// Non-bool tinyint fields must still map to smallint.
+func TestPgDialectorBoolFieldMapsToBoolean(t *testing.T) {
+	boolType := reflect.TypeOf(false)
+	intType := reflect.TypeOf(uint(0))
+	d := pgDialector{}
+
 	for _, tt := range []struct {
-		name    string
-		value   bool
-		wantDef string
-		wantIf  int64
+		name      string
+		value     bool
+		fieldType reflect.Type
 	}{
-		{name: "false to 0", value: false, wantDef: "0", wantIf: 0},
-		{name: "true to 1", value: true, wantDef: "1", wantIf: 1},
+		{name: "bool default false", value: false, fieldType: boolType},
+		{name: "bool default true", value: true, fieldType: boolType},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			field := &schema.Field{
 				DataType:              schema.DataType("tinyint(1) not null"),
+				FieldType:             tt.fieldType,
 				HasDefaultValue:       true,
 				DefaultValue:          "0",
 				DefaultValueInterface: tt.value,
 			}
 			got := translatedFieldCopy(field)
-			if got.DefaultValue != tt.wantDef {
-				t.Fatalf("DefaultValue = %q, want %q", got.DefaultValue, tt.wantDef)
+			if got.DataType != schema.Bool {
+				t.Fatalf("DataType = %q, want %q (native boolean)", got.DataType, schema.Bool)
 			}
-			if v, ok := got.DefaultValueInterface.(int64); !ok || v != tt.wantIf {
-				t.Fatalf("DefaultValueInterface = %v (%T), want int64(%d)", got.DefaultValueInterface, got.DefaultValueInterface, tt.wantIf)
+			if dt := d.DataTypeOf(field); dt != "boolean" {
+				t.Fatalf("DataTypeOf = %q, want boolean", dt)
 			}
-			if got.DefaultValueInterface == tt.value {
-				t.Fatal("bool default survived translation; PG would reject it")
+			// Reverse control: must not degrade to numeric smallint.
+			if d.DataTypeOf(field) == "smallint" {
+				t.Fatal("bool field translated to smallint; PG DDL/DML would break")
+			}
+			// bool default must survive (valid for a boolean column).
+			if got.DefaultValueInterface != tt.value {
+				t.Fatalf("DefaultValueInterface = %v, want %v", got.DefaultValueInterface, tt.value)
 			}
 			// Original field must be untouched (copy semantics).
-			if field.DefaultValueInterface != tt.value {
+			if field.DataType != schema.DataType("tinyint(1) not null") {
 				t.Fatal("translatedFieldCopy mutated the original field")
 			}
 		})
+	}
+
+	// Negative control: a uint field with tinyint(1) must stay numeric smallint.
+	numField := &schema.Field{DataType: schema.DataType("tinyint(1) not null"), FieldType: intType}
+	if got := d.DataTypeOf(numField); got != "smallint not null" {
+		t.Fatalf("uint tinyint(1) DataTypeOf = %q, want smallint not null", got)
 	}
 }
 

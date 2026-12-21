@@ -9,6 +9,7 @@ import (
 
 	"gorm.io/gorm/clause"
 	"kandaoni.com/anqicms/config"
+	"kandaoni.com/anqicms/library/dialect"
 	"kandaoni.com/anqicms/model"
 	"kandaoni.com/anqicms/request"
 )
@@ -36,7 +37,7 @@ func (w *Website) ensureModuleKindColumn() error {
 		return nil
 	}
 	if !w.DB.Migrator().HasColumn(&model.Module{}, "kind") {
-		if err := w.DB.Exec("ALTER TABLE `modules` ADD COLUMN `kind` varchar(20) NOT NULL DEFAULT 'article'").Error; err != nil {
+		if err := dialect.AddColumnIfMissingMySQL(w.DB, "modules", "kind", "varchar(20) NOT NULL DEFAULT 'article'"); err != nil {
 			return err
 		}
 		w.DeleteCacheModules()
@@ -59,12 +60,13 @@ func (w *Website) backfillModuleKind() error {
 	if w.GetSettingValue(flagKey) != "" {
 		return nil
 	}
+	d := dialect.Of(w.DB)
 	// 历史数据：表名是 product 的就是产品模型，其余（含用户自建表名）按文章处理。
-	if err := w.DB.Model(&model.Module{}).Where("`table_name` = ?", "product").
+	if err := w.DB.Model(&model.Module{}).Where(d.QuoteIdent("table_name")+" = ?", "product").
 		Update("kind", model.ModuleKindProduct).Error; err != nil {
 		return err
 	}
-	_ = w.DB.Model(&model.Module{}).Where("`kind` = ''").
+	_ = w.DB.Model(&model.Module{}).Where(d.QuoteIdent("kind")+" = ''").
 		Update("kind", model.ModuleKindArticle).Error
 	_ = w.SaveSettingValue(flagKey, time.Now().Format("2006-01-02 15:04:05"))
 	w.DeleteCacheModules()
@@ -99,7 +101,8 @@ func (w *Website) GetModuleKind(moduleId uint) string {
 		}
 	}
 	var modules []model.Module
-	if err := w.DB.Model(&model.Module{}).Select("`id`", "`kind`").Find(&modules).Error; err != nil {
+	d := dialect.Of(w.DB)
+	if err := w.DB.Model(&model.Module{}).Select(d.QuoteIdent("id"), d.QuoteIdent("kind")).Find(&modules).Error; err != nil {
 		return model.ModuleKindArticle
 	}
 	kinds := make(map[uint]string, len(modules))
@@ -123,7 +126,7 @@ func (w *Website) IsProductModule(moduleId uint) bool {
 func (w *Website) GetModuleById(id uint) (*model.Module, error) {
 	var module model.Module
 	db := w.DB
-	err := db.Where("`id` = ?", id).First(&module).Error
+	err := db.Where(dialect.Of(db).QuoteIdent("id")+" = ?", id).First(&module).Error
 	if err != nil {
 		return nil, err
 	}
@@ -134,7 +137,7 @@ func (w *Website) GetModuleById(id uint) (*model.Module, error) {
 func (w *Website) GetModuleByTableName(tableName string) (*model.Module, error) {
 	var module model.Module
 	db := w.DB
-	err := db.Where("`table_name` = ?", tableName).First(&module).Error
+	err := db.Where(dialect.Of(db).QuoteIdent("table_name")+" = ?", tableName).First(&module).Error
 	if err != nil {
 		return nil, err
 	}
@@ -145,7 +148,7 @@ func (w *Website) GetModuleByTableName(tableName string) (*model.Module, error) 
 func (w *Website) GetModuleByUrlToken(urlToken string) (*model.Module, error) {
 	var module model.Module
 	db := w.DB
-	err := db.Where("`url_token` = ?", urlToken).First(&module).Error
+	err := db.Where(dialect.Of(db).QuoteIdent("url_token")+" = ?", urlToken).First(&module).Error
 	if err != nil {
 		return nil, err
 	}
@@ -402,7 +405,7 @@ func (w *Website) GetCacheModules() []model.Module {
 		}
 	}
 
-	err := w.DB.Model(model.Module{}).Where("`status` = ?", config.ContentStatusOK).Find(&modules).Error
+	err := w.DB.Model(model.Module{}).Where(dialect.Of(w.DB).QuoteIdent("status")+" = ?", config.ContentStatusOK).Find(&modules).Error
 	if err != nil {
 		return nil
 	}

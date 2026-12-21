@@ -17,6 +17,7 @@ import (
 	"gorm.io/gorm"
 	"kandaoni.com/anqicms/config"
 	"kandaoni.com/anqicms/library"
+	"kandaoni.com/anqicms/library/dialect"
 	"kandaoni.com/anqicms/model"
 )
 
@@ -84,13 +85,13 @@ func (w *Website) ensurePaypalColumns() error {
 	if w.DB == nil {
 		return nil
 	}
-	if w.DB.Migrator().HasTable(&model.Payment{}) && !w.DB.Migrator().HasColumn(&model.Payment{}, "capture_id") {
-		if err := w.DB.Exec("ALTER TABLE `payments` ADD COLUMN `capture_id` varchar(64) NOT NULL DEFAULT ''").Error; err != nil {
+	if w.DB.Migrator().HasTable(&model.Payment{}) {
+		if err := dialect.AddColumnIfMissingMySQL(w.DB, "payments", "capture_id", "varchar(64) NOT NULL DEFAULT ''"); err != nil {
 			return err
 		}
 	}
-	if w.DB.Migrator().HasTable(&model.OrderRefund{}) && !w.DB.Migrator().HasColumn(&model.OrderRefund{}, "terrace_id") {
-		if err := w.DB.Exec("ALTER TABLE `order_refunds` ADD COLUMN `terrace_id` varchar(64) NOT NULL DEFAULT ''").Error; err != nil {
+	if w.DB.Migrator().HasTable(&model.OrderRefund{}) {
+		if err := dialect.AddColumnIfMissingMySQL(w.DB, "order_refunds", "terrace_id", "varchar(64) NOT NULL DEFAULT ''"); err != nil {
 			return err
 		}
 	}

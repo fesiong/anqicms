@@ -3,6 +3,8 @@ package provider
 import (
 	"fmt"
 	"log"
+
+	"kandaoni.com/anqicms/library/dialect"
 )
 
 // ensureTranslateTextUniqueIndex 把 translate_text_logs.md5 补成唯一索引。
@@ -29,24 +31,47 @@ func (w *Website) ensureTranslateTextUniqueIndex() error {
 		return nil
 	}
 
-	var existed int64
-	if err := w.DB.Raw(
-		"SELECT COUNT(*) FROM information_schema.STATISTICS "+
-			"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ?",
-		table, index).Scan(&existed).Error; err != nil {
-		return fmt.Errorf("查询索引 %s 失败：%w", index, err)
+	d := dialect.Of(w.DB)
+	isPG := d.Kind() == dialect.Postgres
+
+	var existed bool
+	if isPG {
+		var err error
+		existed, err = d.IndexExists(w.DB, table, index)
+		if err != nil {
+			return fmt.Errorf("查询索引 %s 失败：%w", index, err)
+		}
+	} else {
+		var count int64
+		if err := w.DB.Raw(
+			"SELECT COUNT(*) FROM information_schema.STATISTICS "+
+				"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ?",
+			table, index).Scan(&count).Error; err != nil {
+			return fmt.Errorf("查询索引 %s 失败：%w", index, err)
+		}
+		existed = count > 0
 	}
 
-	if existed > 0 {
-		var nonUnique int
-		if err := w.DB.Raw(
-			"SELECT NON_UNIQUE FROM information_schema.STATISTICS "+
-				"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ? LIMIT 1",
-			table, index).Scan(&nonUnique).Error; err != nil {
-			return fmt.Errorf("查询索引 %s 唯一性失败：%w", index, err)
-		}
-		if nonUnique == 0 {
-			return nil
+	if existed {
+		if isPG {
+			uniq, err := d.IndexIsUnique(w.DB, table, index)
+			if err != nil {
+				return fmt.Errorf("查询索引 %s 唯一性失败：%w", index, err)
+			}
+			if uniq {
+				return nil
+			}
+		} else {
+			var nonUnique int
+			if err := w.DB.Raw(
+				"SELECT NON_UNIQUE FROM information_schema.STATISTICS "+
+					"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ? LIMIT 1",
+				table, index).Scan(&nonUnique).Error; err != nil {
+				return fmt.Errorf("查询索引 %s 唯一性失败：%w", index, err)
+			}
+			if nonUnique == 0 {
+				return nil
+			}
 		}
 	}
 
@@ -64,23 +89,44 @@ func (w *Website) ensureTranslateTextUniqueIndex() error {
 	// 即使 md5 没有索引（老站点 idx_md5 不存在），派生表物化后自带哈希键，
 	// 整体仍是 O(n) 扫描；有普通索引时 GROUP BY 走索引扫描更快。
 	// 100k 行无索引实测 0.13s（旧写法 15s 仍未完成）。
-	if err := w.DB.Exec(
-		"DELETE t1 FROM `" + table + "` t1 INNER JOIN (" +
-			"SELECT md5, MIN(id) AS keep_id FROM `" + table + "` " +
+	// PostgreSQL 不支持 MySQL 的多表 DELETE，改写为 DELETE ... USING 保持同一形状：
+	// MIN(id) 派生表物化后自带哈希键，仍是 O(n) 扫描。
+	deleteSQL := "DELETE t1 FROM `" + table + "` t1 INNER JOIN (" +
+		"SELECT md5, MIN(id) AS keep_id FROM `" + table + "` " +
+		"WHERE md5 IS NOT NULL GROUP BY md5 HAVING COUNT(*) > 1" +
+		") t2 ON t1.md5 = t2.md5 AND t1.id > t2.keep_id"
+	if isPG {
+		quoted := d.QuoteIdent(table)
+		deleteSQL = "DELETE FROM " + quoted + " AS t1 USING (" +
+			"SELECT md5, MIN(id) AS keep_id FROM " + quoted + " " +
 			"WHERE md5 IS NOT NULL GROUP BY md5 HAVING COUNT(*) > 1" +
-			") t2 ON t1.md5 = t2.md5 AND t1.id > t2.keep_id").Error; err != nil {
+			") AS t2 WHERE t1.md5 = t2.md5 AND t1.id > t2.keep_id"
+	}
+	if err := w.DB.Exec(deleteSQL).Error; err != nil {
 		return fmt.Errorf("清理 %s 重复 md5 失败：%w", table, err)
 	}
 
 	// 去重完成后才删旧的非唯一索引：去重期间留着它让 GROUP BY / JOIN 走索引。
-	if existed > 0 {
-		if err := w.DB.Exec("ALTER TABLE `" + table + "` DROP INDEX `" + index + "`").Error; err != nil {
+	if existed {
+		var err error
+		if isPG {
+			err = dialect.DropIndex(w.DB, table, index)
+		} else {
+			err = w.DB.Exec("ALTER TABLE `" + table + "` DROP INDEX `" + index + "`").Error
+		}
+		if err != nil {
 			return fmt.Errorf("删除非唯一索引 %s 失败：%w", index, err)
 		}
 	}
 
-	if err := w.DB.Exec("ALTER TABLE `" + table + "` ADD UNIQUE INDEX `" + index + "` (`md5`)").Error; err != nil {
-		return fmt.Errorf("创建唯一索引 %s 失败：%w", index, err)
+	var createErr error
+	if isPG {
+		createErr = dialect.AddIndexIfMissing(w.DB, table, index, true, "md5")
+	} else {
+		createErr = w.DB.Exec("ALTER TABLE `" + table + "` ADD UNIQUE INDEX `" + index + "` (`md5`)").Error
+	}
+	if createErr != nil {
+		return fmt.Errorf("创建唯一索引 %s 失败：%w", index, createErr)
 	}
 	log.Printf("已为 %s.md5 补建唯一索引 %s", table, index)
 	return nil

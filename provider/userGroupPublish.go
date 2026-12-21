@@ -7,6 +7,7 @@ import (
 
 	"gorm.io/gorm"
 	"kandaoni.com/anqicms/config"
+	"kandaoni.com/anqicms/library/dialect"
 	"kandaoni.com/anqicms/model"
 	"kandaoni.com/anqicms/request"
 )
@@ -39,18 +40,33 @@ func (e *PublishCategoryForbiddenError) Error() string {
 // 升级包没改版本号（或本地直跑 go run）时表根本不存在，
 // 之后每次读授权都会静默返回空 → 所有人都不能投稿。
 func (w *Website) ensureUserGroupCategoryTable() error {
-	if w.DB == nil || w.DB.Migrator().HasTable(userGroupCategoryTable) {
+	if w.DB == nil {
 		return nil
 	}
-
-	return w.DB.Exec("CREATE TABLE IF NOT EXISTS `" + userGroupCategoryTable + "` (" +
+	mysqlDDL := "CREATE TABLE IF NOT EXISTS `" + userGroupCategoryTable + "` (" +
 		"`id` int(10) unsigned NOT NULL AUTO_INCREMENT," +
 		"`group_id` int(10) unsigned NOT NULL DEFAULT 0," +
 		"`category_id` int(10) unsigned NOT NULL DEFAULT 0," +
 		"PRIMARY KEY (`id`)," +
 		"UNIQUE KEY `uk_group_category` (`group_id`,`category_id`)," +
 		"KEY `idx_category_id` (`category_id`)" +
-		") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4").Error
+		") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+	pgDDL := `CREATE TABLE IF NOT EXISTS "user_group_categories" (` +
+		`"id" bigserial NOT NULL,` +
+		`"group_id" bigint NOT NULL DEFAULT 0,` +
+		`"category_id" bigint NOT NULL DEFAULT 0,` +
+		`PRIMARY KEY ("id"),` +
+		`CONSTRAINT "uk_group_category" UNIQUE ("group_id", "category_id")` +
+		`)`
+	if err := dialect.CreateTableIfMissingDialect(w.DB, userGroupCategoryTable, mysqlDDL, pgDDL); err != nil {
+		return err
+	}
+	if dialect.Of(w.DB).Kind() == dialect.Postgres {
+		if err := dialect.AddIndexIfMissing(w.DB, userGroupCategoryTable, "idx_category_id", false, "category_id"); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // GetUserGroupPublishCategoryIds 读取某个用户组被授权的投稿栏目 ID（升序）。

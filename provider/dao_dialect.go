@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"reflect"
+	"regexp"
 	"strconv"
 
 	"gorm.io/driver/postgres"
@@ -44,31 +46,21 @@ func translatedFieldCopy(field *schema.Field) *schema.Field {
 		return nil
 	}
 	cloned := *field
-	switch field.DataType {
-	case schema.Bool, schema.Int, schema.Uint, schema.Float, schema.String, schema.Time, schema.Bytes:
-		// Native GORM types are already PostgreSQL-compatible.
-	default:
-		if string(field.DataType) != "" {
-			cloned.DataType = schema.DataType(dialect.TranslateMySQLType(string(field.DataType)))
-		}
-	}
-	// P0 finding: 8 model files declare `UseSelf bool` with a `tinyint(1)`
-	// MySQL tag. GORM derives DEFAULT from the Go field type, so the stock
-	// migrator emits `smallint ... DEFAULT false` (SQLSTATE 42804 in PG).
-	// Keep the numeric column semantics (0/1) and normalise the default to a
-	// smallint literal so DDL is valid on PostgreSQL. On MySQL this copy is
-	// never used, so there is no regression risk (R1).
-	// The field is a Go bool but carries a numeric MySQL tag, so GORM parses
-	// DataType as the raw "tinyint(1)..." string (not schema.Bool). Detect the
-	// bool default by its Go value regardless of the DataType representation.
-	if field.HasDefaultValue {
-		if b, ok := field.DefaultValueInterface.(bool); ok {
-			if b {
-				cloned.DefaultValueInterface = int64(1)
-				cloned.DefaultValue = "1"
-			} else {
-				cloned.DefaultValueInterface = int64(0)
-				cloned.DefaultValue = "0"
+	// P0/P2 finding: 14 fields in 8 model files are Go `bool` with a MySQL
+	// `tinyint(1)` tag. GORM derives DEFAULT and binds parameters from the Go
+	// type, so translating the column to `smallint` breaks both DDL
+	// (`smallint ... DEFAULT false`, SQLSTATE 42804) and DML (pgx sends bool as
+	// "t", SQLSTATE 22P02). Map Go bool fields to native PostgreSQL boolean;
+	// other tinyint/unsigned fields stay numeric (smallint / bigint).
+	if field.FieldType != nil && field.FieldType.Kind() == reflect.Bool {
+		cloned.DataType = schema.Bool
+	} else {
+		switch field.DataType {
+		case schema.Bool, schema.Int, schema.Uint, schema.Float, schema.String, schema.Time, schema.Bytes:
+			// Native GORM types are already PostgreSQL-compatible.
+		default:
+			if string(field.DataType) != "" {
+				cloned.DataType = schema.DataType(dialect.TranslateMySQLType(string(field.DataType)))
 			}
 		}
 	}
@@ -98,7 +90,17 @@ func isManualArchiveIDField(field *schema.Field) bool {
 }
 
 func (d pgDialector) DataTypeOf(f *schema.Field) string {
-	return d.Dialector.DataTypeOf(translatedFieldCopy(f))
+	return stripPostgresTypeClauses(d.Dialector.DataTypeOf(translatedFieldCopy(f)))
+}
+
+// pgDefaultNullRe matches a trailing MySQL "default null" clause that survived
+// type translation. PostgreSQL nullable columns default to NULL anyway, and
+// leaving the clause in the type string breaks the migrator's
+// `ALTER COLUMN ... TYPE <type>` on re-runs (SQLSTATE 42601 near "default").
+var pgDefaultNullRe = regexp.MustCompile(`(?i)\s+default\s+null\s*$`)
+
+func stripPostgresTypeClauses(typeStr string) string {
+	return pgDefaultNullRe.ReplaceAllString(typeStr, "")
 }
 
 // Migrator keeps the PostgreSQL migrator's engine-specific behaviour
