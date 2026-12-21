@@ -29,6 +29,8 @@ func TestJsonLdNormalizeSchemaRole(t *testing.T) {
 		{"faq-text-rejected", &config.CustomField{Type: config.CustomFieldTypeText, SchemaRole: config.SchemaRoleFaq}, ""},
 		{"howto-timeline", &config.CustomField{Type: config.CustomFieldTypeTimeline, SchemaRole: config.SchemaRoleHowToSteps}, config.SchemaRoleHowToSteps},
 		{"howto-text-rejected", &config.CustomField{Type: config.CustomFieldTypeText, SchemaRole: config.SchemaRoleHowToSteps}, ""},
+		{"points-texts", &config.CustomField{Type: config.CustomFieldTypeTexts, SchemaRole: config.SchemaRolePoints}, config.SchemaRolePoints},
+		{"points-text-rejected", &config.CustomField{Type: config.CustomFieldTypeText, SchemaRole: config.SchemaRolePoints}, ""},
 		{"role-case-insensitive", &config.CustomField{Type: config.CustomFieldTypeText, SchemaRole: " PROPERTY "}, config.SchemaRoleProperty},
 		{"empty-role", &config.CustomField{Type: config.CustomFieldTypeText}, ""},
 		{"nil-field", nil, ""},
@@ -116,6 +118,24 @@ func TestJsonLdFaqItemsFromTexts(t *testing.T) {
 	})
 	if len(fromJSON) != 1 || fromJSON[0].Question != "从 JSON 来" {
 		t.Fatalf("JSON 字符串形态解析失败: %#v", fromJSON)
+	}
+}
+
+// points 是模板侧专用角色：normalize 识别它，但所有 JSON-LD builder 都不产出节点。
+// 反向对照：任一 builder 放宽 role 判断，下面的非空断言就会变红。
+func TestJsonLdBuildersIgnorePointsRole(t *testing.T) {
+	defs := []*config.CustomField{
+		{FieldName: "points", Name: "核心要点", Type: config.CustomFieldTypeTexts, SchemaRole: config.SchemaRolePoints,
+			Value: []config.CustomFieldTexts{{Key: "要点", Value: "要点内容"}}},
+	}
+	if items := jsonLdFaqItemsFromFields(defs, func(f *config.CustomField) interface{} { return f.Value }); len(items) != 0 {
+		t.Fatalf("points 字段不得进入 FAQPage：%#v", items)
+	}
+	if props := buildJsonLdPropertyValues(map[string]*config.CustomField{"points": defs[0]}); len(props) != 0 {
+		t.Fatalf("points 字段不得进入 additionalProperty：%#v", props)
+	}
+	if steps := buildJsonLdHowToStepsFromFields(defs, func(f *config.CustomField) interface{} { return f.Value }); len(steps) != 0 {
+		t.Fatalf("points 字段不得进入 HowTo.step：%#v", steps)
 	}
 }
 

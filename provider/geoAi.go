@@ -142,6 +142,8 @@ func (w *Website) GenerateGeoStructure(kind, title, content string) (*GeoAiResul
 	result.HTML = library.MarkdownToHTML(output)
 	if kind == GeoAiFAQ {
 		result.Items = parseFaqItems(output)
+	} else if kind == GeoAiKeyPoints {
+		result.Items = parseKeyPointItems(output)
 	}
 	return result, nil
 }
@@ -286,6 +288,24 @@ func parseSourceItems(text string) []GeoAiItem {
 			continue
 		}
 		items = append(items, GeoAiItem{Text: line, Status: "待核验"})
+	}
+	return items
+}
+
+// parseKeyPointItems 把要点列表拆成结构化条目。
+//
+// 去掉每行开头的 `-`、`*` 与空白，忽略空行；`GeoAiItem.Text` 保存单条要点。
+// Text / HTML 保持完整 Markdown，兼容现有正文降级路径。
+func parseKeyPointItems(text string) []GeoAiItem {
+	var items []GeoAiItem
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(line)
+		line = strings.TrimLeft(line, "-* ")
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		items = append(items, GeoAiItem{Text: line})
 	}
 	return items
 }

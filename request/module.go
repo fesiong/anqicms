@@ -32,3 +32,13 @@ type ModuleFieldRequest struct {
 type DeleteModuleRequest struct {
 	Id uint `json:"id"` // 模型 ID
 }
+
+// EnsureGeoFieldsRequest 补齐 GEO 内置字段（points/faq）的请求。
+//
+// All=true 遍历当前站点全部内容模型；否则必须传 Id 指定单个模型。
+// Roles 为空时服务端用默认 points/faq。
+type EnsureGeoFieldsRequest struct {
+	Id    uint     `json:"id"`
+	All   bool     `json:"all"`
+	Roles []string `json:"roles"`
+}

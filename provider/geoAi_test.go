@@ -106,6 +106,51 @@ func TestGenerateGeoStructureFAQItems(t *testing.T) {
 	}
 }
 
+func TestParseKeyPointItemsStripsBulletsAndIgnoresBlanks(t *testing.T) {
+	// 反向对照：不去符号会把 "- 部署周期缩短" 整条当成要点；不忽略空行就会产出空条目。
+	text := "- 部署周期缩短\n* 运维成本下降\n\n  - 可读性提升\n- \n"
+	items := parseKeyPointItems(text)
+	if len(items) != 3 {
+		t.Fatalf("应解析出 3 条要点，实际 %#v", items)
+	}
+	want := []string{"部署周期缩短", "运维成本下降", "可读性提升"}
+	for i, item := range items {
+		if item.Text != want[i] {
+			t.Fatalf("items[%d] = %q, want %q", i, item.Text, want[i])
+		}
+		if strings.Contains(item.Text, "-") || strings.Contains(item.Text, "*") {
+			t.Fatalf("要点仍带列表符号: %q", item.Text)
+		}
+	}
+}
+
+func TestParseKeyPointItemsEmptyInput(t *testing.T) {
+	if items := parseKeyPointItems("   \n \n"); len(items) != 0 {
+		t.Fatalf("空白输入不应产出条目，实际 %#v", items)
+	}
+}
+
+func TestGenerateGeoStructureKeyPointsItems(t *testing.T) {
+	withGeoAiStub(t, "- 部署周期缩短\n* 运维成本下降")
+	res, err := aiSite().GenerateGeoStructure(GeoAiKeyPoints, "标题", "<p>正文。</p>")
+	if err != nil {
+		t.Fatalf("要点生成失败：%v", err)
+	}
+	if len(res.Items) != 2 {
+		t.Fatalf("key_points 应带 2 条结构化要点，实际 %#v", res.Items)
+	}
+	if res.Items[0].Text != "部署周期缩短" || res.Items[1].Text != "运维成本下降" {
+		t.Fatalf("要点解析错误：%#v", res.Items)
+	}
+	// Text / HTML 保持完整 Markdown，兼容正文降级路径。
+	if !strings.Contains(res.Text, "- 部署周期缩短") {
+		t.Fatalf("Text 应保留原始 Markdown 列表：%s", res.Text)
+	}
+	if res.HTML == "" {
+		t.Fatal("HTML 为空：富文本编辑器会插不进去")
+	}
+}
+
 func TestGenerateGeoStructureRejectsUnknownKind(t *testing.T) {
 	withGeoAiStub(t, "whatever")
 	if _, err := aiSite().GenerateGeoStructure("rm -rf", "标题", "<p>正文。</p>"); err == nil {

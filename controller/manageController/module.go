@@ -222,6 +222,50 @@ func ModuleFieldsDelete(ctx iris.Context) {
 	})
 }
 
+// EnsureGeoFields 为内容模型补齐 GEO 内置字段（points/faq）。
+//
+// 请求：{ "id": 1, "all": false, "roles": ["points","faq"] }。
+// !all 且 id==0 返回失败；成功时 data 直接是结果数组；失败 code 非 0、msg 为错误原因。
+func EnsureGeoFields(ctx iris.Context) {
+	currentSite := provider.CurrentSubSite(ctx)
+	var req request.EnsureGeoFieldsRequest
+	if err := ctx.ReadJSON(&req); err != nil {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  err.Error(),
+		})
+		return
+	}
+	if !req.All && req.Id == 0 {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  "请选择要补齐的模型（或指定 all=true）",
+		})
+		return
+	}
+
+	var ids []uint
+	if !req.All {
+		ids = append(ids, req.Id)
+	}
+	results, err := currentSite.EnsureGeoFieldsForModules(req.All, ids, req.Roles)
+	if err != nil {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  err.Error(),
+		})
+		return
+	}
+
+	currentSite.AddAdminLog(ctx, "补齐 GEO 内置字段")
+
+	ctx.JSON(iris.Map{
+		"code": config.StatusOK,
+		"msg":  ctx.Tr("SaveSuccessfully"),
+		"data": results,
+	})
+}
+
 // ModuleDelete 删除指定内容模型。
 func ModuleDelete(ctx iris.Context) {
 	currentSite := provider.CurrentSubSite(ctx)

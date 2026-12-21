@@ -1271,6 +1271,10 @@ func jsonLdNormalizeSchemaRole(field *config.CustomField) string {
 		if field.Type == config.CustomFieldTypeTimeline {
 			return role
 		}
+	case config.SchemaRolePoints:
+		if field.Type == config.CustomFieldTypeTexts {
+			return role
+		}
 	}
 	return ""
 }

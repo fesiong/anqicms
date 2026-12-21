@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strings"
 	"time"
 
 	"gorm.io/gorm/clause"
@@ -179,6 +180,17 @@ func (w *Website) SaveModule(req *request.ModuleRequest) (module *model.Module, 
 		}
 	}
 
+	// 旧模型里的系统字段：全量提交时遗漏的必须由服务端保留；
+	// 字段名/类型/角色/显示名等结构定义不允许被请求改写，系统字段强制保持 IsSystem=true。
+	oldSystemFields := make(map[string]config.CustomField)
+	if req.Id > 0 {
+		for _, f := range module.Fields {
+			if f.IsSystem {
+				oldSystemFields[f.FieldName] = f
+			}
+		}
+	}
+
 	if req.UpdateAll || req.Fields != nil {
 		// 检查fields
 		for i := range req.Fields {
@@ -196,7 +208,34 @@ func (w *Website) SaveModule(req *request.ModuleRequest) (module *model.Module, 
 				return nil, errors.New(req.Fields[i].FieldName + w.Tr("IncorrectNaming"))
 			}
 		}
-		module.Fields = req.Fields
+		oldSystemByName := make(map[string]config.CustomField, len(oldSystemFields))
+		for _, f := range oldSystemFields {
+			if name := strings.TrimSpace(f.Name); name != "" {
+				oldSystemByName[name] = f
+			}
+		}
+		kept := make([]config.CustomField, 0, len(req.Fields)+len(oldSystemFields))
+		requested := make(map[string]struct{}, len(req.Fields))
+		for _, f := range req.Fields {
+			if old, ok := oldSystemFields[f.FieldName]; ok {
+				if f.Type != old.Type || f.SchemaRole != old.SchemaRole || f.Name != old.Name || f.Remark != old.Remark {
+					return nil, fmt.Errorf("系统字段 %q 的类型、角色或名称不可修改", old.FieldName)
+				}
+				f.IsSystem = true
+			} else if old, ok := oldSystemByName[strings.TrimSpace(f.Name)]; ok {
+				// 同名字段但改了 field_name：按改名拒绝，避免绕过系统字段定义保护。
+				return nil, fmt.Errorf("系统字段 %q 的字段名不可修改", old.FieldName)
+			}
+			kept = append(kept, f)
+			requested[f.FieldName] = struct{}{}
+		}
+		// 遗漏的系统字段保留：旧前端或 API 未携带时不能被全量覆盖删掉。
+		for name, old := range oldSystemFields {
+			if _, ok := requested[name]; !ok {
+				kept = append(kept, old)
+			}
+		}
+		module.Fields = kept
 	}
 	if req.UpdateAll || req.CategoryFields != nil {
 		// 检查 categoryFields
@@ -285,6 +324,9 @@ func (w *Website) DeleteModuleField(moduleId uint, fieldName string) error {
 
 	for i, val := range module.Fields {
 		if val.FieldName == fieldName {
+			if val.IsSystem {
+				return errors.New("系统内置字段不可删除")
+			}
 			if module.HasColumn(w.DB, val.FieldName) {
 				w.DB.Exec("ALTER TABLE ? DROP COLUMN ?", clause.Table{Name: module.TableName}, clause.Column{Name: val.FieldName})
 			}

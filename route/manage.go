@@ -190,6 +190,7 @@ func manageRoute(app *iris.Application, systemFiles embed.FS) {
 			module.Post("/detail", manageController.ModuleDetailForm)
 			module.Post("/delete", manageController.ModuleDelete)
 			module.Post("/field/delete", manageController.ModuleFieldsDelete)
+			module.Post("/geo-fields/ensure", manageController.EnsureGeoFields)
 		}
 
 		category := manage.Party("/category", middleware.ParseAdminToken, middleware.AdminPermission)
