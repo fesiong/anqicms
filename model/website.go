@@ -10,7 +10,7 @@ type Website struct {
 	UpdatedTime  int64              `json:"updated_time" gorm:"column:updated_time;type:bigint(20);autoUpdateTime;index:idx_updated_time"`
 	RootPath     string             `json:"root_path" gorm:"column:root_path;type:varchar(190) not null;default:''"`
 	Name         string             `json:"name" gorm:"column:name;type:varchar(128) not null;default:''"`
-	Mysql        config.MysqlConfig `json:"mysql" gorm:"column:mysql;type:text;default null"`
+	Mysql        config.MysqlConfig `json:"mysql" gorm:"column:mysql;type:text;default null"` // 数据库连接配置（JSON，含 driver/sslmode），无列变更
 	TokenSecret  string             `json:"token_secret" gorm:"column:token_secret;type:varchar(128) not null;default:''"`
 	Status       uint               `json:"status" gorm:"column:status;type:tinyint(1) unsigned not null;default:0"`
 	ParentId     uint               `json:"parent_id" gorm:"column:parent_id;type:int(10) not null;default:0"`

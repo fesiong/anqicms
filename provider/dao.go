@@ -11,11 +11,13 @@ import (
 	"time"
 
 	"gorm.io/driver/mysql"
+	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 	"gorm.io/gorm/schema"
 	"kandaoni.com/anqicms/config"
 	"kandaoni.com/anqicms/library"
+	"kandaoni.com/anqicms/library/dialect"
 	"kandaoni.com/anqicms/model"
 )
 
@@ -62,7 +64,90 @@ func mysqlDSN(cfg *config.MysqlConfig, database string) string {
 		cfg.User, cfg.Password, cfg.Host, cfg.Port, database)
 }
 
+// InitDB keeps the historical signature. Driver selection is explicit:
+// "postgres" takes the new branch; ""/"mysql" (and legacy configs without a
+// driver field) keep the old MySQL body in initMySQLDB untouched (R1).
 func InitDB(cfg *config.MysqlConfig) (*gorm.DB, error) {
+	switch cfg.Kind() {
+	case config.DriverPostgres:
+		return initPostgresDB(cfg)
+	default:
+		return initMySQLDB(cfg)
+	}
+}
+
+// initPostgresDB mirrors the connection lifecycle of the MySQL path but uses
+// dialect helpers for error classification, database creation and pool hints.
+func initPostgresDB(cfg *config.MysqlConfig) (db *gorm.DB, err error) {
+	defer func() {
+		if err != nil {
+			library.DebugLog(config.ExecPath, "error.log", time.Now().Format("2006-01-02 15:04:05"), "连接数据库失败", err.Error())
+		}
+	}()
+
+	var gormCfg = &gorm.Config{
+		DisableForeignKeyConstraintWhenMigrating: true,
+		PrepareStmt:                              false,
+		PrepareStmtMaxSize:                       10000,
+		PrepareStmtTTL:                           15 * time.Minute,
+		Logger:                                   defaultLogger,
+	}
+	open := func(database string) (*gorm.DB, error) {
+		base := postgres.New(postgres.Config{
+			DSN:                  postgresDSN(cfg, database),
+			PreferSimpleProtocol: true,
+		})
+		pgBase, ok := base.(*postgres.Dialector)
+		if !ok {
+			return nil, fmt.Errorf("unexpected PostgreSQL dialector type %T", base)
+		}
+		return gorm.Open(pgDialector{Dialector: *pgBase}, gormCfg)
+	}
+
+	db, err = open(cfg.Database)
+	if err != nil {
+		// R1 trade-off: the MySQL copy below deliberately keeps its literal
+		// "1049" check; only this PostgreSQL copy uses dialect classification.
+		if !dialect.IsNoDatabase(err) {
+			return nil, err
+		}
+		maintenanceDB, openErr := open("postgres")
+		if openErr != nil {
+			return nil, openErr
+		}
+		if err = dialect.Of(maintenanceDB).CreateDatabase(maintenanceDB, cfg.Database); err != nil {
+			return nil, fmt.Errorf("create PostgreSQL database %q failed (role needs CREATEDB privilege): %w", cfg.Database, err)
+		}
+		db, err = open(cfg.Database)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	sqlDB, err := db.DB()
+	if err != nil {
+		return nil, err
+	}
+	hints, err := dialect.Of(db).QueryPoolSettings(sqlDB)
+	if err != nil {
+		return nil, err
+	}
+	sqlDB.SetMaxIdleConns(hints.MaxIdle)
+	sqlDB.SetMaxOpenConns(hints.MaxOpen)
+	sqlDB.SetConnMaxLifetime(hints.ConnMaxLifetime)
+	sqlDB.SetConnMaxIdleTime(hints.ConnMaxIdleTime)
+
+	// Keep the plugin on both engines; spec S4/R-4 strips identity from the two
+	// manual-ID tables instead of changing this registration.
+	err = db.Use(&model.NextArchiveIdPlugin{})
+	if err != nil {
+		return nil, err
+	}
+	return db, nil
+}
+
+// initMySQLDB is the pre-dual-engine InitDB body, moved verbatim (R1).
+func initMySQLDB(cfg *config.MysqlConfig) (*gorm.DB, error) {
 	var db *gorm.DB
 	var err error
 	var gormCfg = &gorm.Config{
@@ -279,7 +364,8 @@ func AutoMigrateDB(db *gorm.DB, force bool) error {
 			log.Printf("迁移前规范化非空标记：%d 个字段（消除空转 ALTER）", n)
 		}
 		//自动迁移数据库
-		err := db.Set("gorm:table_options", "DEFAULT CHARSET=utf8mb4").AutoMigrate(models...)
+		// MySQL's TableOptions() is exactly "DEFAULT CHARSET=utf8mb4"; PostgreSQL returns "".
+		err := db.Set("gorm:table_options", dialect.Of(db).TableOptions()).AutoMigrate(models...)
 
 		// 1061「Duplicate key name」在目标唯一索引已被建好时是"意图已达成"，
 		// 不该让整站迁移失败并留下半初始化站点。详见 isBenignDuplicateUniqueIndex。
@@ -290,6 +376,13 @@ func AutoMigrateDB(db *gorm.DB, force bool) error {
 
 		if err != nil {
 			log.Println("migrate table error ", err)
+			return err
+		}
+		// S4/R-4: archives / archive_drafts use explicit IDs from NextArchiveIdPlugin.
+		// The dialector suppresses identity at DDL time; this idempotent cleanup
+		// also repairs databases created before that wrapper existed. No-op on MySQL.
+		if err := dropManualArchiveIDIdentity(db); err != nil {
+			log.Println("drop manual archive id identity error ", err)
 			return err
 		}
 		// ai_article_plans 的唯一索引不能交给 gorm AutoMigrate 按模型 tag 创建：

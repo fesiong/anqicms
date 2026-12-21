@@ -61,6 +61,9 @@ type WebsiteMysqlSafe struct {
 	User     string `json:"user"`     // 数据库用户名
 	Host     string `json:"host"`     // 数据库地址
 	Port     int    `json:"port"`     // 数据库端口
+	// Driver/SSLMode 非密钥，不进掩码三件套；与 MysqlConfig 的 json tag 保持一致。
+	Driver  string `json:"driver,omitempty"`  // 数据库驱动："" / "mysql" = MySQL，"postgres" = PostgreSQL
+	SSLMode string `json:"sslmode,omitempty"` // PostgreSQL 专用连接参数，默认 prefer
 	// Password 固定输出掩码而非真实值，语义与 pluginSendmail 的授权码掩码一致。
 	// 注意：仅脱敏不够，写端点还须识别该掩码并沿用内存真值（回写保护），
 	// 否则有人用读到的详情原样保存会把掩码写进库、导致站点连不上数据库。
@@ -86,6 +89,8 @@ func SafeMysql(m config.MysqlConfig) WebsiteMysqlSafe {
 		User:       m.User,
 		Host:       m.Host,
 		Port:       m.Port,
+		Driver:     m.Driver,
+		SSLMode:    m.SSLMode,
 		Password:   MysqlPasswordMask,
 		UseDefault: m.UseDefault,
 	}

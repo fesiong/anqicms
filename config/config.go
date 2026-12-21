@@ -21,6 +21,9 @@ type ServerJson struct {
 	Mysql  MysqlConfig  `json:"mysql"`
 	Server ServerConfig `json:"server"`
 
+	// PGMaxOpenConns 是每站点 PostgreSQL 连接数上限；缺省时走实例预算。
+	PGMaxOpenConns int `json:"pg_max_open_conns,omitempty"`
+
 	Sparks map[string]SparkSetting `json:"sparks"`
 }
 
@@ -78,7 +81,11 @@ func initJSON() {
 		Server.Server.Port = 8001
 		Server.Server.LogLevel = "error"
 	} else {
-		if err = json.Unmarshal(rawConfig, &Server); err != nil {
+		if err = json.Unmarshal(rawConfig, &Server); err == nil {
+			// 默认数据库连接配置：非法 driver 直接报错退出，不静默回退到 MySQL。
+			err = Server.Mysql.Validate()
+		}
+		if err != nil {
 			fmt.Println("Invalid Config: ", err.Error())
 			logFile, err := os.OpenFile(ExecPath+"error.log", os.O_RDWR|os.O_CREATE|os.O_APPEND, 0766)
 			if nil == err {

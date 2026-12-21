@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	_ "net/http/pprof"
+	"net/url"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -45,7 +46,7 @@ func main() {
 	if *migrateOnly {
 		// 迁移只碰数据库、不占端口，因此不走 ScanPort / checkProcesses：
 		// 客户很可能是在服务还开着的时候先把迁移分批跑掉。
-		applyEnvMysqlConfig()
+		applyEnvDBConfig()
 		os.Exit(runMigrateOnly(*migrateSites, *migrateFrom, *migrateLimit, *migrateConcurrency, *migrateDryRun))
 	}
 
@@ -74,7 +75,7 @@ func main() {
 		}
 	}()
 	// env
-	if applyEnvMysqlConfig() {
+	if applyEnvDBConfig() {
 		db, err := provider.InitDB(&config.Server.Mysql)
 		if err == nil && db.Migrator().HasTable(&model.Website{}) == false {
 			provider.SetDefaultDB(db)
@@ -135,9 +136,12 @@ func killProcess(pid int) error {
 	return pro.Signal(syscall.SIGKILL)
 }
 
-// applyEnvMysqlConfig 把容器编排注入的 MYSQL_* 落到 config.Server.Mysql。
+// applyEnvDBConfig 把容器编排注入的数据库环境变量落到 config.Server.Mysql。
 // 返回是否应用了环境变量配置（没配齐就沿用 config.json）。
-func applyEnvMysqlConfig() bool {
+func applyEnvDBConfig() bool {
+	applied := false
+
+	// 旧路径原样保留：MYSQL_* 配齐时整体替换默认连接配置。
 	envDb := os.Getenv("MYSQL_DATABASE")
 	envHost := os.Getenv("MYSQL_HOST")
 	envUser := os.Getenv("MYSQL_USER")
@@ -149,22 +153,81 @@ func applyEnvMysqlConfig() bool {
 		envPwd = os.Getenv("MYSQL_PASSWORD")
 	}
 	envPort := os.Getenv("MYSQL_PORT")
-	if len(envDb) == 0 || len(envHost) == 0 || len(envPwd) == 0 {
-		return false
+	if len(envDb) != 0 && len(envHost) != 0 && len(envPwd) != 0 {
+		envPort2, _ := strconv.Atoi(envPort)
+		if envPort2 == 0 {
+			envPort2 = 3306
+		}
+		config.Server.Mysql = config.MysqlConfig{
+			Database: envDb,
+			User:     envUser,
+			Password: envPwd,
+			Host:     envHost,
+			Port:     envPort2,
+		}
+		applied = true
 	}
-	envPort2, _ := strconv.Atoi(envPort)
-	if envPort2 == 0 {
-		envPort2 = 3306
+
+	// DATABASE_DRIVER：空则不覆盖，兼容未设置该变量的旧部署。
+	if driver := os.Getenv("DATABASE_DRIVER"); driver != "" {
+		config.Server.Mysql.Driver = driver
+		applied = true
 	}
-	config.Server.Mysql = config.MysqlConfig{
-		Database: envDb,
-		User:     envUser,
-		Password: envPwd,
-		Host:     envHost,
-		Port:     envPort2,
+
+	// DATABASE_URL：合法的 postgres URL 优先，整体覆盖连接目标。
+	if rawURL := os.Getenv("DATABASE_URL"); rawURL != "" {
+		u, err := url.Parse(rawURL)
+		switch {
+		case err != nil:
+			log.Println("DATABASE_URL 解析失败，忽略：", err)
+		case u.Scheme != "postgres" && u.Scheme != "postgresql":
+			log.Println("DATABASE_URL 不是 postgres URL，忽略：", u.Scheme)
+		default:
+			port, _ := strconv.Atoi(u.Port())
+			if port == 0 {
+				port = (config.MysqlConfig{Driver: string(config.DriverPostgres)}).DefaultPort()
+			}
+			password, _ := u.User.Password()
+			config.Server.Mysql.Host = u.Hostname()
+			config.Server.Mysql.Port = port
+			config.Server.Mysql.Database = strings.TrimPrefix(u.Path, "/")
+			config.Server.Mysql.User = u.User.Username()
+			config.Server.Mysql.Password = password
+			config.Server.Mysql.Driver = string(config.DriverPostgres)
+			applied = true
+		}
 	}
-	_ = config.WriteConfig()
-	return true
+
+	// PG_* 仅在明确选择 PostgreSQL 时生效。
+	if config.Server.Mysql.Kind() == config.DriverPostgres {
+		if v := os.Getenv("PG_HOST"); v != "" {
+			config.Server.Mysql.Host = v
+			applied = true
+		}
+		if v := os.Getenv("PG_PORT"); v != "" {
+			if port, err := strconv.Atoi(v); err == nil {
+				config.Server.Mysql.Port = port
+				applied = true
+			}
+		}
+		if v := os.Getenv("PG_DATABASE"); v != "" {
+			config.Server.Mysql.Database = v
+			applied = true
+		}
+		if v := os.Getenv("PG_USER"); v != "" {
+			config.Server.Mysql.User = v
+			applied = true
+		}
+		if v := os.Getenv("PG_PASSWORD"); v != "" {
+			config.Server.Mysql.Password = v
+			applied = true
+		}
+	}
+
+	if applied {
+		_ = config.WriteConfig()
+	}
+	return applied
 }
 
 // runMigrateOnly 执行离线迁移并返回进程退出码（0 成功，1 有站点失败，2 参数/环境错误）。
@@ -175,7 +238,7 @@ func runMigrateOnly(spec string, from, limit, concurrency int, dryRun bool) int 
 		return 2
 	}
 	if provider.GetDefaultDB() == nil {
-		log.Println("默认数据库未初始化：请检查 config.json 的 mysql 配置或 MYSQL_* 环境变量")
+		log.Println("默认数据库未初始化：请检查 config.json 的数据库配置或 DATABASE_*/MYSQL_*/PG_* 环境变量")
 		return 2
 	}
 	log.Printf("开始离线迁移：预演=%v 指定站点=%v 起始站点=%d 上限=%d 并发=%d",
