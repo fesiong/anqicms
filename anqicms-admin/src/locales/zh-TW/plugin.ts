@@ -970,6 +970,7 @@ export default {
   'plugin.order.terrace-id': '商家流水號',
   'plugin.order.pay-amount': '付款總價',
   'plugin.order.order-amount': '訂單金額',
+  'plugin.order.integral-amount': '到帳積分',
   'plugin.order.origin-amount': '原始總價',
   'plugin.order.buy.user-name': '訂購使用者',
   'plugin.order.share.user-name': '經銷使用者',
@@ -1016,6 +1017,15 @@ export default {
   'plugin.order.setting.express-companies': '快遞公司',
   'plugin.order.setting.express-companies.description':
     '可自訂，按 Enter 新增；發貨時從此列表下拉選擇（預設含 USPS/UPS/FedEx/DHL）',
+  'plugin.order.setting.integral-price': '積分儲值單價',
+  'plugin.order.setting.integral-price.description':
+    '每份積分儲值收取的金額（元）；單價或每份積分任一為 0 時不開啟積分儲值',
+  'plugin.order.setting.integral-quantity': '每份包含積分',
+  'plugin.order.setting.integral-quantity.description':
+    '使用者購買一份可獲得的積分數量',
+  'plugin.order.setting.finish-integral': '訂單完成贈送積分',
+  'plugin.order.setting.finish-integral.description':
+    '非積分儲值訂單完成時贈送的固定積分；填 0 表示不贈送',
   'plugin.order.loading': '正在載入',
   'plugin.order.finish.confirm': '確定要手動完成訂單嗎？',
   'plugin.order.finish.content': '該操作不可逆。',
@@ -1119,6 +1129,7 @@ export default {
   'plugin.order.communication.setting.template.content': '郵件內容',
   'plugin.order.communication.setting.order-fields': '自訂訂單欄位',
   'plugin.order.type.communication': '溝通訂單',
+  'plugin.order.type.integral': '積分儲值',
   'plugin.order.communication.title': '標題',
   'plugin.order.communication.content': '內容',
   'plugin.order.communication.inspiration-images': '靈感圖片',
@@ -1682,6 +1693,8 @@ export default {
   'plugin.user.integral-type.refund': '退款',
   'plugin.user.integral-type.admin': '後台調整',
   'plugin.user.integral-type.exchange': '積分兌換',
+  'plugin.user.integral-type.register': '註冊贈送',
+  'plugin.user.integral-type.order-reward': '訂單完成獎勵',
   'plugin.user.integral-log.user': '使用者',
   'plugin.user.integral-log.after': '變動後積分',
   'plugin.user.integral-log.type': '類型',
@@ -1724,6 +1737,8 @@ export default {
   'plugin.user.require_email_verify.description': '開啟後，email_verified=0 的帳號將無法登入，也無法建立訂單；預設關閉。',
   'plugin.user.email_unique_login': '信箱唯一登入（允許使用者名稱重複）',
   'plugin.user.email_unique_login.description': '開啟後允許使用者名稱重複，按正規化信箱作為唯一識別並強制使用信箱登入；預設關閉。',
+  'plugin.user.register_integral': '註冊贈送積分',
+  'plugin.user.register_integral.description': '新使用者註冊成功後贈送的積分數量；填 0 表示不贈送',
   'plugin.user.default_status.description':
     '新註冊的使用者預設狀態，選擇待審核的話，需要管理員手動審核後才能正常使用帳號',
   'plugin.user.default_group_id.description':

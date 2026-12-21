@@ -75,6 +75,14 @@ const PluginUserIntegralLogs: React.FC = () => {
         2: {
           text: intl.formatMessage({ id: 'plugin.user.integral-type.system' }),
         },
+        3: {
+          text: intl.formatMessage({ id: 'plugin.user.integral-type.register' }),
+        },
+        4: {
+          text: intl.formatMessage({
+            id: 'plugin.user.integral-type.order-reward',
+          }),
+        },
         7: {
           text: intl.formatMessage({ id: 'plugin.user.integral-type.refund' }),
         },

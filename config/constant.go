@@ -201,6 +201,7 @@ const (
 	OrderTypeGoods         = "goods"
 	OrderTypeVip           = "vip"
 	OrderTypeCommunication = "communication"
+	OrderTypeIntegral      = "integral" // 积分充值订单
 )
 
 const (
@@ -277,6 +278,8 @@ const (
 const (
 	IntegralLogTypeCharge      = 1  // 充值订单发放
 	IntegralLogTypeSystem      = 2  // 系统赠送（活动奖励等）
+	IntegralLogTypeRegister    = 3  // 注册赠送
+	IntegralLogTypeOrderReward = 4  // 订单完成奖励
 	IntegralLogTypeRefund      = 7  // 退款扣回
 	IntegralLogTypeAdminAdjust = 10 // 后台手动调整（正负均可）
 	IntegralLogTypeExchange    = 11 // 优惠券积分兑换

@@ -12,6 +12,9 @@ type PluginOrderConfig struct {
 	SellerPercent    int64    `json:"seller_percent"`    // 商家销售获得收益比例，百分数，0-100
 	NoNeedLogin      bool     `json:"no_need_login"`     // 免登陆下单，免登陆下单会根据收货信息自动创建用户
 	ExpressCompanies []string `json:"express_companies"` // 发货可选的快递公司，后台「订单设置」维护
+	FinishIntegral   int64    `json:"finish_integral"`   // 订单完成奖励积分（非积分充值订单），0 表示不奖励
+	IntegralPrice    int64    `json:"integral_price"`    // 积分充值单价，单位分/份
+	IntegralQuantity int64    `json:"integral_quantity"` // 每份积分充值订单到账的积分数量
 }
 
 // DefaultExpressCompanies 是老站点没存过快递公司配置时的默认值。

@@ -6,6 +6,7 @@ type PluginUserConfig struct {
 	DefaultStatus      string         `json:"default_status"`       // 默认正常，pending=待审核，blocked=禁止
 	RequireEmailVerify bool           `json:"require_email_verify"` // 未验证邮箱禁止登录/下单（默认关闭）
 	EmailUniqueLogin   bool           `json:"email_unique_login"`   // 允许用户名重复，邮箱作为唯一登录标识并强制邮箱登录（默认关闭）
+	RegisterIntegral   int64          `json:"register_integral"`    // 新用户注册赠送积分数量，0 表示不赠送
 }
 
 func (p *PluginUserConfig) GetDefaultStatus() int {

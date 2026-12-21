@@ -164,6 +164,8 @@ const OrderForm: React.FC<OrderFormProps> = (props) => {
               ? intl.formatMessage({ id: 'plugin.order.type.vip' })
               : order.type === 'communication'
               ? intl.formatMessage({ id: 'plugin.order.type.communication' })
+              : order.type === 'integral'
+              ? intl.formatMessage({ id: 'plugin.order.type.integral' })
               : intl.formatMessage({ id: 'plugin.order.type.goods' })}
           </ProFormText>
           <ProFormText
@@ -434,6 +436,59 @@ const OrderForm: React.FC<OrderFormProps> = (props) => {
                     readonly
                   >
                     {item.price / 100}
+                  </ProFormText>
+                </div>
+              ))}
+            </div>
+          ) : order.type === 'integral' ? (
+            <div className="order-details">
+              <div className="order-details-title">
+                <FormattedMessage id="plugin.order.type.integral" />
+              </div>
+              <ProFormText
+                label={intl.formatMessage({
+                  id: 'plugin.order.integral-amount',
+                })}
+                readonly
+              >
+                {order.integral_amount ?? '-'}
+              </ProFormText>
+              {order.details?.map((item: any, index: number) => (
+                <div className="order-details-item" key={index}>
+                  <ProFormText
+                    label={intl.formatMessage({
+                      id: 'plugin.order.detail.title',
+                    })}
+                    readonly
+                  >
+                    {item.goods?.title ||
+                      intl.formatMessage({
+                        id: 'plugin.order.type.integral',
+                      })}
+                  </ProFormText>
+                  <ProFormText
+                    label={intl.formatMessage({
+                      id: 'plugin.order.detail.price',
+                    })}
+                    readonly
+                  >
+                    {item.price / 100}
+                  </ProFormText>
+                  <ProFormText
+                    label={intl.formatMessage({
+                      id: 'plugin.order.detail.quantity',
+                    })}
+                    readonly
+                  >
+                    {item.quantity}
+                  </ProFormText>
+                  <ProFormText
+                    label={intl.formatMessage({
+                      id: 'plugin.order.detail.amount',
+                    })}
+                    readonly
+                  >
+                    {item.amount / 100}
                   </ProFormText>
                 </div>
               ))}

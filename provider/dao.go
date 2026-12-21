@@ -472,6 +472,9 @@ func (w *Website) InitModelData() {
 	// integral_logs 是用户积分流水表（含 (user_id, id) 复合索引）。
 	// 新装站走 AutoMigrateDB，老站必须在这里幂等补表与索引。
 	_ = w.ensureIntegralLogTable()
+	// orders.integral_amount 是积分充值订单的到账积分数。老站跑过当前版本后
+	// AutoMigrateDB 不会再跑，缺列时积分充值订单读写会报 1054。
+	_ = w.ensureOrderIntegralAmountColumn()
 	// users.phone_verified 记录手机号是否经过短信验证码验证（后台用户管理展示）。
 	// 同上：老站跑过当前版本后不会再自动迁移，必须在这里幂等补列。
 	_ = w.ensureUserPhoneVerifiedColumn()
@@ -959,6 +962,33 @@ func (w *Website) ensureIntegralLogTable() error {
 	if len(errs) > 0 {
 		return errors.Join(errs...)
 	}
+	return nil
+}
+
+// ensureOrderIntegralAmountColumn 幂等补 orders.integral_amount 列（积分充值订单到账积分）。
+//
+// 与 users.integral 同理：AutoMigrateDB 只在版本变化时跑，老站缺列会让订单读写报 1054。
+// 列定义与 model.Order.IntegralAmount 的 gorm tag 逐字一致（bigint(20) / NOT NULL / DEFAULT 0）。
+func (w *Website) ensureOrderIntegralAmountColumn() error {
+	if w.DB == nil || !w.DB.Migrator().HasTable(&model.Order{}) {
+		return nil
+	}
+	var count int64
+	if err := w.DB.Raw(
+		"SELECT COUNT(*) FROM information_schema.COLUMNS " +
+			"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'orders' AND COLUMN_NAME = 'integral_amount'").
+		Row().Scan(&count); err != nil {
+		log.Println("检查 orders.integral_amount 列失败：", err)
+		return err
+	}
+	if count > 0 {
+		return nil
+	}
+	if err := w.DB.Exec("ALTER TABLE `orders` ADD COLUMN `integral_amount` bigint(20) NOT NULL DEFAULT 0 COMMENT '到账积分'").Error; err != nil {
+		log.Println("添加 orders.integral_amount 列失败：", err)
+		return err
+	}
+	log.Println("orders.integral_amount 列已补齐")
 	return nil
 }
 

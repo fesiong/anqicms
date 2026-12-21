@@ -840,6 +840,7 @@ export default {
   'plugin.order.terrace-id': 'Merchant order number',
   'plugin.order.pay-amount': 'Total paid',
   'plugin.order.order-amount': 'Order amount',
+  'plugin.order.integral-amount': 'Points credited',
   'plugin.order.origin-amount': 'Original total',
   'plugin.order.buy.user-name': 'Purchasing user',
   'plugin.order.share.user-name': 'Distributor user',
@@ -888,6 +889,15 @@ export default {
   'plugin.order.setting.express-companies': 'Express companies',
   'plugin.order.setting.express-companies.description':
     'Press Enter to add a carrier. Used in the shipping dialog (USPS/UPS/FedEx/DHL by default).',
+  'plugin.order.setting.integral-price': 'Points top-up price',
+  'plugin.order.setting.integral-price.description':
+    'Amount charged per points top-up package (yuan). Points top-up is disabled when either the price or the points per package is 0.',
+  'plugin.order.setting.integral-quantity': 'Points per package',
+  'plugin.order.setting.integral-quantity.description':
+    'Number of points a user receives per top-up package purchased',
+  'plugin.order.setting.finish-integral': 'Points reward on order completion',
+  'plugin.order.setting.finish-integral.description':
+    'Fixed points granted when a non-top-up order is completed; set to 0 to disable',
   'plugin.order.loading': 'Loading',
   'plugin.order.finish.confirm':
     'Are you sure you want to complete the order manually?',
@@ -1021,6 +1031,7 @@ export default {
   'plugin.order.communication.setting.template.content': 'Email Content',
   'plugin.order.communication.setting.order-fields': 'Custom Order Fields',
   'plugin.order.type.communication': 'Communication Order',
+  'plugin.order.type.integral': 'Points top-up',
   'plugin.order.communication.title': 'Title',
   'plugin.order.communication.content': 'Content',
   'plugin.order.communication.inspiration-images': 'Inspiration Images',
@@ -1523,6 +1534,8 @@ export default {
   'plugin.user.integral-type.refund': 'Refund',
   'plugin.user.integral-type.admin': 'Admin adjustment',
   'plugin.user.integral-type.exchange': 'Points redemption',
+  'plugin.user.integral-type.register': 'Registration bonus',
+  'plugin.user.integral-type.order-reward': 'Order completion reward',
   'plugin.user.integral-log.user': 'User',
   'plugin.user.integral-log.after': 'Points after',
   'plugin.user.integral-log.type': 'Type',
@@ -1567,6 +1580,9 @@ export default {
   'plugin.user.require_email_verify.description': 'When enabled, accounts with email_verified=0 cannot log in or create orders. Default: off.',
   'plugin.user.email_unique_login': 'Email-only login (allow duplicate usernames)',
   'plugin.user.email_unique_login.description': 'When enabled, duplicate usernames are allowed, normalized email becomes the unique identifier, and login requires email. Default: off.',
+  'plugin.user.register_integral': 'Registration bonus points',
+  'plugin.user.register_integral.description':
+    'Points granted after a new user registers successfully; set to 0 to disable',
   'plugin.user.default_status.description':
     'The default status for newly registered users. If Pending review is selected, an administrator must approve them before they can use the account.',
   'plugin.user.default_group_id.description':

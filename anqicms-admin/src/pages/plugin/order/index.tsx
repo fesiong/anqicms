@@ -199,10 +199,46 @@ const PluginOrder: React.FC = () => {
     },
   ];
 
+  // 未知/空类型按商品订单兜底展示，避免新老数据出现空白单元格。
+  const orderTypeText = (type: string) => {
+    switch (type) {
+      case 'vip':
+        return intl.formatMessage({ id: 'plugin.order.type.vip' });
+      case 'communication':
+        return intl.formatMessage({ id: 'plugin.order.type.communication' });
+      case 'integral':
+        return intl.formatMessage({ id: 'plugin.order.type.integral' });
+      default:
+        return intl.formatMessage({ id: 'plugin.order.type.goods' });
+    }
+  };
+
   const columns: ProColumns<any>[] = [
     {
       title: intl.formatMessage({ id: 'plugin.order.order-id' }),
       dataIndex: 'order_id',
+    },
+    {
+      title: intl.formatMessage({ id: 'plugin.order.type' }),
+      dataIndex: 'type',
+      width: 100,
+      valueEnum: {
+        goods: {
+          text: intl.formatMessage({ id: 'plugin.order.type.goods' }),
+        },
+        vip: {
+          text: intl.formatMessage({ id: 'plugin.order.type.vip' }),
+        },
+        communication: {
+          text: intl.formatMessage({
+            id: 'plugin.order.type.communication',
+          }),
+        },
+        integral: {
+          text: intl.formatMessage({ id: 'plugin.order.type.integral' }),
+        },
+      },
+      render: (_, record) => orderTypeText(record.type),
     },
     {
       title: intl.formatMessage({ id: 'plugin.order.buy.user-name' }),

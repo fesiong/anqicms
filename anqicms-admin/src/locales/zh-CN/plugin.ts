@@ -772,6 +772,7 @@ export default {
   'plugin.order.terrace-id': '商户流水号',
   'plugin.order.pay-amount': '支付总价',
   'plugin.order.order-amount': '订单金额',
+  'plugin.order.integral-amount': '到账积分',
   'plugin.order.origin-amount': '原始总价',
   'plugin.order.buy.user-name': '订购用户',
   'plugin.order.share.user-name': '分销用户',
@@ -818,6 +819,15 @@ export default {
   'plugin.order.setting.express-companies': '快递公司',
   'plugin.order.setting.express-companies.description':
     '可自定义，回车新增；发货时从该列表下拉选择（默认含 USPS/UPS/FedEx/DHL）',
+  'plugin.order.setting.integral-price': '积分充值单价',
+  'plugin.order.setting.integral-price.description':
+    '每份积分充值收取的金额（元）；单价或每份积分任一为 0 时不开启积分充值',
+  'plugin.order.setting.integral-quantity': '每份包含积分',
+  'plugin.order.setting.integral-quantity.description':
+    '用户购买一份可获得的积分数量',
+  'plugin.order.setting.finish-integral': '订单完成赠送积分',
+  'plugin.order.setting.finish-integral.description':
+    '非积分充值订单完成时赠送的固定积分；填 0 表示不赠送',
   'plugin.order.loading': '正在加载',
   'plugin.order.finish.confirm': '确定要手动完成订单吗？',
   'plugin.order.finish.content': '该操作不可逆。',
@@ -902,6 +912,7 @@ export default {
   'plugin.order.communication.setting.template.content': '邮件内容',
   'plugin.order.communication.setting.order-fields': '自定义订单字段',
   'plugin.order.type.communication': '沟通订单',
+  'plugin.order.type.integral': '积分充值',
   'plugin.order.communication.title': '标题',
   'plugin.order.communication.content': '内容',
   'plugin.order.communication.inspiration-images': '灵感图片',
@@ -1415,6 +1426,8 @@ export default {
   'plugin.user.integral-type.refund': '退款',
   'plugin.user.integral-type.admin': '后台调整',
   'plugin.user.integral-type.exchange': '积分兑换',
+  'plugin.user.integral-type.register': '注册赠送',
+  'plugin.user.integral-type.order-reward': '订单完成奖励',
   'plugin.user.integral-log.user': '用户',
   'plugin.user.integral-log.after': '变动后积分',
   'plugin.user.integral-log.type': '类型',
@@ -1457,6 +1470,8 @@ export default {
   'plugin.user.require_email_verify.description': '开启后，email_verified=0 的账号将无法登录，也无法创建订单；默认关闭。',
   'plugin.user.email_unique_login': '邮箱唯一登录（允许用户名重复）',
   'plugin.user.email_unique_login.description': '开启后允许用户名重复，按归一化邮箱作为唯一标识并强制使用邮箱登录；默认关闭。',
+  'plugin.user.register_integral': '注册赠送积分',
+  'plugin.user.register_integral.description': '新用户注册成功后赠送的积分数量；填 0 表示不赠送',
   'plugin.user.default_status.description':
     '新注册的用户默认状态，选择待审核的话，需要管理员手动审核后才能正常使用账号',
   'plugin.user.default_group_id.description':

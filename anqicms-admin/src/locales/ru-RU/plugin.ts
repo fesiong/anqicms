@@ -772,6 +772,7 @@ export default {
   'plugin.order.terrace-id': 'Номер операции продавца',
   'plugin.order.pay-amount': 'Итоговая сумма оплаты',
   'plugin.order.order-amount': 'Сумма заказа',
+  'plugin.order.integral-amount': 'Начисленные баллы',
   'plugin.order.origin-amount': 'Исходная сумма',
   'plugin.order.buy.user-name': 'Покупатель',
   'plugin.order.share.user-name': 'Партнёр',
@@ -818,6 +819,15 @@ export default {
   'plugin.order.setting.express-companies': 'Курьерские службы',
   'plugin.order.setting.express-companies.description':
     'Можно настроить свои — добавление по Enter; при отправке выбираются из этого списка (по умолчанию USPS/UPS/FedEx/DHL)',
+  'plugin.order.setting.integral-price': 'Цена пополнения баллов',
+  'plugin.order.setting.integral-price.description':
+    'Сумма за один пакет пополнения баллов (в юанях); пополнение отключается, если цена или количество баллов в пакете равно 0',
+  'plugin.order.setting.integral-quantity': 'Баллов в пакете',
+  'plugin.order.setting.integral-quantity.description':
+    'Количество баллов, которое пользователь получает за один купленный пакет',
+  'plugin.order.setting.finish-integral': 'Баллы за завершение заказа',
+  'plugin.order.setting.finish-integral.description':
+    'Фиксированное количество баллов за завершение заказа, не являющегося пополнением баллов; 0 — не начислять',
   'plugin.order.loading': 'Загрузка',
   'plugin.order.finish.confirm': 'Завершить заказ вручную?',
   'plugin.order.finish.content': 'Это действие необратимо.',
@@ -902,6 +912,7 @@ export default {
   'plugin.order.communication.setting.template.content': 'Текст письма',
   'plugin.order.communication.setting.order-fields': 'Пользовательские поля заказа',
   'plugin.order.type.communication': 'Заказ-обсуждение',
+  'plugin.order.type.integral': 'Пополнение баллов',
   'plugin.order.communication.title': 'Заголовок',
   'plugin.order.communication.content': 'Содержимое',
   'plugin.order.communication.inspiration-images': 'Изображения-идеи',
@@ -1419,6 +1430,8 @@ export default {
   'plugin.user.integral-type.refund': 'Возврат',
   'plugin.user.integral-type.admin': 'Корректировка администратором',
   'plugin.user.integral-type.exchange': 'Обмен баллов',
+  'plugin.user.integral-type.register': 'Начисление за регистрацию',
+  'plugin.user.integral-type.order-reward': 'Награда за завершение заказа',
   'plugin.user.integral-log.user': 'Пользователь',
   'plugin.user.integral-log.after': 'Баллы после',
   'plugin.user.integral-log.type': 'Тип',
@@ -1461,6 +1474,9 @@ export default {
   'plugin.user.require_email_verify.description': 'При включении аккаунты с email_verified=0 не смогут войти и создать заказ; по умолчанию выключено.',
   'plugin.user.email_unique_login': 'Уникальный вход по email (разрешить повтор имён)',
   'plugin.user.email_unique_login.description': 'При включении разрешается повтор имён пользователей, уникальным идентификатором становится нормализованный email, а вход выполняется только по email; по умолчанию выключено.',
+  'plugin.user.register_integral': 'Баллы за регистрацию',
+  'plugin.user.register_integral.description':
+    'Количество баллов, начисляемых после успешной регистрации нового пользователя; 0 — не начислять',
   'plugin.user.default_status.description':
     'Статус новых пользователей по умолчанию; при выборе «Ожидает проверки» администратор должен одобрить аккаунт вручную',
   'plugin.user.default_group_id.description':

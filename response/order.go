@@ -9,6 +9,7 @@ type OrderConfirmResponse struct {
 	CurrencyCode     string        `json:"currency_code"`
 	CurrencySymbol   string        `json:"currency_symbol"`
 	OrderId          string        `json:"order_id"`
+	IntegralAmount   int64         `json:"integral_amount,omitempty"` // 积分充值订单到账积分
 	Details          []OrderDetail `json:"details"`
 	OriginAmount     int64         `json:"origin_amount"`
 	Amount           int64         `json:"amount"`

@@ -1485,6 +1485,9 @@ func (w *Website) ProcessNewUser(user *model.User) {
 	// 记录日志
 	_ = w.ShopCountLog.Write(&request.LogStatisticRequest{Action: request.LogActionUser, Type: request.LogTypeUserCreate, Id: int64(user.Id)})
 
+	// 注册赠送积分（幂等，配置为 0 时不发放）
+	w.grantRegisterIntegral(user)
+
 	// 同步到brevo
 	client := w.BrevoClient("")
 	if client != nil {

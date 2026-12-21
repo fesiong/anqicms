@@ -17,7 +17,7 @@ type Order struct {
 	UserId            uint    `json:"user_id" gorm:"column:user_id;type:int(10) unsigned not null;default:0;index"`
 	AddressId         uint    `json:"address_id" gorm:"column:address_id;type:int(10) unsigned not null;default:0"`
 	Remark            string  `json:"remark" gorm:"column:remark;type:varchar(250) not null;default:''"`
-	Type              string  `json:"type" gorm:"column:type;type:varchar(20) not null;default:'goods'"` // 订单类型，支持 goods|vip|communication,默认goods
+	Type              string  `json:"type" gorm:"column:type;type:varchar(20) not null;default:'goods'"` // 订单类型，支持 goods|vip|communication|integral，默认goods
 	Status            int     `json:"status" gorm:"column:status;type:tinyint(1) not null;default:0"`
 	RefundStatus      int     `json:"refund_status" gorm:"column:refund_status;type:tinyint(1) not null;default:0"`
 	OriginAmount      int64   `json:"origin_amount" gorm:"column:origin_amount;type:bigint(20) not null;default:0;comment:订单商品总价"`
@@ -32,6 +32,7 @@ type Order struct {
 	UserDiscount      int64   `json:"user_discount" gorm:"column:user_discount;type:bigint(20) not null;default:0;comment:用户优惠金额"`   // 用户优惠金额,可能是用户组，也可能是分享优惠
 	CouponDiscount    int64   `json:"coupon_discount" gorm:"column:coupon_discount;type:bigint(20) not null;default:0;comment:优惠券优惠金额"`
 	CouponCodeId      string  `json:"coupon_code_id" gorm:"column:coupon_code_id;type:varchar(36) not null;default:''"`
+	IntegralAmount    int64   `json:"integral_amount" gorm:"column:integral_amount;type:bigint(20) not null;default:0;comment:到账积分"` // 积分充值订单实际发放的积分数量
 	ShippingFee       int64   `json:"shipping_fee" gorm:"column:shipping_fee;type:bigint(20) not null;default:0;comment:运费"`
 	ShippingDiscount  int64   `json:"shipping_discount" gorm:"column:shipping_discount;type:bigint(20) not null;default:0;comment:运费优惠金额"`
 	ShippingQuantity  int     `json:"shipping_quantity" gorm:"column:shipping_quantity;type:int(10) unsigned not null;default:0;comment:结算时总数量"`

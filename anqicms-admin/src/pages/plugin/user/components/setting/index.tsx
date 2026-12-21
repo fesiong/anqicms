@@ -8,6 +8,7 @@ import {
   ActionType,
   ModalForm,
   ProColumns,
+  ProFormDigit,
   ProFormRadio,
   ProFormSelect,
   ProFormSwitch,
@@ -133,6 +134,14 @@ const UserFieldSetting: React.FC<UserFieldSettingProps> = (props) => {
   const handleSetEmailUniqueLogin = (checked: boolean) => {
     setting.email_unique_login = checked;
     setSetting(setting);
+  };
+
+  // 注册赠送积分：与 switch 一样直接写进 setting，保存时随整包提交。
+  const handleSetRegisterIntegral = (value: number) => {
+    setSetting((prev: any) => ({
+      ...prev,
+      register_integral: Number(value) || 0,
+    }));
   };
 
   const columns: ProColumns<any>[] = [
@@ -271,6 +280,19 @@ const UserFieldSetting: React.FC<UserFieldSettingProps> = (props) => {
           extra={intl.formatMessage({
             id: 'plugin.user.email_unique_login.description',
           })}
+        />
+        <ProFormDigit
+          name="register_integral"
+          label={intl.formatMessage({ id: 'plugin.user.register_integral' })}
+          extra={intl.formatMessage({
+            id: 'plugin.user.register_integral.description',
+          })}
+          fieldProps={{
+            precision: 0,
+            min: 0,
+            value: setting.register_integral ?? 0,
+            onChange: handleSetRegisterIntegral,
+          }}
         />
         <ProTable<any>
           rowKey="name"

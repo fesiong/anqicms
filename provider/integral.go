@@ -2,6 +2,8 @@ package provider
 
 import (
 	"errors"
+	"fmt"
+	"log"
 	"strings"
 
 	"gorm.io/gorm"
@@ -170,4 +172,50 @@ func (w *Website) GetIntegralLogs(ops func(tx *gorm.DB) *gorm.DB, current, pageS
 	}
 
 	return logs, total, nil
+}
+
+// registerIntegralMarker 注册赠送积分流水的去重标记（写入 integral_logs.order_id）。
+func registerIntegralMarker(userId uint) string {
+	return fmt.Sprintf("register:%d", userId)
+}
+
+// grantRegisterIntegral 为新注册用户发放注册赠送积分（P1-6）。
+//
+// 幂等：在事务内先锁住用户行，再按 (user_id, type=注册赠送, order_id=注册标记)
+// 检查是否已发过，重复调用不会重复发放；配置 <= 0 或账号被禁用时跳过。
+// 发放失败只记日志，不影响用户注册本身成功（积分是附加奖励）。
+func (w *Website) grantRegisterIntegral(user *model.User) {
+	if user == nil || user.Id == 0 || w.PluginUser == nil || w.PluginUser.RegisterIntegral <= 0 {
+		return
+	}
+	if user.Status < 0 {
+		// 被禁止/封禁的账号不赠送
+		return
+	}
+	amount := w.PluginUser.RegisterIntegral
+	marker := registerIntegralMarker(user.Id)
+	err := w.DB.Transaction(func(tx *gorm.DB) error {
+		// 锁住该用户行，串行化同一用户的并发补发检查。
+		var lockedId uint
+		if err := tx.Raw("SELECT `id` FROM `users` WHERE `id` = ? FOR UPDATE", user.Id).Scan(&lockedId).Error; err != nil {
+			return err
+		}
+		if lockedId == 0 {
+			return nil
+		}
+		var count int64
+		if err := tx.Model(&model.IntegralLog{}).
+			Where("`user_id` = ? AND `type` = ? AND `order_id` = ?", user.Id, config.IntegralLogTypeRegister, marker).
+			Count(&count).Error; err != nil {
+			return err
+		}
+		if count > 0 {
+			return nil
+		}
+		_, err := w.ChangeUserIntegralTx(tx, user.Id, amount, config.IntegralLogTypeRegister, marker, w.Tr("RegisterGiftIntegral"))
+		return err
+	})
+	if err != nil {
+		log.Printf("发放注册赠送积分失败（user_id=%d）：%v", user.Id, err)
+	}
 }

@@ -141,7 +141,9 @@ func (w *Website) GetOrderInfoByOrderId(orderId string) (*model.Order, error) {
 				communicationOrder.GetThumb(w.PluginStorage.StorageUrl, w.Content.DefaultThumb)
 				details[0].Communication = communicationOrder
 			}
-		} else {
+		} else if order.Type != config.OrderTypeIntegral {
+			// 积分充值订单是虚拟商品，明细没有对应 archive，无需补全商品信息。
+
 			var archiveIds = make([]int64, 0, len(details))
 			var skuIds = make([]int64, 0, len(details))
 			for i := range details {
@@ -490,7 +492,35 @@ func (w *Website) SetOrderFinished(order *model.Order) error {
 			w.SendUserGroupChangeEmail(&user, &oldGroup)
 		}
 	}
-	tx.Commit()
+	// 积分充值订单：按订单落库的到账积分数发放积分；
+	// 其它订单：按配置的「订单完成赠送积分」发放奖励（积分充值单不再叠加，避免买积分送积分）。
+	// 发放都走统一记账入口 ChangeUserIntegralTx，与状态闸门同一事务：
+	// 只有把订单真正推到「已完成」的那一次（RowsAffected=1）才发放，重复/并发调用不会多发。
+	if order.Type == config.OrderTypeIntegral {
+		// 调用方可能传入不含 integral_amount 的旧副本：以库中订单为准补读一次。
+		grantAmount := order.IntegralAmount
+		if grantAmount <= 0 {
+			var stored int64
+			if qErr := tx.Model(&model.Order{}).Where("`id` = ?", order.Id).Pluck("integral_amount", &stored).Error; qErr == nil {
+				grantAmount = stored
+			}
+			order.IntegralAmount = grantAmount
+		}
+		if grantAmount > 0 {
+			if _, err = w.ChangeUserIntegralTx(tx, order.UserId, grantAmount, config.IntegralLogTypeCharge, order.OrderId, w.Tr("IntegralRechargeGrant")); err != nil {
+				tx.Rollback()
+				return err
+			}
+		}
+	} else if order.UserId > 0 && w.PluginOrder != nil && w.PluginOrder.FinishIntegral > 0 {
+		if _, err = w.ChangeUserIntegralTx(tx, order.UserId, w.PluginOrder.FinishIntegral, config.IntegralLogTypeOrderReward, order.OrderId, w.Tr("OrderCompletionReward")); err != nil && !errors.Is(err, ErrIntegralUserNotFound) {
+			tx.Rollback()
+			return err
+		}
+	}
+	if err = tx.Commit().Error; err != nil {
+		return err
+	}
 
 	user, err := w.GetUserInfoById(order.UserId)
 	if err == nil {
@@ -595,7 +625,8 @@ func (w *Website) SetOrderCanceled(order *model.Order) error {
 	order.FinishedTime = finishedTime
 	tx.Model(&model.Payment{}).Where("order_id = ?", order.OrderId).Update("status", config.OrderStatusCanceled)
 	// 退还库存（与状态更新同一事务，失败一起回滚）
-	if order.Type != config.OrderTypeVip {
+	// 积分充值订单是虚拟商品，没有库存可回补。
+	if order.Type != config.OrderTypeVip && order.Type != config.OrderTypeIntegral {
 		var details []*model.OrderDetail
 		tx.Where("order_id = ?", order.OrderId).Find(&details)
 		for _, detail := range details {
@@ -618,6 +649,13 @@ func (w *Website) SetOrderCanceled(order *model.Order) error {
 }
 
 func (w *Website) SetOrderRefund(order *model.Order, status int) error {
+	// 积分充值订单退款前先核对用户积分余额：扣回按到账积分数，余额不足直接拒绝，
+	// 避免钱已经从网关退出去、本地却因积分不足无法收尾的中间态。
+	if status == 1 && order != nil && order.Type == config.OrderTypeIntegral && order.IntegralAmount > 0 {
+		if err := w.checkIntegralRefundable(order); err != nil {
+			return err
+		}
+	}
 	// 后台可能在没有「用户申请」的情况下直接退款（PayPal 后台发起退款再回站点操作也一样），
 	// 缺申请单就补一张，别在第一步就 record not found。
 	refund, err := w.ensureOrderRefund(order, order.Amount)
@@ -935,6 +973,11 @@ func (w *Website) SuccessPaidOrder(order *model.Order, payment *model.Payment) e
 
 	if order.Status == config.OrderStatusPaid {
 		//支付成功
+		// 积分充值单在支付成功后自动完成并发放积分；若上一次完成/发放失败，
+		// 通知重投或后台重试走到这里时补完收尾（SetOrderFinished 自身幂等）。
+		if order.Type == config.OrderTypeIntegral {
+			return w.SetOrderFinished(order)
+		}
 		return nil
 	}
 	if order.Status == config.OrderStatusRefunded || order.RefundStatus == config.OrderStatusRefunded {
@@ -1037,9 +1080,15 @@ func (w *Website) SuccessPaidOrder(order *model.Order, payment *model.Payment) e
 		}
 	}
 
-	if w.PluginOrder.NoProcess || order.Type == config.OrderTypeVip {
+	if w.PluginOrder != nil && (w.PluginOrder.NoProcess || order.Type == config.OrderTypeVip || order.Type == config.OrderTypeIntegral) {
 		// 如果订单自动完成，则在这里处理
-		w.SetOrderFinished(order)
+		if err := w.SetOrderFinished(order); err != nil {
+			if order.Type == config.OrderTypeIntegral {
+				// 积分充值单的完成与发积分是支付闭环的一部分，失败必须返回以便重试补发
+				return err
+			}
+			log.Println("自动完成订单失败：", err)
+		}
 	}
 
 	return nil
@@ -1058,6 +1107,23 @@ func (w *Website) markRefundRecordSettled(refund *model.OrderRefund) {
 	}
 	refund.Status = config.OrderRefundStatusDone
 	w.DB.Model(&model.OrderRefund{}).Where("id = ?", refund.Id).Updates(updates)
+}
+
+// checkIntegralRefundable 退款前核对积分充值订单的积分余额是否足够扣回。
+// 真正的扣回仍在 SuccessRefundOrder 的事务里用条件更新完成，这里只是提前拦截，
+// 避免网关已出金却因积分不足无法落本地账。
+func (w *Website) checkIntegralRefundable(order *model.Order) error {
+	if order == nil || order.IntegralAmount <= 0 {
+		return nil
+	}
+	var integral int64
+	if err := w.DB.Model(&model.User{}).Where("`id` = ?", order.UserId).Pluck("integral", &integral).Error; err != nil {
+		return err
+	}
+	if integral < order.IntegralAmount {
+		return errors.New(w.Tr("IntegralRefundInsufficient"))
+	}
+	return nil
 }
 
 // SuccessRefundOrder 把订单推进到「已退款」并写退款流水。
@@ -1102,6 +1168,28 @@ func (w *Website) SuccessRefundOrder(refund *model.OrderRefund, order *model.Ord
 		return nil
 	}
 	order.Status = config.OrderStatusRefunded
+	// 积分充值订单退款：扣回已发放的积分。扣回数量按订单落库的到账积分 IntegralAmount，
+	// 不是 refund.Amount（那是分，单位不同）。扣回与订单/退款流水在同一事务：
+	// 用户积分已被消费、余额不足时整笔回滚并拒绝退款，绝不把积分扣成负数。
+	if order.Type == config.OrderTypeIntegral {
+		deductAmount := order.IntegralAmount
+		if deductAmount <= 0 {
+			var stored int64
+			if qErr := tx.Model(&model.Order{}).Where("`id` = ?", order.Id).Pluck("integral_amount", &stored).Error; qErr == nil {
+				deductAmount = stored
+				order.IntegralAmount = stored
+			}
+		}
+		if deductAmount > 0 {
+			if _, iErr := w.ChangeUserIntegralTx(tx, order.UserId, -deductAmount, config.IntegralLogTypeRefund, order.OrderId, w.Tr("IntegralRechargeRefundDeduct")); iErr != nil {
+				tx.Rollback()
+				if errors.Is(iErr, ErrIntegralInsufficient) {
+					return errors.New(w.Tr("IntegralRefundInsufficient"))
+				}
+				return iErr
+			}
+		}
+	}
 	//refund
 	if refund.Status == config.OrderRefundStatusWaiting {
 		refund.Status = config.OrderRefundStatusDone
@@ -1156,8 +1244,8 @@ func (w *Website) SuccessRefundOrder(refund *model.OrderRefund, order *model.Ord
 	if err != nil {
 		//
 	}
-	// 退还库存
-	if order.Type != config.OrderTypeVip {
+	// 退还库存（积分充值订单是虚拟商品，没有库存可回补）
+	if order.Type != config.OrderTypeVip && order.Type != config.OrderTypeIntegral {
 		var details []*model.OrderDetail
 		w.DB.Where("order_id = ?", order.OrderId).Find(&details)
 		for _, detail := range details {
@@ -1176,7 +1264,9 @@ func (w *Website) SuccessRefundOrder(refund *model.OrderRefund, order *model.Ord
 		}
 	}
 
-	tx.Commit()
+	if err = tx.Commit().Error; err != nil {
+		return err
+	}
 
 	// 发送邮件（退款完成只发这一封）
 	if order.UserId > 0 {
@@ -1251,7 +1341,7 @@ func (w *Website) orderNeedsShipping(req *request.OrderRequest) bool {
 	if w.PluginOrder == nil || w.PluginOrder.NoProcess {
 		return false
 	}
-	if req.Type == config.OrderTypeVip || req.Type == config.OrderTypeCommunication {
+	if req.Type == config.OrderTypeVip || req.Type == config.OrderTypeCommunication || req.Type == config.OrderTypeIntegral {
 		return false
 	}
 	goodsIds := make([]int64, 0, len(req.Details))
@@ -1275,7 +1365,7 @@ func (w *Website) orderNeedsDelivery(order *model.Order) bool {
 	if w.PluginOrder == nil || w.PluginOrder.NoProcess {
 		return false
 	}
-	if order.Type == config.OrderTypeVip || order.Type == config.OrderTypeCommunication {
+	if order.Type == config.OrderTypeVip || order.Type == config.OrderTypeCommunication || order.Type == config.OrderTypeIntegral {
 		return false
 	}
 	var details []*model.OrderDetail
@@ -1332,6 +1422,16 @@ func (w *Website) goodsNeedShipping(goodsIds []int64) bool {
 }
 
 func (w *Website) CreateOrder(userId uint, req *request.OrderRequest) (*model.Order, error) {
+	if req.Type == config.OrderTypeIntegral {
+		// 积分充值订单是虚拟商品：必须登录真实账号（即使开启了免登录下单），
+		// 且后台已配置充值单价与每份到账积分，否则视为未开启。
+		if userId == 0 {
+			return nil, errors.New(w.Tr("IntegralRechargeRequiresLogin"))
+		}
+		if w.PluginOrder == nil || w.PluginOrder.IntegralPrice <= 0 || w.PluginOrder.IntegralQuantity <= 0 {
+			return nil, errors.New(w.Tr("IntegralRechargeNotAvailable"))
+		}
+	}
 	user, err := w.GetUserInfoById(userId)
 	if err != nil && w.PluginOrder.NoNeedLogin == false {
 		return nil, err
@@ -1389,6 +1489,16 @@ func (w *Website) CreateOrder(userId uint, req *request.OrderRequest) (*model.Or
 			userId = user.Id
 		}
 	}
+	if req.Type == config.OrderTypeIntegral && len(req.Details) == 0 {
+		// 积分充值只有一个虚拟商品：允许不传 details/goods_id，
+		// 数量取顶层 quantity（缺省按 1 份），也兼容传 details 的调用方。
+		req.Details = []request.OrderDetail{{
+			GoodsId:          req.GoodsId,
+			GoodsSkuId:       req.GoodsSkuId,
+			Quantity:         req.Quantity,
+			QuantityProvided: req.QuantityProvided,
+		}}
+	}
 	if len(req.Details) == 0 && req.GoodsId == 0 {
 		return nil, errors.New(w.Tr("PleaseSelectTheProduct"))
 	}
@@ -1410,6 +1520,18 @@ func (w *Website) CreateOrder(userId uint, req *request.OrderRequest) (*model.Or
 			return nil, fmt.Errorf("%s (goods_id=%d, quantity=%d)",
 				w.Tr("InvalidQuantity"), req.Details[i].GoodsId, req.Details[i].Quantity)
 		}
+	}
+	if req.Type == config.OrderTypeIntegral && len(req.Details) > 1 {
+		// 积分充值只对应一条虚拟商品明细：多行时按总份数合并成一行。
+		var quantity int
+		for _, d := range req.Details {
+			quantity += d.Quantity
+		}
+		req.Details = []request.OrderDetail{{Quantity: quantity, QuantityProvided: true}}
+	}
+	if req.Type == config.OrderTypeIntegral && (req.CouponCode != "" || req.CouponCodeId > 0 || req.CouponId > 0) {
+		// 积分充值不支持优惠券：避免优惠后金额为负/为 0 或积分兑换券错用在充值单上
+		return nil, errors.New(w.Tr("CouponCannotBeUsed"))
 	}
 	var couponCode *model.CouponCode
 	// 使用优惠券
@@ -1509,6 +1631,8 @@ func (w *Website) CreateOrder(userId uint, req *request.OrderRequest) (*model.Or
 				return nil, err
 			}
 			remark += communicationOrder.Title
+		} else if req.Type == config.OrderTypeIntegral {
+			remark += w.Tr("IntegralRecharge")
 		} else {
 			for _, v := range req.Details {
 				archive, err := w.GetArchiveById(v.GoodsId)
@@ -1661,6 +1785,54 @@ func (w *Website) CreateOrder(userId uint, req *request.OrderRequest) (*model.Or
 			"sku_id":   orderDetail.GoodsSkuId,
 			"link":     "",
 			"logo":     communicationOrder.Logo,
+			"price":    float32(price) / 100,
+			"amount":   detailAmount,
+			"quantity": orderDetail.Quantity,
+		})
+	} else if req.Type == config.OrderTypeIntegral {
+		// 积分充值订单：虚拟商品，价格取后台配置的单价（分/份），可享用户组折扣；
+		// 到账积分按「份数 × 每份积分」在落单时确定并存入订单，
+		// 后续支付发放、退款扣回都以订单上的 IntegralAmount 为准，不随配置变更漂移。
+		quantity := int64(req.Details[0].Quantity)
+		price := w.PluginOrder.IntegralPrice
+		originPrice := price
+		if userDiscount > 0 {
+			price = price * userDiscount / 100
+		}
+		detailAmount := price * quantity
+		originDetailAmount := originPrice * quantity
+		integralAmount := quantity * w.PluginOrder.IntegralQuantity
+		if detailAmount <= 0 || integralAmount <= 0 {
+			tx.Rollback()
+			return nil, errors.New(w.Tr("IntegralRechargeNotAvailable"))
+		}
+		userDiscountAmount += originDetailAmount - detailAmount
+		amount += detailAmount
+		originAmount += originDetailAmount
+		order.IntegralAmount = integralAmount
+		//给子订单入库
+		orderDetail := model.OrderDetail{
+			OrderId:      order.OrderId,
+			UserId:       userId,
+			GoodsId:      0,
+			Price:        price,
+			OriginPrice:  originPrice,
+			Amount:       detailAmount,
+			OriginAmount: originDetailAmount,
+			Quantity:     req.Details[0].Quantity,
+			Status:       1,
+		}
+		err = tx.Save(&orderDetail).Error
+		if err != nil {
+			tx.Rollback()
+			return nil, err
+		}
+		details = append(details, map[string]interface{}{
+			"id":       0,
+			"title":    w.Tr("IntegralRecharge"),
+			"sku_id":   0,
+			"link":     "",
+			"logo":     "",
 			"price":    float32(price) / 100,
 			"amount":   detailAmount,
 			"quantity": orderDetail.Quantity,
@@ -1983,7 +2155,8 @@ func (w *Website) CreateOrder(userId uint, req *request.OrderRequest) (*model.Or
 	order.DiscountAmount = order.UserDiscount + order.CouponDiscount + order.ShippingDiscount
 
 	// orderService
-	if len(req.ServiceIds) > 0 {
+	// 积分充值订单是虚拟商品，不参与附加服务费计算。
+	if len(req.ServiceIds) > 0 && req.Type != config.OrderTypeIntegral {
 		services, _ := w.GetOrderServices(func(tx *gorm.DB) *gorm.DB {
 			return tx.Where("id in (?)", req.ServiceIds)
 		}, 1, len(req.ServiceIds))
@@ -2389,7 +2562,9 @@ func (w *Website) ExportOrders(req *request.OrderExportRequest) (header []string
 			//[]string{"下单时间", "支付时间", "订单ID", "订单状态", "订单金额", "订购商品", "订购数量", "购买用户", "分销用户", "分销佣金", "邀请用户", "邀请奖励", "收件人", "收件人电话", "收件地址", "快递公司", "快递单号"}
 			for d := range orders[i].Details {
 				var goodsTitle string
-				if orders[i].Details[d].Group != nil {
+				if orders[i].Type == config.OrderTypeIntegral {
+					goodsTitle = w.Tr("IntegralRecharge")
+				} else if orders[i].Details[d].Group != nil {
 					goodsTitle = w.Tr("Vip:") + orders[i].Details[d].Group.Title
 				} else if orders[i].Details[d].Goods != nil {
 					goodsTitle = w.Tr("Goods:") + orders[i].Details[d].Goods.Title

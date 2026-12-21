@@ -53,11 +53,23 @@ const OrderSetting: React.FC<OrderSettingProps> = (props) => {
         }}
         request={async () => {
           const res = await pluginGetOrderSetting();
-          return res.data;
+          const data = res.data || {};
+          // 后端 integral_price 以分为单位存储，表单按元展示。
+          return {
+            ...data,
+            integral_price: (Number(data.integral_price) || 0) / 100,
+          };
         }}
         layout="horizontal"
         onFinish={async (values) => {
-          handleSaveSetting(values);
+          // 表单按元填写，提交前换算回分；其余字段原样提交。
+          const payload = {
+            ...values,
+            integral_price: Math.round(
+              Number(values.integral_price || 0) * 100,
+            ),
+          };
+          await handleSaveSetting(payload);
         }}
       >
         <ProFormCheckbox
@@ -142,6 +154,36 @@ const OrderSetting: React.FC<OrderSettingProps> = (props) => {
             mode: 'tags',
             tokenSeparators: [',', '\n'],
           }}
+        />
+        <ProFormDigit
+          label={intl.formatMessage({
+            id: 'plugin.order.setting.integral-price',
+          })}
+          name="integral_price"
+          extra={intl.formatMessage({
+            id: 'plugin.order.setting.integral-price.description',
+          })}
+          fieldProps={{ precision: 0, min: 0, addonAfter: '¥' }}
+        />
+        <ProFormDigit
+          label={intl.formatMessage({
+            id: 'plugin.order.setting.integral-quantity',
+          })}
+          name="integral_quantity"
+          extra={intl.formatMessage({
+            id: 'plugin.order.setting.integral-quantity.description',
+          })}
+          fieldProps={{ precision: 0, min: 0 }}
+        />
+        <ProFormDigit
+          label={intl.formatMessage({
+            id: 'plugin.order.setting.finish-integral',
+          })}
+          name="finish_integral"
+          extra={intl.formatMessage({
+            id: 'plugin.order.setting.finish-integral.description',
+          })}
+          fieldProps={{ precision: 0, min: 0 }}
         />
       </ModalForm>
     </>
