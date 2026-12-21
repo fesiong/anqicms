@@ -133,8 +133,9 @@ func (s *StatisticLog) Read(fileName string, searchType string, offset, limit in
 	defer s.rwMu.Unlock()
 	s.rwMu.Lock()
 
-	if fileName == "" {
-		fileName = time.Now().Format("20060102")
+	fileName, ok := normalizeStatisticLogDate(fileName)
+	if !ok {
+		return nil, 0
 	}
 	filePath := fmt.Sprintf("%s%s.log", s.Path, fileName)
 	logFile, err := os.Open(filePath)
@@ -253,6 +254,91 @@ func (s *StatisticLog) Read(fileName string, searchType string, offset, limit in
 	}
 
 	return result, int64(total)
+}
+
+// normalizeStatisticLogDate 规整统计日志文件名中的日期为 YYYYMMDD，空值默认当天。
+// 只接受合法的 8 位日期，避免把任意字符串拼进日志文件路径造成路径穿越。
+func normalizeStatisticLogDate(fileName string) (string, bool) {
+	fileName = strings.TrimSpace(fileName)
+	if fileName == "" {
+		return time.Now().Format("20060102"), true
+	}
+	if len(fileName) != 8 {
+		return "", false
+	}
+	if _, err := time.Parse("20060102", fileName); err != nil {
+		return "", false
+	}
+	return fileName, true
+}
+
+// ExportRecords 读取指定日期日志中用于导出的访问记录，新的在前，最多 limit 条。
+//
+// 过滤语义与 Read 保持一致：searchType=spider 时只保留 spider 非空的记录。
+// 文件可能很大，因此用环形缓冲只保留最近 limit 条，避免把整日日志全部驻留内存。
+func (s *StatisticLog) ExportRecords(fileName string, searchType string, limit int) []*Statistic {
+	if s == nil || s.initial == false || limit <= 0 {
+		return nil
+	}
+	fileName, ok := normalizeStatisticLogDate(fileName)
+	if !ok {
+		return nil
+	}
+
+	defer s.rwMu.Unlock()
+	s.rwMu.Lock()
+
+	filePath := fmt.Sprintf("%s%s.log", s.Path, fileName)
+	logFile, err := os.Open(filePath)
+	if nil != err {
+		return nil
+	}
+	defer logFile.Close()
+
+	reader := bufio.NewReader(logFile)
+	ring := make([]*Statistic, 0, limit)
+	next := 0
+	for {
+		line, readErr := reader.ReadString('\n')
+		line = strings.TrimSpace(line)
+		if line != "" {
+			var data Statistic
+			if err = json.Unmarshal([]byte(line), &data); err == nil {
+				if !(searchType == "spider" && data.Spider == "") {
+					rec := &data
+					if len(ring) < limit {
+						ring = append(ring, rec)
+					} else {
+						ring[next] = rec
+						next = (next + 1) % limit
+					}
+				}
+			}
+		}
+		if readErr != nil {
+			break
+		}
+	}
+
+	if len(ring) == 0 {
+		return nil
+	}
+	result := make([]*Statistic, 0, len(ring))
+	if len(ring) < limit {
+		for i := len(ring) - 1; i >= 0; i-- {
+			result = append(result, ring[i])
+		}
+		return result
+	}
+	// 环形缓冲写满后，next 指向最旧的元素，往前推即从新到旧。
+	for i := 0; i < limit; i++ {
+		pos := (next - 1 - i) % limit
+		if pos < 0 {
+			pos += limit
+		}
+		result = append(result, ring[pos])
+	}
+	return result
 }
 
 // Calc 每10分钟进行一次统计，只统计 200 状态的日志

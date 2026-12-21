@@ -97,4 +97,8 @@ export default {
   'statistic.ai.source.grok': 'Grok',
   'statistic.ai.source.yiyan': 'ERNIE Bot',
   'statistic.ai.source.chatglm': 'ChatGLM',
+  'statistic.export': 'Export',
+  'statistic.exporting': 'Exporting...',
+  'statistic.export-success': 'Exported successfully',
+  'statistic.export-failed': 'Export failed, please try again',
 };

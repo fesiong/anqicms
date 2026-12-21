@@ -95,4 +95,8 @@ export default {
   'statistic.ai.source.grok': 'Grok',
   'statistic.ai.source.yiyan': '文心一言',
   'statistic.ai.source.chatglm': '智譜清言',
+  'statistic.export': '匯出',
+  'statistic.exporting': '正在匯出...',
+  'statistic.export-success': '匯出成功',
+  'statistic.export-failed': '匯出失敗，請重試',
 };

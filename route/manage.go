@@ -230,6 +230,7 @@ func manageRoute(app *iris.Application, systemFiles embed.FS) {
 			statistic.Get("/traffic", manageController.StatisticTraffic)
 			statistic.Get("/dates", manageController.StatisticDates)
 			statistic.Get("/detail", manageController.StatisticDetail)
+			statistic.Post("/detail/export", manageController.StatisticDetailExport)
 			statistic.Get("/include", manageController.GetSpiderInclude)
 			statistic.Get("/include/detail", manageController.GetSpiderIncludeDetail)
 			statistic.Get("/summary", manageController.GetStatisticsSummary)

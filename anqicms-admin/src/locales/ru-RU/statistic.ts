@@ -95,4 +95,8 @@ export default {
   'statistic.ai.place': 'Источник/размещение',
   'statistic.ai.place.main': 'Основная статья',
   'statistic.ai.place.all': 'Все',
+  'statistic.export': 'Экспорт',
+  'statistic.exporting': 'Экспорт...',
+  'statistic.export-success': 'Экспорт выполнен',
+  'statistic.export-failed': 'Ошибка экспорта, повторите попытку',
 };

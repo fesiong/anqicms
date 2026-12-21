@@ -9,6 +9,7 @@ import (
 	"kandaoni.com/anqicms/config"
 	"kandaoni.com/anqicms/model"
 	"kandaoni.com/anqicms/provider"
+	"kandaoni.com/anqicms/request"
 	"kandaoni.com/anqicms/response"
 )
 
@@ -71,6 +72,36 @@ func StatisticDetail(ctx iris.Context) {
 		"msg":   "",
 		"total": total,
 		"data":  list,
+	})
+}
+
+// StatisticDetailExport 导出指定日期和类型的访问详细记录。
+//
+// 参数说明：
+//   - 请求体 "date": 统计日期，格式 YYYYMMDD，空表示当天。
+//   - 请求体 "type": 统计类型：spider=蜘蛛爬行情况，traffic=流量统计。
+func StatisticDetailExport(ctx iris.Context) {
+	currentSite := provider.CurrentSubSite(ctx)
+	var req request.StatisticDetailExportRequest
+	if err := ctx.ReadJSON(&req); err != nil {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  err.Error(),
+		})
+		return
+	}
+
+	header, content := currentSite.ExportStatisticDetail(req.Date, req.Type)
+
+	currentSite.AddAdminLog(ctx, ctx.Tr("ExportStatisticDetail"))
+
+	ctx.JSON(iris.Map{
+		"code": config.StatusOK,
+		"msg":  "",
+		"data": iris.Map{
+			"header":  header,
+			"content": content,
+		},
 	})
 }
 

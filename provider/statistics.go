@@ -125,6 +125,53 @@ func (w *Website) StatisticDetail(filename string, searchType string, currentPag
 	return statistics, total, nil
 }
 
+// statisticDetailExportMaxRows 导出访问记录的最大行数上限，防止整日大日志撑爆内存与响应。
+// 使用变量而非常量，便于测试覆盖截断行为。
+var statisticDetailExportMaxRows = 10000
+
+// ExportStatisticDetail 按日期和类型导出访问详细记录。
+//
+// 筛选语义与 StatisticDetail 保持一致（date 空表示当天，type=spider 只导出蜘蛛记录），
+// 与列表页同序（新的在前），最多导出 statisticDetailExportMaxRows 行。
+func (w *Website) ExportStatisticDetail(date string, searchType string) (header []string, content [][]interface{}) {
+	header = []string{
+		w.Tr("Time"),
+		w.Tr("StatisticHost"),
+		w.Tr("StatisticUrl"),
+		w.Tr("StatisticPath"),
+		w.Tr("StatisticRefererSource"),
+		w.Tr("StatisticBytes"),
+		w.Tr("StatisticIp"),
+		w.Tr("StatisticDevice"),
+		w.Tr("StatisticSpider"),
+		w.Tr("StatisticHttpCode"),
+		w.Tr("StatisticUserAgent"),
+	}
+	content = make([][]interface{}, 0)
+	if w == nil || w.StatisticLog == nil {
+		return
+	}
+
+	list := w.StatisticLog.ExportRecords(date, searchType, statisticDetailExportMaxRows)
+	for _, v := range list {
+		content = append(content, []interface{}{
+			time.Unix(v.CreatedTime, 0).Format("2006-01-02 15:04:05"),
+			v.Host,
+			v.Url,
+			v.Path,
+			v.RefererSource,
+			v.Bytes,
+			v.Ip,
+			v.Device,
+			v.Spider,
+			v.HttpCode,
+			v.UserAgent,
+		})
+	}
+
+	return
+}
+
 func (w *Website) CleanStatistics() {
 	// 删除 searchLog
 	w.DB.Where("created_time < ?", now.BeginningOfDay().Add(-30*24*time.Hour).Unix()).Delete(&model.SearchLog{})

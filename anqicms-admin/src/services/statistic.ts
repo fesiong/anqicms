@@ -1,4 +1,4 @@
-import { get } from './tools';
+import { get, post } from './tools';
 
 export async function getStatisticSpider(
   params?: any,
@@ -40,6 +40,17 @@ export async function getStatisticInfo(
   return get({
     url: '/statistic/detail',
     params,
+    options,
+  });
+}
+
+export async function exportStatisticDetail(
+  body?: any,
+  options?: { [key: string]: any },
+) {
+  return post({
+    url: '/statistic/detail/export',
+    body,
     options,
   });
 }

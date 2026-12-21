@@ -1,8 +1,13 @@
 import NewContainer from '@/components/NewContainer';
-import { getStatisticDates, getStatisticInfo } from '@/services/statistic';
+import {
+  exportStatisticDetail,
+  getStatisticDates,
+  getStatisticInfo,
+} from '@/services/statistic';
+import { exportFile } from '@/utils';
 import { ActionType, ProColumns, ProTable } from '@ant-design/pro-components';
 import { useIntl, useModel } from '@umijs/max';
-import { Button, Card, Space } from 'antd';
+import { Button, Card, message, Space } from 'antd';
 import dayjs from 'dayjs';
 import React, { useEffect, useRef, useState } from 'react';
 
@@ -14,6 +19,7 @@ const StatisticDetail: React.FC = () => {
   const [selectedDate, setSelectedDate] = useState('');
   const [type, setType] = useState<string>('traffic');
   const [newKey, setNewKey] = useState<string>('');
+  const [exporting, setExporting] = useState<boolean>(false);
 
   const onTabChange = (key: string) => {
     getStatisticDates().then((res) => {
@@ -42,6 +48,30 @@ const StatisticDetail: React.FC = () => {
   const handleSelectDate = (item: string) => {
     setSelectedDate(item);
     actionRef.current?.reloadAndRest?.();
+  };
+
+  const handleExport = async () => {
+    setExporting(true);
+    try {
+      const res = await exportStatisticDetail({
+        date: selectedDate,
+        type,
+      });
+      if (res.code === 0) {
+        exportFile(res.data?.header, res.data?.content, 'xls');
+        message.success(
+          intl.formatMessage({ id: 'statistic.export-success' }),
+        );
+      } else {
+        message.error(
+          res.msg || intl.formatMessage({ id: 'statistic.export-failed' }),
+        );
+      }
+    } catch (e) {
+      message.error(intl.formatMessage({ id: 'statistic.export-failed' }));
+    } finally {
+      setExporting(false);
+    }
   };
 
   const columns: ProColumns<any>[] = [
@@ -140,6 +170,13 @@ const StatisticDetail: React.FC = () => {
           )}
           headerTitle={intl.formatMessage({ id: 'statistic.traffic.detail' })}
           actionRef={actionRef}
+          toolBarRender={() => [
+            <Button key="export" loading={exporting} onClick={handleExport}>
+              {exporting
+                ? intl.formatMessage({ id: 'statistic.exporting' })
+                : intl.formatMessage({ id: 'statistic.export' })}
+            </Button>,
+          ]}
           rowKey="id"
           search={false}
           request={(params) => {
