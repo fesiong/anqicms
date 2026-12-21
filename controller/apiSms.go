@@ -161,7 +161,7 @@ func ApiSmsPasswordReset(ctx iris.Context) {
 		})
 		return
 	}
-	if err = currentSite.DB.Save(user).Error; err != nil {
+	if err = provider.SaveUserWithoutIntegral(currentSite.DB, user).Error; err != nil {
 		log.Println("短信重置密码保存失败：", err)
 		ctx.JSON(iris.Map{
 			"code": config.StatusFailed,

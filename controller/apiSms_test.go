@@ -550,7 +550,7 @@ func TestSmsRespondErrorReducesUnknownErrors(t *testing.T) {
 
 // s10CheckResetStepOrder 钉住 ApiSmsPasswordReset 的步骤顺序：
 // ReadJSON → 密码长度 → NormalizePhone → VerifySmsCode(reset) → 按号码查用户
-// → EncryptPassword → DB.Save。provider 侧的 TestSmsFullResetJourney 按同一
+// → EncryptPassword → SaveUserWithoutIntegral。provider 侧的 TestSmsFullResetJourney 按同一
 // 顺序跑真库；本护栏保证 handler 没有偏离那条路径。
 func s10CheckResetStepOrder(src string) error {
 	steps := []string{
@@ -559,7 +559,7 @@ func s10CheckResetStepOrder(src string) error {
 		"sms.SceneReset",
 		"GetUserInfoByPhoneCountry(",
 		"EncryptPassword(",
-		"currentSite.DB.Save(user)",
+		"provider.SaveUserWithoutIntegral(currentSite.DB, user)",
 	}
 	prev := -1
 	for _, step := range steps {

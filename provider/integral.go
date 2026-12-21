@@ -137,6 +137,16 @@ func (w *Website) ChangeUserIntegralTx(tx *gorm.DB, userId uint, amount int64, l
 	return logRow, nil
 }
 
+// SaveUserWithoutIntegral 保存用户资料时跳过积分资产列。
+//
+// 积分/冻结积分只能由 ChangeUserIntegralTx、FreezeUserIntegralTx 等记账入口
+// 通过条件更新修改。改密、第三方登录、订单完成等流程手里的 user 可能是请求开始
+// 或外部调用前读出的旧快照；直接整行 Save 会把并发记账结果覆盖回旧值。
+// 新建用户时省略这两列也会走数据库 DEFAULT 0。
+func SaveUserWithoutIntegral(tx *gorm.DB, user *model.User) *gorm.DB {
+	return tx.Omit("integral", "frozen_integral").Save(user)
+}
+
 // FreezeUserIntegral 冻结/解冻用户积分。
 //
 // amount > 0 冻结（可用积分转入冻结），amount < 0 解冻（冻结积分转回可用）。

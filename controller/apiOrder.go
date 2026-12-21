@@ -2174,7 +2174,7 @@ func ApiSaveOrderCustomForm(ctx iris.Context) {
 		// 更新密码
 		_ = user.EncryptPassword(req.Password)
 		user.ResetPassword = false
-		currentSite.DB.Save(user)
+		provider.SaveUserWithoutIntegral(currentSite.DB, user)
 	}
 
 	for _, val := range req.Details {

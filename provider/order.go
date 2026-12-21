@@ -485,7 +485,7 @@ func (w *Website) SetOrderFinished(order *model.Order) error {
 
 			user.ExpireTime = startTime
 			user.GroupId = group.Id
-			tx.Save(&user)
+			SaveUserWithoutIntegral(tx, &user)
 
 			user.Group = &group
 			// 发送用户组变更邮件
@@ -1493,7 +1493,7 @@ func (w *Website) CreateOrder(userId uint, req *request.OrderRequest) (*model.Or
 					user.Subscribed = true
 				}
 
-				if e := w.DB.Save(user).Error; e != nil {
+				if e := SaveUserWithoutIntegral(w.DB, user).Error; e != nil {
 					return nil, e
 				}
 			}

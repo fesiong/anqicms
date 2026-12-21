@@ -157,7 +157,7 @@ func (w *Website) createUserWithPhoneGuard(user *model.User) error {
 				}
 			}
 		}
-		return tx.Save(user).Error
+		return SaveUserWithoutIntegral(tx, user).Error
 	})
 }
 
@@ -306,7 +306,7 @@ func (w *Website) SaveUserInfo(req *request.UserRequest) (*model.User, error) {
 
 	// 积分只能走 ChangeUserIntegral / FreezeUserIntegral 记账入口：Omit("integral", "frozen_integral")
 	// 防止整行保存用请求开始时的旧值覆盖并发调整后的积分/冻结积分（新建用户则由列默认值 0 落库）。
-	err = w.DB.Omit("integral", "frozen_integral").Save(user).Error
+	err = SaveUserWithoutIntegral(w.DB, user).Error
 	if req.Id == 0 {
 		w.ProcessNewUser(user)
 	}
@@ -906,7 +906,7 @@ func (w *Website) LoginViaWeapp(req *request.ApiLoginRequest) (*model.User, erro
 			Status:        w.PluginUser.GetDefaultStatus(),
 		}
 
-		err = w.DB.Save(user).Error
+		err = SaveUserWithoutIntegral(w.DB, user).Error
 		if err != nil {
 			return nil, err
 		}
@@ -941,7 +941,7 @@ func (w *Website) LoginViaWeapp(req *request.ApiLoginRequest) (*model.User, erro
 		if wecahtUserInfo.Nickname != "" && (userWechat.Nickname != wecahtUserInfo.Nickname || userWechat.AvatarURL != wecahtUserInfo.Avatar) {
 			user.UserName = w.uniqueUserName(wecahtUserInfo.Nickname, user.Id)
 			user.AvatarURL = wecahtUserInfo.Avatar
-			err = w.DB.Save(user).Error
+			err = SaveUserWithoutIntegral(w.DB, user).Error
 			if err != nil {
 				return nil, err
 			}
@@ -982,7 +982,7 @@ func (w *Website) LoginViaWechat(req *request.ApiLoginRequest) (*model.User, err
 			ResetPassword: true,
 			Status:        w.PluginUser.GetDefaultStatus(),
 		}
-		w.DB.Save(user)
+		SaveUserWithoutIntegral(w.DB, user)
 		userWechat.UserId = user.Id
 		w.DB.Save(userWechat)
 
@@ -995,7 +995,7 @@ func (w *Website) LoginViaWechat(req *request.ApiLoginRequest) (*model.User, err
 	}
 	if req.InviteId > 0 && user.ParentId == 0 {
 		user.ParentId = req.InviteId
-		w.DB.Save(user)
+		SaveUserWithoutIntegral(w.DB, user)
 	}
 
 	user.Token = w.GetUserAuthToken(user.Id, true)
@@ -1053,7 +1053,7 @@ func (w *Website) LoginViaGoogle(req *request.ApiLoginRequest) (*model.User, err
 		if googleUser.GivenName != "" {
 			user.RealName = googleUser.GivenName + " " + googleUser.FamilyName
 		}
-		w.DB.Save(user)
+		SaveUserWithoutIntegral(w.DB, user)
 		w.ProcessNewUser(user)
 	} else {
 		user.GoogleId = googleUser.Sub
@@ -1067,11 +1067,11 @@ func (w *Website) LoginViaGoogle(req *request.ApiLoginRequest) (*model.User, err
 		if user.AvatarURL == "" {
 			user.AvatarURL = googleUser.Picture
 		}
-		w.DB.Save(user)
+		SaveUserWithoutIntegral(w.DB, user)
 	}
 	if req.InviteId > 0 && user.ParentId == 0 {
 		user.ParentId = req.InviteId
-		w.DB.Save(user)
+		SaveUserWithoutIntegral(w.DB, user)
 	}
 
 	user.Token = w.GetUserAuthToken(user.Id, true)
@@ -1276,7 +1276,7 @@ func (w *Website) UpdateUserInfo(userId uint, req *request.UserRequest) error {
 	}
 
 	// 同 SaveUserInfo：积分/冻结积分不在资料更新里写，避免整行保存覆盖管理员的积分调整。
-	if err := w.DB.Omit("integral", "frozen_integral").Save(user).Error; err != nil {
+	if err := SaveUserWithoutIntegral(w.DB, user).Error; err != nil {
 		return err
 	}
 

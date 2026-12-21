@@ -496,7 +496,7 @@ func ApiVerifyEmail(ctx iris.Context) {
 			Status:        currentSite.PluginUser.GetDefaultStatus(),
 			ResetPassword: true,
 		}
-		err = currentSite.DB.Save(user).Error
+		err = provider.SaveUserWithoutIntegral(currentSite.DB, user).Error
 		if err != nil {
 			ctx.JSON(iris.Map{
 				"code": config.StatusFailed,
@@ -783,7 +783,7 @@ func ApiUpdateUserPassword(ctx iris.Context) {
 		})
 		return
 	}
-	currentSite.DB.Save(user)
+	provider.SaveUserWithoutIntegral(currentSite.DB, user)
 
 	ctx.JSON(iris.Map{
 		"code": config.StatusOK,
@@ -853,7 +853,7 @@ func ApiResetUserPassword(ctx iris.Context) {
 		})
 		return
 	}
-	currentSite.DB.Save(user)
+	provider.SaveUserWithoutIntegral(currentSite.DB, user)
 	// 凭据与验证码都是一次性的，改密成功后立即失效
 	library.CodeCache.Delete(req.Email)
 	// 不直接登录
