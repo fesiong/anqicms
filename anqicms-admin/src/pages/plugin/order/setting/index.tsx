@@ -163,7 +163,7 @@ const OrderSetting: React.FC<OrderSettingProps> = (props) => {
           extra={intl.formatMessage({
             id: 'plugin.order.setting.integral-price.description',
           })}
-          fieldProps={{ precision: 0, min: 0, addonAfter: '¥' }}
+          fieldProps={{ precision: 2, min: 0, addonAfter: '¥' }}
         />
         <ProFormDigit
           label={intl.formatMessage({

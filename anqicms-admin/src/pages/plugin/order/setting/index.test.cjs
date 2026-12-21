@@ -43,22 +43,26 @@ function digitBlock(source, name) {
   return source.slice(tagStart, tagEnd + 2);
 }
 
-// 订单设置新增 3 个积分字段：都必须是整数、最小 0，且文案走约定 key。
-// 反向对照：去掉任一字段、precision 不为 0、min 不为 0 或把 key 写错时对应断言变红。
-test('order setting form exposes three non-negative integer integral fields', () => {
+// 订单设置新增 3 个积分字段：单价按元可填两位小数（后端存分），其余为整数、最小 0，且文案走约定 key。
+// 反向对照：去掉任一字段、precision 不符合预期（单价 2 位小数，份数/赠送积分为 0）、min 不为 0 或把 key 写错时对应断言变红。
+test('order setting form exposes three non-negative integral fields', () => {
   const fields = [
-    ['integral_price', 'plugin.order.setting.integral-price'],
-    ['integral_quantity', 'plugin.order.setting.integral-quantity'],
-    ['finish_integral', 'plugin.order.setting.finish-integral'],
+    ['integral_price', 'plugin.order.setting.integral-price', 2],
+    ['integral_quantity', 'plugin.order.setting.integral-quantity', 0],
+    ['finish_integral', 'plugin.order.setting.finish-integral', 0],
   ];
-  for (const [name, key] of fields) {
+  for (const [name, key, precision] of fields) {
     const block = digitBlock(src, name);
     assert.ok(block.includes(`'${key}'`), `${name} 的 label 必须使用 ${key}`);
     assert.ok(
       block.includes(`'${key}.description'`),
       `${name} 必须展示 ${key}.description 说明`,
     );
-    assert.match(block, /precision:\s*0/, `${name} 必须是整数输入`);
+    assert.match(
+      block,
+      new RegExp(`precision:\\s*${precision}`),
+      `${name} 的 precision 应为 ${precision}`,
+    );
     assert.match(block, /min:\s*0/, `${name} 不能为负数`);
   }
   // 单价单位是元，用 ¥ 后缀；份数/赠送积分是积分数，不应带金额后缀。

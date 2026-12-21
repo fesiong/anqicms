@@ -164,6 +164,14 @@ func ApiCheckCoupon(ctx iris.Context) {
 	if err != nil {
 		user = nil
 	}
+	if req.Type == config.OrderTypeIntegral {
+		// 积分充值订单不参与优惠券活动（与下单接口保持一致）
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  ctx.Tr("CouponCannotBeUsed"),
+		})
+		return
+	}
 
 	var couponCode *model.CouponCode
 	// 使用优惠券

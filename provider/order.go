@@ -971,11 +971,12 @@ func (w *Website) SuccessPaidOrder(order *model.Order, payment *model.Payment) e
 		}()
 	}
 
-	if order.Status == config.OrderStatusPaid {
-		//支付成功
-		// 积分充值单在支付成功后自动完成并发放积分；若上一次完成/发放失败，
+	if order.Status == config.OrderStatusPaid || order.Status == config.OrderStatusDelivering || order.Status == config.OrderStatusCompleted {
+		//支付成功（或已进入后续状态：重复/迟到的支付通知不能把订单回退到已付款，
+		// 否则已完成订单再次完成会重复发佣金/重复发积分）
+		// 积分充值单在支付成功后自动完成并发放积分；若上一次完成/发放失败（状态停在已付款），
 		// 通知重投或后台重试走到这里时补完收尾（SetOrderFinished 自身幂等）。
-		if order.Type == config.OrderTypeIntegral {
+		if order.Type == config.OrderTypeIntegral && order.Status != config.OrderStatusCompleted {
 			return w.SetOrderFinished(order)
 		}
 		return nil

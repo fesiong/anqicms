@@ -22,7 +22,7 @@ import (
 //   - 查询参数 "order_id": 订单号过滤。
 //   - 查询参数 "user_name": 用户名模糊过滤。
 //   - 查询参数 "status": 订单状态过滤：waiting,paid,delivery,finished,refunding,closed。
-//   - 查询参数 "type": 订单类型过滤：archive|vip。
+//   - 查询参数 "type": 订单类型过滤：goods|vip|communication|integral。
 func PluginOrderList(ctx iris.Context) {
 	currentSite := provider.CurrentSite(ctx)
 	currentPage := ctx.URLParamIntDefault("current", 1)
