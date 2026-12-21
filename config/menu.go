@@ -9,8 +9,14 @@ type MenuGroup struct {
 type Menu struct {
 	GroupKey string `json:"group_key"`
 	Name     string `json:"name"`
-	Path     string `json:"path"` // 前端路由
+	Path     string `json:"path"` // 前端路由，同时是管理员分组权限 KEY
 	Backend  string `json:"-"`    // 后端路由
+	// SubBackends 是归属于同一菜单/权限项、但不单独暴露为权限项的后端接口前缀。
+	// 典型场景：同一个前端页面里的 tab 各自有后端接口（如财务页里的提现、佣金），
+	// 菜单只有一个页面权限 KEY，这些接口的 URI 也必须映射到该 KEY，否则非超管
+	// 勾了页面权限也调不通 tab 接口。AdminMenuPathForURI 会依次按 Backend、
+	// SubBackends 做前缀匹配。
+	SubBackends []string `json:"-"`
 }
 
 var DefaultMenuGroups = []*MenuGroup{
@@ -65,12 +71,6 @@ var DefaultMenuGroups = []*MenuGroup{
 				GroupKey: "setting",
 				Name:     "导航设置",
 				Backend:  "/setting/nav",
-			},
-			{
-				Path:     "/setting/diyfield",
-				GroupKey: "setting",
-				Name:     "自定义字段",
-				Backend:  "/setting/diyfield",
 			},
 			{
 				Path:     "/setting/ai",
@@ -188,28 +188,28 @@ var DefaultMenuGroups = []*MenuGroup{
 			// 回收站页面单独作为权限 KEY：放在通用订单/用户菜单之前，
 			// 否则 AdminMenuPathForURI 会被 "/plugin/order" 前缀先匹配走。
 			{
-				Path:     "/order/aftersales",
+				Path:     "/plugin/commerce/order/aftersales",
 				GroupKey: "plugin",
 				Name:     "退换货审核",
 				Backend:  "/plugin/order/aftersales",
 			},
 			{
-				Path:     "/order/recycle",
+				Path:     "/plugin/commerce/order/recycle",
 				GroupKey: "plugin",
 				Name:     "订单回收站",
 				Backend:  "/plugin/order/recycle",
 			},
 			{
-				Path:     "/customer/recycle",
+				Path:     "/plugin/commerce/user/recycle",
 				GroupKey: "plugin",
 				Name:     "客户回收站",
 				Backend:  "/plugin/user/recycle",
 			},
-			// 积分记录页（前端 /customer/integral）同时是管理员分组权限 KEY。
+			// 积分记录页（前端 /plugin/commerce/user/integral）同时是管理员分组权限 KEY。
 			// 必须排在通用 /plugin/user（用户管理）之前，否则 AdminMenuPathForURI
 			// 会按前缀先命中 /plugin/commerce/user，新权限项永远勾不上。
 			{
-				Path:     "/customer/integral",
+				Path:     "/plugin/commerce/user/integral",
 				GroupKey: "plugin",
 				Name:     "积分记录",
 				Backend:  "/plugin/user/integral",
@@ -299,10 +299,12 @@ var DefaultMenuGroups = []*MenuGroup{
 				Backend:  "/plugin/sms",
 			},
 			{
+				// 订阅页前端路由是 /plugin/channel/subscription，后台接口前缀是
+				// /plugin/subscriber（不是公开 API 的 /subscription）。
 				Path:     "/plugin/channel/subscription",
 				GroupKey: "plugin",
 				Name:     "邮件订阅",
-				Backend:  "/plugin/subscription",
+				Backend:  "/plugin/subscriber",
 			},
 			{
 				// 企业 IM 渠道（飞书长连接 / 钉钉 Stream）的连接配置与策略。
@@ -343,16 +345,18 @@ var DefaultMenuGroups = []*MenuGroup{
 				Backend:  "/plugin/storage",
 			},
 			{
-				Path:     "/plugin/commerce/user",
-				GroupKey: "plugin",
-				Name:     "用户管理",
-				Backend:  "/plugin/user",
-			},
-			{
+				// 必须排在通用 /plugin/user 之前：AdminMenuPathForURI 按前缀
+				// 顺序匹配，否则 /plugin/user/group/* 会永远落到「用户管理」。
 				Path:     "/plugin/commerce/group",
 				GroupKey: "plugin",
 				Name:     "用户组VIP",
 				Backend:  "/plugin/user/group",
+			},
+			{
+				Path:     "/plugin/commerce/user",
+				GroupKey: "plugin",
+				Name:     "用户管理",
+				Backend:  "/plugin/user",
 			},
 			{
 				Path:     "/plugin/channel/wechat",
@@ -379,28 +383,19 @@ var DefaultMenuGroups = []*MenuGroup{
 				Backend:  "/plugin/pay",
 			},
 			{
-				Path:     "/plugin/commerce/finance",
-				GroupKey: "plugin",
-				Name:     "财务管理",
-				Backend:  "/plugin/finance",
+				// 提现管理、佣金管理已并入财务页 tab，不再有独立前端路由。
+				// 两个 tab 的后端接口归口到财务管理权限。
+				Path:        "/plugin/commerce/finance",
+				GroupKey:    "plugin",
+				Name:        "财务管理",
+				Backend:     "/plugin/finance",
+				SubBackends: []string{"/plugin/withdraw", "/plugin/commission"},
 			},
 			{
 				Path:     "/plugin/commerce/retailer",
 				GroupKey: "plugin",
 				Name:     "分销管理",
 				Backend:  "/plugin/retailer",
-			},
-			{
-				Path:     "/plugin/withdraw",
-				GroupKey: "plugin",
-				Name:     "提现管理",
-				Backend:  "/plugin/withdraw",
-			},
-			{
-				Path:     "/plugin/佣金管理",
-				GroupKey: "plugin",
-				Name:     "提现管理",
-				Backend:  "/plugin/commission",
 			},
 			{
 				Path:     "/plugin/system/fulltext",
@@ -498,12 +493,6 @@ var DefaultMenuGroups = []*MenuGroup{
 				Name:     "GEO 就绪度",
 				Backend:  "/plugin/geo",
 			},
-			{
-				Path:     "/plugin/subscriber",
-				GroupKey: "plugin",
-				Name:     "邮件订阅",
-				Backend:  "/plugin/subscriber",
-			},
 		},
 	},
 	{
@@ -539,6 +528,14 @@ var DefaultMenuGroups = []*MenuGroup{
 				GroupKey: "design",
 				Name:     "设计市场",
 				Backend:  "/design/market",
+			},
+			{
+				// 「自定义字段」页面实际挂在模板设计组（/design/diyfield），
+				// 接口仍是 /setting/diyfield；权限 KEY 必须跟前端路由一致。
+				Path:     "/design/diyfield",
+				GroupKey: "design",
+				Name:     "自定义字段",
+				Backend:  "/setting/diyfield",
 			},
 		},
 	},
@@ -589,16 +586,13 @@ var DefaultMenuGroups = []*MenuGroup{
 				Backend:  "/admin/list",
 			},
 			{
-				Path:     "/account/group/list",
-				GroupKey: "account",
-				Name:     "管理员分组列表",
-				Backend:  "/admin/group/list",
-			},
-			{
-				Path:     "/account/group/detail",
-				GroupKey: "account",
-				Name:     "管理员分组信息",
-				Backend:  "/admin/group/detail",
+				// 分组详情/保存/删除都在分组列表页的弹窗里完成，没有独立路由，
+				// 其接口统一归口到分组列表权限。
+				Path:        "/account/group/list",
+				GroupKey:    "account",
+				Name:        "管理员分组列表",
+				Backend:     "/admin/group/list",
+				SubBackends: []string{"/admin/group/detail", "/admin/group/delete"},
 			},
 			{
 				Path:     "/account/logs/login",
@@ -650,6 +644,47 @@ var DefaultMenuGroups = []*MenuGroup{
 			},
 		},
 	},
+}
+
+// legacyMenuPathAliases 记录历史上写错/已合并的权限 KEY 到现行菜单 Path 的映射。
+//
+// 管理员分组的权限以 Path 字符串存库；修正菜单 Path 后，存量分组里仍是旧值。
+// 读取分组时统一归一化，避免升级后老的非超管账号突然丢菜单/接口权限。
+var legacyMenuPathAliases = map[string]string{
+	"/setting/diyfield":     "/design/diyfield",
+	"/plugin/withdraw":      "/plugin/commerce/finance",
+	"/plugin/佣金管理":          "/plugin/commerce/finance",
+	"/plugin/subscriber":    "/plugin/channel/subscription",
+	"/plugin/subscription":  "/plugin/channel/subscription",
+	"/account/group/detail": "/account/group/list",
+}
+
+// NormalizeMenuPermissions 把权限列表中的历史 KEY 归一到当前菜单 Path，并去重。
+// 没有变化时返回原切片，保留 nil/空语义。
+func NormalizeMenuPermissions(perms []string) []string {
+	if len(perms) == 0 {
+		return perms
+	}
+	changed := false
+	out := make([]string, 0, len(perms))
+	seen := make(map[string]struct{}, len(perms))
+	for _, p := range perms {
+		np := p
+		if v, ok := legacyMenuPathAliases[p]; ok {
+			np = v
+			changed = true
+		}
+		if _, ok := seen[np]; ok {
+			changed = true
+			continue
+		}
+		seen[np] = struct{}{}
+		out = append(out, np)
+	}
+	if !changed {
+		return perms
+	}
+	return out
 }
 
 // MenuGroups 返回当前品牌下后台可见的菜单分组。

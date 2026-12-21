@@ -15,6 +15,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/kataras/iris/v12"
 	"gorm.io/gorm"
+	"kandaoni.com/anqicms/config"
 	"kandaoni.com/anqicms/model"
 	"kandaoni.com/anqicms/request"
 )
@@ -79,8 +80,20 @@ func (w *Website) GetAdminGroups() []*model.AdminGroup {
 	var groups []*model.AdminGroup
 
 	w.DB.Order("id asc").Find(&groups)
+	for _, group := range groups {
+		normalizeAdminGroupPermissions(group)
+	}
 
 	return groups
+}
+
+// normalizeAdminGroupPermissions 把存量分组里的历史权限 KEY 换成现行菜单 Path，
+// 保证修正菜单 Path 后老权限仍能命中前端菜单与接口判定。
+func normalizeAdminGroupPermissions(group *model.AdminGroup) {
+	if group == nil {
+		return
+	}
+	group.Setting.Permissions = config.NormalizeMenuPermissions(group.Setting.Permissions)
 }
 
 func (w *Website) GetAdminGroupInfo(groupId uint) (*model.AdminGroup, error) {
@@ -94,12 +107,15 @@ func (w *Website) GetAdminGroupInfo(groupId uint) (*model.AdminGroup, error) {
 	if group.Id == 1 {
 		// 1 为超级管理员，不能被修改
 		group.Setting.Permissions = nil
+	} else {
+		normalizeAdminGroupPermissions(&group)
 	}
 
 	return &group, nil
 }
 
 func (w *Website) SaveAdminGroupInfo(req *request.GroupRequest) error {
+	req.Setting.Permissions = config.NormalizeMenuPermissions(req.Setting.Permissions)
 	var group = model.AdminGroup{
 		Title:       req.Title,
 		Description: req.Description,

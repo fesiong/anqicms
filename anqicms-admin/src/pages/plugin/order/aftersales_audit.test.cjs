@@ -51,3 +51,25 @@ test('new copy keys exist in all three locales', () => {
     }
   }
 });
+
+// 后台部署在 /system/ 基路径下，绝对路径 window.location.href = '/setting/contact'
+// 会跳出后台落到域名根（404/前台），必须走 umi history 才能拼上基路径。
+test('return address button navigates within admin history', () => {
+  const src = read('src/pages/plugin/order/aftersales.tsx');
+  assert.match(src, /history\.push\('\/setting\/contact'\)/, '寄回地址入口应通过 history.push 跳转');
+  assert.ok(
+    !/window\.location\.href\s*=\s*['"]\/setting/.test(src),
+    '不得用 window.location.href 跳绝对路径（会丢掉 /system/ 基路径）',
+  );
+  assert.match(src, /import\s*\{[^}]*\bhistory\b[^}]*\}\s*from\s*'@umijs\/max'/, '需从 @umijs/max 引入 history');
+});
+
+// 内容编辑页「新增作者」入口同样不能残留路由迁移前的 /plugin/user。
+test('product detail author shortcut targets commerce user route', () => {
+  const src = read('src/pages/content/product/detail.tsx');
+  assert.match(src, /history\.push\('\/plugin\/commerce\/user'\)/);
+  assert.ok(
+    !/history\.push\(['"]\/plugin\/user['"]\)/.test(src),
+    '旧路由 /plugin/user 已失效，应跳 /plugin/commerce/user',
+  );
+});

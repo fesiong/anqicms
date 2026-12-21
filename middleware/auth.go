@@ -165,10 +165,22 @@ func AdminMenuPathForURI(uri string, groups []*config.MenuGroup) (front string, 
 			continue
 		}
 		for _, m := range group.Menus {
-			if m == nil || m.Backend == "" {
+			if m == nil {
 				continue
 			}
-			if strings.HasPrefix(uri, m.Backend) {
+			matched := false
+			if m.Backend != "" && strings.HasPrefix(uri, m.Backend) {
+				matched = true
+			}
+			if !matched {
+				for _, backend := range m.SubBackends {
+					if backend != "" && strings.HasPrefix(uri, backend) {
+						matched = true
+						break
+					}
+				}
+			}
+			if matched {
 				if m.Path == "" {
 					return "", false
 				}
@@ -200,7 +212,7 @@ func adminGroupAllows(currentSite *provider.Website, adminId uint, front string)
 	if admin.Group == nil {
 		return false
 	}
-	for _, permission := range admin.Group.Setting.Permissions {
+	for _, permission := range config.NormalizeMenuPermissions(admin.Group.Setting.Permissions) {
 		if strings.HasPrefix(front, permission) {
 			return true
 		}

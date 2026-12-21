@@ -4,7 +4,7 @@ import {
   pluginReceiveAftersales,
 } from '@/services';
 import { ActionType, ModalForm, ProColumns, ProFormTextArea, ProTable } from '@ant-design/pro-components';
-import { FormattedMessage, useIntl } from '@umijs/max';
+import { FormattedMessage, history, useIntl } from '@umijs/max';
 import { Button, Image, Modal, Space, message } from 'antd';
 import dayjs from 'dayjs';
 import React, { useRef, useState } from 'react';
@@ -140,7 +140,7 @@ const OrderAftersales: React.FC = () => {
         toolBarRender={() => [
           <Button
             key="return-address"
-            onClick={() => (window.location.href = '/setting/contact')}
+            onClick={() => history.push('/setting/contact')}
           >
             <FormattedMessage id="setting.contact.return-address" />
           </Button>,

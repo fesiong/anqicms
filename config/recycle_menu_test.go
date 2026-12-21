@@ -14,7 +14,7 @@ func TestRecycleMenuPathsRegistered(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := string(src)
-	for _, want := range []string{`Path:     "/order/recycle"`, `Path:     "/customer/recycle"`} {
+	for _, want := range []string{`Path:     "/plugin/commerce/order/recycle"`, `Path:     "/plugin/commerce/user/recycle"`} {
 		if !strings.Contains(text, want) {
 			t.Errorf("config/menu.go 缺少菜单 %s", want)
 		}

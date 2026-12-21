@@ -192,8 +192,8 @@ test('row actions include unique integral and integral-logs keys', () => {
   assert.equal((src.match(/key: 'integral-logs'/g) || []).length, 1);
   assert.match(
     src,
-    /history\.push\(`\/customer\/integral\?user_id=\$\{record\.id\}`\)/,
-    '积分记录入口应带 user_id 跳转到 /customer/integral',
+    /history\.push\(`\/plugin\/commerce\/user\/integral\?user_id=\$\{record\.id\}`\)/,
+    '积分记录入口应带 user_id 跳转到 /plugin/commerce/user/integral',
   );
 });
 
@@ -260,18 +260,19 @@ test('integral logs page calls pluginGetUserIntegralLogs with time range', () =>
   assert.match(integralLogsSrc, /dayjs\(params\.start_date\)/, '日期应使用 dayjs 转换');
 });
 
-// 路由必须挂在 /customer 分组下，组件指向新页面。
-// 反向对照：删掉路由、把 name/component 写错时变红。
-test('/customer/integral route is registered under /customer', () => {
-  const customerStart = routesSrc.indexOf("path: '/customer'");
-  assert.ok(customerStart >= 0, '找不到 /customer 路由组');
-  const promotionStart = routesSrc.indexOf("path: '/promotion'", customerStart);
+// 路由必须挂在 /plugin/commerce 分组下（与 /plugin/commerce/user 一致的新路由），组件指向新页面。
+// 反向对照：删掉路由、把 path/component 写错时变红。
+test('/plugin/commerce/user/integral route is registered under /plugin/commerce', () => {
+  const commerceStart = routesSrc.indexOf("path: '/plugin/commerce'");
+  assert.ok(commerceStart >= 0, '找不到 /plugin/commerce 路由组');
+  const channelStart = routesSrc.indexOf("path: '/plugin/channel'", commerceStart);
   const block = routesSrc.slice(
-    customerStart,
-    promotionStart > 0 ? promotionStart : undefined,
+    commerceStart,
+    channelStart > 0 ? channelStart : undefined,
   );
-  assert.match(block, /path:\s*['"]\/customer\/integral['"]/, '缺少 /customer/integral 路由');
-  assert.match(block, /name:\s*['"]integral['"]/, '路由 name 应为 integral');
+  assert.match(block, /path:\s*['"]\/plugin\/commerce\/user\/integral['"]/, '缺少 /plugin/commerce/user/integral 路由');
+  assert.match(block, /hideInMenu:\s*true/);
+  assert.ok(!routesSrc.includes("path: '/customer/integral'"), '旧路由 /customer/integral 仍残留');
   assert.match(
     block,
     /component:\s*['"]@\/pages\/plugin\/user\/integral['"]/,

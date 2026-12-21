@@ -110,16 +110,6 @@ export default [
         component: '@/pages/plugin/order/recall',
       },
       {
-        path: '/order/recycle',
-        name: 'recycle',
-        component: '@/pages/plugin/order/recycle',
-      },
-      {
-        path: '/order/aftersales',
-        name: 'aftersales',
-        component: '@/pages/plugin/order/aftersales',
-      },
-      {
         path: '/order/waybill',
         name: 'waybill',
         component: '@/pages/plugin/order/waybill',
@@ -202,16 +192,6 @@ export default [
         path: '/customer/wishlist',
         name: 'wishlist',
         component: '@/pages/customer/wishlist',
-      },
-      {
-        path: '/customer/integral',
-        name: 'integral',
-        component: '@/pages/plugin/user/integral',
-      },
-      {
-        path: '/customer/recycle',
-        name: 'recycle',
-        component: '@/pages/plugin/user/recycle',
       },
     ],
   },
@@ -566,6 +546,20 @@ export default [
             component: '@/pages/plugin/user/index',
             icon: 'user',
           },
+          // 客户回收站 / 积分记录属于用户子页，路由挂在 /plugin/commerce/user 下，
+          // 页面入口在用户列表操作项，不占侧栏菜单项。
+          {
+            hideInMenu: true,
+            path: '/plugin/commerce/user/recycle',
+            type: 'shop',
+            component: '@/pages/plugin/user/recycle',
+          },
+          {
+            hideInMenu: true,
+            path: '/plugin/commerce/user/integral',
+            type: 'shop',
+            component: '@/pages/plugin/user/integral',
+          },
           {
             path: '/plugin/commerce/group',
             name: 'group',
@@ -579,6 +573,20 @@ export default [
             type: 'shop',
             component: '@/pages/plugin/order/index',
             icon: 'order',
+          },
+          // 订单回收站 / 退换货审核属于订单子页，路由挂在 /plugin/commerce/order 下，
+          // 页面入口在订单列表工具栏，不占侧栏菜单项。
+          {
+            hideInMenu: true,
+            path: '/plugin/commerce/order/recycle',
+            type: 'shop',
+            component: '@/pages/plugin/order/recycle',
+          },
+          {
+            hideInMenu: true,
+            path: '/plugin/commerce/order/aftersales',
+            type: 'shop',
+            component: '@/pages/plugin/order/aftersales',
           },
           {
             path: '/plugin/commerce/pay',

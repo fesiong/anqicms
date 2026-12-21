@@ -7,9 +7,13 @@ const root = path.join(__dirname, '../../..');
 const routes = fs.readFileSync(path.join(root, 'config/routes.ts'), 'utf8');
 
 // 需求 #3/#15：订单、客户都要有回收站页面，且前端路由必须登记。
-test('recycle bin routes are registered', () => {
-  assert.match(routes, /path: '\/order\/recycle'/);
-  assert.match(routes, /path: '\/customer\/recycle'/);
+test('recycle bin routes are registered under plugin/commerce', () => {
+  assert.match(routes, /path: '\/plugin\/commerce\/order\/recycle'/);
+  assert.match(routes, /path: '\/plugin\/commerce\/user\/recycle'/);
+  // 反向对照：旧顶级分组下的路由必须已迁走，不能再注册重复入口。
+  for (const legacy of ['/order/recycle', '/customer/recycle']) {
+    assert.ok(!routes.includes(`path: '${legacy}'`), `旧路由 ${legacy} 仍残留`);
+  }
 });
 
 for (const [name, file] of [

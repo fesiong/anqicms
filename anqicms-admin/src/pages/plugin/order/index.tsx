@@ -416,13 +416,13 @@ const PluginOrder: React.FC = () => {
           </OrderSetting>,
           <Button
             key="recycle"
-            onClick={() => history.push('/order/recycle')}
+            onClick={() => history.push('/plugin/commerce/order/recycle')}
           >
             <FormattedMessage id="plugin.recycle.title.order" />
           </Button>,
           <Button
             key="aftersales"
-            onClick={() => history.push('/order/aftersales')}
+            onClick={() => history.push('/plugin/commerce/order/aftersales')}
           >
             <FormattedMessage id="plugin.aftersales.title" />
           </Button>,

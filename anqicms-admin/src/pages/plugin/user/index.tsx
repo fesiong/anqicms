@@ -328,7 +328,7 @@ const PluginUser: React.FC = () => {
                   label: (
                     <a
                       onClick={() => {
-                        history.push(`/customer/integral?user_id=${record.id}`);
+                        history.push(`/plugin/commerce/user/integral?user_id=${record.id}`);
                       }}
                     >
                       <FormattedMessage id="plugin.user.integral-logs" />
@@ -407,7 +407,7 @@ const PluginUser: React.FC = () => {
           </UserFieldSetting>,
           <Button
             key="recycle"
-            onClick={() => history.push('/customer/recycle')}
+            onClick={() => history.push('/plugin/commerce/user/recycle')}
           >
             <FormattedMessage id="plugin.recycle.title.user" />
           </Button>,
