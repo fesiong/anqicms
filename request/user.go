@@ -176,3 +176,15 @@ type ApiUserIntegralRequest struct {
 	Amount int64  `json:"amount"`  // 积分变动值，正数增加，负数扣减
 	Remark string `json:"remark"`  // 调整原因
 }
+
+// IntegralLogExportRequest 后台导出用户积分流水的请求。
+//
+// 筛选语义与 GET /plugin/user/integral/logs 保持一致：
+// created_time 为闭区间，0/空值表示不限制。
+type IntegralLogExportRequest struct {
+	UserId    uint   `json:"user_id"`    // 用户 ID 筛选，0 表示不筛选
+	Type      int    `json:"type"`       // 流水类型筛选，0 表示不筛选
+	OrderId   string `json:"order_id"`   // 关联订单号精确筛选，空表示不筛选
+	StartTime int64  `json:"start_time"` // created_time 下界（含），Unix 秒，0 表示不限
+	EndTime   int64  `json:"end_time"`   // created_time 上界（含），Unix 秒，0 表示不限
+}

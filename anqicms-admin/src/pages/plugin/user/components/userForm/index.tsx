@@ -148,6 +148,8 @@ const UserForm: React.FC<UserFormProps> = (props) => {
     const data = Object.assign({}, user, values);
     data.expire_time = toUnixSeconds(values.expire_time);
     data.birthday = toUnixSeconds(values.birthday);
+    // 积分只读展示，编辑保存不提交 integral，避免误覆盖后端积分记账（后端也会忽略该字段）。
+    delete data.integral;
 
     const res = await pluginSaveUserInfo(data);
     message.info(res.msg);
@@ -385,6 +387,13 @@ const UserForm: React.FC<UserFormProps> = (props) => {
         name="user_name"
         label={intl.formatMessage({ id: 'plugin.user.user-name' })}
       />
+      <ProFormText
+        label={intl.formatMessage({ id: 'plugin.user.integral-current' })}
+        extra={intl.formatMessage({ id: 'plugin.user.integral-readonly-tip' })}
+      >
+        {/* 积分是整数原值（不做除 100 换算），只读展示；修改需走「调整积分」。 */}
+        <span>{user.integral ?? 0}</span>
+      </ProFormText>
       <ProFormText
         name="first_name"
         label={intl.formatMessage({ id: 'plugin.user.first-name' })}

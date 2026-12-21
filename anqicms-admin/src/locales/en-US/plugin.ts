@@ -345,6 +345,7 @@ export default {
   'plugin.finance.direction.in': 'Credit',
   'plugin.finance.direction.out': 'Debit',
   'plugin.finance.flow': 'Transactions',
+  'plugin.finance.integral-logs': 'Points history',
   'plugin.finance.type': 'Fund type',
   'plugin.finance.type.sale': 'Sale',
   'plugin.finance.type.buy': 'Purchase',
@@ -1520,6 +1521,8 @@ export default {
   'plugin.user.integral.tips':
     'You can add points to or deduct points from the current account (whole numbers only, unit: points). A value greater than 0 adds points, and less than 0 deducts them. Please enter a valid reason.',
   'plugin.user.integral-current': 'Current points',
+  'plugin.user.integral-readonly-tip':
+    'Points are shown read-only here. Use "Adjust points" to change them.',
   'plugin.user.integral-change': 'Points change',
   'plugin.user.integral-remark': 'Points change note',
   'plugin.user.integral-remark.placeholder':
@@ -1543,6 +1546,13 @@ export default {
   'plugin.user.integral-log.time': 'Time',
   'plugin.user.integral-log.start-date': 'Start date',
   'plugin.user.integral-log.end-date': 'End date',
+  'plugin.user.integral-log.export': 'Export',
+  'plugin.user.integral-log.exporting': 'Exporting...',
+  'plugin.user.integral-log.export-success': 'Exported successfully',
+  'plugin.user.integral-log.export-failed':
+    'Export failed, please try again',
+  'plugin.user.integral-log.order-placeholder':
+    'Enter related order ID',
   'plugin.user.detail.load-failed':
     'Failed to load user details, please try again',
   'plugin.user.real-name': 'Real name',

@@ -4,11 +4,14 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"strconv"
 	"strings"
+	"time"
 
 	"gorm.io/gorm"
 	"kandaoni.com/anqicms/config"
 	"kandaoni.com/anqicms/model"
+	"kandaoni.com/anqicms/request"
 )
 
 // 积分记账哨兵错误：控制器用 errors.Is 映射成对应文案，避免依赖错误字符串。
@@ -172,6 +175,146 @@ func (w *Website) GetIntegralLogs(ops func(tx *gorm.DB) *gorm.DB, current, pageS
 	}
 
 	return logs, total, nil
+}
+
+// IntegralLogExportBatchSize 导出积分流水时每批查询的条数。
+const IntegralLogExportBatchSize = 1000
+
+// integralLogExportBatchSize 实际使用的批次大小，使用变量便于测试覆盖多批游标行为。
+var integralLogExportBatchSize = IntegralLogExportBatchSize
+
+// integralLogExportMaxRows 导出积分流水的最大行数上限，防止一次性导出把内存撑爆。
+// 使用变量而非常量，便于测试覆盖截断行为。
+var integralLogExportMaxRows = 10000
+
+// integralLogTypeName 返回积分流水类型的本地化名称，未知类型回退为数字文本。
+func (w *Website) integralLogTypeName(logType int) string {
+	switch logType {
+	case config.IntegralLogTypeCharge:
+		return w.Tr("IntegralRechargeGrant")
+	case config.IntegralLogTypeSystem:
+		return w.Tr("IntegralLogTypeSystem")
+	case config.IntegralLogTypeRegister:
+		return w.Tr("RegisterGiftIntegral")
+	case config.IntegralLogTypeOrderReward:
+		return w.Tr("OrderCompletionReward")
+	case config.IntegralLogTypeRefund:
+		return w.Tr("IntegralLogTypeRefund")
+	case config.IntegralLogTypeAdminAdjust:
+		return w.Tr("IntegralLogTypeAdminAdjust")
+	case config.IntegralLogTypeExchange:
+		return w.Tr("IntegralLogTypeExchange")
+	default:
+		return strconv.Itoa(logType)
+	}
+}
+
+// ExportIntegralLogs 按筛选条件导出用户积分流水。
+//
+// 筛选条件与 GetIntegralLogs / 后台列表一致：user_id、type、order_id、created_time 闭区间。
+// 结果按 id 升序分批读取（每批 IntegralLogExportBatchSize 条，用 id > lastId 游标推进），
+// 最多导出 integralLogExportMaxRows 行；用户名批量补齐，用户不存在时回退为用户 ID 文本。
+func (w *Website) ExportIntegralLogs(req *request.IntegralLogExportRequest) (header []string, content [][]interface{}) {
+	header = []string{
+		w.Tr("Time"),
+		w.Tr("IntegralLogUserId"),
+		w.Tr("UserName"),
+		w.Tr("IntegralLogIntegral"),
+		w.Tr("IntegralLogAfterIntegral"),
+		w.Tr("IntegralLogType"),
+		w.Tr("OrderId"),
+		w.Tr("IntegralLogRemark"),
+	}
+	content = make([][]interface{}, 0)
+	if w == nil || w.DB == nil || req == nil {
+		return header, content
+	}
+
+	applyFilters := func(tx *gorm.DB) *gorm.DB {
+		if req.UserId > 0 {
+			tx = tx.Where("`user_id` = ?", req.UserId)
+		}
+		if req.Type > 0 {
+			tx = tx.Where("`type` = ?", req.Type)
+		}
+		if req.OrderId != "" {
+			tx = tx.Where("`order_id` = ?", req.OrderId)
+		}
+		if req.StartTime > 0 {
+			tx = tx.Where("`created_time` >= ?", req.StartTime)
+		}
+		if req.EndTime > 0 {
+			tx = tx.Where("`created_time` <= ?", req.EndTime)
+		}
+		return tx
+	}
+
+	var lastId uint
+	for len(content) < integralLogExportMaxRows {
+		var logs []*model.IntegralLog
+		tx := w.DB.Model(&model.IntegralLog{})
+		tx = applyFilters(tx)
+		if err := tx.Where("`id` > ?", lastId).
+			Order("`id` asc").
+			Limit(integralLogExportBatchSize).
+			Find(&logs).Error; err != nil {
+			break
+		}
+		if len(logs) == 0 {
+			break
+		}
+		lastId = logs[len(logs)-1].Id
+
+		// 批量补用户名；回收站用户也要能补出来，查不到时回退为用户 ID 文本。
+		names := make(map[uint]string, len(logs))
+		userIds := make([]uint, 0, len(logs))
+		seen := make(map[uint]struct{}, len(logs))
+		for _, row := range logs {
+			if row.UserId == 0 {
+				continue
+			}
+			if _, ok := seen[row.UserId]; ok {
+				continue
+			}
+			seen[row.UserId] = struct{}{}
+			userIds = append(userIds, row.UserId)
+		}
+		if len(userIds) > 0 {
+			var users []*model.User
+			if err := w.DB.Model(&model.User{}).
+				Select("`id`, `user_name`").
+				Where("`id` IN ?", userIds).
+				Find(&users).Error; err == nil {
+				for _, u := range users {
+					names[u.Id] = u.UserName
+				}
+			}
+		}
+
+		for _, row := range logs {
+			if len(content) >= integralLogExportMaxRows {
+				break
+			}
+			userName := names[row.UserId]
+			if userName == "" {
+				userName = strconv.FormatUint(uint64(row.UserId), 10)
+			}
+			content = append(content, []interface{}{
+				time.Unix(row.CreatedTime, 0).Format("2006-01-02 15:04:05"),
+				row.UserId,
+				userName,
+				row.Integral,
+				row.AfterIntegral,
+				w.integralLogTypeName(row.Type),
+				row.OrderId,
+				row.Remark,
+			})
+		}
+		if len(logs) < integralLogExportBatchSize {
+			break
+		}
+	}
+	return header, content
 }
 
 // registerIntegralMarker 注册赠送积分流水的去重标记（写入 integral_logs.order_id）。

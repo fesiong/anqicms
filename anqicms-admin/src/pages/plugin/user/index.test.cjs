@@ -119,6 +119,10 @@ const integralFormSrc = fs.readFileSync(
   'utf8',
 );
 const integralPageSrc = fs.readFileSync(path.join(__dirname, 'integral.tsx'), 'utf8');
+const integralLogsSrc = fs.readFileSync(
+  path.join(__dirname, 'components/integralLogs/index.tsx'),
+  'utf8',
+);
 const userServiceSrc = fs.readFileSync(
   path.join(adminRoot, 'src/services/plugin/user.ts'),
   'utf8',
@@ -240,20 +244,20 @@ test('user service exposes integral endpoints with the agreed URLs', () => {
 // 反向对照：页面缺失、改回调 pluginGetFinances、漏掉协议需要的 time 字段都会变红。
 test('integral logs page calls pluginGetUserIntegralLogs with time range', () => {
   assert.match(
-    integralPageSrc,
+    integralLogsSrc,
     /pluginGetUserIntegralLogs\(/,
     '积分记录页必须调用 pluginGetUserIntegralLogs',
   );
-  assert.match(integralPageSrc, /res\.code === 0/, 'success 应按后端 code 判定');
-  assert.match(integralPageSrc, /res\.total/, '应返回 total 供分页');
-  assert.match(integralPageSrc, /query\.start_time\s*=/, '开始日期应转为 start_time');
-  assert.match(integralPageSrc, /query\.end_time\s*=/, '结束日期应转为 end_time');
+  assert.match(integralLogsSrc, /res\.code === 0/, 'success 应按后端 code 判定');
+  assert.match(integralLogsSrc, /res\.total/, '应返回 total 供分页');
+  assert.match(integralLogsSrc, /query\.start_time\s*=/, '开始日期应转为 start_time');
+  assert.match(integralLogsSrc, /query\.end_time\s*=/, '结束日期应转为 end_time');
   assert.match(
     integralPageSrc,
     /URLSearchParams\(window\.location\.search\)/,
     '应从 URL query 预填 user_id',
   );
-  assert.match(integralPageSrc, /dayjs\(params\.start_date\)/, '日期应使用 dayjs 转换');
+  assert.match(integralLogsSrc, /dayjs\(params\.start_date\)/, '日期应使用 dayjs 转换');
 });
 
 // 路由必须挂在 /customer 分组下，组件指向新页面。
@@ -303,6 +307,13 @@ const requiredIntegralLocaleKeys = [
   'plugin.user.integral-log.time',
   'plugin.user.integral-log.start-date',
   'plugin.user.integral-log.end-date',
+  'plugin.user.integral-log.export',
+  'plugin.user.integral-log.exporting',
+  'plugin.user.integral-log.export-success',
+  'plugin.user.integral-log.export-failed',
+  'plugin.user.integral-log.order-placeholder',
+  'plugin.user.integral-readonly-tip',
+  'plugin.finance.integral-logs',
 ];
 
 // 4 份语言包都必须补齐积分相关的列名/弹窗/枚举/记录页文案与菜单名。
@@ -326,11 +337,11 @@ test('all four locales carry the integral keys and menu entry', () => {
 // 且原有 1/2/7/10/11 不能被挤掉。
 // 反向对照：删掉 3/4 分支、把编号写错（如 3 映射到 charge）或删掉旧分支时断言变红。
 test('integral logs page maps type 3 and 4 to the new locale keys', () => {
-  const enumStart = integralPageSrc.indexOf('valueEnum: {');
+  const enumStart = integralLogsSrc.indexOf('valueEnum: {');
   assert.ok(enumStart >= 0, '积分记录页缺少类型 valueEnum');
-  const enumEnd = integralPageSrc.indexOf('title:', enumStart);
+  const enumEnd = integralLogsSrc.indexOf('title:', enumStart);
   assert.ok(enumEnd > enumStart, '找不到类型列结束位置');
-  const enumBlock = integralPageSrc.slice(enumStart, enumEnd);
+  const enumBlock = integralLogsSrc.slice(enumStart, enumEnd);
   const expected = [
     [1, 'charge'],
     [2, 'system'],
@@ -354,7 +365,22 @@ test('integral logs page maps type 3 and 4 to the new locale keys', () => {
 // 页面里动态/静态引用的每个 plugin.user.integral* 键都必须在 4 份语言包中存在。
 // 反向对照：在页面新写一个 key 但漏加语言包，此测试会按实际引用集合变红。
 test('every plugin.user.integral key referenced by the UI exists in all locales', () => {
-  const sources = [src, integralFormSrc, integralPageSrc].join('\n');
+  const userFormSrc = fs.readFileSync(
+    path.join(__dirname, 'components/userForm/index.tsx'),
+    'utf8',
+  );
+  const financeSrc = fs.readFileSync(
+    path.join(__dirname, '../finance/index.tsx'),
+    'utf8',
+  );
+  const sources = [
+    src,
+    integralFormSrc,
+    integralPageSrc,
+    integralLogsSrc,
+    userFormSrc,
+    financeSrc,
+  ].join('\n');
   const ids = [
     ...new Set(sources.match(/plugin\.user\.[A-Za-z0-9._-]+/g) || []),
   ].filter((id) => id.startsWith('plugin.user.integral'));

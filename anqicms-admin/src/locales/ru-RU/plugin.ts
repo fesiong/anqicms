@@ -315,6 +315,7 @@ export default {
   'plugin.finance.direction.in': 'Поступление',
   'plugin.finance.direction.out': 'Списание',
   'plugin.finance.flow': 'Журнал поступлений и расходов',
+  'plugin.finance.integral-logs': 'История баллов',
   'plugin.finance.type': 'Тип операции',
   'plugin.finance.type.sale': 'Продажа',
   'plugin.finance.type.buy': 'Покупка',
@@ -1413,6 +1414,8 @@ export default {
   'plugin.user.integral.tips':
     'Можно начислить или списать баллы у текущего аккаунта (только целые числа, единица — баллы). Больше 0 — начислить, меньше 0 — списать. Укажите обоснованную причину.',
   'plugin.user.integral-current': 'Текущие баллы',
+  'plugin.user.integral-readonly-tip':
+    'Баллы показаны только для чтения; для изменения используйте «Изменить баллы»',
   'plugin.user.integral-change': 'Изменение баллов',
   'plugin.user.integral-remark': 'Комментарий к изменению баллов',
   'plugin.user.integral-remark.placeholder':
@@ -1439,6 +1442,13 @@ export default {
   'plugin.user.integral-log.time': 'Время',
   'plugin.user.integral-log.start-date': 'Дата начала',
   'plugin.user.integral-log.end-date': 'Дата окончания',
+  'plugin.user.integral-log.export': 'Экспорт',
+  'plugin.user.integral-log.exporting': 'Экспорт...',
+  'plugin.user.integral-log.export-success': 'Экспорт выполнен',
+  'plugin.user.integral-log.export-failed':
+    'Не удалось экспортировать, повторите попытку',
+  'plugin.user.integral-log.order-placeholder':
+    'Введите номер связанного заказа',
   'plugin.user.detail.load-failed': 'Не удалось загрузить данные пользователя, повторите попытку',
   'plugin.user.real-name': 'Настоящее имя',
   'plugin.user.phone': 'Телефон',

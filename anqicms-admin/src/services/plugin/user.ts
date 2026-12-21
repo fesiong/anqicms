@@ -67,6 +67,17 @@ export async function pluginGetUserIntegralLogs(
   });
 }
 
+export async function pluginExportUserIntegralLogs(
+  body: any,
+  options?: { [key: string]: any },
+) {
+  return post({
+    url: '/plugin/user/integral/logs/export',
+    body,
+    options,
+  });
+}
+
 export async function pluginDeleteUserInfo(
   body: any,
   options?: { [key: string]: any },

@@ -432,6 +432,7 @@ func PluginUserChangeIntegral(ctx iris.Context) {
 //   - 查询参数 "pageSize": 每页条数，默认为 20。
 //   - 查询参数 "user_id": 用户 ID 筛选，0 表示不筛选。
 //   - 查询参数 "type": 流水类型筛选，0 表示不筛选。
+//   - 查询参数 "order_id": 关联订单号精确筛选，空表示不筛选。
 //   - 查询参数 "start_time": created_time 下界（含），Unix 秒，0 表示不限。
 //   - 查询参数 "end_time": created_time 上界（含），Unix 秒，0 表示不限。
 func PluginUserIntegralLogs(ctx iris.Context) {
@@ -440,6 +441,7 @@ func PluginUserIntegralLogs(ctx iris.Context) {
 	pageSize := ctx.URLParamIntDefault("pageSize", 20)
 	userId := uint(ctx.URLParamIntDefault("user_id", 0))
 	logType := ctx.URLParamIntDefault("type", 0)
+	orderId := ctx.URLParam("order_id")
 	startTime := ctx.URLParamInt64Default("start_time", 0)
 	endTime := ctx.URLParamInt64Default("end_time", 0)
 
@@ -449,6 +451,9 @@ func PluginUserIntegralLogs(ctx iris.Context) {
 		}
 		if logType > 0 {
 			tx = tx.Where("`type` = ?", logType)
+		}
+		if orderId != "" {
+			tx = tx.Where("`order_id` = ?", orderId)
 		}
 		if startTime > 0 {
 			tx = tx.Where("`created_time` >= ?", startTime)
@@ -471,6 +476,39 @@ func PluginUserIntegralLogs(ctx iris.Context) {
 		"msg":   "",
 		"total": total,
 		"data":  logs,
+	})
+}
+
+// PluginUserIntegralLogsExport 按筛选条件导出用户积分流水。
+//
+// 参数说明：
+//   - 请求体 "user_id": 用户 ID 筛选，0 表示不筛选。
+//   - 请求体 "type": 流水类型筛选，0 表示不筛选。
+//   - 请求体 "order_id": 关联订单号精确筛选，空表示不筛选。
+//   - 请求体 "start_time": created_time 下界（含），Unix 秒，0 表示不限。
+//   - 请求体 "end_time": created_time 上界（含），Unix 秒，0 表示不限。
+func PluginUserIntegralLogsExport(ctx iris.Context) {
+	currentSite := provider.CurrentSite(ctx)
+	var req request.IntegralLogExportRequest
+	if err := ctx.ReadJSON(&req); err != nil {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  err.Error(),
+		})
+		return
+	}
+
+	header, content := currentSite.ExportIntegralLogs(&req)
+
+	currentSite.AddAdminLog(ctx, ctx.Tr("ExportIntegralLog"))
+
+	ctx.JSON(iris.Map{
+		"code": config.StatusOK,
+		"msg":  "",
+		"data": iris.Map{
+			"header":  header,
+			"content": content,
+		},
 	})
 }
 
