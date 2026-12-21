@@ -50,6 +50,9 @@ var expectedShopGuardRoutes = map[string]bool{
 	"GET /review/list":                 true,
 	"POST /review/publish":             true,
 	"POST /review/praise":              true,
+	"POST /order/aftersales/apply":     true,
+	"POST /order/aftersales/ship":      true,
+	"GET /order/aftersales/detail":     true,
 	"POST /stripe/pay":                 true, // 注册于 notify Party，实际完整路径 /notify/stripe/pay
 	"POST /xunhupay/pay":               true, // 同上，/notify/xunhupay/pay
 	"POST /nowpayment/pay":             true, // 同上，/notify/nowpayment/pay
