@@ -5,6 +5,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 	"kandaoni.com/anqicms/config"
+	"kandaoni.com/anqicms/library/dialect"
 )
 
 type OrderReview struct {
@@ -44,8 +45,8 @@ func (o *OrderReview) AfterCreate(tx *gorm.DB) (err error) {
 	// 更新数量	// 更新评分
 	var sumScore float32
 	var total int64
-	tx.Model(&OrderReview{}).Where("`archive_id` = ?", o.ArchiveId).Count(&total)
-	tx.Model(&OrderReview{}).Where("`archive_id` = ?", o.ArchiveId).Select("COALESCE(SUM(score), 0) as sum_score").Scan(&sumScore)
+	tx.Model(&OrderReview{}).Where(dialect.Q(tx, "`archive_id` = ?"), o.ArchiveId).Count(&total)
+	tx.Model(&OrderReview{}).Where(dialect.Q(tx, "`archive_id` = ?"), o.ArchiveId).Select("COALESCE(SUM(score), 0) as sum_score").Scan(&sumScore)
 
 	var averageScore float32
 	if total > 0 {
@@ -78,8 +79,8 @@ func (o *OrderReview) AfterCreate(tx *gorm.DB) (err error) {
 func (cp *OrderReviewPraise) AfterCreate(tx *gorm.DB) (err error) {
 	// 更新数量
 	var total int64
-	tx.Model(&OrderReviewPraise{}).Where("`review_id` = ?", cp.ReviewId).Count(&total)
-	tx.Model(&OrderReview{}).Where("`id` = ?", cp.ReviewId).UpdateColumn("vote_count", total)
+	tx.Model(&OrderReviewPraise{}).Where(dialect.Q(tx, "`review_id` = ?"), cp.ReviewId).Count(&total)
+	tx.Model(&OrderReview{}).Where(dialect.Q(tx, "`id` = ?"), cp.ReviewId).UpdateColumn("vote_count", total)
 
 	return
 }

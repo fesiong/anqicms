@@ -8,6 +8,7 @@ import (
 
 	"github.com/flosch/pongo2/v6"
 	"github.com/kataras/iris/v12/context"
+	"kandaoni.com/anqicms/library/dialect"
 	"kandaoni.com/anqicms/model"
 	"kandaoni.com/anqicms/provider"
 	"kandaoni.com/anqicms/request"
@@ -251,9 +252,9 @@ func (node *tagArchiveListNode) Execute(ctx *pongo2.ExecutionContext, writer pon
 	}
 	if order == "" {
 		if currentSite.Content.UseSort == 1 || parentId > 0 {
-			order = "archives.`sort` desc, archives.`created_time` desc"
+			order = dialect.Q(currentSite.DB, "archives.`sort` desc, archives.`created_time` desc")
 		} else {
-			order = "archives.`created_time` desc"
+			order = dialect.Q(currentSite.DB, "archives.`created_time` desc")
 		}
 	}
 	if price != "" {

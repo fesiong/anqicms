@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"kandaoni.com/anqicms/library/dialect"
 	"log/slog"
 	"net/url"
 	"regexp"
@@ -238,7 +239,7 @@ func (w *Website) FillPlaceDisplayMeta(places []*model.Place, defaultLabel, inhe
 		var ancestors []*model.Place
 		if err := w.DB.Model(&model.Place{}).
 			Select("id", "title", "parent_id", "template", "is_inherit").
-			Where("`id` IN (?)", ids).
+			Where(dialect.Q(w.DB, "`id` IN (?)"), ids).
 			Find(&ancestors).Error; err != nil {
 			break
 		}
@@ -357,13 +358,13 @@ func (w *Website) resolveInheritedTemplate(place *model.Place, byId map[uint]*mo
 
 func (w *Website) GetPlaceByTitle(title string) (*model.Place, error) {
 	return w.GetPlaceByFunc(func(tx *gorm.DB) *gorm.DB {
-		return tx.Where("`title` = ?", title)
+		return tx.Where(dialect.Q(tx, "`title` = ?"), title)
 	})
 }
 
 func (w *Website) GetPlaceById(id uint) (*model.Place, error) {
 	return w.GetPlaceByFunc(func(tx *gorm.DB) *gorm.DB {
-		return tx.Where("`id` = ?", id)
+		return tx.Where(dialect.Q(tx, "`id` = ?"), id)
 	})
 }
 
@@ -372,7 +373,7 @@ func (w *Website) GetPlaceByUrlToken(urlToken string) (*model.Place, error) {
 		return nil, errors.New("empty token")
 	}
 	return w.GetPlaceByFunc(func(tx *gorm.DB) *gorm.DB {
-		return tx.Where("`url_token` = ?", urlToken)
+		return tx.Where(dialect.Q(tx, "`url_token` = ?"), urlToken)
 	})
 }
 
@@ -743,9 +744,9 @@ func (w *Website) SavePlace(req *request.PlaceRequest) (place *model.Place, err 
 	}
 	// 如果隐藏的分类有下级，则下级也隐藏
 	if place.Status == config.ContentStatusDraft {
-		w.DB.Model(&model.Place{}).Where("`parent_id` = ?", place.Id).UpdateColumn("status", config.ContentStatusDraft)
+		w.DB.Model(&model.Place{}).Where(dialect.Q(w.DB, "`parent_id` = ?"), place.Id).UpdateColumn("status", config.ContentStatusDraft)
 	} else if place.Status == config.ContentStatusOK && place.ParentId > 0 {
-		w.DB.Model(&model.Place{}).Where("`id` = ?", place.ParentId).UpdateColumn("status", config.ContentStatusOK)
+		w.DB.Model(&model.Place{}).Where(dialect.Q(w.DB, "`id` = ?"), place.ParentId).UpdateColumn("status", config.ContentStatusOK)
 	}
 
 	if newPost && place.Status == config.ContentStatusOK && !req.SuppressPush {
@@ -844,7 +845,7 @@ func (w *Website) BumpPlaceContentVersion(placeId uint) error {
 		return nil
 	}
 	if err := w.DB.Model(&model.Place{}).
-		Where("`id` = ?", placeId).
+		Where(dialect.Q(w.DB, "`id` = ?"), placeId).
 		UpdateColumn("content_version", gorm.Expr("content_version + 1")).Error; err != nil {
 		return err
 	}
@@ -852,7 +853,7 @@ func (w *Website) BumpPlaceContentVersion(placeId uint) error {
 	// 否则下一次请求仍会命中旧缓存、输出旧正文与新 ETag 的错配。
 	w.DeleteCachePlaces()
 	var place model.Place
-	if err := w.DB.Select("id", "url_token").Where("`id` = ?", placeId).Take(&place).Error; err == nil {
+	if err := w.DB.Select("id", "url_token").Where(dialect.Q(w.DB, "`id` = ?"), placeId).Take(&place).Error; err == nil {
 		w.RemovePlaceHtmlCache(&place)
 	}
 	return nil

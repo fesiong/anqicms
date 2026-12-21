@@ -2,6 +2,7 @@ package controller
 
 import (
 	"crypto/subtle"
+	"kandaoni.com/anqicms/library/dialect"
 	"strconv"
 	"strings"
 	"time"
@@ -562,7 +563,7 @@ func ApiGetIntegralLogs(ctx iris.Context) {
 	userId := ctx.Values().GetUintDefault("userId", 0)
 
 	logs, total, err := currentSite.GetIntegralLogs(func(tx *gorm.DB) *gorm.DB {
-		return tx.Where("`user_id` = ?", userId)
+		return tx.Where(dialect.Q(tx, "`user_id` = ?"), userId)
 	}, currentPage, pageSize)
 	if err != nil {
 		ctx.JSON(iris.Map{

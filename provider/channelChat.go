@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"kandaoni.com/anqicms/library/dialect"
 	"log/slog"
 	"path"
 	"strings"
@@ -329,7 +330,7 @@ func (svc *AiChatService) prepareChannelTurn(ctx context.Context, req ChannelTur
 func (w *Website) loadChannelBindingForPrincipal(ctx context.Context, p ExecutionPrincipal) (*model.ChannelBinding, error) {
 	var binding model.ChannelBinding
 	err := w.DB.WithContext(ctx).
-		Where("`id` = ? AND `site_id` = ? AND `channel_id` = ? AND `admin_id` = ? AND `revoked_at` = 0",
+		Where(dialect.Q(w.DB, "`id` = ? AND `site_id` = ? AND `channel_id` = ? AND `admin_id` = ? AND `revoked_at` = 0"),
 			p.BindingId, p.SiteId, p.ChannelId, p.AdminId).
 		Take(&binding).Error
 	if err != nil {
@@ -349,7 +350,7 @@ func (w *Website) channelGroupTarget(ctx context.Context, p ExecutionPrincipal, 
 	}
 	var target model.ChannelTarget
 	err := w.DB.WithContext(ctx).
-		Where("`id` = ? AND `site_id` = ? AND `channel_id` = ?", targetId, p.SiteId, p.ChannelId).
+		Where(dialect.Q(w.DB, "`id` = ? AND `site_id` = ? AND `channel_id` = ?"), targetId, p.SiteId, p.ChannelId).
 		Take(&target).Error
 	if err != nil {
 		return nil, fmt.Errorf("%w：群聊目标不存在或不属于该渠道", ErrChannelTargetNotApproved)
@@ -371,7 +372,7 @@ func (w *Website) channelGroupTarget(ctx context.Context, p ExecutionPrincipal, 
 func (st *channelTurnState) resolveSession(ctx context.Context, chatID, userHash string) error {
 	db := st.w.DB.WithContext(ctx)
 	var row model.ChannelSession
-	err := db.Where("`site_id` = ? AND `session_hash` = ?", st.w.Id, st.sessionHash).Take(&row).Error
+	err := db.Where(dialect.Q(db, "`site_id` = ? AND `session_hash` = ?"), st.w.Id, st.sessionHash).Take(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		if st.requestGeneration != 1 {
 			return fmt.Errorf("%w：新会话只接受代次 1", ErrChannelTurnStale)
@@ -388,7 +389,7 @@ func (st *channelTurnState) resolveSession(ctx context.Context, chatID, userHash
 		if cerr := db.Create(&row).Error; cerr != nil {
 			// 极少数情况下另一进程刚插入同一摘要：重读一次再走代次校验，
 			// 不把唯一索引冲突当成「新建成功」继续执行。
-			if rerr := db.Where("`site_id` = ? AND `session_hash` = ?", st.w.Id, st.sessionHash).Take(&row).Error; rerr != nil {
+			if rerr := db.Where(dialect.Q(db, "`site_id` = ? AND `session_hash` = ?"), st.w.Id, st.sessionHash).Take(&row).Error; rerr != nil {
 				return fmt.Errorf("读取渠道会话失败：%w", cerr)
 			}
 		}
@@ -404,7 +405,7 @@ func (st *channelTurnState) resolveSession(ctx context.Context, chatID, userHash
 	if strings.TrimSpace(st.chatSessionID) == "" {
 		st.chatSessionID = newChannelChatSessionId(st.sessionHash)
 		if uerr := db.Model(&model.ChannelSession{}).
-			Where("`id` = ? AND `site_id` = ?", row.Id, st.w.Id).
+			Where(dialect.Q(db, "`id` = ? AND `site_id` = ?"), row.Id, st.w.Id).
 			Update("chat_session_id", st.chatSessionID).Error; uerr != nil {
 			return fmt.Errorf("补写渠道会话标识失败：%w", uerr)
 		}

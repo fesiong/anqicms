@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"fmt"
+	"kandaoni.com/anqicms/library/dialect"
 	"log"
 	"time"
 
@@ -37,7 +38,7 @@ func (w *Website) GetWithdrawList(page, pageSize int) ([]*model.UserWithdraw, in
 
 func (w *Website) GetWithdrawById(id uint) (*model.UserWithdraw, error) {
 	var withdraw model.UserWithdraw
-	err := w.DB.Where(&model.UserWithdraw{}).Where("`id` = ?", id).Take(&withdraw).Error
+	err := w.DB.Where(&model.UserWithdraw{}).Where(dialect.Q(w.DB, "`id` = ?"), id).Take(&withdraw).Error
 	if err != nil {
 		return nil, err
 	}
@@ -57,7 +58,7 @@ func (w *Website) SetUserWithdrawApproval(req *request.UserWithdrawApprovalReque
 
 	//生成用户支付记录
 	var userBalance int64
-	err = w.DB.Model(&model.User{}).Where("`id` = ?", withdraw.UserId).Pluck("balance", &userBalance).Error
+	err = w.DB.Model(&model.User{}).Where(dialect.Q(w.DB, "`id` = ?"), withdraw.UserId).Pluck("balance", &userBalance).Error
 	//状态更改了，增加一条记录到用户
 	finance := model.Finance{
 		UserId:      withdraw.UserId,
@@ -89,7 +90,7 @@ func (w *Website) SetUserWithdrawFinished(req *request.UserWithdrawApprovalReque
 
 	//生成用户支付记录
 	var userBalance int64
-	err = w.DB.Model(&model.User{}).Where("`id` = ?", withdraw.UserId).Pluck("balance", &userBalance).Error
+	err = w.DB.Model(&model.User{}).Where(dialect.Q(w.DB, "`id` = ?"), withdraw.UserId).Pluck("balance", &userBalance).Error
 	//状态更改了，增加一条记录到用户
 	finance := model.Finance{
 		UserId:      withdraw.UserId,

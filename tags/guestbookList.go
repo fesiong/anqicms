@@ -2,6 +2,7 @@ package tags
 
 import (
 	"fmt"
+	"kandaoni.com/anqicms/library/dialect"
 	"strconv"
 	"strings"
 
@@ -81,7 +82,7 @@ func (node *tagGuestbookListNode) Execute(ctx *pongo2.ExecutionContext, writer p
 		if keyword != "" {
 			tx = tx.Where("user_name like ? or contact like ? or content like ?", "%"+keyword+"%", "%"+keyword+"%", "%"+keyword+"%")
 		}
-		return tx.Where("`status` = ?", status)
+		return tx.Where(dialect.Q(tx, "`status` = ?"), status)
 	}, currentPage, limit)
 
 	if listType == "page" {

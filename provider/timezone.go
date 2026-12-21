@@ -8,8 +8,10 @@ import (
 	_ "time/tzdata" // 内嵌 IANA 时区库：精简容器/静态二进制没有 /usr/share/zoneinfo 时 LoadLocation 仍可用
 
 	"github.com/kataras/iris/v12"
+	"gorm.io/gorm"
 	"kandaoni.com/anqicms/config"
 	"kandaoni.com/anqicms/library"
+	"kandaoni.com/anqicms/library/dialect"
 )
 
 // DefaultTimezone 是系统设置未配置时区时的默认值。
@@ -127,6 +129,21 @@ func CurrentTimezoneOffsetSeconds() int {
 func TimezoneDateSQL(expr, mysqlLayout string) string {
 	offset := CurrentTimezoneOffsetSeconds()
 	return fmt.Sprintf("DATE_FORMAT(TIMESTAMPADD(SECOND, %s + (%d), '1970-01-01 00:00:00'), '%s')", expr, offset, mysqlLayout)
+}
+
+// TimezoneDateSQLFor 是 TimezoneDateSQL 的方言感知版本：MySQL 沿用
+// TIMESTAMPADD 写法（逐字不变），PostgreSQL 用
+// to_char(to_timestamp(epoch + offset), layout) 达到同样的「按配置时区偏移
+// 格式化 Unix 秒列为字符串」语义。PG 连接串固定 TimeZone=UTC（provider/dao.go），
+// to_timestamp 返回的 timestamptz 按 UTC 显示，正好等于偏移后的墙上时间。
+// expr 需由调用方按方言引用好（例如 a."created_time"）。
+func TimezoneDateSQLFor(db *gorm.DB, expr, mysqlLayout string) string {
+	if dialect.Of(db).Kind() != dialect.Postgres {
+		return TimezoneDateSQL(expr, mysqlLayout)
+	}
+	offset := CurrentTimezoneOffsetSeconds()
+	layout := strings.ReplaceAll(dialect.PGDateLayout(mysqlLayout), "'", "''")
+	return fmt.Sprintf("to_char(to_timestamp((%s) + (%d)), '%s')", expr, offset, layout)
 }
 
 // SetTimezoneChangeHook 注册时区变更后的回调（例如重建 cron 调度器）。

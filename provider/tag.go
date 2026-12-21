@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"kandaoni.com/anqicms/library/dialect"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -40,7 +41,7 @@ func (w *Website) GetTagList(itemId int64, title string, categoryIds []uint, fir
 	// itemId 过滤用的 tag_id 先查出来，供列表查询与 count 估算共用。
 	var itemTagIds []uint
 	if itemId != 0 {
-		w.DB.WithContext(w.Ctx()).Model(&model.TagData{}).Where("`item_id` = ?", itemId).Pluck("tag_id", &itemTagIds)
+		w.DB.WithContext(w.Ctx()).Model(&model.TagData{}).Where(dialect.Q(w.DB, "`item_id` = ?"), itemId).Pluck("tag_id", &itemTagIds)
 		if len(itemTagIds) == 0 {
 			// 不用再查询了，直接返回结果
 			return tags, 0, nil
@@ -50,19 +51,19 @@ func (w *Website) GetTagList(itemId int64, title string, categoryIds []uint, fir
 	// 筛选条件只声明一次，列表查询与 count 估算共用，避免两条路径条件漂移。
 	apply := func(db *gorm.DB) *gorm.DB {
 		if firstLetter != "" {
-			db = db.Where("`first_letter` = ?", firstLetter)
+			db = db.Where(dialect.Q(db, "`first_letter` = ?"), firstLetter)
 		}
 		if len(itemTagIds) > 0 {
-			db = db.Where("`id` IN(?)", itemTagIds)
+			db = db.Where(dialect.Q(db, "`id` IN(?)"), itemTagIds)
 		}
 		if title != "" {
-			db = db.Where("`title` like ?", "%"+title+"%")
+			db = db.Where(dialect.Q(db, "`title` like ?"), "%"+title+"%")
 		}
 		if len(categoryIds) > 0 {
 			if len(categoryIds) == 1 {
-				db = db.Where("`category_id` = ?", categoryIds[0])
+				db = db.Where(dialect.Q(db, "`category_id` = ?"), categoryIds[0])
 			} else {
-				db = db.Where("`category_id` IN(?)", categoryIds)
+				db = db.Where(dialect.Q(db, "`category_id` IN(?)"), categoryIds)
 			}
 		}
 		return db
@@ -115,7 +116,7 @@ func (w *Website) GetTagList(itemId int64, title string, categoryIds []uint, fir
 
 func (w *Website) GetTagsByIds(ids []uint) []*model.Tag {
 	var tags []*model.Tag
-	w.DB.WithContext(w.Ctx()).Model(&model.Tag{}).Where("`id` IN(?)", ids).Find(&tags)
+	w.DB.WithContext(w.Ctx()).Model(&model.Tag{}).Where(dialect.Q(w.DB, "`id` IN(?)"), ids).Find(&tags)
 
 	return tags
 }
@@ -150,7 +151,7 @@ func (w *Website) GetTagByUrlToken(urlToken string) (*model.Tag, error) {
 
 func (w *Website) GetTagByTitle(title string) (*model.Tag, error) {
 	var tag model.Tag
-	if err := w.DB.Where("`title` = ?", title).First(&tag).Error; err != nil {
+	if err := w.DB.Where(dialect.Q(w.DB, "`title` = ?"), title).First(&tag).Error; err != nil {
 		return nil, err
 	}
 	return &tag, nil
@@ -163,8 +164,8 @@ func (w *Website) DeleteTag(id uint) error {
 	}
 
 	//删除记录
-	w.DB.Unscoped().Where("`tag_id` = ?", tag.Id).Delete(model.TagData{})
-	w.DB.Unscoped().Where("`id` = ?", tag.Id).Delete(model.TagContent{})
+	w.DB.Unscoped().Where(dialect.Q(w.DB, "`tag_id` = ?"), tag.Id).Delete(model.TagData{})
+	w.DB.Unscoped().Where(dialect.Q(w.DB, "`id` = ?"), tag.Id).Delete(model.TagContent{})
 
 	//执行删除操作
 	err = w.DB.Delete(tag).Error
@@ -362,7 +363,7 @@ func (w *Website) SaveTag(req *request.PluginTag) (tag *model.Tag, err error) {
 		// 只传 content 或只传 extra 时，另一侧必须保持库里原值：
 		// GORM Save 写全列，直接写 nil 会把已有的扩展字段/正文抹掉。
 		var existContent model.TagContent
-		_ = w.DB.Where("`id` = ?", tag.Id).Limit(1).Find(&existContent).Error
+		_ = w.DB.Where(dialect.Q(w.DB, "`id` = ?"), tag.Id).Limit(1).Find(&existContent).Error
 		tagContent := &model.TagContent{
 			Id:      tag.Id,
 			Content: existContent.Content,
@@ -403,7 +404,7 @@ func (w *Website) SaveTag(req *request.PluginTag) (tag *model.Tag, err error) {
 
 func (w *Website) SaveTagData(itemId int64, tagNames []string) error {
 	if len(tagNames) == 0 {
-		w.DB.Where("`item_id` = ?", itemId).Delete(&model.TagData{})
+		w.DB.Where(dialect.Q(w.DB, "`item_id` = ?"), itemId).Delete(&model.TagData{})
 		return nil
 	}
 	var tagIds = make([]uint, 0, len(tagNames))
@@ -424,7 +425,7 @@ func (w *Website) SaveTagData(itemId int64, tagNames []string) error {
 				FirstLetter: strings.ToUpper(letter),
 				Status:      1,
 			}
-			w.DB.Where("`title` = ?", tag.Title).FirstOrCreate(tag)
+			w.DB.Where(dialect.Q(w.DB, "`title` = ?"), tag.Title).FirstOrCreate(tag)
 
 			link := w.GetUrl("tag", tag, 0)
 			go w.PushArchives([]string{link})
@@ -437,9 +438,9 @@ func (w *Website) SaveTagData(itemId int64, tagNames []string) error {
 			TagId:  tag.Id,
 			ItemId: itemId,
 		}
-		w.DB.Where("`item_id` = ? and `tag_id` = ?", itemId, tagData.TagId).FirstOrCreate(&tagData)
+		w.DB.Where(dialect.Q(w.DB, "`item_id` = ? and `tag_id` = ?"), itemId, tagData.TagId).FirstOrCreate(&tagData)
 	}
-	w.DB.Where("`item_id` = ? and `tag_id` not in(?)", itemId, tagIds).Delete(&model.TagData{})
+	w.DB.Where(dialect.Q(w.DB, "`item_id` = ? and `tag_id` not in(?)"), itemId, tagIds).Delete(&model.TagData{})
 
 	return nil
 }
@@ -478,7 +479,7 @@ func (w *Website) AutoMatchTag(archive *model.Archive) error {
 	}
 	// 如果已经存在标签了，则不再匹配
 	var existCount int64
-	w.DB.Model(&model.TagData{}).Where("`item_id` = ?", archive.Id).Count(&existCount)
+	w.DB.Model(&model.TagData{}).Where(dialect.Q(w.DB, "`item_id` = ?"), archive.Id).Count(&existCount)
 	if existCount > 0 {
 		return nil
 	}
@@ -531,7 +532,7 @@ func (w *Website) AutoMatchTag(archive *model.Archive) error {
 			TagId:  tagId,
 			ItemId: archive.Id,
 		}
-		w.DB.Where("`item_id` = ? and `tag_id` = ?", archive.Id, tagId).
+		w.DB.Where(dialect.Q(w.DB, "`item_id` = ? and `tag_id` = ?"), archive.Id, tagId).
 			FirstOrCreate(&tagData)
 	}
 
@@ -553,7 +554,7 @@ func (w *Website) AutoMatchTag(archive *model.Archive) error {
 func (w *Website) GetTagsByItemId(itemId int64) []*model.Tag {
 	var tags []*model.Tag
 	var tagIds []uint
-	err := w.DB.WithContext(w.Ctx()).Model(&model.TagData{}).Where("`item_id` = ?", itemId).Pluck("tag_id", &tagIds).Error
+	err := w.DB.WithContext(w.Ctx()).Model(&model.TagData{}).Where(dialect.Q(w.DB, "`item_id` = ?"), itemId).Pluck("tag_id", &tagIds).Error
 	if err != nil {
 		return nil
 	}
@@ -570,7 +571,7 @@ func (w *Website) GetTagsByItemId(itemId int64) []*model.Tag {
 func (w *Website) GetTagsByItemIds(itemIds []int64) map[int64][]*model.Tag {
 	var tags []*model.Tag
 	var tagData []*model.TagData
-	w.DB.WithContext(w.Ctx()).Model(&model.TagData{}).Where("`item_id` in(?)", itemIds).Find(&tagData)
+	w.DB.WithContext(w.Ctx()).Model(&model.TagData{}).Where(dialect.Q(w.DB, "`item_id` in(?)"), itemIds).Find(&tagData)
 	var tagIds []uint
 	for _, datum := range tagData {
 		tagIds = append(tagIds, datum.TagId)

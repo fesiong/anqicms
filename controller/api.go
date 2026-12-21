@@ -2,6 +2,7 @@ package controller
 
 import (
 	"encoding/json"
+	"kandaoni.com/anqicms/library/dialect"
 	"strconv"
 	"strings"
 	"time"
@@ -717,9 +718,9 @@ func ApiImportGetCategories(ctx iris.Context) {
 	}
 
 	tmpCategories, _ := currentSite.GetCategories(func(tx *gorm.DB) *gorm.DB {
-		tx = tx.Where("`type` = ? and `status` = ?", config.CategoryTypeArchive, config.ContentStatusOK)
+		tx = tx.Where(dialect.Q(tx, "`type` = ? and `status` = ?"), config.CategoryTypeArchive, config.ContentStatusOK)
 		if moduleId > 0 {
-			tx = tx.Where("`module_id` = ?", moduleId)
+			tx = tx.Where(dialect.Q(tx, "`module_id` = ?"), moduleId)
 		}
 		return tx
 	}, 0, showType)

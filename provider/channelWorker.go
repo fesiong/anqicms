@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"errors"
+	"kandaoni.com/anqicms/library/dialect"
 	"log"
 	"regexp"
 	"strconv"
@@ -396,7 +397,7 @@ func (wk *channelWorker) handleInbound(ctx context.Context, adapter PlatformAdap
 	if identityHash != "" {
 		var binding model.ChannelBinding
 		err := manager.site.DB.WithContext(ctx).
-			Where("`site_id` = ? AND `channel_id` = ? AND `identity_hash` = ? AND `revoked_at` = 0",
+			Where(dialect.Q(manager.site.DB, "`site_id` = ? AND `channel_id` = ? AND `identity_hash` = ? AND `revoked_at` = 0"),
 				manager.site.Id, channel.Id, identityHash).
 			Take(&binding).Error
 		switch {
@@ -536,7 +537,7 @@ func (wk *channelWorker) groupTargetReady(ctx context.Context, chatId string) bo
 	}
 	var count int64
 	err := manager.site.DB.WithContext(ctx).Model(&model.ChannelTarget{}).
-		Where("`site_id` = ? AND `channel_id` = ? AND `kind` = ? AND `platform_target_id` = ? AND `approved` = 1 AND `management_enabled` = 1",
+		Where(dialect.Q(manager.site.DB, "`site_id` = ? AND `channel_id` = ? AND `kind` = ? AND `platform_target_id` = ? AND `approved` = 1 AND `management_enabled` = 1"),
 			manager.site.Id, wk.channel.Id, TargetKindGroup, targetId).
 		Count(&count).Error
 	if err != nil {

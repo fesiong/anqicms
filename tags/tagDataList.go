@@ -2,6 +2,7 @@ package tags
 
 import (
 	"fmt"
+	"kandaoni.com/anqicms/library/dialect"
 	"strconv"
 	"strings"
 
@@ -40,9 +41,9 @@ func (node *tagTagDataListNode) Execute(ctx *pongo2.ExecutionContext, writer pon
 	limit := 10
 	offset := 0
 	currentPage := 1
-	order := "archives.`created_time` desc"
+	order := dialect.Q(currentSite.DB, "archives.`created_time` desc")
 	if currentSite.Content.UseSort == 1 {
-		order = "archives.`sort` desc, archives.`created_time` desc"
+		order = dialect.Q(currentSite.DB, "archives.`sort` desc, archives.`created_time` desc")
 	}
 	tagId := uint(0)
 	listType := "list"
@@ -114,10 +115,10 @@ func (node *tagTagDataListNode) Execute(ctx *pongo2.ExecutionContext, writer pon
 			currentPage = 1
 		}
 		archives, total, _ := currentSite.GetArchiveList(func(tx *gorm.DB) *gorm.DB {
-			tx = tx.Table("`archives` as archives").
-				Joins("INNER JOIN `tag_data` as t ON archives.id = t.item_id AND t.`tag_id` = ?", tagDetail.Id)
+			tx = tx.Table(dialect.Q(tx, "`archives` as archives")).
+				Joins(dialect.Q(tx, "INNER JOIN `tag_data` as t ON archives.id = t.item_id AND t.`tag_id` = ?"), tagDetail.Id)
 			if moduleId > 0 {
-				tx = tx.Where("archives.`module_id` = ?", moduleId)
+				tx = tx.Where(dialect.Q(tx, "archives.`module_id` = ?"), moduleId)
 			}
 			return tx
 		}, order, currentPage, limit, offset)
@@ -132,7 +133,7 @@ func (node *tagTagDataListNode) Execute(ctx *pongo2.ExecutionContext, writer pon
 		if len(archiveIds) > 0 {
 			if showFlag {
 				var flags []*model.ArchiveFlags
-				currentSite.DB.WithContext(currentSite.Ctx()).Model(&model.ArchiveFlag{}).Where("`archive_id` IN (?)", archiveIds).Select("archive_id", "GROUP_CONCAT(`flag`) as flags").Group("archive_id").Scan(&flags)
+				currentSite.DB.WithContext(currentSite.Ctx()).Model(&model.ArchiveFlag{}).Where(dialect.Q(currentSite.DB, "`archive_id` IN (?)"), archiveIds).Select("archive_id", dialect.Of(currentSite.DB).GroupConcat(dialect.Of(currentSite.DB).QuoteIdent("flag"), ",")+" as flags").Group("archive_id").Scan(&flags)
 				for i := range archives {
 					for _, f := range flags {
 						if f.ArchiveId == archives[i].Id {
@@ -144,7 +145,7 @@ func (node *tagTagDataListNode) Execute(ctx *pongo2.ExecutionContext, writer pon
 			}
 			if showContent {
 				var archiveData []model.ArchiveData
-				currentSite.DB.WithContext(currentSite.Ctx()).Where("`id` IN (?)", archiveIds).Find(&archiveData)
+				currentSite.DB.WithContext(currentSite.Ctx()).Where(dialect.Q(currentSite.DB, "`id` IN (?)"), archiveIds).Find(&archiveData)
 				for i := range archives {
 					for _, d := range archiveData {
 						if d.Id == archives[i].Id {

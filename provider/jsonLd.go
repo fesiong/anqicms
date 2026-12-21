@@ -3,6 +3,7 @@ package provider
 import (
 	"encoding/json"
 	"fmt"
+	"kandaoni.com/anqicms/library/dialect"
 	"math"
 	"regexp"
 	"sort"
@@ -610,7 +611,7 @@ func (w *Website) getJsonLdAuthorUser(userId uint) *model.User {
 	// 这段列清单漏一列不会报错，只会永远读到空串——资质与社交账号因此要在
 	// jsonLd_author_credential_test.go 里单独钉一次（源码断言）。
 	if err := w.DB.Select("id", "user_name", "real_name", "avatar_url", "introduce", "job_title", "credentials", "social_profiles", "url_token").
-		Where("`id` = ?", userId).Take(&user).Error; err != nil {
+		Where(dialect.Q(w.DB, "`id` = ?"), userId).Take(&user).Error; err != nil {
 		return nil
 	}
 	// 库里存的是相对路径（/uploads/a.png），结构化数据里的 image 必须是绝对 URL：

@@ -2,6 +2,7 @@ package tags
 
 import (
 	"fmt"
+	"kandaoni.com/anqicms/library/dialect"
 	"strconv"
 
 	"github.com/flosch/pongo2/v6"
@@ -100,7 +101,7 @@ func (node *tagArchiveParamsNode) Execute(ctx *pongo2.ExecutionContext, writer p
 					}
 					if len(arcIds) > 0 {
 						arcs, _, _ := currentSite.GetArchiveList(func(tx *gorm.DB) *gorm.DB {
-							return tx.Where("archives.`id` IN (?)", arcIds)
+							return tx.Where(dialect.Q(tx, "archives.`id` IN (?)"), arcIds)
 						}, "archives.id ASC", 0, len(arcIds))
 						param.Value = arcs
 					} else {

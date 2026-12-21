@@ -3,6 +3,7 @@ package provider
 import (
 	"errors"
 	"fmt"
+	"kandaoni.com/anqicms/library/dialect"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -259,7 +260,7 @@ func collectMultiLangPrewarmPages(w *Website) ([]multiLangPrewarmPage, error) {
 	}
 
 	var categories []model.Category
-	if err := w.DB.Where("`status` = ?", config.ContentStatusOK).Order("id asc").Find(&categories).Error; err != nil {
+	if err := w.DB.Where(dialect.Q(w.DB, "`status` = ?"), config.ContentStatusOK).Order("id asc").Find(&categories).Error; err != nil {
 		return nil, err
 	}
 	for i := range categories {
@@ -298,7 +299,7 @@ func collectMultiLangPrewarmPages(w *Website) ([]multiLangPrewarmPage, error) {
 		var tags []model.Tag
 		err := w.DB.Model(&model.Tag{}).
 			Select("id", "url_token").
-			Where("`status` = ? AND id > ?", config.ContentStatusOK, lastTagId).
+			Where(dialect.Q(w.DB, "`status` = ? AND id > ?"), config.ContentStatusOK, lastTagId).
 			Order("id asc").Limit(1000).Find(&tags).Error
 		if err != nil {
 			return nil, err

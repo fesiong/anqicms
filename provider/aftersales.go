@@ -3,6 +3,7 @@ package provider
 import (
 	"encoding/json"
 	"errors"
+	"kandaoni.com/anqicms/library/dialect"
 	"strings"
 	"time"
 
@@ -35,7 +36,7 @@ func aftersalesCanReceive(status int) bool {
 
 func (w *Website) GetAftersalesById(id uint) (*model.OrderAftersales, error) {
 	var item model.OrderAftersales
-	if err := w.DB.Where("`id` = ?", id).Take(&item).Error; err != nil {
+	if err := w.DB.Where(dialect.Q(w.DB, "`id` = ?"), id).Take(&item).Error; err != nil {
 		return nil, err
 	}
 	return &item, nil
@@ -50,7 +51,7 @@ func (w *Website) GetAftersalesList(status string, page, pageSize int) ([]*model
 	}
 	tx := w.DB.Model(&model.OrderAftersales{})
 	if status != "" {
-		tx = tx.Where("`status` = ?", status)
+		tx = tx.Where(dialect.Q(tx, "`status` = ?"), status)
 	}
 	tx.Count(&total)
 	tx.Order("id desc").Limit(pageSize).Offset((page - 1) * pageSize).Find(&items)
@@ -60,7 +61,7 @@ func (w *Website) GetAftersalesList(status string, page, pageSize int) ([]*model
 // GetUserAftersales 买家查看自己订单的售后单。
 func (w *Website) GetUserAftersales(orderId string, userId uint) (*model.OrderAftersales, error) {
 	var item model.OrderAftersales
-	err := w.DB.Where("`order_id` = ? AND `user_id` = ?", orderId, userId).
+	err := w.DB.Where(dialect.Q(w.DB, "`order_id` = ? AND `user_id` = ?"), orderId, userId).
 		Order("id desc").Take(&item).Error
 	if err != nil {
 		return nil, err
@@ -92,13 +93,13 @@ func (w *Website) ApplyAftersales(userId uint, req *request.AftersalesApplyReque
 	// 校验明细归属（0 表示整单），防止传任意 detail_id 绕过防重。
 	if req.DetailId != 0 {
 		var detail model.OrderDetail
-		if err := w.DB.Where("`id` = ? AND `order_id` = ?", req.DetailId, req.OrderId).Take(&detail).Error; err != nil {
+		if err := w.DB.Where(dialect.Q(w.DB, "`id` = ? AND `order_id` = ?"), req.DetailId, req.OrderId).Take(&detail).Error; err != nil {
 			return nil, errors.New(w.Tr("TheOrderIsNotOperational"))
 		}
 	}
 	// 同一订单只允许一条进行中的售后单，防重复提交/绕过。
 	var existing model.OrderAftersales
-	err = w.DB.Where("`order_id` = ? AND `status` >= 0 AND `status` < ?",
+	err = w.DB.Where(dialect.Q(w.DB, "`order_id` = ? AND `status` >= 0 AND `status` < ?"),
 		req.OrderId, config.OrderAftersalesStatusDone).Take(&existing).Error
 	if err == nil {
 		return nil, errors.New("aftersales application already in progress")

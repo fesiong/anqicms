@@ -3,6 +3,7 @@ package provider
 import (
 	"errors"
 	"fmt"
+	"kandaoni.com/anqicms/library/dialect"
 	"strings"
 	"time"
 
@@ -125,7 +126,7 @@ func (w *Website) GetSNSUserInfo(accessToken, openid string) (user *wechat.MpUse
 
 func (w *Website) GetWechatMessage(id uint) (*model.WechatMessage, error) {
 	var message model.WechatMessage
-	err := w.DB.Where("`id` = ?", id).Take(&message).Error
+	err := w.DB.Where(dialect.Q(w.DB, "`id` = ?"), id).Take(&message).Error
 	if err != nil {
 		return nil, err
 	}
@@ -187,7 +188,7 @@ func (w *Website) GetWechatReplyRules(page, pageSize int) ([]*model.WechatReplyR
 
 func (w *Website) GetWechatReplyRuleById(id uint) (*model.WechatReplyRule, error) {
 	var rule model.WechatReplyRule
-	err := w.DB.Where("`id` = ?", id).Take(&rule).Error
+	err := w.DB.Where(dialect.Q(w.DB, "`id` = ?"), id).Take(&rule).Error
 	if err != nil {
 		return nil, err
 	}
@@ -197,10 +198,10 @@ func (w *Website) GetWechatReplyRuleById(id uint) (*model.WechatReplyRule, error
 
 func (w *Website) GetWechatReplyRuleByKeyword(keyword string) (*model.WechatReplyRule, error) {
 	var rule model.WechatReplyRule
-	err := w.DB.Where("`keyword` = ?", keyword).Take(&rule).Error
+	err := w.DB.Where(dialect.Q(w.DB, "`keyword` = ?"), keyword).Take(&rule).Error
 	if err != nil {
 		// 尝试获取 default
-		err = w.DB.Where("`is_default` = 1").Take(&rule).Error
+		err = w.DB.Where(dialect.Q(w.DB, "`is_default` = 1")).Take(&rule).Error
 		if err != nil {
 			return nil, err
 		}
@@ -211,7 +212,7 @@ func (w *Website) GetWechatReplyRuleByKeyword(keyword string) (*model.WechatRepl
 
 func (w *Website) DeleteWechatReplyRule(id uint) error {
 	var rule model.WechatReplyRule
-	err := w.DB.Where("`id` = ?", id).Take(&rule).Error
+	err := w.DB.Where(dialect.Q(w.DB, "`id` = ?"), id).Take(&rule).Error
 	if err != nil {
 		return err
 	}
@@ -224,7 +225,7 @@ func (w *Website) DeleteWechatReplyRule(id uint) error {
 func (w *Website) SaveWechatReplyRule(req *request.WechatReplyRuleRequest) (*model.WechatReplyRule, error) {
 	var rule model.WechatReplyRule
 	if req.Id > 0 {
-		err := w.DB.Where("`id` = ?", req.Id).Take(&rule).Error
+		err := w.DB.Where(dialect.Q(w.DB, "`id` = ?"), req.Id).Take(&rule).Error
 		if err != nil {
 			return nil, err
 		}
@@ -237,7 +238,7 @@ func (w *Website) SaveWechatReplyRule(req *request.WechatReplyRuleRequest) (*mod
 		return nil, err
 	}
 	if rule.IsDefault == 1 {
-		w.DB.Model(&model.WechatReplyRule{}).Where("`id` != ?", rule.Id).UpdateColumn("is_default", 0)
+		w.DB.Model(&model.WechatReplyRule{}).Where(dialect.Q(w.DB, "`id` != ?"), rule.Id).UpdateColumn("is_default", 0)
 	}
 	return &rule, nil
 }
@@ -262,7 +263,7 @@ func (w *Website) GetWechatMenus() []*model.WechatMenu {
 
 func (w *Website) GetWechatMenuById(id uint) (*model.WechatMenu, error) {
 	var menu model.WechatMenu
-	err := w.DB.Where("`id` = ?", id).Take(&menu).Error
+	err := w.DB.Where(dialect.Q(w.DB, "`id` = ?"), id).Take(&menu).Error
 	if err != nil {
 		return nil, err
 	}
@@ -272,12 +273,12 @@ func (w *Website) GetWechatMenuById(id uint) (*model.WechatMenu, error) {
 
 func (w *Website) DeleteWechatMenu(id uint) error {
 	var menu model.WechatMenu
-	err := w.DB.Where("`id` = ?", id).Take(&menu).Error
+	err := w.DB.Where(dialect.Q(w.DB, "`id` = ?"), id).Take(&menu).Error
 	if err != nil {
 		return err
 	}
 
-	w.DB.Unscoped().Where("`parent_id` = ?", menu.Id).Delete(model.WechatMenu{})
+	w.DB.Unscoped().Where(dialect.Q(w.DB, "`parent_id` = ?"), menu.Id).Delete(model.WechatMenu{})
 	err = w.DB.Unscoped().Delete(&menu).Error
 
 	return err
@@ -286,7 +287,7 @@ func (w *Website) DeleteWechatMenu(id uint) error {
 func (w *Website) SaveWechatMenu(req *request.WechatMenuRequest) error {
 	var menu model.WechatMenu
 	if req.Id > 0 {
-		err := w.DB.Where("`id` = ?", req.Id).Take(&menu).Error
+		err := w.DB.Where(dialect.Q(w.DB, "`id` = ?"), req.Id).Take(&menu).Error
 		if err != nil {
 			return err
 		}

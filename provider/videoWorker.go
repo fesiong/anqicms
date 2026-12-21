@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"kandaoni.com/anqicms/library/dialect"
 	"log"
 	"os"
 	"slices"
@@ -196,18 +197,18 @@ func (w *Website) dueVideoTaskIDs(now time.Time, limit int) ([]uint, error) {
 		limit = videoWorkerBatch
 	}
 	err := w.DB.Model(&model.VideoTask{}).
-		Where("`status` = ? AND `next_retry_at` <= ?", model.VideoTaskStatusPending, now.Unix()).
-		Order("`id` asc").Limit(limit).Pluck("`id`", &ids).Error
+		Where(dialect.Q(w.DB, "`status` = ? AND `next_retry_at` <= ?"), model.VideoTaskStatusPending, now.Unix()).
+		Order(dialect.Q(w.DB, "`id` asc")).Limit(limit).Pluck(dialect.Q(w.DB, "`id`"), &ids).Error
 	return ids, err
 }
 
 func (w *Website) claimVideoTask(id uint, owner string, now time.Time) (*model.VideoTask, error) {
 	result := w.DB.Model(&model.VideoTask{}).
-		Where("`id` = ? AND `status` = ? AND `next_retry_at` <= ?", id, model.VideoTaskStatusPending, now.Unix()).
+		Where(dialect.Q(w.DB, "`id` = ? AND `status` = ? AND `next_retry_at` <= ?"), id, model.VideoTaskStatusPending, now.Unix()).
 		Updates(map[string]any{
 			"status":        model.VideoTaskStatusProcessing,
 			"progress":      0,
-			"attempts":      gorm.Expr("`attempts` + 1"),
+			"attempts":      gorm.Expr(dialect.Q(w.DB, "`attempts` + 1")),
 			"error_msg":     "",
 			"started_at":    now.Unix(),
 			"finished_at":   0,
@@ -226,7 +227,7 @@ func (w *Website) claimVideoTask(id uint, owner string, now time.Time) (*model.V
 
 func (w *Website) recoverStaleVideoTasks(now time.Time) {
 	result := w.DB.Model(&model.VideoTask{}).
-		Where("`status` = ? AND `lease_until` < ?", model.VideoTaskStatusProcessing, now.Unix()).
+		Where(dialect.Q(w.DB, "`status` = ? AND `lease_until` < ?"), model.VideoTaskStatusProcessing, now.Unix()).
 		Updates(map[string]any{
 			"status":        model.VideoTaskStatusPending,
 			"progress":      0,
@@ -284,7 +285,7 @@ func (w *Website) processVideoTask(ctx context.Context, task *model.VideoTask) {
 	}
 
 	var attachment model.Attachment
-	err := w.DB.Where("`id` = ?", task.AttachmentId).First(&attachment).Error
+	err := w.DB.Where(dialect.Q(w.DB, "`id` = ?"), task.AttachmentId).First(&attachment).Error
 	var execution *videoTaskExecutionResult
 	if err == nil && !w.ownsVideoTaskLease(task, time.Now()) {
 		err = fmt.Errorf("video task lease is no longer owned by this worker")
@@ -353,13 +354,13 @@ func (w *Website) ownsVideoTaskLease(task *model.VideoTask, now time.Time) bool 
 	}
 	query, args := videoTaskLeaseScope(task, now)
 	var id uint
-	result := w.DB.Model(&model.VideoTask{}).Where(query, args...).Select("`id`").Limit(1).Scan(&id)
+	result := w.DB.Model(&model.VideoTask{}).Where(dialect.Q(w.DB, query), args...).Select(dialect.Q(w.DB, "`id`")).Limit(1).Scan(&id)
 	return result.Error == nil && id == task.Id
 }
 
 func (w *Website) renewVideoTaskLease(task *model.VideoTask, now time.Time) error {
 	query, args := videoTaskLeaseScope(task, now)
-	result := w.DB.Model(&model.VideoTask{}).Where(query, args...).
+	result := w.DB.Model(&model.VideoTask{}).Where(dialect.Q(w.DB, query), args...).
 		Update("lease_until", now.Add(videoTaskLeaseTTL).Unix())
 	if result.Error != nil {
 		return result.Error
@@ -375,7 +376,7 @@ func (w *Website) updateVideoTaskProgress(task *model.VideoTask, progress int) {
 		return
 	}
 	query, args := videoTaskLeaseScope(task, time.Now())
-	w.DB.Model(&model.VideoTask{}).Where(query, args...).Update("progress", progress)
+	w.DB.Model(&model.VideoTask{}).Where(dialect.Q(w.DB, query), args...).Update("progress", progress)
 }
 
 func (w *Website) saveVideoTaskSuccess(
@@ -419,14 +420,14 @@ func (w *Website) saveVideoTaskSuccess(
 	return w.DB.Transaction(func(tx *gorm.DB) error {
 		var current model.Attachment
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("`id` = ?", task.AttachmentId).First(&current).Error; err != nil {
+			Where(dialect.Q(tx, "`id` = ?"), task.AttachmentId).First(&current).Error; err != nil {
 			return err
 		}
 		if current.FileLocation != source.FileLocation || current.FileMd5 != source.FileMd5 {
 			return fmt.Errorf("video source changed while task %d was processing", task.Id)
 		}
 		query, args := videoTaskLeaseScope(task, time.Now())
-		updateResult := tx.Model(&model.VideoTask{}).Where(query, args...).
+		updateResult := tx.Model(&model.VideoTask{}).Where(dialect.Q(tx, query), args...).
 			Updates(map[string]any{
 				"status":        completed.Status,
 				"progress":      completed.Progress,
@@ -444,7 +445,7 @@ func (w *Website) saveVideoTaskSuccess(
 		if updateResult.RowsAffected != 1 {
 			return fmt.Errorf("video task lease is no longer owned by this worker")
 		}
-		return tx.Model(&model.Attachment{}).Where("`id` = ?", task.AttachmentId).
+		return tx.Model(&model.Attachment{}).Where(dialect.Q(tx, "`id` = ?"), task.AttachmentId).
 			Updates(map[string]any{
 				"file_location": playbackLocation,
 				"logo":          playlist.PosterURL,
@@ -492,7 +493,7 @@ func (w *Website) saveVideoTaskFailure(task *model.VideoTask, taskErr error, res
 	retryCommitted := false
 	if failed.Status == model.VideoTaskStatusPending && (len(artifacts) > 0 || task.Playlist != nil) {
 		var source model.Attachment
-		cleanupErr := w.DB.Where("`id` = ?", task.AttachmentId).First(&source).Error
+		cleanupErr := w.DB.Where(dialect.Q(w.DB, "`id` = ?"), task.AttachmentId).First(&source).Error
 		if cleanupErr == nil && !w.canCleanupVideoTaskArtifacts(task) {
 			cleanupErr = fmt.Errorf("video task lease is no longer owned by this worker")
 		}
@@ -509,14 +510,14 @@ func (w *Website) saveVideoTaskFailure(task *model.VideoTask, taskErr error, res
 			cleanupErr = w.DB.Transaction(func(tx *gorm.DB) error {
 				var current model.Attachment
 				if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-					Where("`id` = ?", task.AttachmentId).First(&current).Error; err != nil {
+					Where(dialect.Q(tx, "`id` = ?"), task.AttachmentId).First(&current).Error; err != nil {
 					return err
 				}
 				if current.FileLocation != source.FileLocation || current.FileMd5 != source.FileMd5 {
 					return fmt.Errorf("video source changed while task %d was being cleaned up", task.Id)
 				}
 				query, args := videoTaskLeaseScope(task, time.Now())
-				updateResult := tx.Model(&model.VideoTask{}).Where(query, args...).Updates(updates)
+				updateResult := tx.Model(&model.VideoTask{}).Where(dialect.Q(tx, query), args...).Updates(updates)
 				if updateResult.Error != nil {
 					return updateResult.Error
 				}
@@ -551,7 +552,7 @@ func (w *Website) saveVideoTaskFailure(task *model.VideoTask, taskErr error, res
 		updates["playlist"] = ""
 	}
 	query, args := videoTaskLeaseScope(task, time.Now())
-	updateResult := w.DB.Model(&model.VideoTask{}).Where(query, args...).Updates(updates)
+	updateResult := w.DB.Model(&model.VideoTask{}).Where(dialect.Q(w.DB, query), args...).Updates(updates)
 	if updateResult.Error != nil {
 		w.logVideoTaskError(task.Id, updateResult.Error)
 		return
@@ -585,7 +586,7 @@ func (w *Website) clearVideoTaskPosterReference(
 			continue
 		}
 		result := tx.Model(&model.Attachment{}).
-			Where("`id` = ? AND `file_location` = ? AND `file_md5` = ? AND `logo` = ?",
+			Where(dialect.Q(tx, "`id` = ? AND `file_location` = ? AND `file_md5` = ? AND `logo` = ?"),
 				source.Id, source.FileLocation, source.FileMd5, posterURL).
 			UpdateColumn("logo", "")
 		if result.Error != nil {
@@ -639,7 +640,7 @@ func (w *Website) canCleanupVideoTaskArtifacts(task *model.VideoTask) bool {
 		return true
 	}
 	var current model.VideoTask
-	err := w.DB.Where("`id` = ?", task.Id).First(&current).Error
+	err := w.DB.Where(dialect.Q(w.DB, "`id` = ?"), task.Id).First(&current).Error
 	return errors.Is(err, gorm.ErrRecordNotFound) ||
 		(err == nil && current.Status == model.VideoTaskStatusCancelled)
 }
@@ -658,14 +659,14 @@ func (w *Website) deleteVideoTaskSource(task *model.VideoTask, source *model.Att
 	return w.DB.Transaction(func(tx *gorm.DB) error {
 		var current model.Attachment
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("`id` = ?", source.Id).First(&current).Error; err != nil {
+			Where(dialect.Q(tx, "`id` = ?"), source.Id).First(&current).Error; err != nil {
 			return err
 		}
 		if current.FileMd5 != source.FileMd5 {
 			return fmt.Errorf("video source changed before deletion")
 		}
 		var completed model.VideoTask
-		if err := tx.Where("`id` = ? AND `attachment_id` = ? AND `status` = ?",
+		if err := tx.Where(dialect.Q(tx, "`id` = ? AND `attachment_id` = ? AND `status` = ?"),
 			task.Id, source.Id, model.VideoTaskStatusSuccess).First(&completed).Error; err != nil {
 			return err
 		}
@@ -683,7 +684,7 @@ func (w *Website) deleteVideoTaskSource(task *model.VideoTask, source *model.Att
 		}
 		var active int64
 		if err := tx.Model(&model.VideoTask{}).
-			Where("`attachment_id` = ? AND `status` IN ?", source.Id,
+			Where(dialect.Q(tx, "`attachment_id` = ? AND `status` IN ?"), source.Id,
 				[]int{model.VideoTaskStatusPending, model.VideoTaskStatusProcessing}).Count(&active).Error; err != nil {
 			return err
 		}

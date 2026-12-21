@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"kandaoni.com/anqicms/library/dialect"
 	"net"
 	"net/url"
 	"os"
@@ -264,7 +265,7 @@ func (s *StatisticLog) storeGeoCrawlDaily(db *gorm.DB, lt time.Time) {
 	if tx.Error != nil {
 		return
 	}
-	tx.Where("`statistic_date` = ?", date).Delete(&model.GeoCrawlDaily{})
+	tx.Where(dialect.Q(tx, "`statistic_date` = ?"), date).Delete(&model.GeoCrawlDaily{})
 	if len(rows) > 0 {
 		tx.Clauses(clause.OnConflict{
 			Columns: []clause.Column{
@@ -316,18 +317,18 @@ func (w *Website) GeoCrawlDailyRows(days int, vendor, kind string, placeId *uint
 		days = 30
 	}
 	cutoff := now.BeginningOfDay().AddDate(0, 0, -(days - 1)).Format("2006-01-02")
-	builder := w.DB.Model(&model.GeoCrawlDaily{}).Where("`statistic_date` >= ?", cutoff)
+	builder := w.DB.Model(&model.GeoCrawlDaily{}).Where(dialect.Q(w.DB, "`statistic_date` >= ?"), cutoff)
 	if vendor != "" {
-		builder = builder.Where("`vendor` = ?", vendor)
+		builder = builder.Where(dialect.Q(builder, "`vendor` = ?"), vendor)
 	}
 	if kind != "" {
-		builder = builder.Where("`kind` = ?", kind)
+		builder = builder.Where(dialect.Q(builder, "`kind` = ?"), kind)
 	}
 	if placeId != nil {
-		builder = builder.Where("`place_id` = ?", *placeId)
+		builder = builder.Where(dialect.Q(builder, "`place_id` = ?"), *placeId)
 	}
 	var rows []*model.GeoCrawlDaily
-	builder.Order("`statistic_date` DESC, `requests` DESC, `vendor` ASC, `place_id` ASC").Find(&rows)
+	builder.Order(dialect.Q(builder, "`statistic_date` DESC, `requests` DESC, `vendor` ASC, `place_id` ASC")).Find(&rows)
 	for _, row := range rows {
 		item := geoCrawlRowToResponse(row)
 		w.fillGeoCrawlPlaceInfo(&item)
@@ -343,7 +344,7 @@ func (w *Website) GeoCrawlDetail(date, vendor, kind string, placeId uint) *respo
 	}
 	var row model.GeoCrawlDaily
 	err := w.DB.Model(&model.GeoCrawlDaily{}).
-		Where("`statistic_date` = ? AND `vendor` = ? AND `kind` = ? AND `place_id` = ?", date, vendor, kind, placeId).
+		Where(dialect.Q(w.DB, "`statistic_date` = ? AND `vendor` = ? AND `kind` = ? AND `place_id` = ?"), date, vendor, kind, placeId).
 		Take(&row).Error
 	if err != nil {
 		return nil

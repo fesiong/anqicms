@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"kandaoni.com/anqicms/library/dialect"
 	"log"
 	"os"
 	"strings"
@@ -30,29 +31,29 @@ func (w *Website) GetOrderList(ops func(tx *gorm.DB) *gorm.DB, status string, pa
 	var orders []*model.Order
 	var total int64
 	offset := (page - 1) * pageSize
-	tx := w.DB.Model(&model.Order{}).Where("`recycled_at` = 0")
+	tx := w.DB.Model(&model.Order{}).Where(dialect.Q(w.DB, "`recycled_at` = 0"))
 	if ops != nil {
 		tx = ops(tx)
 	}
 	if status != "" {
 		// status 可能会传 waiting,paid,delivery,finished,refunding,closed
 		if status == "waiting" {
-			tx = tx.Where("`status` = 0")
+			tx = tx.Where(dialect.Q(tx, "`status` = 0"))
 		}
 		if status == "paid" {
-			tx = tx.Where("`status` = 1")
+			tx = tx.Where(dialect.Q(tx, "`status` = 1"))
 		}
 		if status == "delivery" {
-			tx = tx.Where("`status` = 2")
+			tx = tx.Where(dialect.Q(tx, "`status` = 2"))
 		}
 		if status == "finished" {
-			tx = tx.Where("`status` = 3")
+			tx = tx.Where(dialect.Q(tx, "`status` = 3"))
 		}
 		if status == "refunding" {
-			tx = tx.Where("`status` = 8")
+			tx = tx.Where(dialect.Q(tx, "`status` = 8"))
 		}
 		if status == "closed" {
-			tx = tx.Where("`status` = -1")
+			tx = tx.Where(dialect.Q(tx, "`status` = -1"))
 		}
 	}
 
@@ -66,7 +67,7 @@ func (w *Website) GetOrderList(ops func(tx *gorm.DB) *gorm.DB, status string, pa
 			userIds = append(userIds, orders[i].UserId)
 		}
 		var details []*model.OrderDetail
-		w.DB.Where("`order_id` IN(?)", orderIds).Find(&details)
+		w.DB.Where(dialect.Q(w.DB, "`order_id` IN(?)"), orderIds).Find(&details)
 		if len(details) > 0 {
 			var archiveIds = make([]int64, 0, len(details))
 			var skuIds = make([]int64, 0, len(details))
@@ -77,7 +78,7 @@ func (w *Website) GetOrderList(ops func(tx *gorm.DB) *gorm.DB, status string, pa
 				}
 			}
 			archives, _, _ := w.GetArchiveList(func(tx *gorm.DB) *gorm.DB {
-				return tx.Where("`id` IN(?)", archiveIds)
+				return tx.Where(dialect.Q(tx, "`id` IN(?)"), archiveIds)
 			}, "", 0, len(archiveIds))
 			var skus []*model.ArchiveSku
 			w.DB.Where("id IN(?)", skuIds).Find(&skus)
@@ -122,13 +123,13 @@ func (w *Website) GetOrderList(ops func(tx *gorm.DB) *gorm.DB, status string, pa
 
 func (w *Website) GetOrderInfoByOrderId(orderId string) (*model.Order, error) {
 	var order model.Order
-	err := w.DB.Where("`order_id` = ?", orderId).Take(&order).Error
+	err := w.DB.Where(dialect.Q(w.DB, "`order_id` = ?"), orderId).Take(&order).Error
 
 	if err != nil {
 		return nil, err
 	}
 	var details []*model.OrderDetail
-	w.DB.Where("`order_id` = ?", order.OrderId).Find(&details)
+	w.DB.Where(dialect.Q(w.DB, "`order_id` = ?"), order.OrderId).Find(&details)
 	if len(details) > 0 {
 		if order.Type == config.OrderTypeVip {
 			group, err := w.GetUserGroupInfo(uint(details[0].GoodsId))
@@ -153,7 +154,7 @@ func (w *Website) GetOrderInfoByOrderId(orderId string) (*model.Order, error) {
 				}
 			}
 			archives, _, _ := w.GetArchiveList(func(tx *gorm.DB) *gorm.DB {
-				return tx.Where("`id` IN(?)", archiveIds)
+				return tx.Where(dialect.Q(tx, "`id` IN(?)"), archiveIds)
 			}, "", 0, len(archiveIds))
 			for i := range details {
 				for x := range archives {
@@ -188,7 +189,7 @@ func (w *Website) GetOrderInfoByOrderId(orderId string) (*model.Order, error) {
 
 func (w *Website) GetPaymentInfoByPaymentId(paymentId string) (*model.Payment, error) {
 	var payment model.Payment
-	err := w.DB.Where("`payment_id` = ?", paymentId).Take(&payment).Error
+	err := w.DB.Where(dialect.Q(w.DB, "`payment_id` = ?"), paymentId).Take(&payment).Error
 
 	if err != nil {
 		return nil, err
@@ -199,7 +200,7 @@ func (w *Website) GetPaymentInfoByPaymentId(paymentId string) (*model.Payment, e
 
 func (w *Website) GetPaymentInfoByTerraceId(terraceId string) (*model.Payment, error) {
 	var payment model.Payment
-	err := w.DB.Where("`terrace_id` = ?", terraceId).Take(&payment).Error
+	err := w.DB.Where(dialect.Q(w.DB, "`terrace_id` = ?"), terraceId).Take(&payment).Error
 
 	if err != nil {
 		return nil, err
@@ -210,7 +211,7 @@ func (w *Website) GetPaymentInfoByTerraceId(terraceId string) (*model.Payment, e
 
 func (w *Website) GetPaymentInfoByOrderId(orderId string) (*model.Payment, error) {
 	var payment model.Payment
-	err := w.DB.Where("`order_id` = ?", orderId).Take(&payment).Error
+	err := w.DB.Where(dialect.Q(w.DB, "`order_id` = ?"), orderId).Take(&payment).Error
 
 	if err != nil {
 		return nil, err
@@ -316,7 +317,7 @@ func (w *Website) SetOrderFinished(order *model.Order) error {
 	}
 	// 状态闸门与分钱同一事务：只有真正把订单推到「已完成」的那一次才记账。
 	res := tx.Model(&model.Order{}).
-		Where("`id` = ? AND `status` IN ?", order.Id, allowedStatuses).
+		Where(dialect.Q(tx, "`id` = ? AND `status` IN ?"), order.Id, allowedStatuses).
 		UpdateColumns(map[string]interface{}{
 			"status":        config.OrderStatusCompleted,
 			"finished_time": finishedTime,
@@ -358,9 +359,9 @@ func (w *Website) SetOrderFinished(order *model.Order) error {
 			tx.Rollback()
 			return err
 		}
-		tx.Model(model.User{}).Where("`id` = ?", order.SellerId).UpdateColumn("balance", gorm.Expr("`balance` + ?", order.SellerAmount))
+		tx.Model(model.User{}).Where(dialect.Q(tx, "`id` = ?"), order.SellerId).UpdateColumn("balance", gorm.Expr(dialect.Q(tx, "`balance` + ?"), order.SellerAmount))
 		var userBalance int64
-		err = tx.Model(&model.User{}).Where("`id` = ?", order.SellerId).Pluck("balance", &userBalance).Error
+		err = tx.Model(&model.User{}).Where(dialect.Q(tx, "`id` = ?"), order.SellerId).Pluck("balance", &userBalance).Error
 		//状态更改了，增加一条记录到用户
 		finance := model.Finance{
 			UserId:      order.SellerId,
@@ -376,8 +377,8 @@ func (w *Website) SetOrderFinished(order *model.Order) error {
 			//
 		}
 		var totalReward response.SumAmount
-		tx.Model(model.Commission{}).Where("`user_id` = ?", order.SellerId).Select("SUM(`amount`) as total").Take(&totalReward)
-		tx.Model(model.User{}).Where("`id` = ?", order.SellerId).UpdateColumn("total_reward", totalReward.Total)
+		tx.Model(model.Commission{}).Where(dialect.Q(tx, "`user_id` = ?"), order.SellerId).Select(dialect.Q(tx, "SUM(`amount`) as total")).Take(&totalReward)
+		tx.Model(model.User{}).Where(dialect.Q(tx, "`id` = ?"), order.SellerId).UpdateColumn("total_reward", totalReward.Total)
 	}
 	if order.ShareAmount > 0 {
 		//
@@ -397,9 +398,9 @@ func (w *Website) SetOrderFinished(order *model.Order) error {
 				tx.Rollback()
 				return err
 			}
-			tx.Model(model.User{}).Where("`id` = ?", shareUser.Id).UpdateColumn("balance", gorm.Expr("`balance` + ?", order.ShareAmount))
+			tx.Model(model.User{}).Where(dialect.Q(tx, "`id` = ?"), shareUser.Id).UpdateColumn("balance", gorm.Expr(dialect.Q(tx, "`balance` + ?"), order.ShareAmount))
 			var userBalance int64
-			err = tx.Model(model.User{}).Where("`id` = ?", order.UserId).Pluck("balance", &userBalance).Error
+			err = tx.Model(model.User{}).Where(dialect.Q(tx, "`id` = ?"), order.UserId).Pluck("balance", &userBalance).Error
 			//状态更改了，增加一条记录到用户
 			finance := model.Finance{
 				UserId:      shareUser.Id,
@@ -415,8 +416,8 @@ func (w *Website) SetOrderFinished(order *model.Order) error {
 				//
 			}
 			var totalReward response.SumAmount
-			tx.Model(model.Commission{}).Where("`user_id` = ?", shareUser.Id).Select("SUM(`amount`) as total").Take(&totalReward)
-			tx.Model(model.User{}).Where("`id` = ?", shareUser.Id).UpdateColumn("total_reward", totalReward.Total)
+			tx.Model(model.Commission{}).Where(dialect.Q(tx, "`user_id` = ?"), shareUser.Id).Select(dialect.Q(tx, "SUM(`amount`) as total")).Take(&totalReward)
+			tx.Model(model.User{}).Where(dialect.Q(tx, "`id` = ?"), shareUser.Id).UpdateColumn("total_reward", totalReward.Total)
 		}
 
 		if order.ShareParentAmount > 0 {
@@ -434,9 +435,9 @@ func (w *Website) SetOrderFinished(order *model.Order) error {
 				tx.Rollback()
 				return err
 			}
-			tx.Model(model.User{}).Where("`id` = ?", order.ShareParentUserId).UpdateColumn("balance", gorm.Expr("`balance` + ?", order.ShareParentAmount))
+			tx.Model(model.User{}).Where(dialect.Q(tx, "`id` = ?"), order.ShareParentUserId).UpdateColumn("balance", gorm.Expr(dialect.Q(tx, "`balance` + ?"), order.ShareParentAmount))
 			var userBalance int64
-			err = tx.Model(&model.User{}).Where("`id` = ?", order.ShareParentUserId).Pluck("balance", &userBalance).Error
+			err = tx.Model(&model.User{}).Where(dialect.Q(tx, "`id` = ?"), order.ShareParentUserId).Pluck("balance", &userBalance).Error
 			//状态更改了，增加一条记录到用户
 			finance := model.Finance{
 				UserId:      order.ShareParentUserId,
@@ -452,16 +453,16 @@ func (w *Website) SetOrderFinished(order *model.Order) error {
 				//
 			}
 			var totalReward response.SumAmount
-			tx.Model(model.Commission{}).Where("`user_id` = ?", order.ShareParentUserId).Select("SUM(`amount`) as total").Take(&totalReward)
-			tx.Model(model.User{}).Where("`id` = ?", order.ShareParentUserId).UpdateColumn("total_reward", totalReward.Total)
+			tx.Model(model.Commission{}).Where(dialect.Q(tx, "`user_id` = ?"), order.ShareParentUserId).Select(dialect.Q(tx, "SUM(`amount`) as total")).Take(&totalReward)
+			tx.Model(model.User{}).Where(dialect.Q(tx, "`id` = ?"), order.ShareParentUserId).UpdateColumn("total_reward", totalReward.Total)
 		}
 	}
 	// 如果是vip订单，则还需要处理VIP信息
 	if order.Type == config.OrderTypeVip {
 		var user model.User
 		var orderDetail model.OrderDetail
-		err = tx.Model(model.User{}).Where("`id` = ?", order.UserId).Take(&user).Error
-		err2 := tx.Model(model.OrderDetail{}).Where("`order_id` = ?", order.OrderId).Take(&orderDetail).Error
+		err = tx.Model(model.User{}).Where(dialect.Q(tx, "`id` = ?"), order.UserId).Take(&user).Error
+		err2 := tx.Model(model.OrderDetail{}).Where(dialect.Q(tx, "`order_id` = ?"), order.OrderId).Take(&orderDetail).Error
 		if err == nil && err2 == nil {
 			startTime := user.ExpireTime
 			if startTime < time.Now().Unix() {
@@ -471,7 +472,7 @@ func (w *Website) SetOrderFinished(order *model.Order) error {
 			w.DB.Where("id = ?", user.GroupId).First(&oldGroup)
 
 			var group model.UserGroup
-			err = tx.Model(model.UserGroup{}).Where("`id` = ?", orderDetail.GoodsId).Take(&group).Error
+			err = tx.Model(model.UserGroup{}).Where(dialect.Q(tx, "`id` = ?"), orderDetail.GoodsId).Take(&group).Error
 			if err != nil || group.Setting.ExpireDay == 0 {
 				group.Setting.ExpireDay = 365
 			}
@@ -501,7 +502,7 @@ func (w *Website) SetOrderFinished(order *model.Order) error {
 		grantAmount := order.IntegralAmount
 		if grantAmount <= 0 {
 			var stored int64
-			if qErr := tx.Model(&model.Order{}).Where("`id` = ?", order.Id).Pluck("integral_amount", &stored).Error; qErr == nil {
+			if qErr := tx.Model(&model.Order{}).Where(dialect.Q(tx, "`id` = ?"), order.Id).Pluck("integral_amount", &stored).Error; qErr == nil {
 				grantAmount = stored
 			}
 			order.IntegralAmount = grantAmount
@@ -605,7 +606,7 @@ func (w *Website) SetOrderCanceled(order *model.Order) error {
 		return tx.Error
 	}
 	res := tx.Model(&model.Order{}).
-		Where("`id` = ? AND `status` IN ?", order.Id, cancelableOrderStatuses).
+		Where(dialect.Q(tx, "`id` = ? AND `status` IN ?"), order.Id, cancelableOrderStatuses).
 		UpdateColumns(map[string]interface{}{
 			"status":        config.OrderStatusCanceled,
 			"finished_time": finishedTime,
@@ -957,7 +958,7 @@ func (w *Website) ApplyOrderRefund(order *model.Order) error {
 
 func (w *Website) GetOrderRefundByOrderId(orderId string) (*model.OrderRefund, error) {
 	var order model.OrderRefund
-	if err := w.DB.Model(&model.OrderRefund{}).Where("`order_id` = ?", orderId).First(&order).Error; err != nil {
+	if err := w.DB.Model(&model.OrderRefund{}).Where(dialect.Q(w.DB, "`order_id` = ?"), orderId).First(&order).Error; err != nil {
 		return nil, err
 	}
 
@@ -970,7 +971,7 @@ func (w *Website) GetOrderRefundByRefundId(refundId string) (*model.OrderRefund,
 		return nil, errors.New("refund id is empty")
 	}
 	var refund model.OrderRefund
-	if err := w.DB.Model(&model.OrderRefund{}).Where("`refund_id` = ?", refundId).Take(&refund).Error; err != nil {
+	if err := w.DB.Model(&model.OrderRefund{}).Where(dialect.Q(w.DB, "`refund_id` = ?"), refundId).Take(&refund).Error; err != nil {
 		return nil, err
 	}
 	return &refund, nil
@@ -1011,8 +1012,8 @@ func (w *Website) SuccessPaidOrder(order *model.Order, payment *model.Payment) e
 			// 更新Account的统计信息
 			w.DB.Model(model.PaymentAccount{}).Where("id = ?", payment.PaymentAccountId).UpdateColumns(map[string]interface{}{
 				"last_used_time": time.Now().Unix(),
-				"used_count":     gorm.Expr("`used_count` + 1"),
-				"used_amount":    gorm.Expr("`used_amount` + ?", payment.Amount),
+				"used_count":     gorm.Expr(dialect.Q(w.DB, "`used_count` + 1")),
+				"used_amount":    gorm.Expr(dialect.Q(w.DB, "`used_amount` + ?"), payment.Amount),
 			})
 		}()
 	}
@@ -1068,7 +1069,7 @@ func (w *Website) SuccessPaidOrder(order *model.Order, payment *model.Payment) e
 		return err
 	}
 	// 更新用户字段
-	w.DB.Model(model.User{}).Where("id = ?", order.UserId).UpdateColumn("order_count", gorm.Expr("`order_count` + 1"))
+	w.DB.Model(model.User{}).Where("id = ?", order.UserId).UpdateColumn("order_count", gorm.Expr(dialect.Q(w.DB, "`order_count` + 1")))
 	// 支付成功
 	_ = w.ShopCountLog.Write(&request.LogStatisticRequest{Action: request.LogActionOrder, Type: request.LogTypePayment, Id: int64(order.Id)})
 	// 复购率，新客，老客户
@@ -1164,10 +1165,10 @@ func (w *Website) checkIntegralRefundable(order *model.Order) error {
 		return nil
 	}
 	var integral, frozenIntegral int64
-	if err := w.DB.Model(&model.User{}).Where("`id` = ?", order.UserId).Pluck("integral", &integral).Error; err != nil {
+	if err := w.DB.Model(&model.User{}).Where(dialect.Q(w.DB, "`id` = ?"), order.UserId).Pluck("integral", &integral).Error; err != nil {
 		return err
 	}
-	if err := w.DB.Model(&model.User{}).Where("`id` = ?", order.UserId).Pluck("frozen_integral", &frozenIntegral).Error; err != nil {
+	if err := w.DB.Model(&model.User{}).Where(dialect.Q(w.DB, "`id` = ?"), order.UserId).Pluck("frozen_integral", &frozenIntegral).Error; err != nil {
 		return err
 	}
 	// 冻结部分不可用于扣回，以可用积分（integral - frozen_integral）判断。
@@ -1206,7 +1207,7 @@ func (w *Website) SuccessRefundOrder(refund *model.OrderRefund, order *model.Ord
 	}
 	//退款成功，则标记订单完成
 	res := tx.Model(&model.Order{}).
-		Where("`id` = ? AND `status` <> ?", order.Id, config.OrderStatusRefunded).
+		Where(dialect.Q(tx, "`id` = ? AND `status` <> ?"), order.Id, config.OrderStatusRefunded).
 		UpdateColumn("status", config.OrderStatusRefunded)
 	if res.Error != nil {
 		tx.Rollback()
@@ -1226,7 +1227,7 @@ func (w *Website) SuccessRefundOrder(refund *model.OrderRefund, order *model.Ord
 		deductAmount := order.IntegralAmount
 		if deductAmount <= 0 {
 			var stored int64
-			if qErr := tx.Model(&model.Order{}).Where("`id` = ?", order.Id).Pluck("integral_amount", &stored).Error; qErr == nil {
+			if qErr := tx.Model(&model.Order{}).Where(dialect.Q(tx, "`id` = ?"), order.Id).Pluck("integral_amount", &stored).Error; qErr == nil {
 				deductAmount = stored
 				order.IntegralAmount = stored
 			}
@@ -1261,7 +1262,7 @@ func (w *Website) SuccessRefundOrder(refund *model.OrderRefund, order *model.Ord
 			tx.Save(&userCommission)
 			//生成用户支付记录
 			var userBalance int64
-			err = tx.Model(&model.User{}).Where("`id` = ?", userCommission.UserId).Pluck("balance", &userBalance).Error
+			err = tx.Model(&model.User{}).Where(dialect.Q(tx, "`id` = ?"), userCommission.UserId).Pluck("balance", &userBalance).Error
 			//状态更改了，增加一条记录到用户
 			finance := model.Finance{
 				UserId:      userCommission.UserId,
@@ -1280,7 +1281,7 @@ func (w *Website) SuccessRefundOrder(refund *model.OrderRefund, order *model.Ord
 	}
 	//生成用户支付记录
 	var userBalance int64
-	err = tx.Model(&model.User{}).Where("`id` = ?", order.UserId).Pluck("balance", &userBalance).Error
+	err = tx.Model(&model.User{}).Where(dialect.Q(tx, "`id` = ?"), order.UserId).Pluck("balance", &userBalance).Error
 	//状态更改了，增加一条记录到用户
 	finance := model.Finance{
 		UserId:      order.UserId,
@@ -1420,7 +1421,7 @@ func (w *Website) orderNeedsDelivery(order *model.Order) bool {
 		return false
 	}
 	var details []*model.OrderDetail
-	w.DB.Where("`order_id` = ?", order.OrderId).Find(&details)
+	w.DB.Where(dialect.Q(w.DB, "`order_id` = ?"), order.OrderId).Find(&details)
 	goodsIds := make([]int64, 0, len(details))
 	seen := make(map[int64]bool, len(details))
 	for _, detail := range details {
@@ -1445,7 +1446,7 @@ func (w *Website) preheatOrderArchiveUrlToken(req *request.OrderRequest) {
 			continue
 		}
 		var archive model.Archive
-		if err := w.DB.Where("`id` = ?", detail.GoodsId).Take(&archive).Error; err != nil {
+		if err := w.DB.Where(dialect.Q(w.DB, "`id` = ?"), detail.GoodsId).Take(&archive).Error; err != nil {
 			continue
 		}
 		if archive.UrlToken == "" {
@@ -1462,7 +1463,7 @@ func (w *Website) goodsNeedShipping(goodsIds []int64) bool {
 	}
 	var noShipping int64
 	w.DB.Model(&model.ArchiveProduct{}).
-		Where("`archive_id` IN ? AND `product_type` IN ?", goodsIds, []int{
+		Where(dialect.Q(w.DB, "`archive_id` IN ? AND `product_type` IN ?"), goodsIds, []int{
 			config.ProductTypeVirtual,
 			config.ProductTypeService,
 			config.ProductTypeSubscription,
@@ -2298,7 +2299,7 @@ func (w *Website) CreateOrder(userId uint, req *request.OrderRequest) (*model.Or
 
 func (w *Website) GetOrderAddressesByUserId(userId uint) ([]*model.OrderAddress, error) {
 	var orderAddress []*model.OrderAddress
-	err := w.DB.Where("`user_id` = ?", userId).Order("id desc").Find(&orderAddress).Error
+	err := w.DB.Where(dialect.Q(w.DB, "`user_id` = ?"), userId).Order("id desc").Find(&orderAddress).Error
 	if err != nil {
 		return nil, err
 	}
@@ -2308,7 +2309,7 @@ func (w *Website) GetOrderAddressesByUserId(userId uint) ([]*model.OrderAddress,
 
 func (w *Website) GetOrderAddressByUserId(userId uint) (*model.OrderAddress, error) {
 	var orderAddress model.OrderAddress
-	err := w.DB.Where("`user_id` = ?", userId).Order("id desc").Take(&orderAddress).Error
+	err := w.DB.Where(dialect.Q(w.DB, "`user_id` = ?"), userId).Order("id desc").Take(&orderAddress).Error
 	if err != nil {
 		return nil, err
 	}
@@ -2321,7 +2322,7 @@ func (w *Website) GetOrderAddressById(id uint) (*model.OrderAddress, error) {
 		return nil, nil
 	}
 	var orderAddress model.OrderAddress
-	err := w.DB.Where("`id` = ?", id).Take(&orderAddress).Error
+	err := w.DB.Where(dialect.Q(w.DB, "`id` = ?"), id).Take(&orderAddress).Error
 	if err != nil {
 		return nil, err
 	}
@@ -2336,7 +2337,7 @@ func (w *Website) SaveOrderAddress(tx *gorm.DB, userId uint, req *request.OrderA
 	var orderAddress model.OrderAddress
 	var err error
 	if req.Id > 0 {
-		err = tx.Where("`id` = ?", req.Id).Take(&orderAddress).Error
+		err = tx.Where(dialect.Q(tx, "`id` = ?"), req.Id).Take(&orderAddress).Error
 		if err != nil || orderAddress.UserId != userId {
 			return nil, errors.New(w.Tr("AddressDoesNotExist"))
 		}
@@ -2372,7 +2373,7 @@ func (w *Website) GetRetailerOrders(retailerId uint, page, pageSize int) ([]*mod
 	var orders []*model.Order
 	var total int64
 	offset := (page - 1) * pageSize
-	tx := w.DB.Model(&model.Order{}).Where("(`share_user_id` = ? or `share_parent_user_id` = ?)", retailerId, retailerId)
+	tx := w.DB.Model(&model.Order{}).Where(dialect.Q(w.DB, "(`share_user_id` = ? or `share_parent_user_id` = ?)"), retailerId, retailerId)
 	tx.Count(&total).Order("id desc").Limit(pageSize).Offset(offset).Find(&orders)
 	if len(orders) > 0 {
 		var orderIds = make([]string, 0, len(orders))
@@ -2382,14 +2383,14 @@ func (w *Website) GetRetailerOrders(retailerId uint, page, pageSize int) ([]*mod
 			userIds = append(userIds, orders[i].UserId)
 		}
 		var details []*model.OrderDetail
-		w.DB.Where("`order_id` IN(?)", orderIds).Find(&details)
+		w.DB.Where(dialect.Q(w.DB, "`order_id` IN(?)"), orderIds).Find(&details)
 		if len(details) > 0 {
 			var archiveIds = make([]int64, 0, len(details))
 			for i := range details {
 				archiveIds = append(archiveIds, details[i].GoodsId)
 			}
 			archives, _, _ := w.GetArchiveList(func(tx *gorm.DB) *gorm.DB {
-				return tx.Where("`id` IN(?)", archiveIds)
+				return tx.Where(dialect.Q(tx, "`id` IN(?)"), archiveIds)
 			}, "", 0, len(archiveIds))
 			for i := range details {
 				for x := range archives {
@@ -2429,7 +2430,7 @@ func (w *Website) GetRetailerWithdraws(retailerId uint, page, pageSize int) ([]*
 	var withdraws []*model.UserWithdraw
 	var total int64
 	offset := (page - 1) * pageSize
-	tx := w.DB.Model(&model.UserWithdraw{}).Where("`user_id` = ?", retailerId)
+	tx := w.DB.Model(&model.UserWithdraw{}).Where(dialect.Q(w.DB, "`user_id` = ?"), retailerId)
 	tx.Count(&total).Order("id desc").Limit(pageSize).Offset(offset).Find(&withdraws)
 
 	return withdraws, total
@@ -2439,7 +2440,7 @@ func (w *Website) GetRetailerCommissions(retailerId uint, page, pageSize int) ([
 	var commissions []*model.Commission
 	var total int64
 	offset := (page - 1) * pageSize
-	tx := w.DB.Model(&model.Commission{}).Where("`user_id` = ?", retailerId)
+	tx := w.DB.Model(&model.Commission{}).Where(dialect.Q(w.DB, "`user_id` = ?"), retailerId)
 	tx.Count(&total).Order("id desc").Limit(pageSize).Offset(offset).Find(&commissions)
 
 	return commissions, total
@@ -2449,7 +2450,7 @@ func (w *Website) RetailerApplyWithdraw(retailerId uint) (*model.UserWithdraw, e
 	// 查询可提现金额
 	var commissions []model.Commission
 	var total int64
-	w.DB.Model(&model.Commission{}).Where("`user_id` = ? and `status` = ?", retailerId, config.CommissionStatusWait).Find(&commissions)
+	w.DB.Model(&model.Commission{}).Where(dialect.Q(w.DB, "`user_id` = ? and `status` = ?"), retailerId, config.CommissionStatusWait).Find(&commissions)
 	for i := range commissions {
 		total += commissions[i].Amount
 	}
@@ -2495,34 +2496,34 @@ func (w *Website) RetailerApplyWithdraw(retailerId uint) (*model.UserWithdraw, e
 
 func (w *Website) ExportOrders(req *request.OrderExportRequest) (header []string, content [][]interface{}) {
 	var total int64
-	tx := w.DB.Model(&model.Order{}).Where("`recycled_at` = 0").Order("id asc")
+	tx := w.DB.Model(&model.Order{}).Where(dialect.Q(w.DB, "`recycled_at` = 0")).Order("id asc")
 
 	if req.Status != "" {
 		// status 可能会传 waiting,paid,delivery,finished,refunding,closed
 		if req.Status == "waiting" {
-			tx = tx.Where("`status` = 0")
+			tx = tx.Where(dialect.Q(tx, "`status` = 0"))
 		}
 		if req.Status == "paid" {
-			tx = tx.Where("`status` = 1")
+			tx = tx.Where(dialect.Q(tx, "`status` = 1"))
 		}
 		if req.Status == "delivery" {
-			tx = tx.Where("`status` = 2")
+			tx = tx.Where(dialect.Q(tx, "`status` = 2"))
 		}
 		if req.Status == "finished" {
-			tx = tx.Where("`status` = 3")
+			tx = tx.Where(dialect.Q(tx, "`status` = 3"))
 		}
 		if req.Status == "refunding" {
-			tx = tx.Where("`status` = 8")
+			tx = tx.Where(dialect.Q(tx, "`status` = 8"))
 		}
 		if req.Status == "closed" {
-			tx = tx.Where("`status` = -1")
+			tx = tx.Where(dialect.Q(tx, "`status` = -1"))
 		}
 	}
 	if req.StartTime > 0 {
-		tx = tx.Where("`created_time` >= ?", req.StartTime)
+		tx = tx.Where(dialect.Q(tx, "`created_time` >= ?"), req.StartTime)
 	}
 	if req.EndTime > 0 {
-		tx = tx.Where("`created_time` < ?", req.EndTime)
+		tx = tx.Where(dialect.Q(tx, "`created_time` < ?"), req.EndTime)
 	}
 
 	tx.Count(&total)
@@ -2534,7 +2535,7 @@ func (w *Website) ExportOrders(req *request.OrderExportRequest) (header []string
 	var lastId uint = 0
 	for {
 		var orders []model.Order
-		tx.Where("`id` > ?", lastId).Limit(1000).Find(&orders)
+		tx.Where(dialect.Q(tx, "`id` > ?"), lastId).Limit(1000).Find(&orders)
 		if len(orders) == 0 {
 			break
 		}
@@ -2555,14 +2556,14 @@ func (w *Website) ExportOrders(req *request.OrderExportRequest) (header []string
 			addressIds = append(addressIds, orders[i].AddressId)
 		}
 		var details []*model.OrderDetail
-		w.DB.Where("`order_id` IN(?)", orderIds).Find(&details)
+		w.DB.Where(dialect.Q(w.DB, "`order_id` IN(?)"), orderIds).Find(&details)
 		if len(details) > 0 {
 			var archiveIds = make([]int64, 0, len(details))
 			for i := range details {
 				archiveIds = append(archiveIds, details[i].GoodsId)
 			}
 			archives, _, _ := w.GetArchiveList(func(tx *gorm.DB) *gorm.DB {
-				return tx.Where("`id` IN(?)", archiveIds)
+				return tx.Where(dialect.Q(tx, "`id` IN(?)"), archiveIds)
 			}, "", 0, len(archiveIds))
 			for i := range details {
 				for x := range archives {
@@ -2586,7 +2587,7 @@ func (w *Website) ExportOrders(req *request.OrderExportRequest) (header []string
 			}
 		}
 		var addresses []model.OrderAddress
-		w.DB.Where("`id` IN(?)", addressIds).Find(&addresses)
+		w.DB.Where(dialect.Q(w.DB, "`id` IN(?)"), addressIds).Find(&addresses)
 
 		users := w.GetUsersInfoByIds(userIds)
 		for i := range orders {
@@ -2667,7 +2668,7 @@ func (w *Website) AutoCheckOrders() {
 		closeStamp := currentStamp - w.PluginOrder.AutoCloseMinute*60
 		// check the order that was paid or not
 		var orders []model.Order
-		w.DB.Model(&model.Order{}).Where("`status` = ? and created_time < ?", config.OrderStatusWaiting, closeStamp).Find(&orders)
+		w.DB.Model(&model.Order{}).Where(dialect.Q(w.DB, "`status` = ? and created_time < ?"), config.OrderStatusWaiting, closeStamp).Find(&orders)
 		for _, order := range orders {
 			payment, err := w.GetPaymentInfoByOrderId(order.OrderId)
 			if err != nil {
@@ -2685,7 +2686,7 @@ func (w *Website) AutoCheckOrders() {
 	}
 	// auto finish order
 	var orders []*model.Order
-	w.DB.Where("`status` = ? and end_time < ?", config.OrderStatusDelivering, currentStamp).Find(&orders)
+	w.DB.Where(dialect.Q(w.DB, "`status` = ? and end_time < ?"), config.OrderStatusDelivering, currentStamp).Find(&orders)
 	if len(orders) > 0 {
 		for _, v := range orders {
 			_ = w.SetOrderFinished(v)

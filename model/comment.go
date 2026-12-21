@@ -2,6 +2,7 @@ package model
 
 import (
 	"gorm.io/gorm"
+	"kandaoni.com/anqicms/library/dialect"
 )
 
 type Comment struct {
@@ -54,15 +55,15 @@ func (comment *Comment) Delete(db *gorm.DB) error {
 func (comment *Comment) UpdateCommentCount(db *gorm.DB) {
 	// 更新数量
 	var total int64
-	db.Model(&Comment{}).Where("`archive_id` = ?", comment.ArchiveId).Count(&total)
-	db.Model(&Archive{}).Where("`id` = ?", comment.ArchiveId).UpdateColumn("comment_count", total)
+	db.Model(&Comment{}).Where(dialect.Q(db, "`archive_id` = ?"), comment.ArchiveId).Count(&total)
+	db.Model(&Archive{}).Where(dialect.Q(db, "`id` = ?"), comment.ArchiveId).UpdateColumn("comment_count", total)
 }
 
 func (cp *CommentPraise) AfterCreate(tx *gorm.DB) (err error) {
 	// 更新数量
 	var total int64
-	tx.Model(&CommentPraise{}).Where("`comment_id` = ?", cp.CommentId).Count(&total)
-	tx.Model(&Comment{}).Where("`id` = ?", cp.CommentId).UpdateColumn("vote_count", total)
+	tx.Model(&CommentPraise{}).Where(dialect.Q(tx, "`comment_id` = ?"), cp.CommentId).Count(&total)
+	tx.Model(&Comment{}).Where(dialect.Q(tx, "`id` = ?"), cp.CommentId).UpdateColumn("vote_count", total)
 
 	return
 }

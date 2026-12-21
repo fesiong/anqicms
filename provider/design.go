@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"kandaoni.com/anqicms/library/dialect"
 	"mime/multipart"
 	"os"
 	"path"
@@ -1412,14 +1413,14 @@ func (w *Website) restoreSingleData(name string, reader io.ReadCloser) {
 					}
 					// 先检查是否存在
 					var existsId uint
-					w.DB.Table(module.TableName).Where("`id` = ?", v.Id).Pluck("id", &existsId)
+					w.DB.Table(module.TableName).Where(dialect.Q(w.DB, "`id` = ?"), v.Id).Pluck("id", &existsId)
 					if existsId > 0 {
 						// 已存在
-						w.DB.Table(module.TableName).Where("`id` = ?", v.Id).Updates(extraFields)
+						w.DB.Table(module.TableName).Where(dialect.Q(w.DB, "`id` = ?"), v.Id).Updates(extraFields)
 					} else {
 						// 新建
 						extraFields["id"] = v.Id
-						w.DB.Table(module.TableName).Where("`id` = ?", v.Id).Create(extraFields)
+						w.DB.Table(module.TableName).Where(dialect.Q(w.DB, "`id` = ?"), v.Id).Create(extraFields)
 					}
 				}
 			}
@@ -1681,7 +1682,7 @@ func (w *Website) BackupDesignData(packageName string) error {
 
 	// 开始逐个写入数据
 	var anchors []model.Anchor
-	w.DB.Where("`status` = 1").Order("`id` desc").Limit(maxLimit).Find(&anchors)
+	w.DB.Where(dialect.Q(w.DB, "`status` = 1")).Order(dialect.Q(w.DB, "`id` desc")).Limit(maxLimit).Find(&anchors)
 	if len(anchors) > 0 {
 		_ = w.writeDataToZip("anchors", anchors, zw)
 		var anchorIds = make([]uint, 0, len(anchors))
@@ -1689,13 +1690,13 @@ func (w *Website) BackupDesignData(packageName string) error {
 			anchorIds = append(anchorIds, anchors[i].Id)
 		}
 		var anchorData []model.AnchorData
-		w.DB.Where("`anchor_id` IN(?)", anchorIds).Find(&anchorData)
+		w.DB.Where(dialect.Q(w.DB, "`anchor_id` IN(?)"), anchorIds).Find(&anchorData)
 		if len(anchorData) > 0 {
 			_ = w.writeDataToZip("anchorData", anchorData, zw)
 		}
 	}
 	var archives []model.Archive
-	w.DB.Order("`id` desc").Limit(maxLimit).Find(&archives)
+	w.DB.Order(dialect.Q(w.DB, "`id` desc")).Limit(maxLimit).Find(&archives)
 	if len(archives) > 0 {
 		var archiveIds = make([]int64, 0, len(archives))
 		for i := range archives {
@@ -1708,29 +1709,29 @@ func (w *Website) BackupDesignData(packageName string) error {
 		}
 		_ = w.writeDataToZip("archives", archives, zw)
 		var archiveData []model.ArchiveData
-		w.DB.Where("`id` IN(?)", archiveIds).Find(&archiveData)
+		w.DB.Where(dialect.Q(w.DB, "`id` IN(?)"), archiveIds).Find(&archiveData)
 		if len(archiveData) > 0 {
 			_ = w.writeDataToZip("archiveData", archiveData, zw)
 		}
 		// 文档关联分类
 		var archiveCategories []model.ArchiveCategory
-		w.DB.Where("`archive_id` IN(?)", archiveIds).Find(&archiveCategories)
+		w.DB.Where(dialect.Q(w.DB, "`archive_id` IN(?)"), archiveIds).Find(&archiveCategories)
 		if len(archiveCategories) > 0 {
 			_ = w.writeDataToZip("archiveCategories", archiveCategories, zw)
 		}
 		var archiveRelations []model.ArchiveRelation
-		w.DB.Where("`archive_id` IN(?)", archiveIds).Find(&archiveRelations)
+		w.DB.Where(dialect.Q(w.DB, "`archive_id` IN(?)"), archiveIds).Find(&archiveRelations)
 		if len(archiveRelations) > 0 {
 			_ = w.writeDataToZip("archiveRelations", archiveRelations, zw)
 		}
 		var archiveFlags []model.ArchiveFlag
-		w.DB.Where("`archive_id` IN(?)", archiveIds).Find(&archiveFlags)
+		w.DB.Where(dialect.Q(w.DB, "`archive_id` IN(?)"), archiveIds).Find(&archiveFlags)
 		if len(archiveFlags) > 0 {
 			_ = w.writeDataToZip("archiveFlags", archiveFlags, zw)
 		}
 	}
 	var attachments []model.Attachment
-	w.DB.Where("`status` = 1").Order("`id` desc").Limit(maxLimit).Find(&attachments)
+	w.DB.Where(dialect.Q(w.DB, "`status` = 1")).Order(dialect.Q(w.DB, "`id` desc")).Limit(maxLimit).Find(&attachments)
 	if len(attachments) > 0 {
 		_ = w.writeDataToZip("attachments", attachments, zw)
 		for i := range attachments {
@@ -1744,32 +1745,32 @@ func (w *Website) BackupDesignData(packageName string) error {
 		}
 	}
 	var categories []model.Category
-	w.DB.Where("`status` = 1").Order("`id` desc").Limit(maxLimit).Find(&categories)
+	w.DB.Where(dialect.Q(w.DB, "`status` = 1")).Order(dialect.Q(w.DB, "`id` desc")).Limit(maxLimit).Find(&categories)
 	if len(categories) > 0 {
 		_ = w.writeDataToZip("categories", categories, zw)
 	}
 	var comments []model.Comment
-	w.DB.Where("`status` = 1").Order("`id` desc").Limit(maxLimit).Find(&comments)
+	w.DB.Where(dialect.Q(w.DB, "`status` = 1")).Order(dialect.Q(w.DB, "`id` desc")).Limit(maxLimit).Find(&comments)
 	if len(comments) > 0 {
 		_ = w.writeDataToZip("comments", comments, zw)
 	}
 	var guestbooks []model.Guestbook
-	w.DB.Order("`id` desc").Limit(maxLimit).Find(&guestbooks)
+	w.DB.Order(dialect.Q(w.DB, "`id` desc")).Limit(maxLimit).Find(&guestbooks)
 	if len(guestbooks) > 0 {
 		_ = w.writeDataToZip("guestbooks", guestbooks, zw)
 	}
 	var keywords []model.Keyword
-	w.DB.Where("`status` = 1").Order("`id` desc").Limit(maxLimit).Find(&keywords)
+	w.DB.Where(dialect.Q(w.DB, "`status` = 1")).Order(dialect.Q(w.DB, "`id` desc")).Limit(maxLimit).Find(&keywords)
 	if len(keywords) > 0 {
 		_ = w.writeDataToZip("keywords", keywords, zw)
 	}
 	var links []model.Link
-	w.DB.Where("`status` = 1").Order("`id` desc").Limit(maxLimit).Find(&links)
+	w.DB.Where(dialect.Q(w.DB, "`status` = 1")).Order(dialect.Q(w.DB, "`id` desc")).Limit(maxLimit).Find(&links)
 	if len(links) > 0 {
 		_ = w.writeDataToZip("links", links, zw)
 	}
 	var materials []model.Material
-	w.DB.Where("`status` = 1").Order("`id` desc").Limit(maxLimit).Find(&materials)
+	w.DB.Where(dialect.Q(w.DB, "`status` = 1")).Order(dialect.Q(w.DB, "`id` desc")).Limit(maxLimit).Find(&materials)
 	if len(materials) > 0 {
 		_ = w.writeDataToZip("materials", materials, zw)
 		var materialIds = make([]uint, 0, len(materials))
@@ -1777,43 +1778,43 @@ func (w *Website) BackupDesignData(packageName string) error {
 			materialIds = append(materialIds, materials[i].Id)
 		}
 		var materialData []model.MaterialData
-		w.DB.Where("`material_id` IN(?)", materialIds).Find(&materialData)
+		w.DB.Where(dialect.Q(w.DB, "`material_id` IN(?)"), materialIds).Find(&materialData)
 		if len(materialData) > 0 {
 			_ = w.writeDataToZip("materialData", materialData, zw)
 		}
 	}
 	var materialCategories []model.MaterialCategory
-	w.DB.Where("`status` = 1").Order("`id` desc").Limit(maxLimit).Find(&materialCategories)
+	w.DB.Where(dialect.Q(w.DB, "`status` = 1")).Order(dialect.Q(w.DB, "`id` desc")).Limit(maxLimit).Find(&materialCategories)
 	if len(materialCategories) > 0 {
 		_ = w.writeDataToZip("materialCategories", materialCategories, zw)
 	}
 	var modules []model.Module
-	w.DB.Where("`status` = 1").Order("`id` desc").Limit(maxLimit).Find(&modules)
+	w.DB.Where(dialect.Q(w.DB, "`status` = 1")).Order(dialect.Q(w.DB, "`id` desc")).Limit(maxLimit).Find(&modules)
 	if len(modules) > 0 {
 		_ = w.writeDataToZip("modules", modules, zw)
 	}
 	var navs []model.Nav
-	w.DB.Where("`status` = 1").Order("`id` desc").Limit(maxLimit).Find(&navs)
+	w.DB.Where(dialect.Q(w.DB, "`status` = 1")).Order(dialect.Q(w.DB, "`id` desc")).Limit(maxLimit).Find(&navs)
 	if len(navs) > 0 {
 		_ = w.writeDataToZip("navs", navs, zw)
 	}
 	var navTypes []model.NavType
-	w.DB.Order("`id` desc").Limit(maxLimit).Find(&navTypes)
+	w.DB.Order(dialect.Q(w.DB, "`id` desc")).Limit(maxLimit).Find(&navTypes)
 	if len(navTypes) > 0 {
 		_ = w.writeDataToZip("navTypes", navTypes, zw)
 	}
 	var redirects []model.Redirect
-	w.DB.Order("`id` desc").Limit(maxLimit).Find(&redirects)
+	w.DB.Order(dialect.Q(w.DB, "`id` desc")).Limit(maxLimit).Find(&redirects)
 	if len(redirects) > 0 {
 		_ = w.writeDataToZip("redirects", redirects, zw)
 	}
 	var settings []model.Setting
-	w.DB.Where("`key` NOT IN(?)", []string{SendmailSettingKey, SmsSettingKey, ImportApiSettingKey, StorageSettingKey, PaySettingKey, WeappSettingKey, WechatSettingKey, AnqiSettingKey, CacheTypeKey, LastRunVersionKey, GoogleAuthSettingKey, AkismetSettingKey, TranslateSettingKey, AiGenerateSettingKey, HtmlCacheSettingKey, FulltextSettingKey, PushSettingKey}).Find(&settings)
+	w.DB.Where(dialect.Q(w.DB, "`key` NOT IN(?)"), []string{SendmailSettingKey, SmsSettingKey, ImportApiSettingKey, StorageSettingKey, PaySettingKey, WeappSettingKey, WechatSettingKey, AnqiSettingKey, CacheTypeKey, LastRunVersionKey, GoogleAuthSettingKey, AkismetSettingKey, TranslateSettingKey, AiGenerateSettingKey, HtmlCacheSettingKey, FulltextSettingKey, PushSettingKey}).Find(&settings)
 	if len(settings) > 0 {
 		_ = w.writeDataToZip("settings", settings, zw)
 	}
 	var tags []model.Tag
-	w.DB.Where("`status` = 1").Order("`id` desc").Limit(maxLimit).Find(&tags)
+	w.DB.Where(dialect.Q(w.DB, "`status` = 1")).Order(dialect.Q(w.DB, "`id` desc")).Limit(maxLimit).Find(&tags)
 	if len(tags) > 0 {
 		_ = w.writeDataToZip("tags", tags, zw)
 		var tagIds = make([]uint, 0, len(tags))
@@ -1821,31 +1822,31 @@ func (w *Website) BackupDesignData(packageName string) error {
 			tagIds = append(tagIds, tags[i].Id)
 		}
 		var tagData []model.TagData
-		w.DB.Where("`tag_id` IN(?)", tagIds).Find(&tagData)
+		w.DB.Where(dialect.Q(w.DB, "`tag_id` IN(?)"), tagIds).Find(&tagData)
 		if len(tagData) > 0 {
 			_ = w.writeDataToZip("tagData", tagData, zw)
 		}
 		var tagContents []model.TagContent
-		w.DB.Where("`id` IN(?)", tagIds).Find(&tagContents)
+		w.DB.Where(dialect.Q(w.DB, "`id` IN(?)"), tagIds).Find(&tagContents)
 		if len(tagContents) > 0 {
 			_ = w.writeDataToZip("tagContents", tagContents, zw)
 		}
 	}
 	var userGroups []model.UserGroup
-	w.DB.Where("`status` = 1").Order("`id` desc").Limit(maxLimit).Find(&userGroups)
+	w.DB.Where(dialect.Q(w.DB, "`status` = 1")).Order(dialect.Q(w.DB, "`id` desc")).Limit(maxLimit).Find(&userGroups)
 	if len(userGroups) > 0 {
 		_ = w.writeDataToZip("userGroups", userGroups, zw)
 	}
 	var places []model.Place
 	// 批量建站默认落草稿态（placeBatch.go 的 batchPlaceRequest），
 	// 只导 status=1 会把整批站群漏掉，这里不限状态。
-	w.DB.Order("`id` desc").Limit(maxLimit).Find(&places)
+	w.DB.Order(dialect.Q(w.DB, "`id` desc")).Limit(maxLimit).Find(&places)
 	if len(places) > 0 {
 		_ = w.writeDataToZip("places", places, zw)
 
 		// 业务线：站群 TDK 模板挂在业务线上，缺了它演示分站的标题/关键词继承是空的。
 		var businesses []model.GeoBusiness
-		w.DB.Where("`status` = 1").Order("`id` asc").Limit(maxLimit).Find(&businesses)
+		w.DB.Where(dialect.Q(w.DB, "`status` = 1")).Order(dialect.Q(w.DB, "`id` asc")).Limit(maxLimit).Find(&businesses)
 		if len(businesses) > 0 {
 			_ = w.writeDataToZip("geoBusinesses", businesses, zw)
 		}
@@ -1853,7 +1854,7 @@ func (w *Website) BackupDesignData(packageName string) error {
 		// 区域只带引用子集：区域库是内置种子（3000+ 条），目标站点初始化时自带全量，
 		// 全量写进演示包既撑体积，又会用种子覆盖用户对区域名/停用状态的改动。
 		var allRegions []model.GeoRegion
-		w.DB.Order("`id` asc").Find(&allRegions)
+		w.DB.Order(dialect.Q(w.DB, "`id` asc")).Find(&allRegions)
 		regions := selectBackupGeoRegions(allRegions, places)
 		if len(regions) > 0 {
 			_ = w.writeDataToZip("geoRegions", regions, zw)
@@ -1862,7 +1863,7 @@ func (w *Website) BackupDesignData(packageName string) error {
 	// 定量发布任务只带配置：游标、发布计数、质检统计是运行时状态，
 	// 灌进演示包会把源站进度带到目标站点。
 	var publishTasks []model.PlacePublishTask
-	w.DB.Order("`id` asc").Limit(maxLimit).Find(&publishTasks)
+	w.DB.Order(dialect.Q(w.DB, "`id` asc")).Limit(maxLimit).Find(&publishTasks)
 	if len(publishTasks) > 0 {
 		configs := make([]backupPlacePublishTaskConfig, 0, len(publishTasks))
 		for _, t := range publishTasks {

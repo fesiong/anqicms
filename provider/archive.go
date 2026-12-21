@@ -88,19 +88,19 @@ func (w *Website) DeleteArchiveCache(id int64, urlToken string, link string) {
 
 func (w *Website) GetArchiveById(id int64) (*model.Archive, error) {
 	return w.GetArchiveByFunc(func(tx *gorm.DB) *gorm.DB {
-		return tx.Where("`id` = ?", id)
+		return tx.Where(dialect.Q(tx, "`id` = ?"), id)
 	})
 }
 
 func (w *Website) GetArchiveByTitle(title string) (*model.Archive, error) {
 	return w.GetArchiveByFunc(func(tx *gorm.DB) *gorm.DB {
-		return tx.Where("`title` = ?", title)
+		return tx.Where(dialect.Q(tx, "`title` = ?"), title)
 	})
 }
 
 func (w *Website) GetArchiveByFixedLink(link string) (*model.Archive, error) {
 	return w.GetArchiveByFunc(func(tx *gorm.DB) *gorm.DB {
-		return tx.Where("`fixed_link` = ?", link)
+		return tx.Where(dialect.Q(tx, "`fixed_link` = ?"), link)
 	})
 }
 
@@ -109,13 +109,13 @@ func (w *Website) GetArchiveByUrlToken(urlToken string) (*model.Archive, error) 
 		return nil, errors.New("empty token")
 	}
 	return w.GetArchiveByFunc(func(tx *gorm.DB) *gorm.DB {
-		return tx.Where("`url_token` = ?", urlToken)
+		return tx.Where(dialect.Q(tx, "`url_token` = ?"), urlToken)
 	})
 }
 
 func (w *Website) GetArchiveByOriginUrl(keyword string) (*model.Archive, error) {
 	return w.GetArchiveByFunc(func(tx *gorm.DB) *gorm.DB {
-		return tx.Where("`origin_url` = ?", keyword).Order("id desc")
+		return tx.Where(dialect.Q(tx, "`origin_url` = ?"), keyword).Order("id desc")
 	})
 }
 
@@ -170,16 +170,16 @@ func (w *Website) getNeighborArchive(categoryId, id int64, prev bool) (*model.Ar
 // prev=true 取 id 更小的最大值（上一篇）；prev=false 取 id 更大的最小值（下一篇）。
 // categoryId=0 表示不限分类（此时子查询只带 id 条件，走主键）。
 func neighborArchiveScope(db *gorm.DB, categoryId, id int64, prev bool) *gorm.DB {
-	agg, cmp := "MIN(`id`)", "`id` > ?"
+	agg, cmp := dialect.Q(db, "MIN(`id`)"), dialect.Q(db, "`id` > ?")
 	if prev {
-		agg, cmp = "MAX(`id`)", "`id` < ?"
+		agg, cmp = dialect.Q(db, "MAX(`id`)"), dialect.Q(db, "`id` < ?")
 	}
 	sub := db.Session(&gorm.Session{NewDB: true}).Model(&model.Archive{}).Select(agg)
 	if categoryId > 0 {
-		sub = sub.Where("`category_id` = ?", categoryId)
+		sub = sub.Where(dialect.Q(sub, "`category_id` = ?"), categoryId)
 	}
 	sub = sub.Where(cmp, id)
-	return db.Where("`id` = (?)", sub)
+	return db.Where(dialect.Q(db, "`id` = (?)"), sub)
 }
 
 // selectArchiveByFunc 按条件取一整行，不做缩略图/链接补全。
@@ -220,19 +220,19 @@ func (w *Website) takeArchive(ops func(tx *gorm.DB) *gorm.DB) (*model.Archive, e
 
 func (w *Website) GetArchiveDraftById(id int64) (*model.ArchiveDraft, error) {
 	return w.GetArchiveDraftByFunc(func(tx *gorm.DB) *gorm.DB {
-		return tx.Where("`id` = ?", id)
+		return tx.Where(dialect.Q(tx, "`id` = ?"), id)
 	})
 }
 
 func (w *Website) GetArchiveDraftByTitle(title string) (*model.ArchiveDraft, error) {
 	return w.GetArchiveDraftByFunc(func(tx *gorm.DB) *gorm.DB {
-		return tx.Where("`title` = ?", title)
+		return tx.Where(dialect.Q(tx, "`title` = ?"), title)
 	})
 }
 
 func (w *Website) GetArchiveDraftByFixedLink(link string) (*model.ArchiveDraft, error) {
 	return w.GetArchiveDraftByFunc(func(tx *gorm.DB) *gorm.DB {
-		return tx.Where("`fixed_link` = ?", link)
+		return tx.Where(dialect.Q(tx, "`fixed_link` = ?"), link)
 	})
 }
 
@@ -241,13 +241,13 @@ func (w *Website) GetArchiveDraftByUrlToken(urlToken string) (*model.ArchiveDraf
 		return nil, errors.New("empty token")
 	}
 	return w.GetArchiveDraftByFunc(func(tx *gorm.DB) *gorm.DB {
-		return tx.Where("`url_token` = ?", urlToken)
+		return tx.Where(dialect.Q(tx, "`url_token` = ?"), urlToken)
 	})
 }
 
 func (w *Website) GetArchiveDraftByOriginUrl(keyword string) (*model.ArchiveDraft, error) {
 	return w.GetArchiveDraftByFunc(func(tx *gorm.DB) *gorm.DB {
-		return tx.Where("`origin_url` = ?", keyword).Order("id desc")
+		return tx.Where(dialect.Q(tx, "`origin_url` = ?"), keyword).Order("id desc")
 	})
 }
 
@@ -263,7 +263,7 @@ func (w *Website) GetArchiveDraftByFunc(ops func(tx *gorm.DB) *gorm.DB) (*model.
 }
 func (w *Website) GetArchiveDataById(id int64) (*model.ArchiveData, error) {
 	var data model.ArchiveData
-	err := w.DB.WithContext(w.Ctx()).Where("`id` = ?", id).First(&data).Error
+	err := w.DB.WithContext(w.Ctx()).Where(dialect.Q(w.DB, "`id` = ?"), id).First(&data).Error
 	if err != nil {
 		return nil, err
 	}
@@ -324,7 +324,7 @@ func (w *Website) GetArchiveList(ops func(tx *gorm.DB) *gorm.DB, order string, c
 	}
 	var builder *gorm.DB
 	if draft {
-		builder = w.DB.Table("`archive_drafts` as archives").WithContext(w.Ctx())
+		builder = w.DB.Table(dialect.Q(w.DB, "`archive_drafts` as archives")).WithContext(w.Ctx())
 	} else {
 		builder = w.DB.Model(&model.Archive{}).WithContext(w.Ctx())
 	}
@@ -366,7 +366,7 @@ func (w *Website) GetArchiveList(ops func(tx *gorm.DB) *gorm.DB, order string, c
 		}
 		if len(archiveIds) > 0 {
 			if draft {
-				if err := w.DB.Table("`archive_drafts` as archives").Where("id IN (?)", archiveIds).Order(order).Find(&archives).Error; err != nil {
+				if err := w.DB.Table(dialect.Q(w.DB, "`archive_drafts` as archives")).Where("id IN (?)", archiveIds).Order(order).Find(&archives).Error; err != nil {
 					return nil, 0, err
 				}
 			} else {
@@ -432,7 +432,7 @@ func (w *Website) GetArchiveList(ops func(tx *gorm.DB) *gorm.DB, order string, c
 		}
 		if len(archiveIds) > 0 {
 			if draft {
-				if err := w.DB.Table("`archive_drafts` as archives").Where("id IN (?)", archiveIds).Order(order).Find(&archives).Error; err != nil {
+				if err := w.DB.Table(dialect.Q(w.DB, "`archive_drafts` as archives")).Where("id IN (?)", archiveIds).Order(order).Find(&archives).Error; err != nil {
 					return nil, 0, err
 				}
 			} else {
@@ -564,11 +564,11 @@ func (w *Website) GetArchiveExtra(moduleId uint, id int64, loadCache bool) map[s
 	if module != nil {
 		var fields []string
 		for _, v := range module.Fields {
-			fields = append(fields, "`"+v.FieldName+"`")
+			fields = append(fields, dialect.Of(w.DB).QuoteIdent(v.FieldName))
 		}
 		//从数据库中取出来
 		if len(fields) > 0 {
-			w.DB.WithContext(w.Ctx()).Table(module.TableName).Where("`id` = ?", id).Select(strings.Join(fields, ",")).Scan(&result)
+			w.DB.WithContext(w.Ctx()).Table(module.TableName).Where(dialect.Q(w.DB, "`id` = ?"), id).Select(strings.Join(fields, ",")).Scan(&result)
 			//extra的CheckBox的值
 			for _, v := range module.Fields {
 				value, ok := result[v.FieldName].(string)
@@ -1375,14 +1375,14 @@ func (w *Website) SaveArchive(req *request.Archive) (*model.Archive, error) {
 		//入库
 		// 先检查是否存在
 		var existsId int64
-		w.DB.Table(module.TableName).Where("`id` = ?", draft.Id).Pluck("id", &existsId)
+		w.DB.Table(module.TableName).Where(dialect.Q(w.DB, "`id` = ?"), draft.Id).Pluck("id", &existsId)
 		if existsId > 0 {
 			// 已存在
-			w.DB.Table(module.TableName).Where("`id` = ?", draft.Id).Updates(extraFields)
+			w.DB.Table(module.TableName).Where(dialect.Q(w.DB, "`id` = ?"), draft.Id).Updates(extraFields)
 		} else {
 			// 新建
 			extraFields["id"] = draft.Id
-			w.DB.Table(module.TableName).Where("`id` = ?", draft.Id).Create(extraFields)
+			w.DB.Table(module.TableName).Where(dialect.Q(w.DB, "`id` = ?"), draft.Id).Create(extraFields)
 		}
 	}
 	// 如果没有图片
@@ -1592,7 +1592,7 @@ func (w *Website) UpdateArchiveUrlToken(archive *model.Archive) error {
 	if archive.UrlToken == "" {
 		archive.UrlToken = w.VerifyArchiveUrlToken(archive.UrlToken, archive.Title, archive.Id)
 
-		w.DB.Model(&model.Archive{}).Where("`id` = ?", archive.Id).UpdateColumn("url_token", archive.UrlToken)
+		w.DB.Model(&model.Archive{}).Where(dialect.Q(w.DB, "`id` = ?"), archive.Id).UpdateColumn("url_token", archive.UrlToken)
 	}
 
 	return nil
@@ -1602,7 +1602,7 @@ func (w *Website) RecoverArchive(draft *model.ArchiveDraft) error {
 	w.PublishPlanArchive(draft)
 	go func() {
 		var doc fulltext.TinyArchive
-		w.DB.Table("`archives` as archives").Joins("left join `archive_data` as d on archives.id=d.id").Select("archives.id,archives.title,archives.keywords,archives.description,archives.module_id,archives.category_id,d.content,'archive' as `type`").Where("archives.`id` > ?", draft.Id).Take(&doc)
+		w.DB.Table(dialect.Q(w.DB, "`archives` as archives")).Joins(dialect.Q(w.DB, "left join `archive_data` as d on archives.id=d.id")).Select(dialect.Q(w.DB, "archives.id,archives.title,archives.keywords,archives.description,archives.module_id,archives.category_id,d.content,'archive' as `type`")).Where(dialect.Q(w.DB, "archives.`id` > ?"), draft.Id).Take(&doc)
 		// 尝试添加全文索引
 		w.AddFulltextIndex(doc)
 	}()
@@ -1616,7 +1616,7 @@ func (w *Website) DeleteArchive(archive *model.Archive) error {
 		Archive: *archive,
 	}
 	draft.Status = config.ContentStatusDelete
-	err := w.DB.Model(&model.ArchiveDraft{}).Where("`id` = ?", draft.Id).Save(draft).Error
+	err := w.DB.Model(&model.ArchiveDraft{}).Where(dialect.Q(w.DB, "`id` = ?"), draft.Id).Save(draft).Error
 	if err != nil {
 		return err
 	}
@@ -1651,20 +1651,20 @@ func (w *Website) DeleteArchive(archive *model.Archive) error {
 func (w *Website) DeleteArchiveDraft(draft *model.ArchiveDraft) error {
 	w.DB.Unscoped().Delete(draft)
 	// 删除 文档内容
-	w.DB.Unscoped().Where("`id` = ?", draft.Id).Delete(&model.ArchiveData{})
+	w.DB.Unscoped().Where(dialect.Q(w.DB, "`id` = ?"), draft.Id).Delete(&model.ArchiveData{})
 	// 删除 文档分类
-	w.DB.Unscoped().Where("`archive_id` = ?", draft.Id).Delete(&model.ArchiveCategory{})
+	w.DB.Unscoped().Where(dialect.Q(w.DB, "`archive_id` = ?"), draft.Id).Delete(&model.ArchiveCategory{})
 	// 删除 文档Flag
-	w.DB.Unscoped().Where("`archive_id` = ?", draft.Id).Delete(&model.ArchiveFlag{})
+	w.DB.Unscoped().Where(dialect.Q(w.DB, "`archive_id` = ?"), draft.Id).Delete(&model.ArchiveFlag{})
 	// 删除 文档TagData
-	w.DB.Unscoped().Where("`item_id` = ?", draft.Id).Delete(&model.TagData{})
+	w.DB.Unscoped().Where(dialect.Q(w.DB, "`item_id` = ?"), draft.Id).Delete(&model.TagData{})
 	// 删除商品属性。只在彻底删除时清：回收站/撤回发布只是在 archives 和
 	// archive_drafts 之间搬行、ID 不变，侧表跟着 ID 走，不用动。
-	w.DB.Unscoped().Where("`archive_id` = ?", draft.Id).Delete(&model.ArchiveProduct{})
+	w.DB.Unscoped().Where(dialect.Q(w.DB, "`archive_id` = ?"), draft.Id).Delete(&model.ArchiveProduct{})
 	// 删除模型数据
 	module := w.GetModuleFromCache(draft.ModuleId)
 	if module != nil {
-		w.DB.Exec("DELETE FROM ? WHERE `id` = ?", clause.Table{Name: module.TableName}, draft.Id)
+		w.DB.Exec(dialect.Q(w.DB, "DELETE FROM ? WHERE `id` = ?"), clause.Table{Name: module.TableName}, draft.Id)
 	}
 
 	return nil
@@ -1690,7 +1690,7 @@ func (w *Website) UpdateArchiveStatus(req *request.ArchiveStatusRequest) error {
 	if req.Status == config.ContentStatusOK {
 		// 改成正式发布
 		var drafts []*model.ArchiveDraft
-		w.DB.Model(&model.ArchiveDraft{}).Where("`id` IN (?)", req.Ids).Find(&drafts)
+		w.DB.Model(&model.ArchiveDraft{}).Where(dialect.Q(w.DB, "`id` IN (?)"), req.Ids).Find(&drafts)
 		for _, draft := range drafts {
 			draft.CreatedTime = time.Now().Unix()
 			draft.UpdatedTime = time.Now().Unix()
@@ -1700,7 +1700,7 @@ func (w *Website) UpdateArchiveStatus(req *request.ArchiveStatusRequest) error {
 		// 从正式表移到草稿表
 		hasFixedLink := false
 		var archives []*model.Archive
-		w.DB.Model(&model.Archive{}).Where("`id` IN (?)", req.Ids).Find(&archives)
+		w.DB.Model(&model.Archive{}).Where(dialect.Q(w.DB, "`id` IN (?)"), req.Ids).Find(&archives)
 		for _, archive := range archives {
 			// 转为草稿
 			// 数据移到 archiveDraft 表
@@ -1708,7 +1708,7 @@ func (w *Website) UpdateArchiveStatus(req *request.ArchiveStatusRequest) error {
 				Archive: *archive,
 			}
 			draft.Status = config.ContentStatusDraft
-			err := w.DB.Model(&model.ArchiveDraft{}).Where("`id` = ?", draft.Id).Save(draft).Error
+			err := w.DB.Model(&model.ArchiveDraft{}).Where(dialect.Q(w.DB, "`id` = ?"), draft.Id).Save(draft).Error
 			if err != nil {
 				return err
 			}
@@ -1740,17 +1740,17 @@ func (w *Website) UpdateArchiveTime(req *request.ArchivesTimeRequest) error {
 	var err error
 	if req.Time == 4 {
 		// updated_time 所有文档
-		err = w.DB.Model(&model.Archive{}).Where("`id` > 0").UpdateColumn("updated_time", time.Now().Unix()).Error
+		err = w.DB.Model(&model.Archive{}).Where(dialect.Q(w.DB, "`id` > 0")).UpdateColumn("updated_time", time.Now().Unix()).Error
 	} else if req.Time == 3 {
 		// created_time 所有文档
-		err = w.DB.Model(&model.Archive{}).Where("`id` > 0").UpdateColumn("created_time", time.Now().Unix()).Error
+		err = w.DB.Model(&model.Archive{}).Where(dialect.Q(w.DB, "`id` > 0")).UpdateColumn("created_time", time.Now().Unix()).Error
 	} else if req.Time == 2 {
 		// updated_time
-		err = w.DB.Model(&model.Archive{}).Where("`id` IN (?)", req.Ids).UpdateColumn("updated_time", time.Now().Unix()).Error
-		err = w.DB.Model(&model.ArchiveDraft{}).Where("`id` IN (?)", req.Ids).UpdateColumn("updated_time", time.Now().Unix()).Error
+		err = w.DB.Model(&model.Archive{}).Where(dialect.Q(w.DB, "`id` IN (?)"), req.Ids).UpdateColumn("updated_time", time.Now().Unix()).Error
+		err = w.DB.Model(&model.ArchiveDraft{}).Where(dialect.Q(w.DB, "`id` IN (?)"), req.Ids).UpdateColumn("updated_time", time.Now().Unix()).Error
 	} else {
-		err = w.DB.Model(&model.Archive{}).Where("`id` IN (?)", req.Ids).UpdateColumn("created_time", time.Now().Unix()).Error
-		err = w.DB.Model(&model.ArchiveDraft{}).Where("`id` IN (?)", req.Ids).UpdateColumn("created_time", time.Now().Unix()).Error
+		err = w.DB.Model(&model.Archive{}).Where(dialect.Q(w.DB, "`id` IN (?)"), req.Ids).UpdateColumn("created_time", time.Now().Unix()).Error
+		err = w.DB.Model(&model.ArchiveDraft{}).Where(dialect.Q(w.DB, "`id` IN (?)"), req.Ids).UpdateColumn("created_time", time.Now().Unix()).Error
 	}
 	// 删除列表缓存
 	w.Cache.CleanAll("archive-list")
@@ -1789,7 +1789,7 @@ func (w *Website) UpdateArchiveReleasePlan(req *request.ArchivesPlanRequest) err
 			continue
 		}
 		num++
-		w.DB.Model(&model.ArchiveDraft{}).Where("`id` = ?", draft.Id).UpdateColumns(map[string]interface{}{
+		w.DB.Model(&model.ArchiveDraft{}).Where(dialect.Q(w.DB, "`id` = ?"), draft.Id).UpdateColumns(map[string]interface{}{
 			"created_time": startTime.Unix(),
 			"updated_time": startTime.Unix(),
 			"status":       config.ContentStatusPlan,
@@ -1847,12 +1847,12 @@ func (w *Website) UpdateArchiveCategory(req *request.ArchiveCategoryRequest) err
 		_ = w.SaveArchiveCategories(arcId, req.CategoryIds)
 	}
 	// 更新主分类ID
-	w.DB.Model(&model.Archive{}).Where("`id` IN(?)", req.Ids).UpdateColumns(map[string]interface{}{
+	w.DB.Model(&model.Archive{}).Where(dialect.Q(w.DB, "`id` IN(?)"), req.Ids).UpdateColumns(map[string]interface{}{
 		"category_id": defaultCategory.Id,
 		"module_id":   defaultCategory.ModuleId,
 	})
 	// 更新草稿表分类ID
-	w.DB.Model(&model.ArchiveDraft{}).Where("`id` IN(?)", req.Ids).UpdateColumns(map[string]interface{}{
+	w.DB.Model(&model.ArchiveDraft{}).Where(dialect.Q(w.DB, "`id` IN(?)"), req.Ids).UpdateColumns(map[string]interface{}{
 		"category_id": defaultCategory.Id,
 		"module_id":   defaultCategory.ModuleId,
 	})
@@ -1888,7 +1888,7 @@ func (w *Website) UpdateArchiveTags(req *request.ArchivesTagRequest) error {
 				FirstLetter: strings.ToUpper(letter),
 				Status:      1,
 			}
-			w.DB.Where("`title` = ?", tag.Title).FirstOrCreate(tag)
+			w.DB.Where(dialect.Q(w.DB, "`title` = ?"), tag.Title).FirstOrCreate(tag)
 
 			link := w.GetUrl("tag", tag, 0)
 			go w.PushArchives([]string{link})
@@ -1905,7 +1905,7 @@ func (w *Website) UpdateArchiveTags(req *request.ArchivesTagRequest) error {
 				TagId:  tagId,
 				ItemId: arcId,
 			}
-			w.DB.Where("`item_id` = ? and `tag_id` = ?", arcId, tagData.TagId).FirstOrCreate(&tagData)
+			w.DB.Where(dialect.Q(w.DB, "`item_id` = ? and `tag_id` = ?"), arcId, tagData.TagId).FirstOrCreate(&tagData)
 		}
 	}
 
@@ -1929,7 +1929,7 @@ func (w *Website) GetCacheFixedLinks() map[string]int64 {
 	}
 
 	var archives []model.Archive
-	err = w.DB.Model(model.Archive{}).Where("`fixed_link` != ''").Select("fixed_link", "id").Find(&archives).Error
+	err = w.DB.Model(model.Archive{}).Where(dialect.Q(w.DB, "`fixed_link` != ''")).Select("fixed_link", "id").Find(&archives).Error
 	if err != nil {
 		return nil
 	}
@@ -1968,7 +1968,7 @@ func (w *Website) PublishPlanArchives() {
 	timeStamp := time.Now().Unix()
 
 	var drafts []*model.ArchiveDraft
-	w.DB.Model(&model.ArchiveDraft{}).Where("`status` = ? and created_time < ?", config.ContentStatusPlan, timeStamp).Limit(100).Find(&drafts)
+	w.DB.Model(&model.ArchiveDraft{}).Where(dialect.Q(w.DB, "`status` = ? and created_time < ?"), config.ContentStatusPlan, timeStamp).Limit(100).Find(&drafts)
 	if len(drafts) > 0 {
 		for _, draft := range drafts {
 			w.PublishPlanArchive(draft)
@@ -2008,7 +2008,7 @@ func (w *Website) CleanArchives() {
 		return
 	}
 	var drafts []model.ArchiveDraft
-	w.DB.Model(&model.ArchiveDraft{}).Unscoped().Where("`status` = ? AND `updated_time` < ?", config.ContentStatusDelete, time.Now().AddDate(0, 0, -30)).Find(&drafts)
+	w.DB.Model(&model.ArchiveDraft{}).Unscoped().Where(dialect.Q(w.DB, "`status` = ? AND `updated_time` < ?"), config.ContentStatusDelete, time.Now().AddDate(0, 0, -30)).Find(&drafts)
 	if len(drafts) > 0 {
 		modules := w.GetCacheModules()
 		var mapModules = map[uint]model.Module{}
@@ -2105,7 +2105,7 @@ func (w *Website) CheckArchiveHasOrder(userId uint, archive *model.Archive, user
 			archive.HasOrdered = true
 		} else if archive.Price > 0 {
 			var exist int64
-			w.DB.WithContext(w.Ctx()).Table("`orders` as o").Joins("INNER JOIN `order_details` as d ON o.order_id = d.order_id AND d.`goods_id` = ?", archive.Id).Where("o.user_id = ? AND o.`status` IN(?)", userId, []int{
+			w.DB.WithContext(w.Ctx()).Table(dialect.Q(w.DB, "`orders` as o")).Joins(dialect.Q(w.DB, "INNER JOIN `order_details` as d ON o.order_id = d.order_id AND d.`goods_id` = ?"), archive.Id).Where(dialect.Q(w.DB, "o.user_id = ? AND o.`status` IN(?)"), userId, []int{
 				config.OrderStatusPaid,
 				config.OrderStatusDelivering,
 				config.OrderStatusCompleted}).Count(&exist)
@@ -2145,21 +2145,21 @@ func (w *Website) UpgradeMultiCategory() {
 				CategoryId: arc.CategoryId,
 				ArchiveId:  arc.Id,
 			}
-			w.DB.Model(&model.ArchiveCategory{}).Where("`archive_id` = ? and `category_id` = ?", arc.Id, arc.CategoryId).FirstOrCreate(&arcCategory)
+			w.DB.Model(&model.ArchiveCategory{}).Where(dialect.Q(w.DB, "`archive_id` = ? and `category_id` = ?"), arc.Id, arc.CategoryId).FirstOrCreate(&arcCategory)
 		}
 	}
 }
 
 func (w *Website) GetArchiveFlags(archiveId int64) string {
 	var flags []string
-	w.DB.WithContext(w.Ctx()).Model(&model.ArchiveFlag{}).Where("`archive_id` = ?", archiveId).Pluck("flag", &flags)
+	w.DB.WithContext(w.Ctx()).Model(&model.ArchiveFlag{}).Where(dialect.Q(w.DB, "`archive_id` = ?"), archiveId).Pluck("flag", &flags)
 
 	return strings.Join(flags, ",")
 }
 
 func (w *Website) SaveArchiveFlags(archiveId int64, flags []string) error {
 	if len(flags) == 0 {
-		w.DB.Where("`archive_id` = ?", archiveId).Delete(&model.ArchiveFlag{})
+		w.DB.Where(dialect.Q(w.DB, "`archive_id` = ?"), archiveId).Delete(&model.ArchiveFlag{})
 		return nil
 	}
 	for _, flag := range flags {
@@ -2167,17 +2167,17 @@ func (w *Website) SaveArchiveFlags(archiveId int64, flags []string) error {
 			Flag:      flag,
 			ArchiveId: archiveId,
 		}
-		w.DB.Model(&model.ArchiveFlag{}).Where("`archive_id` = ? and `flag` = ?", arcFlag.ArchiveId, arcFlag.Flag).FirstOrCreate(&arcFlag)
+		w.DB.Model(&model.ArchiveFlag{}).Where(dialect.Q(w.DB, "`archive_id` = ? and `flag` = ?"), arcFlag.ArchiveId, arcFlag.Flag).FirstOrCreate(&arcFlag)
 	}
 	// 删除额外的
-	w.DB.Unscoped().Where("`archive_id` = ? and `flag` NOT IN (?)", archiveId, flags).Delete(&model.ArchiveFlag{})
+	w.DB.Unscoped().Where(dialect.Q(w.DB, "`archive_id` = ? and `flag` NOT IN (?)"), archiveId, flags).Delete(&model.ArchiveFlag{})
 
 	return nil
 }
 
 func (w *Website) SaveArchiveCategories(archiveId int64, categoryIds []uint) error {
 	if len(categoryIds) == 0 {
-		w.DB.Where("`archive_id` = ?", archiveId).Delete(&model.ArchiveCategory{})
+		w.DB.Where(dialect.Q(w.DB, "`archive_id` = ?"), archiveId).Delete(&model.ArchiveCategory{})
 		return nil
 	}
 	// 如果文档数量大于100万，则不自动计数
@@ -2187,7 +2187,7 @@ func (w *Website) SaveArchiveCategories(archiveId int64, categoryIds []uint) err
 			CategoryId: catId,
 			ArchiveId:  archiveId,
 		}
-		w.DB.Model(&model.ArchiveCategory{}).Where("`archive_id` = ? and `category_id` = ?", archiveId, catId).FirstOrCreate(&arcCategory)
+		w.DB.Model(&model.ArchiveCategory{}).Where(dialect.Q(w.DB, "`archive_id` = ? and `category_id` = ?"), archiveId, catId).FirstOrCreate(&arcCategory)
 		// 更新文档计数
 		if totalArchive < 1000000 {
 			w.UpdateCategoryArchiveCount(catId)
@@ -2195,7 +2195,7 @@ func (w *Website) SaveArchiveCategories(archiveId int64, categoryIds []uint) err
 	}
 	// 删除额外的
 	var archiveCategories []*model.ArchiveCategory
-	w.DB.Unscoped().Where("`archive_id` = ? and `category_id` NOT IN (?)", archiveId, categoryIds).Find(&archiveCategories)
+	w.DB.Unscoped().Where(dialect.Q(w.DB, "`archive_id` = ? and `category_id` NOT IN (?)"), archiveId, categoryIds).Find(&archiveCategories)
 	if len(archiveCategories) > 0 {
 		for _, v := range archiveCategories {
 			w.DB.Unscoped().Model(v).Delete(&model.ArchiveCategory{})
@@ -2212,9 +2212,9 @@ func (w *Website) SaveArchiveCategories(archiveId int64, categoryIds []uint) err
 func (w *Website) GetArchiveRelations(archiveId int64) []*model.Archive {
 	var relations []*model.Archive
 	var relationIds []int64
-	w.DB.WithContext(w.Ctx()).Model(&model.ArchiveRelation{}).Group("relation_id").Where("`archive_id` = ?", archiveId).Pluck("relation_id", &relationIds)
+	w.DB.WithContext(w.Ctx()).Model(&model.ArchiveRelation{}).Group("relation_id").Where(dialect.Q(w.DB, "`archive_id` = ?"), archiveId).Pluck("relation_id", &relationIds)
 	if len(relationIds) > 0 {
-		w.DB.WithContext(w.Ctx()).Model(&model.Archive{}).Where("`id` IN (?)", relationIds).Find(&relations)
+		w.DB.WithContext(w.Ctx()).Model(&model.Archive{}).Where(dialect.Q(w.DB, "`id` IN (?)"), relationIds).Find(&relations)
 		for i := range relations {
 			relations[i].GetThumb(w.PluginStorage.StorageUrl, w.GetDefaultThumb(int(relations[i].Id)))
 			relations[i].Link = w.GetUrl("archive", relations[i], 0)
@@ -2227,7 +2227,7 @@ func (w *Website) GetArchiveRelations(archiveId int64) []*model.Archive {
 
 func (w *Website) SaveArchiveRelations(archiveId int64, relationIds []int64) error {
 	if len(relationIds) == 0 {
-		w.DB.Where("`archive_id` = ?", archiveId).Delete(&model.ArchiveRelation{})
+		w.DB.Where(dialect.Q(w.DB, "`archive_id` = ?"), archiveId).Delete(&model.ArchiveRelation{})
 		return nil
 	}
 	for _, rid := range relationIds {
@@ -2235,10 +2235,10 @@ func (w *Website) SaveArchiveRelations(archiveId int64, relationIds []int64) err
 			ArchiveId:  archiveId,
 			RelationId: rid,
 		}
-		w.DB.Model(&model.ArchiveRelation{}).Where("`archive_id` = ? and `relation_id` = ?", archiveId, rid).FirstOrCreate(&arcRelation)
+		w.DB.Model(&model.ArchiveRelation{}).Where(dialect.Q(w.DB, "`archive_id` = ? and `relation_id` = ?"), archiveId, rid).FirstOrCreate(&arcRelation)
 	}
 	// 删除额外的
-	w.DB.Unscoped().Where("`archive_id` = ? and `relation_id` NOT IN (?)", archiveId, relationIds).Delete(&model.ArchiveRelation{})
+	w.DB.Unscoped().Where(dialect.Q(w.DB, "`archive_id` = ? and `relation_id` NOT IN (?)"), archiveId, relationIds).Delete(&model.ArchiveRelation{})
 
 	return nil
 }
@@ -2246,8 +2246,8 @@ func (w *Website) SaveArchiveRelations(archiveId int64, relationIds []int64) err
 func (w *Website) SaveArchiveOptions(archive *model.ArchiveDraft, options []*request.ArchiveOption, archiveSkus []*request.ArchiveSku) error {
 	archiveId := archive.Id
 	if len(options) == 0 || archive.OptionType == config.OptionTypeNone {
-		w.DB.Where("`archive_id` = ?", archiveId).Delete(&model.ArchiveOption{})
-		w.DB.Where("`archive_id` = ?", archiveId).Delete(&model.ArchiveOptionValue{})
+		w.DB.Where(dialect.Q(w.DB, "`archive_id` = ?"), archiveId).Delete(&model.ArchiveOption{})
+		w.DB.Where(dialect.Q(w.DB, "`archive_id` = ?"), archiveId).Delete(&model.ArchiveOptionValue{})
 		return nil
 	}
 	if archive.OptionType == config.OptionTypePrice {
@@ -2265,12 +2265,12 @@ func (w *Website) SaveArchiveOptions(archive *model.ArchiveDraft, options []*req
 			Sort:        uint(i + 1),
 		}
 		var existOption model.ArchiveOption
-		err := w.DB.Model(&model.ArchiveOption{}).Where("`archive_id` = ? and `title` = ?", archiveOption.ArchiveId, archiveOption.Title).Take(&existOption).Error
+		err := w.DB.Model(&model.ArchiveOption{}).Where(dialect.Q(w.DB, "`archive_id` = ? and `title` = ?"), archiveOption.ArchiveId, archiveOption.Title).Take(&existOption).Error
 		if err == nil {
 			existOption.IsMain = archiveOption.IsMain
 			existOption.Sort = archiveOption.Sort
 			existOption.IsAttribute = archiveOption.IsAttribute
-			w.DB.Model(&model.ArchiveOption{}).Where("`id` = ?", existOption.Id).Save(&existOption)
+			w.DB.Model(&model.ArchiveOption{}).Where(dialect.Q(w.DB, "`id` = ?"), existOption.Id).Save(&existOption)
 			archiveOption.Id = existOption.Id
 		} else {
 			w.DB.Save(&archiveOption)
@@ -3536,14 +3536,14 @@ func (qia *QuickImportArchive) startExcel(file io.Reader) error {
 			}
 			// 先检查是否存在
 			var existsId int64
-			qia.w.DB.Table(extraTableName).Where("`id` = ?", archive.Id).Pluck("id", &existsId)
+			qia.w.DB.Table(extraTableName).Where(dialect.Q(qia.w.DB, "`id` = ?"), archive.Id).Pluck("id", &existsId)
 			if existsId > 0 {
 				// 已存在
-				qia.w.DB.Table(extraTableName).Where("`id` = ?", archive.Id).Updates(extraData)
+				qia.w.DB.Table(extraTableName).Where(dialect.Q(qia.w.DB, "`id` = ?"), archive.Id).Updates(extraData)
 			} else {
 				// 新建
 				extraData["id"] = archive.Id
-				qia.w.DB.Table(extraTableName).Where("`id` = ?", archive.Id).Create(extraData)
+				qia.w.DB.Table(extraTableName).Where(dialect.Q(qia.w.DB, "`id` = ?"), archive.Id).Create(extraData)
 			}
 		}
 

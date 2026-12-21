@@ -32,7 +32,7 @@ func (w *Website) GetUserList(ops func(tx *gorm.DB) *gorm.DB, page, pageSize int
 	var users []*model.User
 	var total int64
 	offset := (page - 1) * pageSize
-	tx := w.DB.Model(&model.User{}).Where("`recycled_at` = 0")
+	tx := w.DB.Model(&model.User{}).Where(dialect.Q(w.DB, "`recycled_at` = 0"))
 	if ops != nil {
 		tx = ops(tx)
 	} else {
@@ -71,19 +71,19 @@ func (w *Website) GetUserInfoById(userId uint) (*model.User, error) {
 		return nil, errors.New("no user")
 	}
 	return w.GetUserByFunc(func(tx *gorm.DB) *gorm.DB {
-		return tx.Where("`id` = ?", userId)
+		return tx.Where(dialect.Q(tx, "`id` = ?"), userId)
 	})
 }
 
 func (w *Website) GetUserInfoByUrlToken(urlToken string) (*model.User, error) {
 	return w.GetUserByFunc(func(tx *gorm.DB) *gorm.DB {
-		return tx.Where("`url_token` = ?", urlToken)
+		return tx.Where(dialect.Q(tx, "`url_token` = ?"), urlToken)
 	})
 }
 
 func (w *Website) GetUserInfoByUserName(userName string) (*model.User, error) {
 	return w.GetUserByFunc(func(tx *gorm.DB) *gorm.DB {
-		return tx.Where("`user_name` = ?", userName)
+		return tx.Where(dialect.Q(tx, "`user_name` = ?"), userName)
 	})
 }
 
@@ -95,7 +95,7 @@ func normalizeEmail(email string) string {
 
 func (w *Website) GetUserInfoByEmail(email string) (*model.User, error) {
 	return w.GetUserByFunc(func(tx *gorm.DB) *gorm.DB {
-		return tx.Where("`email` = ?", normalizeEmail(email))
+		return tx.Where(dialect.Q(tx, "`email` = ?"), normalizeEmail(email))
 	})
 }
 
@@ -120,7 +120,7 @@ func normalizePhoneCountry(country string) string {
 func (w *Website) GetUserInfoByPhoneCountry(country, phone string) (*model.User, error) {
 	country = normalizePhoneCountry(country)
 	return w.GetUserByFunc(func(tx *gorm.DB) *gorm.DB {
-		return tx.Where("`phone_country` = ? AND `phone` = ?", country, phone)
+		return tx.Where(dialect.Q(tx, "`phone_country` = ? AND `phone` = ?"), country, phone)
 	})
 }
 
@@ -164,7 +164,7 @@ func (w *Website) createUserWithPhoneGuard(user *model.User) error {
 
 func (w *Website) CheckUserInviteCode(inviteCode string) (*model.User, error) {
 	return w.GetUserByFunc(func(tx *gorm.DB) *gorm.DB {
-		return tx.Where("`invite_code` = ?", inviteCode)
+		return tx.Where(dialect.Q(tx, "`invite_code` = ?"), inviteCode)
 	})
 }
 
@@ -173,7 +173,7 @@ func (w *Website) GetUsersInfoByIds(userIds []uint) []*model.User {
 	if len(userIds) == 0 {
 		return users
 	}
-	w.DB.Where("`id` IN(?)", userIds).Find(&users)
+	w.DB.Where(dialect.Q(w.DB, "`id` IN(?)"), userIds).Find(&users)
 
 	return users
 }
@@ -397,7 +397,7 @@ func (w *Website) SaveUserInfo(req *request.UserRequest) (*model.User, error) {
 	//extra
 	if len(extraFields) > 0 {
 		//入库
-		w.DB.Model(model.User{}).Where("`id` = ?", user.Id).Updates(extraFields)
+		w.DB.Model(model.User{}).Where(dialect.Q(w.DB, "`id` = ?"), user.Id).Updates(extraFields)
 	}
 
 	// 发送用户组变更邮件
@@ -465,9 +465,9 @@ func nextUniqueUserName(base string, taken func(string) bool) string {
 
 // userNameTaken 判断用户名是否已被占用；excludeId > 0 时排除自身（更新场景）。
 func (w *Website) userNameTaken(userName string, excludeId uint) bool {
-	tx := w.DB.Model(&model.User{}).Where("`user_name` = ?", userName)
+	tx := w.DB.Model(&model.User{}).Where(dialect.Q(w.DB, "`user_name` = ?"), userName)
 	if excludeId > 0 {
-		tx = tx.Where("`id` <> ?", excludeId)
+		tx = tx.Where(dialect.Q(tx, "`id` <> ?"), excludeId)
 	}
 	var count int64
 	tx.Count(&count)
@@ -483,7 +483,7 @@ func (w *Website) uniqueUserName(base string, excludeId uint) string {
 
 func (w *Website) DeleteUserInfo(userId uint) error {
 	var user model.User
-	err := w.DB.Where("`id` = ?", userId).Take(&user).Error
+	err := w.DB.Where(dialect.Q(w.DB, "`id` = ?"), userId).Take(&user).Error
 
 	if err != nil {
 		return err
@@ -496,7 +496,7 @@ func (w *Website) DeleteUserInfo(userId uint) error {
 
 func (w *Website) UpdateUserBalance(req *request.ApiUserBalanceRequest) error {
 	var user model.User
-	err := w.DB.Where("`id` = ?", req.UserId).Take(&user).Error
+	err := w.DB.Where(dialect.Q(w.DB, "`id` = ?"), req.UserId).Take(&user).Error
 
 	if err != nil {
 		return err
@@ -504,13 +504,13 @@ func (w *Website) UpdateUserBalance(req *request.ApiUserBalanceRequest) error {
 
 	tx := w.DB.Begin()
 	//生成用户支付记录
-	err = tx.Model(user).Where("id = ?", user.Id).UpdateColumn("balance", gorm.Expr("`balance` + ?", req.Amount)).Error
+	err = tx.Model(user).Where("id = ?", user.Id).UpdateColumn("balance", gorm.Expr(dialect.Q(tx, "`balance` + ?"), req.Amount)).Error
 	if err != nil {
 		tx.Rollback()
 		return err
 	}
 	var userBalance int64
-	tx.Model(&model.User{}).Where("`id` = ?", req.UserId).Pluck("balance", &userBalance)
+	tx.Model(&model.User{}).Where(dialect.Q(tx, "`id` = ?"), req.UserId).Pluck("balance", &userBalance)
 	//状态更改了，增加一条记录到用户
 	finance := model.Finance{
 		UserId:      req.UserId,
@@ -545,7 +545,7 @@ func (w *Website) GetUserGroups() []*model.UserGroup {
 func (w *Website) GetUserGroupInfo(groupId uint) (*model.UserGroup, error) {
 	var group model.UserGroup
 
-	err := w.DB.Where("`id` = ?", groupId).Take(&group).Error
+	err := w.DB.Where(dialect.Q(w.DB, "`id` = ?"), groupId).Take(&group).Error
 
 	if err != nil {
 		return nil, err
@@ -557,7 +557,7 @@ func (w *Website) GetUserGroupInfo(groupId uint) (*model.UserGroup, error) {
 func (w *Website) GetUserGroupInfoByLevel(level int) (*model.UserGroup, error) {
 	var group model.UserGroup
 
-	err := w.DB.Where("`level` = ?", level).Take(&group).Error
+	err := w.DB.Where(dialect.Q(w.DB, "`level` = ?"), level).Take(&group).Error
 
 	if err != nil {
 		return nil, err
@@ -639,7 +639,7 @@ func (w *Website) SaveUserGroupInfo(req *request.UserGroupRequest) (*model.UserG
 
 func (w *Website) GetUserWechatByOpenid(openid string) (*model.UserWechat, error) {
 	var userWechat model.UserWechat
-	if err := w.DB.Where("`openid` = ?", openid).First(&userWechat).Error; err != nil {
+	if err := w.DB.Where(dialect.Q(w.DB, "`openid` = ?"), openid).First(&userWechat).Error; err != nil {
 		return nil, err
 	}
 
@@ -648,7 +648,7 @@ func (w *Website) GetUserWechatByOpenid(openid string) (*model.UserWechat, error
 
 func (w *Website) GetUserByUnionId(unionId string) (*model.User, error) {
 	var userWechat model.UserWechat
-	if err := w.DB.Where("`union_id` = ? AND user_id > 0", unionId).First(&userWechat).Error; err != nil {
+	if err := w.DB.Where(dialect.Q(w.DB, "`union_id` = ? AND user_id > 0"), unionId).First(&userWechat).Error; err != nil {
 		return nil, err
 	}
 
@@ -661,7 +661,7 @@ func (w *Website) GetUserByUnionId(unionId string) (*model.User, error) {
 
 func (w *Website) GetUserWechatByUserId(userId uint) (*model.UserWechat, error) {
 	var userWechat model.UserWechat
-	if err := w.DB.Where("`user_id` = ?", userId).First(&userWechat).Error; err != nil {
+	if err := w.DB.Where(dialect.Q(w.DB, "`user_id` = ?"), userId).First(&userWechat).Error; err != nil {
 		return nil, err
 	}
 
@@ -670,7 +670,7 @@ func (w *Website) GetUserWechatByUserId(userId uint) (*model.UserWechat, error) 
 
 func (w *Website) DeleteUserGroup(groupId uint) error {
 	var group model.UserGroup
-	err := w.DB.Where("`id` = ?", groupId).Take(&group).Error
+	err := w.DB.Where(dialect.Q(w.DB, "`id` = ?"), groupId).Take(&group).Error
 
 	if err != nil {
 		return err
@@ -681,7 +681,7 @@ func (w *Website) DeleteUserGroup(groupId uint) error {
 			return err
 		}
 		// 授权关系跟着用户组一起消失，别留孤儿行（重新建组时会拿到旧授权）。
-		return tx.Where("`group_id` = ?", groupId).Delete(&model.UserGroupCategory{}).Error
+		return tx.Where(dialect.Q(tx, "`group_id` = ?"), groupId).Delete(&model.UserGroupCategory{}).Error
 	})
 
 	return err
@@ -848,7 +848,7 @@ func (w *Website) RegisterUser(req *request.ApiRegisterRequest) (*model.User, er
 	//extra
 	if len(extraFields) > 0 {
 		//入库
-		w.DB.Model(model.User{}).Where("`id` = ?", user.Id).Updates(extraFields)
+		w.DB.Model(model.User{}).Where(dialect.Q(w.DB, "`id` = ?"), user.Id).Updates(extraFields)
 	}
 
 	w.ProcessNewUser(&user)
@@ -1158,7 +1158,7 @@ func (w *Website) GetRetailerMembers(retailerId uint, page, pageSize int) ([]*mo
 	var users []*model.User
 	var total int64
 	offset := (page - 1) * pageSize
-	tx := w.DB.Model(&model.User{}).Where("`parent_id` = ?", retailerId)
+	tx := w.DB.Model(&model.User{}).Where(dialect.Q(w.DB, "`parent_id` = ?"), retailerId)
 	tx.Count(&total).Order("id desc").Limit(pageSize).Offset(offset).Find(&users)
 
 	return users, total
@@ -1166,7 +1166,7 @@ func (w *Website) GetRetailerMembers(retailerId uint, page, pageSize int) ([]*mo
 
 func (w *Website) UpdateUserRealName(userId uint, realName string) error {
 	// 同 SetRetailerInfo：影响 0 行要区分"值没变"和"用户不存在"。
-	res := w.DB.Model(&model.User{}).Where("`id` = ?", userId).UpdateColumn("real_name", realName)
+	res := w.DB.Model(&model.User{}).Where(dialect.Q(w.DB, "`id` = ?"), userId).UpdateColumn("real_name", realName)
 	if res.Error != nil {
 		return res.Error
 	}
@@ -1180,7 +1180,7 @@ func (w *Website) UpdateUserRealName(userId uint, realName string) error {
 
 func (w *Website) SetRetailerInfo(userId uint, isRetailer int) error {
 	// 用户不存在时 UpdateColumn 影响 0 行且不报错，端点却回"配置已更新"。
-	res := w.DB.Model(&model.User{}).Where("`id` = ?", userId).UpdateColumn("is_retailer", isRetailer)
+	res := w.DB.Model(&model.User{}).Where(dialect.Q(w.DB, "`id` = ?"), userId).UpdateColumn("is_retailer", isRetailer)
 	if res.Error != nil {
 		return res.Error
 	}
@@ -1289,11 +1289,11 @@ func (w *Website) CleanUserVip() {
 		return
 	}
 	var group model.UserGroup
-	err := w.DB.Where("`status` = 1").Order("level asc").Take(&group).Error
+	err := w.DB.Where(dialect.Q(w.DB, "`status` = 1")).Order("level asc").Take(&group).Error
 	if err != nil {
 		return
 	}
-	w.DB.Model(&model.User{}).Where("`status` = 1 and `group_id` != ? and `expire_time` < ?", group.Id, time.Now().Unix()).UpdateColumn("group_id", group.Id)
+	w.DB.Model(&model.User{}).Where(dialect.Q(w.DB, "`status` = 1 and `group_id` != ? and `expire_time` < ?"), group.Id, time.Now().Unix()).UpdateColumn("group_id", group.Id)
 	// todo
 }
 
@@ -1400,11 +1400,11 @@ func (w *Website) GetUserExtra(id uint) map[string]*config.CustomField {
 	extraFields := map[string]*config.CustomField{}
 	var fields []string
 	for _, v := range w.PluginUser.Fields {
-		fields = append(fields, "`"+v.FieldName+"`")
+		fields = append(fields, dialect.Of(w.DB).QuoteIdent(v.FieldName))
 	}
 	//从数据库中取出来
 	if len(fields) > 0 {
-		w.DB.Model(model.User{}).Where("`id` = ?", id).Select(strings.Join(fields, ",")).Scan(&result)
+		w.DB.Model(model.User{}).Where(dialect.Q(w.DB, "`id` = ?"), id).Select(strings.Join(fields, ",")).Scan(&result)
 		//extra的CheckBox的值
 		for _, v := range w.PluginUser.Fields {
 			value, ok := result[v.FieldName].(string)
@@ -1501,7 +1501,7 @@ func (w *Website) UploadUserAvatar(userId uint, file multipart.File) (avatarUrl 
 	}
 
 	// 更新用户头像地址
-	w.DB.Model(&model.User{}).Where("`id` = ?", userId).UpdateColumn("avatar_url", fileName)
+	w.DB.Model(&model.User{}).Where(dialect.Q(w.DB, "`id` = ?"), userId).UpdateColumn("avatar_url", fileName)
 
 	// 返回头像地址
 	return w.PluginStorage.StorageUrl + "/" + fileName, nil

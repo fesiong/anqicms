@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"kandaoni.com/anqicms/library/dialect"
 	"kandaoni.com/anqicms/model"
 )
 
@@ -28,7 +29,7 @@ func (w *Website) GetCommissionList(page, pageSize int) ([]*model.Commission, in
 
 func (w *Website) GetCommissionById(id uint) (*model.Commission, error) {
 	var commission model.Commission
-	err := w.DB.Where(&model.Commission{}).Where("`id` = ?", id).Take(&commission).Error
+	err := w.DB.Where(&model.Commission{}).Where(dialect.Q(w.DB, "`id` = ?"), id).Take(&commission).Error
 	if err != nil {
 		return nil, err
 	}

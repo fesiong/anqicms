@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"kandaoni.com/anqicms/library/dialect"
 	"log"
 	"net/url"
 	"sort"
@@ -426,7 +427,7 @@ func (w *Website) existingBatchPairs() map[string]uint {
 	}
 	var places []model.Place
 	if err := w.DB.Model(&model.Place{}).
-		Where("`region_id` > 0 AND (`biz_id` > 0 OR `level` > 0)").
+		Where(dialect.Q(w.DB, "`region_id` > 0 AND (`biz_id` > 0 OR `level` > 0)")).
 		Find(&places).Error; err != nil {
 		return result
 	}
@@ -519,13 +520,13 @@ func (w *Website) findBatchPlaces(regionIds []uint, bizIds []uint) []*model.Plac
 	q := w.DB.Model(&model.Place{})
 	switch {
 	case len(regionIds) > 0 && len(bizIds) > 0:
-		q = q.Where("`region_id` IN ? AND `biz_id` IN ?", regionIds, bizIds)
+		q = q.Where(dialect.Q(q, "`region_id` IN ? AND `biz_id` IN ?"), regionIds, bizIds)
 	case len(regionIds) > 0:
-		q = q.Where("`region_id` IN ?", regionIds)
+		q = q.Where(dialect.Q(q, "`region_id` IN ?"), regionIds)
 	default:
-		q = q.Where("`biz_id` IN ?", bizIds)
+		q = q.Where(dialect.Q(q, "`biz_id` IN ?"), bizIds)
 	}
-	if err := q.Order("`id` asc").Find(&places).Error; err != nil {
+	if err := q.Order(dialect.Q(q, "`id` asc")).Find(&places).Error; err != nil {
 		return nil
 	}
 	return places
@@ -876,7 +877,7 @@ func (w *Website) updatePlaceGenTask(task *model.PlaceGenTask) {
 	if w.DB == nil || task == nil {
 		return
 	}
-	if err := w.DB.Model(&model.PlaceGenTask{}).Where("`id` = ?", task.Id).Updates(map[string]any{
+	if err := w.DB.Model(&model.PlaceGenTask{}).Where(dialect.Q(w.DB, "`id` = ?"), task.Id).Updates(map[string]any{
 		"status":  task.Status,
 		"total":   task.Total,
 		"done":    task.Done,
@@ -897,7 +898,7 @@ func (w *Website) GetPlaceGenTask(taskId string) *model.PlaceGenTask {
 		return nil
 	}
 	var task model.PlaceGenTask
-	if err := w.DB.Where("`task_id` = ?", taskId).First(&task).Error; err != nil {
+	if err := w.DB.Where(dialect.Q(w.DB, "`task_id` = ?"), taskId).First(&task).Error; err != nil {
 		return nil
 	}
 	return &task

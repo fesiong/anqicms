@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/color"
 	"image/draw"
+	"kandaoni.com/anqicms/library/dialect"
 	"log"
 	"os"
 	"path/filepath"
@@ -81,7 +82,7 @@ func (w *Website) GenerateAllWatermark() {
 	}
 	for {
 		var attaches []model.Attachment
-		w.DB.Where("`id` > ?", lastId).Order("id asc").Limit(limit).Find(&attaches)
+		w.DB.Where(dialect.Q(w.DB, "`id` > ?"), lastId).Order("id asc").Limit(limit).Find(&attaches)
 		if len(attaches) == 0 {
 			break
 		}

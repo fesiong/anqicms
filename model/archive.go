@@ -1,6 +1,7 @@
 package model
 
 import (
+	"kandaoni.com/anqicms/library/dialect"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -179,7 +180,7 @@ func GetNextArchiveId(tx *gorm.DB, forceUpdate bool) int64 {
 }
 
 func (a *Archive) AddViews(db *gorm.DB) error {
-	db.Model(&Archive{}).Where("`id` = ?", a.Id).UpdateColumn("views", gorm.Expr("`views` + 1"))
+	db.Model(&Archive{}).Where(dialect.Q(db, "`id` = ?"), a.Id).UpdateColumn("views", gorm.Expr(dialect.Q(db, "`views` + 1")))
 	return nil
 }
 

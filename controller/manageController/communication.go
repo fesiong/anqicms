@@ -4,6 +4,7 @@ import (
 	"github.com/kataras/iris/v12"
 	"gorm.io/gorm"
 	"kandaoni.com/anqicms/config"
+	"kandaoni.com/anqicms/library/dialect"
 	"kandaoni.com/anqicms/provider"
 	"kandaoni.com/anqicms/request"
 )
@@ -56,22 +57,22 @@ func CommunicationOrderList(ctx iris.Context) {
 		}
 		if status != "" {
 			if status == "waiting" {
-				tx = tx.Where("`status` = 0")
+				tx = tx.Where(dialect.Q(tx, "`status` = 0"))
 			}
 			if status == "doing" {
-				tx = tx.Where("`status` = 1")
+				tx = tx.Where(dialect.Q(tx, "`status` = 1"))
 			}
 			if status == "quote" {
-				tx = tx.Where("`status` = 2")
+				tx = tx.Where(dialect.Q(tx, "`status` = 2"))
 			}
 			if status == "accepted" {
-				tx = tx.Where("`status` = 3")
+				tx = tx.Where(dialect.Q(tx, "`status` = 3"))
 			}
 			if status == "closed" {
-				tx = tx.Where("`status` = -1")
+				tx = tx.Where(dialect.Q(tx, "`status` = -1"))
 			}
 			if status == "finished" {
-				tx = tx.Where("`status` = 4")
+				tx = tx.Where(dialect.Q(tx, "`status` = 4"))
 			}
 		}
 

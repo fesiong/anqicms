@@ -123,7 +123,7 @@ func (w *Website) ensureTranslateTextUniqueIndex() error {
 	if isPG {
 		createErr = dialect.AddIndexIfMissing(w.DB, table, index, true, "md5")
 	} else {
-		createErr = w.DB.Exec("ALTER TABLE `" + table + "` ADD UNIQUE INDEX `" + index + "` (`md5`)").Error
+		createErr = w.DB.Exec(dialect.Q(w.DB, "ALTER TABLE `"+table+"` ADD UNIQUE INDEX `"+index+"` (`md5`)")).Error
 	}
 	if createErr != nil {
 		return fmt.Errorf("创建唯一索引 %s 失败：%w", index, createErr)

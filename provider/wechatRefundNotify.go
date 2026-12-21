@@ -8,6 +8,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"kandaoni.com/anqicms/library/dialect"
 	"strings"
 	"time"
 
@@ -106,7 +107,7 @@ func (w *Website) DecryptWechatRefundNotifyWithAccount(reqInfo string) (map[stri
 		return nil, nil, errors.New("wechat refund notify: req_info is empty")
 	}
 	accounts := w.GetPaymentAccounts(func(tx *gorm.DB) *gorm.DB {
-		return tx.Where("`pay_way` IN ? AND `status` = 1", []string{config.PayWayWechat, config.PayWayWeapp})
+		return tx.Where(dialect.Q(tx, "`pay_way` IN ? AND `status` = 1"), []string{config.PayWayWechat, config.PayWayWeapp})
 	})
 	var lastErr error
 	for _, account := range accounts {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"kandaoni.com/anqicms/library/dialect"
 	"log"
 	"strings"
 	"time"
@@ -205,9 +206,9 @@ func (w *Website) ChannelBindings(adminId uint, all bool) ([]ChannelBindingView,
 			return nil, ErrChannelForbidden
 		}
 	}
-	query := w.DB.Where("`site_id` = ?", w.Id)
+	query := w.DB.Where(dialect.Q(w.DB, "`site_id` = ?"), w.Id)
 	if !all {
-		query = query.Where("`admin_id` = ?", adminId)
+		query = query.Where(dialect.Q(query, "`admin_id` = ?"), adminId)
 	}
 	var bindings []model.ChannelBinding
 	if err := query.Order("id desc").Find(&bindings).Error; err != nil {
@@ -227,7 +228,7 @@ func (w *Website) ChannelBindingRevoke(bindingId, operatorAdminId uint) error {
 		return errChannelBindingNotFound
 	}
 	var binding model.ChannelBinding
-	if err := w.DB.Where("`id` = ? AND `site_id` = ?", bindingId, w.Id).Take(&binding).Error; err != nil {
+	if err := w.DB.Where(dialect.Q(w.DB, "`id` = ? AND `site_id` = ?"), bindingId, w.Id).Take(&binding).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return errChannelBindingNotFound
 		}
@@ -253,7 +254,7 @@ func (w *Website) ChannelTargets(channelId uint) ([]ChannelTargetView, error) {
 		return nil, err
 	}
 	var targets []model.ChannelTarget
-	if err := w.DB.Where("`site_id` = ? AND `channel_id` = ?", w.Id, channel.Id).
+	if err := w.DB.Where(dialect.Q(w.DB, "`site_id` = ? AND `channel_id` = ?"), w.Id, channel.Id).
 		Order("id desc").Find(&targets).Error; err != nil {
 		log.Printf("[channel] 站点 %d 读取渠道 %d 的目标失败：%s", w.Id, channel.Id, sanitizePlatformMessage(err.Error()))
 		return nil, errChannelTargetReadFailed
@@ -323,7 +324,7 @@ func (w *Website) ChannelTargetSave(req *request.ChannelTargetRequest) (*Channel
 	}
 
 	var existing model.ChannelTarget
-	if err := w.DB.Where("`id` = ? AND `site_id` = ? AND `channel_id` = ?", req.Id, w.Id, channel.Id).
+	if err := w.DB.Where(dialect.Q(w.DB, "`id` = ? AND `site_id` = ? AND `channel_id` = ?"), req.Id, w.Id, channel.Id).
 		Take(&existing).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, errChannelTargetNotFound
@@ -343,7 +344,7 @@ func (w *Website) ChannelTargetSave(req *request.ChannelTargetRequest) (*Channel
 		return nil, errChannelTargetConflict
 	}
 	res := w.DB.Model(&model.ChannelTarget{}).
-		Where("`id` = ? AND `site_id` = ? AND `channel_id` = ?", existing.Id, w.Id, channel.Id).
+		Where(dialect.Q(w.DB, "`id` = ? AND `site_id` = ? AND `channel_id` = ?"), existing.Id, w.Id, channel.Id).
 		Updates(map[string]any{
 			"kind":               kind,
 			"platform_target_id": platformTargetId,
@@ -370,9 +371,9 @@ func (w *Website) ChannelTargetSave(req *request.ChannelTargetRequest) (*Channel
 
 // channelTargetHashTaken 检查目标摘要是否已被别的行占用（排除自身）。
 func (w *Website) channelTargetHashTaken(targetId uint, targetHash string) (bool, error) {
-	query := w.DB.Model(&model.ChannelTarget{}).Where("`target_hash` = ?", targetHash)
+	query := w.DB.Model(&model.ChannelTarget{}).Where(dialect.Q(w.DB, "`target_hash` = ?"), targetHash)
 	if targetId > 0 {
-		query = query.Where("`id` <> ?", targetId)
+		query = query.Where(dialect.Q(query, "`id` <> ?"), targetId)
 	}
 	var count int64
 	if err := query.Count(&count).Error; err != nil {
@@ -387,7 +388,7 @@ func (w *Website) ChannelRules() ([]ChannelRuleView, error) {
 		return nil, errChannelReadFailed
 	}
 	var rules []model.NotificationRule
-	if err := w.DB.Where("`site_id` = ?", w.Id).Order("id desc").Find(&rules).Error; err != nil {
+	if err := w.DB.Where(dialect.Q(w.DB, "`site_id` = ?"), w.Id).Order("id desc").Find(&rules).Error; err != nil {
 		log.Printf("[channel] 站点 %d 读取通知规则失败：%s", w.Id, sanitizePlatformMessage(err.Error()))
 		return nil, errors.New("读取通知规则失败")
 	}
@@ -419,7 +420,7 @@ func (w *Website) ChannelRuleSave(req *request.ChannelRuleRequest) (*ChannelRule
 	if req.TemplateId > 0 {
 		var count int64
 		if err := w.DB.Model(&model.NotificationTemplate{}).
-			Where("`id` = ? AND `site_id` = ?", req.TemplateId, w.Id).Count(&count).Error; err != nil {
+			Where(dialect.Q(w.DB, "`id` = ? AND `site_id` = ?"), req.TemplateId, w.Id).Count(&count).Error; err != nil {
 			log.Printf("[channel] 站点 %d 校验通知模板失败：%s", w.Id, sanitizePlatformMessage(err.Error()))
 			return nil, errors.New("保存通知规则失败")
 		}
@@ -460,7 +461,7 @@ func (w *Website) ChannelRuleSave(req *request.ChannelRuleRequest) (*ChannelRule
 	}
 	values["updated_time"] = time.Now().Unix()
 	res := w.DB.Model(&model.NotificationRule{}).
-		Where("`id` = ? AND `site_id` = ?", req.Id, w.Id).
+		Where(dialect.Q(w.DB, "`id` = ? AND `site_id` = ?"), req.Id, w.Id).
 		Updates(values)
 	if res.Error != nil {
 		log.Printf("[channel] 站点 %d 更新通知规则 %d 失败：%s", w.Id, req.Id, sanitizePlatformMessage(res.Error.Error()))
@@ -470,7 +471,7 @@ func (w *Website) ChannelRuleSave(req *request.ChannelRuleRequest) (*ChannelRule
 		return nil, errChannelRuleNotFound
 	}
 	var rule model.NotificationRule
-	if err := w.DB.Where("`id` = ? AND `site_id` = ?", req.Id, w.Id).Take(&rule).Error; err != nil {
+	if err := w.DB.Where(dialect.Q(w.DB, "`id` = ? AND `site_id` = ?"), req.Id, w.Id).Take(&rule).Error; err != nil {
 		log.Printf("[channel] 站点 %d 回读通知规则 %d 失败：%s", w.Id, req.Id, sanitizePlatformMessage(err.Error()))
 		return nil, errors.New("保存通知规则失败")
 	}
@@ -497,7 +498,7 @@ func (w *Website) channelValidateRuleTargets(targetIds []uint) ([]uint, error) {
 	}
 	var count int64
 	if err := w.DB.Model(&model.ChannelTarget{}).
-		Where("`site_id` = ? AND `id` IN ?", w.Id, unique).Count(&count).Error; err != nil {
+		Where(dialect.Q(w.DB, "`site_id` = ? AND `id` IN ?"), w.Id, unique).Count(&count).Error; err != nil {
 		log.Printf("[channel] 站点 %d 校验规则目标失败：%s", w.Id, sanitizePlatformMessage(err.Error()))
 		return nil, errChannelRuleTargetInvalid
 	}
@@ -512,7 +513,7 @@ func (w *Website) ChannelRuleDelete(ruleId uint) error {
 	if w == nil || w.DB == nil || ruleId == 0 {
 		return errChannelRuleNotFound
 	}
-	res := w.DB.Where("`id` = ? AND `site_id` = ?", ruleId, w.Id).Delete(&model.NotificationRule{})
+	res := w.DB.Where(dialect.Q(w.DB, "`id` = ? AND `site_id` = ?"), ruleId, w.Id).Delete(&model.NotificationRule{})
 	if res.Error != nil {
 		log.Printf("[channel] 站点 %d 删除通知规则 %d 失败：%s", w.Id, ruleId, sanitizePlatformMessage(res.Error.Error()))
 		return errors.New("删除通知规则失败")
@@ -529,7 +530,7 @@ func (w *Website) ChannelTemplates() ([]ChannelTemplateView, error) {
 		return nil, errChannelReadFailed
 	}
 	var templates []model.NotificationTemplate
-	if err := w.DB.Where("`site_id` = ?", w.Id).Order("id desc").Find(&templates).Error; err != nil {
+	if err := w.DB.Where(dialect.Q(w.DB, "`site_id` = ?"), w.Id).Order("id desc").Find(&templates).Error; err != nil {
 		log.Printf("[channel] 站点 %d 读取通知模板失败：%s", w.Id, sanitizePlatformMessage(err.Error()))
 		return nil, errors.New("读取通知模板失败")
 	}
@@ -570,9 +571,9 @@ func (w *Website) ChannelTemplateSave(req *request.ChannelTemplateRequest) (*Cha
 	if name == "" {
 		name = key
 	}
-	query := w.DB.Model(&model.NotificationTemplate{}).Where("`site_id` = ? AND `key` = ?", w.Id, key)
+	query := w.DB.Model(&model.NotificationTemplate{}).Where(dialect.Q(w.DB, "`site_id` = ? AND `key` = ?"), w.Id, key)
 	if req.Id > 0 {
-		query = query.Where("`id` <> ?", req.Id)
+		query = query.Where(dialect.Q(query, "`id` <> ?"), req.Id)
 	}
 	var conflict int64
 	if err := query.Count(&conflict).Error; err != nil {
@@ -602,7 +603,7 @@ func (w *Website) ChannelTemplateSave(req *request.ChannelTemplateRequest) (*Cha
 		return &view, nil
 	}
 	res := w.DB.Model(&model.NotificationTemplate{}).
-		Where("`id` = ? AND `site_id` = ?", req.Id, w.Id).
+		Where(dialect.Q(w.DB, "`id` = ? AND `site_id` = ?"), req.Id, w.Id).
 		Updates(map[string]any{
 			"key":                     key,
 			"name":                    name,
@@ -622,7 +623,7 @@ func (w *Website) ChannelTemplateSave(req *request.ChannelTemplateRequest) (*Cha
 		return nil, errChannelTemplateNotFound
 	}
 	var tpl model.NotificationTemplate
-	if err := w.DB.Where("`id` = ? AND `site_id` = ?", req.Id, w.Id).Take(&tpl).Error; err != nil {
+	if err := w.DB.Where(dialect.Q(w.DB, "`id` = ? AND `site_id` = ?"), req.Id, w.Id).Take(&tpl).Error; err != nil {
 		log.Printf("[channel] 站点 %d 回读通知模板 %d 失败：%s", w.Id, req.Id, sanitizePlatformMessage(err.Error()))
 		return nil, errors.New("保存通知模板失败")
 	}
@@ -642,7 +643,7 @@ func (w *Website) ChannelTemplatePreview(req *request.ChannelTemplatePreviewRequ
 	var tpl *model.NotificationTemplate
 	if req.Id > 0 {
 		var saved model.NotificationTemplate
-		if err := w.DB.Where("`id` = ? AND `site_id` = ?", req.Id, w.Id).Take(&saved).Error; err != nil {
+		if err := w.DB.Where(dialect.Q(w.DB, "`id` = ? AND `site_id` = ?"), req.Id, w.Id).Take(&saved).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return nil, errChannelTemplateNotFound
 			}
@@ -693,9 +694,9 @@ func (w *Website) ChannelRecords(recordType, status string, page, pageSize int) 
 
 	switch recordType {
 	case "delivery":
-		query := w.DB.Model(&model.NotificationDelivery{}).Where("`site_id` = ?", w.Id)
+		query := w.DB.Model(&model.NotificationDelivery{}).Where(dialect.Q(w.DB, "`site_id` = ?"), w.Id)
 		if status != "" {
-			query = query.Where("`status` = ?", status)
+			query = query.Where(dialect.Q(query, "`status` = ?"), status)
 		}
 		if err := query.Count(&result.Total).Error; err != nil {
 			return nil, errChannelRecordsFailed
@@ -723,9 +724,9 @@ func (w *Website) ChannelRecords(recordType, status string, page, pageSize int) 
 		}
 		result.List = list
 	case "inbox":
-		query := w.DB.Model(&model.ChannelInbox{}).Where("`site_id` = ?", w.Id)
+		query := w.DB.Model(&model.ChannelInbox{}).Where(dialect.Q(w.DB, "`site_id` = ?"), w.Id)
 		if status != "" {
-			query = query.Where("`status` = ?", status)
+			query = query.Where(dialect.Q(query, "`status` = ?"), status)
 		}
 		if err := query.Count(&result.Total).Error; err != nil {
 			return nil, errChannelRecordsFailed
@@ -750,9 +751,9 @@ func (w *Website) ChannelRecords(recordType, status string, page, pageSize int) 
 		}
 		result.List = list
 	case "audit":
-		query := w.DB.Model(&model.ChannelAudit{}).Where("`site_id` = ?", w.Id)
+		query := w.DB.Model(&model.ChannelAudit{}).Where(dialect.Q(w.DB, "`site_id` = ?"), w.Id)
 		if status != "" {
-			query = query.Where("`result` = ?", status)
+			query = query.Where(dialect.Q(query, "`result` = ?"), status)
 		}
 		if err := query.Count(&result.Total).Error; err != nil {
 			return nil, errChannelRecordsFailed
@@ -787,7 +788,7 @@ func (w *Website) ChannelDeliveryRetry(deliveryId uint) error {
 		return errChannelDeliveryNotFound
 	}
 	var delivery model.NotificationDelivery
-	if err := w.DB.Where("`id` = ? AND `site_id` = ?", deliveryId, w.Id).Take(&delivery).Error; err != nil {
+	if err := w.DB.Where(dialect.Q(w.DB, "`id` = ? AND `site_id` = ?"), deliveryId, w.Id).Take(&delivery).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return errChannelDeliveryNotFound
 		}
@@ -799,7 +800,7 @@ func (w *Website) ChannelDeliveryRetry(deliveryId uint) error {
 	}
 	now := time.Now().Unix()
 	res := w.DB.Model(&model.NotificationDelivery{}).
-		Where("`id` = ? AND `site_id` = ? AND `status` IN ?", delivery.Id, w.Id,
+		Where(dialect.Q(w.DB, "`id` = ? AND `site_id` = ? AND `status` IN ?"), delivery.Id, w.Id,
 			[]string{NotifyDeliveryStatusFailed, NotifyDeliveryStatusUnknown}).
 		Updates(map[string]any{
 			"status":          NotifyDeliveryStatusRetry,
@@ -819,7 +820,7 @@ func (w *Website) ChannelDeliveryRetry(deliveryId uint) error {
 	}
 	channelId := uint(0)
 	var target model.ChannelTarget
-	if err := w.DB.Where("`id` = ? AND `site_id` = ?", delivery.TargetId, w.Id).Take(&target).Error; err == nil {
+	if err := w.DB.Where(dialect.Q(w.DB, "`id` = ? AND `site_id` = ?"), delivery.TargetId, w.Id).Take(&target).Error; err == nil {
 		channelId = target.ChannelId
 	}
 	w.writeChannelAudit("delivery.retry", channelId, 0, "", "ok")
@@ -860,7 +861,7 @@ func (w *Website) ChannelTestSend(channelId, targetId uint) (*ChannelTestSendRes
 	}
 
 	var target model.ChannelTarget
-	if err := w.DB.Where("`id` = ? AND `site_id` = ? AND `channel_id` = ?", targetId, w.Id, channel.Id).
+	if err := w.DB.Where(dialect.Q(w.DB, "`id` = ? AND `site_id` = ? AND `channel_id` = ?"), targetId, w.Id, channel.Id).
 		Take(&target).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, errChannelTargetNotFound
@@ -904,7 +905,7 @@ func (w *Website) channelAdminIsSuper(adminId uint) (bool, error) {
 		return false, ErrChannelForbidden
 	}
 	var admin model.Admin
-	if err := w.DB.Where("`id` = ?", adminId).Take(&admin).Error; err != nil {
+	if err := w.DB.Where(dialect.Q(w.DB, "`id` = ?"), adminId).Take(&admin).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return false, ErrChannelForbidden
 		}

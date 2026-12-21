@@ -758,7 +758,7 @@ func (w *Website) ensureSmsSchema() error {
 	// 所以「未绑定手机号」不会被误判成 86 号码持有者——回填 86 仍是独立的数据迁移。
 	if w.DB.Migrator().HasTable(&model.User{}) &&
 		!w.DB.Migrator().HasColumn(&model.User{}, "phone_country") {
-		if err := w.DB.Exec("ALTER TABLE `users` ADD COLUMN `phone_country` varchar(8) NOT NULL DEFAULT '86'").Error; err != nil {
+		if err := w.DB.Exec(dialect.Q(w.DB, "ALTER TABLE `users` ADD COLUMN `phone_country` varchar(8) NOT NULL DEFAULT '86'")).Error; err != nil {
 			log.Println("添加 users.phone_country 列失败：", err)
 			errs = append(errs, err)
 		}
@@ -799,7 +799,7 @@ func (w *Website) ensureSmsLogTemplateColumn() error {
 	if length >= 2000 {
 		return nil
 	}
-	if err := w.DB.Exec("ALTER TABLE `sms_logs` MODIFY COLUMN `template_id` varchar(2000) NOT NULL DEFAULT ''").Error; err != nil {
+	if err := w.DB.Exec(dialect.Q(w.DB, "ALTER TABLE `sms_logs` MODIFY COLUMN `template_id` varchar(2000) NOT NULL DEFAULT ''")).Error; err != nil {
 		log.Println("加宽 sms_logs.template_id 失败：", err)
 		return err
 	}
@@ -825,7 +825,7 @@ func (w *Website) ensureStatisticSpiderColumn() error {
 	if length >= 1000 {
 		return nil
 	}
-	if err := w.DB.Exec("ALTER TABLE `statistic_logs` MODIFY COLUMN `spider_count` varchar(1000) default null").Error; err != nil {
+	if err := w.DB.Exec(dialect.Q(w.DB, "ALTER TABLE `statistic_logs` MODIFY COLUMN `spider_count` varchar(1000) default null")).Error; err != nil {
 		log.Println("加宽 statistic_logs.spider_count 失败：", err)
 		return err
 	}
@@ -850,7 +850,7 @@ func (w *Website) ensureCommentRatingColumn() error {
 	if count > 0 {
 		return nil
 	}
-	if err := w.DB.Exec("ALTER TABLE `comments` ADD COLUMN `rating` tinyint(3) unsigned not null default 0").Error; err != nil {
+	if err := w.DB.Exec(dialect.Q(w.DB, "ALTER TABLE `comments` ADD COLUMN `rating` tinyint(3) unsigned not null default 0")).Error; err != nil {
 		log.Println("添加 comments.rating 列失败：", err)
 		return err
 	}
@@ -877,7 +877,7 @@ func (w *Website) ensureUserJobTitleColumn() error {
 	if count > 0 {
 		return nil
 	}
-	if err := w.DB.Exec("ALTER TABLE `users` ADD COLUMN `job_title` varchar(64) not null default ''").Error; err != nil {
+	if err := w.DB.Exec(dialect.Q(w.DB, "ALTER TABLE `users` ADD COLUMN `job_title` varchar(64) not null default ''")).Error; err != nil {
 		log.Println("添加 users.job_title 列失败：", err)
 		return err
 	}
@@ -899,8 +899,8 @@ func (w *Website) ensureUserAuthorColumns() error {
 		name string
 		ddl  string
 	}{
-		{"credentials", "ALTER TABLE `users` ADD COLUMN `credentials` varchar(500) not null default ''"},
-		{"social_profiles", "ALTER TABLE `users` ADD COLUMN `social_profiles` varchar(1000) not null default ''"},
+		{"credentials", dialect.Q(w.DB, "ALTER TABLE `users` ADD COLUMN `credentials` varchar(500) not null default ''")},
+		{"social_profiles", dialect.Q(w.DB, "ALTER TABLE `users` ADD COLUMN `social_profiles` varchar(1000) not null default ''")},
 	}
 	for _, col := range columns {
 		var count int64
@@ -942,7 +942,7 @@ func (w *Website) ensureUserRemarkColumn() error {
 	if count > 0 {
 		return nil
 	}
-	if err := w.DB.Exec("ALTER TABLE `users` ADD COLUMN `remark` varchar(500) not null default ''").Error; err != nil {
+	if err := w.DB.Exec(dialect.Q(w.DB, "ALTER TABLE `users` ADD COLUMN `remark` varchar(500) not null default ''")).Error; err != nil {
 		log.Println("添加 users.remark 列失败：", err)
 		return err
 	}
@@ -971,7 +971,7 @@ func (w *Website) ensureUserIntegralColumn() error {
 	if count > 0 {
 		return nil
 	}
-	if err := w.DB.Exec("ALTER TABLE `users` ADD COLUMN `integral` int(10) NOT NULL DEFAULT 0 COMMENT '用户积分'").Error; err != nil {
+	if err := w.DB.Exec(dialect.Q(w.DB, "ALTER TABLE `users` ADD COLUMN `integral` int(10) NOT NULL DEFAULT 0 COMMENT '用户积分'")).Error; err != nil {
 		log.Println("添加 users.integral 列失败：", err)
 		return err
 	}
@@ -1000,7 +1000,7 @@ func (w *Website) ensureUserFrozenIntegralColumn() error {
 	if count > 0 {
 		return nil
 	}
-	if err := w.DB.Exec("ALTER TABLE `users` ADD COLUMN `frozen_integral` int(10) NOT NULL DEFAULT 0 COMMENT '用户冻结积分'").Error; err != nil {
+	if err := w.DB.Exec(dialect.Q(w.DB, "ALTER TABLE `users` ADD COLUMN `frozen_integral` int(10) NOT NULL DEFAULT 0 COMMENT '用户冻结积分'")).Error; err != nil {
 		log.Println("添加 users.frozen_integral 列失败：", err)
 		return err
 	}
@@ -1009,27 +1009,27 @@ func (w *Website) ensureUserFrozenIntegralColumn() error {
 }
 
 // integralLogTableDDL 与 gorm AutoMigrate(&model.IntegralLog{}) 的建表产物逐字一致。
-const integralLogTableDDL = "CREATE TABLE IF NOT EXISTS `integral_logs` (" +
-	"`id` int(10) unsigned NOT NULL AUTO_INCREMENT," +
-	"`created_time` int(11) DEFAULT NULL," +
-	"`updated_time` int(11) DEFAULT NULL," +
-	"`user_id` bigint(20) NOT NULL DEFAULT 0," +
-	"`integral` bigint(20) NOT NULL DEFAULT 0," +
-	"`after_integral` bigint(20) NOT NULL DEFAULT 0," +
-	"`frozen_integral` bigint(20) NOT NULL DEFAULT 0," +
-	"`after_frozen_integral` bigint(20) NOT NULL DEFAULT 0," +
-	"`order_id` varchar(32) NOT NULL DEFAULT ''," +
-	"`remark` varchar(250) NOT NULL DEFAULT ''," +
-	"`status` tinyint(1) NOT NULL DEFAULT 0," +
-	"`type` tinyint(4) NOT NULL DEFAULT 0," +
-	"`task_id` int(10) NOT NULL DEFAULT 0," +
-	"PRIMARY KEY (`id`)," +
-	"KEY `idx_integral_logs_user_id_id` (`user_id`,`id`)," +
-	"KEY `idx_created_time` (`created_time`)," +
-	"KEY `idx_updated_time` (`updated_time`)," +
-	"KEY `idx_integral_logs_user_id` (`user_id`)," +
-	"KEY `idx_integral_logs_order_id` (`order_id`)" +
-	") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+var integralLogTableDDL = dialect.Q(nil, "CREATE TABLE IF NOT EXISTS `integral_logs` ("+
+	"`id` int(10) unsigned NOT NULL AUTO_INCREMENT,"+
+	"`created_time` int(11) DEFAULT NULL,"+
+	"`updated_time` int(11) DEFAULT NULL,"+
+	"`user_id` bigint(20) NOT NULL DEFAULT 0,"+
+	"`integral` bigint(20) NOT NULL DEFAULT 0,"+
+	"`after_integral` bigint(20) NOT NULL DEFAULT 0,"+
+	"`frozen_integral` bigint(20) NOT NULL DEFAULT 0,"+
+	"`after_frozen_integral` bigint(20) NOT NULL DEFAULT 0,"+
+	"`order_id` varchar(32) NOT NULL DEFAULT '',"+
+	"`remark` varchar(250) NOT NULL DEFAULT '',"+
+	"`status` tinyint(1) NOT NULL DEFAULT 0,"+
+	"`type` tinyint(4) NOT NULL DEFAULT 0,"+
+	"`task_id` int(10) NOT NULL DEFAULT 0,"+
+	"PRIMARY KEY (`id`),"+
+	"KEY `idx_integral_logs_user_id_id` (`user_id`,`id`),"+
+	"KEY `idx_created_time` (`created_time`),"+
+	"KEY `idx_updated_time` (`updated_time`),"+
+	"KEY `idx_integral_logs_user_id` (`user_id`),"+
+	"KEY `idx_integral_logs_order_id` (`order_id`)"+
+	") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4")
 
 // ensureIntegralLogTable 幂等补 integral_logs 表及其索引。
 //
@@ -1046,7 +1046,7 @@ func (w *Website) ensureIntegralLogTable() error {
 	}
 	var errs []error
 	if !w.DB.Migrator().HasTable(&model.IntegralLog{}) {
-		if err := w.DB.Exec(integralLogTableDDL).Error; err != nil {
+		if err := w.DB.Exec(dialect.Q(w.DB, integralLogTableDDL)).Error; err != nil {
 			log.Println("创建 integral_logs 表失败：", err)
 			errs = append(errs, err)
 		} else {
@@ -1059,8 +1059,8 @@ func (w *Website) ensureIntegralLogTable() error {
 		name string
 		ddl  string
 	}{
-		{"frozen_integral", "ALTER TABLE `integral_logs` ADD COLUMN `frozen_integral` bigint(20) NOT NULL DEFAULT 0"},
-		{"after_frozen_integral", "ALTER TABLE `integral_logs` ADD COLUMN `after_frozen_integral` bigint(20) NOT NULL DEFAULT 0"},
+		{"frozen_integral", dialect.Q(w.DB, "ALTER TABLE `integral_logs` ADD COLUMN `frozen_integral` bigint(20) NOT NULL DEFAULT 0")},
+		{"after_frozen_integral", dialect.Q(w.DB, "ALTER TABLE `integral_logs` ADD COLUMN `after_frozen_integral` bigint(20) NOT NULL DEFAULT 0")},
 	}
 	for _, col := range columns {
 		var count int64
@@ -1086,11 +1086,11 @@ func (w *Website) ensureIntegralLogTable() error {
 		name string
 		cols string
 	}{
-		{"idx_integral_logs_user_id_id", "(`user_id`,`id`)"},
-		{"idx_created_time", "(`created_time`)"},
-		{"idx_updated_time", "(`updated_time`)"},
-		{"idx_integral_logs_user_id", "(`user_id`)"},
-		{"idx_integral_logs_order_id", "(`order_id`)"},
+		{"idx_integral_logs_user_id_id", dialect.Q(w.DB, "(`user_id`,`id`)")},
+		{"idx_created_time", dialect.Q(w.DB, "(`created_time`)")},
+		{"idx_updated_time", dialect.Q(w.DB, "(`updated_time`)")},
+		{"idx_integral_logs_user_id", dialect.Q(w.DB, "(`user_id`)")},
+		{"idx_integral_logs_order_id", dialect.Q(w.DB, "(`order_id`)")},
 	}
 	for _, idx := range indexes {
 		var count int64
@@ -1105,7 +1105,7 @@ func (w *Website) ensureIntegralLogTable() error {
 		if count > 0 {
 			continue
 		}
-		if err := w.DB.Exec("ALTER TABLE `integral_logs` ADD INDEX `" + idx.name + "` " + idx.cols).Error; err != nil {
+		if err := w.DB.Exec(dialect.Q(w.DB, "ALTER TABLE `integral_logs` ADD INDEX `"+idx.name+"` "+idx.cols)).Error; err != nil {
 			log.Printf("添加 integral_logs.%s 索引失败：%v", idx.name, err)
 			errs = append(errs, err)
 			continue
@@ -1137,7 +1137,7 @@ func (w *Website) ensureOrderIntegralAmountColumn() error {
 	if count > 0 {
 		return nil
 	}
-	if err := w.DB.Exec("ALTER TABLE `orders` ADD COLUMN `integral_amount` bigint(20) NOT NULL DEFAULT 0 COMMENT '到账积分'").Error; err != nil {
+	if err := w.DB.Exec(dialect.Q(w.DB, "ALTER TABLE `orders` ADD COLUMN `integral_amount` bigint(20) NOT NULL DEFAULT 0 COMMENT '到账积分'")).Error; err != nil {
 		log.Println("添加 orders.integral_amount 列失败：", err)
 		return err
 	}
@@ -1165,7 +1165,7 @@ func (w *Website) ensureUserPhoneVerifiedColumn() error {
 	if count > 0 {
 		return nil
 	}
-	if err := w.DB.Exec("ALTER TABLE `users` ADD COLUMN `phone_verified` tinyint(1) not null default 0").Error; err != nil {
+	if err := w.DB.Exec(dialect.Q(w.DB, "ALTER TABLE `users` ADD COLUMN `phone_verified` tinyint(1) not null default 0")).Error; err != nil {
 		log.Println("添加 users.phone_verified 列失败：", err)
 		return err
 	}
@@ -1292,7 +1292,7 @@ func (w *Website) ensureJsonLdColumns() error {
 		if count > 0 {
 			continue
 		}
-		if err := w.DB.Exec(fmt.Sprintf("ALTER TABLE `%s` ADD COLUMN `json_ld` text default null", table)).Error; err != nil {
+		if err := w.DB.Exec(dialect.Q(w.DB, fmt.Sprintf("ALTER TABLE `%s` ADD COLUMN `json_ld` text default null", table))).Error; err != nil {
 			log.Printf("添加 %s.json_ld 列失败：%v", table, err)
 			return err
 		}
@@ -1373,7 +1373,7 @@ func forceChangeArchiveTitle(db *gorm.DB) {
 		if column.Name() == "title" {
 			if colLen, _ := column.Length(); colLen > 190 {
 				// 修改title的长度
-				db.Exec("UPDATE `archives` SET `title` = LEFT(`title`, 190) WHERE CHAR_LENGTH(`title`) > 190")
+				db.Exec(dialect.Q(db, "UPDATE `archives` SET `title` = LEFT(`title`, 190) WHERE CHAR_LENGTH(`title`) > 190"))
 			}
 			break
 		}

@@ -4,6 +4,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 	"kandaoni.com/anqicms/config"
+	"kandaoni.com/anqicms/library/dialect"
 )
 
 // ArchiveProduct 商品的专用属性（品牌、物流、尺寸重量、SKU 模式、购买数量限制等）。
@@ -162,7 +163,7 @@ func (a *Archive) AfterSave(tx *gorm.DB) error {
 	if p.IsDefault() {
 		// 从商品改成文章、或用户把所有商品属性清空——把残留行删掉，
 		// 否则下次读出来还是旧配置。
-		return db.Where("`archive_id` = ?", a.Id).Delete(&ArchiveProduct{}).Error
+		return db.Where(dialect.Q(db, "`archive_id` = ?"), a.Id).Delete(&ArchiveProduct{}).Error
 	}
 	return db.Clauses(clause.OnConflict{UpdateAll: true}).Create(p).Error
 }
@@ -183,7 +184,7 @@ func (a *Archive) AfterFind(tx *gorm.DB) error {
 	}
 	var p ArchiveProduct
 	err := tx.Session(&gorm.Session{NewDB: true}).
-		Where("`archive_id` = ?", a.Id).
+		Where(dialect.Q(tx, "`archive_id` = ?"), a.Id).
 		Take(&p).Error
 	if err != nil {
 		// 侧表没有行 = 属性全默认（文章），属于正常情况。

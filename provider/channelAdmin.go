@@ -2,6 +2,7 @@ package provider
 
 import (
 	"errors"
+	"kandaoni.com/anqicms/library/dialect"
 	"log"
 	"os"
 	"strings"
@@ -181,7 +182,7 @@ func (w *Website) ChannelAdminList() ([]ChannelListItem, error) {
 		return nil, errChannelReadFailed
 	}
 	var channels []model.MessageChannel
-	if err := w.DB.Where("`site_id` = ?", w.Id).Order("id desc").Find(&channels).Error; err != nil {
+	if err := w.DB.Where(dialect.Q(w.DB, "`site_id` = ?"), w.Id).Order("id desc").Find(&channels).Error; err != nil {
 		log.Printf("[channel] 站点 %d 读取渠道列表失败：%s", w.Id, sanitizePlatformMessage(err.Error()))
 		return nil, errChannelReadFailed
 	}
@@ -310,7 +311,7 @@ func (w *Website) updateAdminChannel(req *request.Channel, platform, name, appId
 	var res *gorm.DB
 	if err := w.SaveMessageChannel(func(tx *gorm.DB) error {
 		res = tx.Model(&model.MessageChannel{}).
-			Where("`id` = ? AND `site_id` = ? AND `revision` = ?", req.Id, w.Id, req.Revision).
+			Where(dialect.Q(tx, "`id` = ? AND `site_id` = ? AND `revision` = ?"), req.Id, w.Id, req.Revision).
 			Updates(map[string]any{
 				"platform":          platform,
 				"name":              name,
@@ -335,7 +336,7 @@ func (w *Website) updateAdminChannel(req *request.Channel, platform, name, appId
 		// 旧上下文立即失效（规格 §8「权限仍允许」）。
 		if existing.AgentId != req.AgentId {
 			if txErr := tx.Model(&model.ChannelSession{}).
-				Where("`site_id` = ? AND `channel_id` = ?", w.Id, req.Id).
+				Where(dialect.Q(tx, "`site_id` = ? AND `channel_id` = ?"), w.Id, req.Id).
 				Update("generation", gorm.Expr("generation + 1")).Error; txErr != nil {
 				return txErr
 			}
@@ -380,13 +381,13 @@ func (w *Website) ChannelAdminDelete(channelId uint) error {
 		now := time.Now().Unix()
 
 		if err := tx.Model(&model.ChannelInbox{}).
-			Where("`site_id` = ? AND `channel_id` = ? AND `status` = ?", w.Id, channelId, model.InboxStatusPending).
+			Where(dialect.Q(tx, "`site_id` = ? AND `channel_id` = ? AND `status` = ?"), w.Id, channelId, model.InboxStatusPending).
 			Update("status", model.InboxStatusCancelled).Error; err != nil {
 			return errChannelCancelWork
 		}
 
 		if err := tx.Model(&model.ChannelBinding{}).
-			Where("`site_id` = ? AND `channel_id` = ? AND `revoked_at` = 0", w.Id, channelId).
+			Where(dialect.Q(tx, "`site_id` = ? AND `channel_id` = ? AND `revoked_at` = 0"), w.Id, channelId).
 			Updates(map[string]any{
 				"revoked_at": now,
 				"revision":   gorm.Expr("revision + 1"),
@@ -394,12 +395,12 @@ func (w *Website) ChannelAdminDelete(channelId uint) error {
 			return errChannelRevokeFailed
 		}
 
-		if err := tx.Where("`site_id` = ? AND `channel_id` = ?", w.Id, channelId).
+		if err := tx.Where(dialect.Q(tx, "`site_id` = ? AND `channel_id` = ?"), w.Id, channelId).
 			Delete(&model.ChannelTarget{}).Error; err != nil {
 			return errChannelTargetsFailed
 		}
 
-		if err := tx.Where("`id` = ? AND `site_id` = ?", channelId, w.Id).
+		if err := tx.Where(dialect.Q(tx, "`id` = ? AND `site_id` = ?"), channelId, w.Id).
 			Delete(&model.MessageChannel{}).Error; err != nil {
 			return errChannelDeleteFailed
 		}
@@ -453,8 +454,8 @@ func (w *Website) countChannelDeliveries(channelId uint) (pending, failed int64,
 	count := func(statuses []string) int64 {
 		var total int64
 		res := w.DB.Model(&model.NotificationDelivery{}).
-			Joins("JOIN `channel_targets` ON `channel_targets`.`id` = `notification_deliveries`.`target_id`").
-			Where("`notification_deliveries`.`site_id` = ? AND `channel_targets`.`site_id` = ? AND `channel_targets`.`channel_id` = ? AND `notification_deliveries`.`status` IN ?",
+			Joins(dialect.Q(w.DB, "JOIN `channel_targets` ON `channel_targets`.`id` = `notification_deliveries`.`target_id`")).
+			Where(dialect.Q(w.DB, "`notification_deliveries`.`site_id` = ? AND `channel_targets`.`site_id` = ? AND `channel_targets`.`channel_id` = ? AND `notification_deliveries`.`status` IN ?"),
 				w.Id, w.Id, channelId, statuses).
 			Count(&total)
 		if res.Error != nil {
@@ -526,7 +527,7 @@ func (w *Website) channelForAdmin(channelId uint) (*model.MessageChannel, error)
 		return nil, errChannelAdminNotFound
 	}
 	var channel model.MessageChannel
-	err := w.DB.Where("`id` = ? AND `site_id` = ?", channelId, w.Id).Take(&channel).Error
+	err := w.DB.Where(dialect.Q(w.DB, "`id` = ? AND `site_id` = ?"), channelId, w.Id).Take(&channel).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, errChannelAdminNotFound

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"kandaoni.com/anqicms/library/dialect"
 	"net/http"
 	"net/url"
 	"strings"
@@ -46,7 +47,7 @@ func (w *Website) GetAllGuestbooks() ([]*model.Guestbook, error) {
 func (w *Website) GetGuestbookById(id uint) (*model.Guestbook, error) {
 	var guestbook model.Guestbook
 
-	err := w.DB.Where("`id` = ?", id).First(&guestbook).Error
+	err := w.DB.Where(dialect.Q(w.DB, "`id` = ?"), id).First(&guestbook).Error
 	if err != nil {
 		return nil, err
 	}
@@ -55,7 +56,7 @@ func (w *Website) GetGuestbookById(id uint) (*model.Guestbook, error) {
 }
 
 func (w *Website) UpdateGuestbookStatus(id uint, status int) error {
-	err := w.DB.Model(&model.Guestbook{}).Where("`id` = ?", id).Update("status", status).Error
+	err := w.DB.Model(&model.Guestbook{}).Where(dialect.Q(w.DB, "`id` = ?"), id).Update("status", status).Error
 
 	return err
 }

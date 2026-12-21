@@ -3,6 +3,7 @@ package provider
 import (
 	"encoding/json"
 	"errors"
+	"kandaoni.com/anqicms/library/dialect"
 	"log"
 	"log/slog"
 	"regexp"
@@ -72,7 +73,7 @@ func (w *Website) GetPlacePublishTasks() []*model.PlacePublishTask {
 		return nil
 	}
 	var list []*model.PlacePublishTask
-	if err := w.DB.Model(&model.PlacePublishTask{}).Order("`id` asc").Find(&list).Error; err != nil {
+	if err := w.DB.Model(&model.PlacePublishTask{}).Order(dialect.Q(w.DB, "`id` asc")).Find(&list).Error; err != nil {
 		return nil
 	}
 	for _, task := range list {
@@ -90,7 +91,7 @@ func (w *Website) GetPlacePublishTaskById(id uint) *model.PlacePublishTask {
 		return nil
 	}
 	var task model.PlacePublishTask
-	if err := w.DB.Where("`id` = ?", id).First(&task).Error; err != nil {
+	if err := w.DB.Where(dialect.Q(w.DB, "`id` = ?"), id).First(&task).Error; err != nil {
 		return nil
 	}
 	hydratePlacePublishTask(&task)
@@ -174,7 +175,7 @@ func (w *Website) SavePlacePublishTask(req *request.PlacePublishTaskRequest) (*m
 			"quality_rejected":  task.QualityRejected,
 			"reject_reasons":    task.RejectReasons,
 		}
-		if err := w.DB.Model(&model.PlacePublishTask{}).Where("`id` = ?", task.Id).Updates(updates).Error; err != nil {
+		if err := w.DB.Model(&model.PlacePublishTask{}).Where(dialect.Q(w.DB, "`id` = ?"), task.Id).Updates(updates).Error; err != nil {
 			return nil, err
 		}
 	}
@@ -190,7 +191,7 @@ func (w *Website) DeletePlacePublishTask(id uint) error {
 	if w.GetPlacePublishTaskById(id) == nil {
 		return errors.New("定量发布任务不存在")
 	}
-	return w.DB.Where("`id` = ?", id).Delete(&model.PlacePublishTask{}).Error
+	return w.DB.Where(dialect.Q(w.DB, "`id` = ?"), id).Delete(&model.PlacePublishTask{}).Error
 }
 
 // RunPlacePublishTasks 是 crond 每分钟调用的站点入口（R-811）。
@@ -208,7 +209,7 @@ func (w *Website) RunPlacePublishTasksAt(now time.Time) {
 	}
 	var tasks []*model.PlacePublishTask
 	if err := w.DB.Model(&model.PlacePublishTask{}).
-		Where("`status` = ?", 1).Order("`id` asc").Find(&tasks).Error; err != nil {
+		Where(dialect.Q(w.DB, "`status` = ?"), 1).Order(dialect.Q(w.DB, "`id` asc")).Find(&tasks).Error; err != nil {
 		return
 	}
 	hhmm := now.Format("15:04")
@@ -261,8 +262,8 @@ func (w *Website) ExecutePlacePublishTask(task *model.PlacePublishTask, now time
 
 	var places []*model.Place
 	w.DB.Model(&model.Place{}).
-		Where("`biz_id` = ? and `status` = ?", task.BizId, config.ContentStatusOK).
-		Order("`id` asc").Find(&places)
+		Where(dialect.Q(w.DB, "`biz_id` = ? and `status` = ?"), task.BizId, config.ContentStatusOK).
+		Order(dialect.Q(w.DB, "`id` asc")).Find(&places)
 	if len(places) == 0 {
 		result.SkippedReason = "该业务线没有可用分站"
 		task.ErrorCount++
@@ -273,8 +274,8 @@ func (w *Website) ExecutePlacePublishTask(task *model.PlacePublishTask, now time
 
 	var drafts []*model.ArchiveDraft
 	w.DB.Model(&model.ArchiveDraft{}).
-		Where("`status` = ?", config.ContentStatusDraft).
-		Order("`id` asc").Limit(500).Find(&drafts)
+		Where(dialect.Q(w.DB, "`status` = ?"), config.ContentStatusDraft).
+		Order(dialect.Q(w.DB, "`id` asc")).Limit(500).Find(&drafts)
 	if len(drafts) == 0 {
 		result.SkippedReason = "暂无可发布的文章"
 		w.persistPlacePublishTask(task)
@@ -371,7 +372,7 @@ func (w *Website) persistPlacePublishTask(task *model.PlacePublishTask) {
 		"quality_rejected":  task.QualityRejected,
 		"reject_reasons":    task.RejectReasons,
 	}
-	if err := w.DB.Model(&model.PlacePublishTask{}).Where("`id` = ?", task.Id).Updates(updates).Error; err != nil {
+	if err := w.DB.Model(&model.PlacePublishTask{}).Where(dialect.Q(w.DB, "`id` = ?"), task.Id).Updates(updates).Error; err != nil {
 		log.Printf("保存定量发布任务状态失败：task_id=%d error=%v", task.Id, err)
 	}
 }

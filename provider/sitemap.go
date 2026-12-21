@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/xml"
 	"fmt"
+	"kandaoni.com/anqicms/library/dialect"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -156,9 +157,9 @@ func (w *Website) BuildSitemap() error {
 		}
 	}
 
-	categoryBuilder := w.DB.Model(&model.Category{}).Where("`status` = 1").Order("id asc").Select("id", "updated_time", "type", "module_id", "url_token")
+	categoryBuilder := w.DB.Model(&model.Category{}).Where(dialect.Q(w.DB, "`status` = 1")).Order("id asc").Select("id", "updated_time", "type", "module_id", "url_token")
 	archiveBuilder := w.DB.Model(&model.Archive{}).Order("id asc").Select("id", "created_time", "updated_time", "url_token", "module_id", "category_id", "fixed_link")
-	tagBuilder := w.DB.Model(&model.Tag{}).Where("`status` = 1").Order("id asc").Select("id", "updated_time", "url_token")
+	tagBuilder := w.DB.Model(&model.Tag{}).Where(dialect.Q(w.DB, "`status` = 1")).Order("id asc").Select("id", "updated_time", "url_token")
 	if len(w.PluginSitemap.ExcludeCategoryIds) > 0 || len(w.PluginSitemap.ExcludePageIds) > 0 {
 		excludeIds := make([]uint, 0)
 		excludeIds = append(excludeIds, w.PluginSitemap.ExcludeCategoryIds...)
@@ -189,7 +190,7 @@ func (w *Website) BuildSitemap() error {
 		// 固定链接（fixed_link）的文章除外：它的 canonical 是那个固定地址，
 		// 不在分站分片里，留在文章分片才对。
 		archiveBuilder = archiveBuilder.Where(
-			"(`place_id` NOT IN (?) OR (`fixed_link` IS NOT NULL AND `fixed_link` != ''))", placeIds)
+			dialect.Q(archiveBuilder, "(`place_id` NOT IN (?) OR (`fixed_link` IS NOT NULL AND `fixed_link` != ''))"), placeIds)
 	}
 
 	//index 和 category 存放在同一个文件，文章单独一个文件

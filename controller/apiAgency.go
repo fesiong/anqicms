@@ -3,6 +3,7 @@ package controller
 import (
 	"github.com/kataras/iris/v12"
 	"kandaoni.com/anqicms/config"
+	"kandaoni.com/anqicms/library/dialect"
 	"kandaoni.com/anqicms/model"
 	"kandaoni.com/anqicms/provider"
 	"kandaoni.com/anqicms/request"
@@ -47,17 +48,17 @@ func ApiGetRetailerStatistics(ctx iris.Context) {
 
 	// 可提现佣金
 	var canWithdrawAmount response.SumAmount
-	currentSite.DB.Model(&model.Commission{}).Where("`user_id` = ? and `status` = ?", user.Id, config.CommissionStatusWait).Select("SUM(`amount`) as total").Take(&canWithdrawAmount)
+	currentSite.DB.Model(&model.Commission{}).Where(dialect.Q(currentSite.DB, "`user_id` = ? and `status` = ?"), user.Id, config.CommissionStatusWait).Select(dialect.Q(currentSite.DB, "SUM(`amount`) as total")).Take(&canWithdrawAmount)
 	// 已提现佣金
 	var paidWithdrawAmount response.SumAmount
-	currentSite.DB.Model(&model.Commission{}).Where("`user_id` = ? and `status` = ?", user.Id, config.CommissionStatusPaid).Select("SUM(`amount`) as total").Take(&paidWithdrawAmount)
+	currentSite.DB.Model(&model.Commission{}).Where(dialect.Q(currentSite.DB, "`user_id` = ? and `status` = ?"), user.Id, config.CommissionStatusPaid).Select(dialect.Q(currentSite.DB, "SUM(`amount`) as total")).Take(&paidWithdrawAmount)
 	// 未结算佣金
 	// 未结算佣金从订单中计算
 	var unfinishedWithdrawAmount response.SumAmount
-	currentSite.DB.Model(&model.Order{}).Where("(`share_user_id` = ? or `share_parent_user_id` = ?) and `status` IN(?)", user.Id, user.Id, []int{config.OrderStatusPaid, config.OrderStatusDelivering}).Select("SUM(`amount`) as total").Take(&unfinishedWithdrawAmount)
+	currentSite.DB.Model(&model.Order{}).Where(dialect.Q(currentSite.DB, "(`share_user_id` = ? or `share_parent_user_id` = ?) and `status` IN(?)"), user.Id, user.Id, []int{config.OrderStatusPaid, config.OrderStatusDelivering}).Select(dialect.Q(currentSite.DB, "SUM(`amount`) as total")).Take(&unfinishedWithdrawAmount)
 	// 我的团队人数
 	var memberCount int64
-	currentSite.DB.Model(&model.User{}).Where("`parent_id` = ?", user.Id).Count(&memberCount)
+	currentSite.DB.Model(&model.User{}).Where(dialect.Q(currentSite.DB, "`parent_id` = ?"), user.Id).Count(&memberCount)
 
 	ctx.JSON(iris.Map{
 		"code": config.StatusOK,
@@ -86,7 +87,7 @@ func ApiUpdateRetailerInfo(ctx iris.Context) {
 	// 没传 real_name 就别动它：原来无条件 UpdateColumn，请求体里漏了这个字段
 	// 就会把用户的真实姓名刷成空串。
 	if req.RealName != nil {
-		err := currentSite.DB.Model(model.User{}).Where("`id` = ?", userId).UpdateColumn("real_name", *req.RealName).Error
+		err := currentSite.DB.Model(model.User{}).Where(dialect.Q(currentSite.DB, "`id` = ?"), userId).UpdateColumn("real_name", *req.RealName).Error
 		if err != nil {
 			ctx.JSON(iris.Map{
 				"code": config.StatusFailed,

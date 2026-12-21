@@ -3,6 +3,7 @@ package provider
 import (
 	"errors"
 	"fmt"
+	"kandaoni.com/anqicms/library/dialect"
 	"log/slog"
 	"strings"
 	"sync"
@@ -159,11 +160,11 @@ func (w *Website) GetSubscribers(categoryId int64, keyword string, currentPage, 
 	var total int64
 	builder := w.DB.Model(&model.Subscriber{}).Order("id desc")
 	if categoryId > 0 {
-		builder = builder.Where("`category_id` = ?", categoryId)
+		builder = builder.Where(dialect.Q(builder, "`category_id` = ?"), categoryId)
 	}
 	if keyword != "" {
 		//模糊搜索
-		builder = builder.Where("`email` like ?", keyword+"%")
+		builder = builder.Where(dialect.Q(builder, "`email` like ?"), keyword+"%")
 	}
 	err := builder.Count(&total).Limit(pageSize).Offset(offset).Find(&subscribers).Error
 	if err != nil {
@@ -424,6 +425,6 @@ func (w *Website) DeleteSubscriberCategory(id int64) error {
 
 func (w *Website) UpdateSubscriberCount(categoryId int64) {
 	var subscriberCount int64
-	w.DB.Model(&model.Subscriber{}).Where("`category_id` = ?", categoryId).Count(&subscriberCount)
-	w.DB.Model(&model.SubscriberCategory{}).Where("`id` = ?", categoryId).Update("subscriber_count", subscriberCount)
+	w.DB.Model(&model.Subscriber{}).Where(dialect.Q(w.DB, "`category_id` = ?"), categoryId).Count(&subscriberCount)
+	w.DB.Model(&model.SubscriberCategory{}).Where(dialect.Q(w.DB, "`id` = ?"), categoryId).Update("subscriber_count", subscriberCount)
 }

@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"kandaoni.com/anqicms/library/dialect"
 	"net/http"
 	"strconv"
 	"strings"
@@ -467,7 +468,7 @@ func (o *WaffoOrderCreated) CheckoutURL() (string, error) {
 func (w *Website) waffoUserEmail(userId uint) string {
 	if w != nil && w.DB != nil && userId > 0 {
 		var email string
-		if err := w.DB.Model(&model.User{}).Where("`id` = ?", userId).Pluck("email", &email).Error; err == nil {
+		if err := w.DB.Model(&model.User{}).Where(dialect.Q(w.DB, "`id` = ?"), userId).Pluck("email", &email).Error; err == nil {
 			if e := strings.TrimSpace(email); e != "" && len(e) <= 64 {
 				return e
 			}

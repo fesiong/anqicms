@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"kandaoni.com/anqicms/library/dialect"
 	"log"
 	"net/http"
 	"net/url"
@@ -636,7 +637,7 @@ func (w *Website) TranslateTexts(texts []string, from, to string) ([]string, err
 			// 使用MD5哈希作为缓存键
 			textMd5 := library.Md5(from + "-" + to + "-" + text)
 			var textLog model.TranslateTextLog
-			if err := w.DB.Where("`md5` = ?", textMd5).First(&textLog).Error; err == nil {
+			if err := w.DB.Where(dialect.Q(w.DB, "`md5` = ?"), textMd5).First(&textLog).Error; err == nil {
 				textMap[text] = textLog.Translated
 			} else {
 				uncachedTexts = append(uncachedTexts, text)
@@ -910,7 +911,7 @@ func (w *Website) saveTranslatedText(text, from, to, translated string) {
 		Text:       text,
 		Translated: translated,
 	}
-	_ = w.DB.Where("`md5` = ?", textMd5).FirstOrCreate(&textLog).Error
+	_ = w.DB.Where(dialect.Q(w.DB, "`md5` = ?"), textMd5).FirstOrCreate(&textLog).Error
 }
 
 // contains 检查字符串是否在切片中

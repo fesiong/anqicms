@@ -2,6 +2,7 @@ package manageController
 
 import (
 	"html"
+	"kandaoni.com/anqicms/library/dialect"
 
 	"github.com/kataras/iris/v12"
 	"kandaoni.com/anqicms/config"
@@ -212,7 +213,7 @@ func PluginCommentCheck(ctx iris.Context) {
 	}
 
 	if len(req.Ids) > 0 {
-		err := currentSite.DB.Model(&model.Comment{}).Where("`id` IN (?)", req.Ids).UpdateColumn("status", req.Status).Error
+		err := currentSite.DB.Model(&model.Comment{}).Where(dialect.Q(currentSite.DB, "`id` IN (?)"), req.Ids).UpdateColumn("status", req.Status).Error
 		if err != nil {
 			ctx.JSON(iris.Map{
 				"code": config.StatusFailed,

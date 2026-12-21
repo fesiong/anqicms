@@ -2,6 +2,7 @@ package provider
 
 import (
 	"fmt"
+	"kandaoni.com/anqicms/library/dialect"
 	"strings"
 	"time"
 
@@ -70,23 +71,31 @@ func (w *Website) ensureArchiveProductTable() error {
 // 列清单按源表实际存在的列动态拼：47 个站库的 archives 从 23 列到 59 列不等，
 // 写死 23 列会让缺列的老库直接 Unknown column，整站起不来。
 func (w *Website) backfillArchiveProducts(srcTable string) error {
+	d := dialect.Of(w.DB)
+	q := d.QuoteIdent
 	cols := make([]string, 0, len(archiveProductColumns))
 	vals := make([]string, 0, len(archiveProductColumns))
 	for _, col := range archiveProductColumns {
-		cols = append(cols, "`"+col+"`")
+		cols = append(cols, q(col))
 		if !w.DB.Migrator().HasColumn(srcTable, col) {
-			vals = append(vals, archiveProductDefaultExpr(col))
+			vals = append(vals, archiveProductDefaultExpr(col, d.Kind()))
 			continue
 		}
 		// 源表的 weight_unit / length_unit 允许 NULL（历史定义是 default null），
 		// 侧表对应列是 not null default ''，直接搬会 Error 1048 让整个升级中断。
 		switch col {
 		case "order_fields":
-			vals = append(vals, "`"+col+"`")
+			vals = append(vals, q(col))
 		case "brand", "video_url", "weight_unit", "length_unit":
-			vals = append(vals, "IFNULL(`"+col+"`,'')")
+			vals = append(vals, d.IfNull(q(col), "''"))
 		default:
-			vals = append(vals, "IFNULL(`"+col+"`,0)")
+			// 少数字段在 Go 侧是 bool（PG 列为 boolean），NULL 兜底必须是
+			// false 而不是整数 0（PG 不接受 integer -> boolean，SQLSTATE 42804）。
+			fallback := "0"
+			if isArchiveProductBoolColumn(col) && d.Kind() == dialect.Postgres {
+				fallback = "false"
+			}
+			vals = append(vals, d.IfNull(q(col), fallback))
 		}
 	}
 	// NOT EXISTS 而不是 ON DUPLICATE：这条 SQL 只在首次升级时跑一次，
@@ -96,12 +105,16 @@ func (w *Website) backfillArchiveProducts(srcTable string) error {
 	// （测试库 10094 篇文档全挂在产品模块下，实测全是默认值）。判据与
 	// ArchiveProduct.IsDefault 保持一致——product_type=1 是默认值，不算配置。
 	sql := fmt.Sprintf(
-		"INSERT INTO `archive_products` (`archive_id`,%s) SELECT `src`.`id`,%s FROM `%s` AS `src` "+
-			"WHERE `src`.`module_id` IN (SELECT `id` FROM `modules` WHERE `kind` = ?) "+
+		"INSERT INTO %s (%s,%s) SELECT %s.%s,%s FROM %s AS %s "+
+			"WHERE %s.%s IN (SELECT %s FROM %s WHERE %s = ?) "+
 			"AND (%s) "+
-			"AND NOT EXISTS (SELECT 1 FROM `archive_products` AS `p` WHERE `p`.`archive_id` = `src`.`id`)",
-		strings.Join(cols, ","), strings.Join(vals, ","), srcTable,
+			"AND NOT EXISTS (SELECT 1 FROM %s AS %s WHERE %s.%s = %s.%s)",
+		q("archive_products"), q("archive_id"), strings.Join(cols, ","),
+		q("src"), q("id"), strings.Join(vals, ","),
+		q(srcTable), q("src"),
+		q("src"), q("module_id"), q("id"), q("modules"), q("kind"),
 		strings.Join(w.archiveProductNonDefaultConds(srcTable), " OR "),
+		q("archive_products"), q("p"), q("p"), q("archive_id"), q("src"), q("id"),
 	)
 	return w.DB.Exec(sql, model.ModuleKindProduct).Error
 }
@@ -110,6 +123,9 @@ func (w *Website) backfillArchiveProducts(srcTable string) error {
 //
 // 只收录源表里真实存在的列：老库缺列时拼进去会 Unknown column。
 func (w *Website) archiveProductNonDefaultConds(srcTable string) []string {
+	d := dialect.Of(w.DB)
+	q := d.QuoteIdent
+	src := q("src")
 	// 数值列：<> 0
 	numeric := []string{
 		"need_logistics", "is_free_shipping", "sold_count", "review_count",
@@ -125,22 +141,26 @@ func (w *Website) archiveProductNonDefaultConds(srcTable string) []string {
 	conds := make([]string, 0, len(numeric)+len(text)+len(nullableText)+1)
 	for _, col := range numeric {
 		if w.DB.Migrator().HasColumn(srcTable, col) {
-			conds = append(conds, "`src`.`"+col+"` <> 0")
+			if isArchiveProductBoolColumn(col) && d.Kind() == dialect.Postgres {
+				conds = append(conds, src+"."+q(col)+" = TRUE")
+			} else {
+				conds = append(conds, src+"."+q(col)+" <> 0")
+			}
 		}
 	}
 	for _, col := range text {
 		if w.DB.Migrator().HasColumn(srcTable, col) {
-			conds = append(conds, "IFNULL(`src`.`"+col+"`,'') <> ''")
+			conds = append(conds, d.IfNull(src+"."+q(col), "''")+" <> ''")
 		}
 	}
 	for _, col := range nullableText {
 		if w.DB.Migrator().HasColumn(srcTable, col) {
-			conds = append(conds, "IFNULL(`src`.`"+col+"`,'') <> ''")
+			conds = append(conds, d.IfNull(src+"."+q(col), "''")+" <> ''")
 		}
 	}
 	// product_type 默认 1，不等于 1 才算配置过（批发/定制/虚拟…）
 	if w.DB.Migrator().HasColumn(srcTable, "product_type") {
-		conds = append(conds, "`src`.`product_type` <> 1")
+		conds = append(conds, src+"."+q("product_type")+" <> 1")
 	}
 	// 一个条件都没有（老库连 brand 都没有）时不能拼出空 IN 条件，
 	// 给个恒真条件让整条 SQL 退化成纯 module 判断。
@@ -150,8 +170,18 @@ func (w *Website) archiveProductNonDefaultConds(srcTable string) []string {
 	return conds
 }
 
+// archiveProductBoolColumns 是 ArchiveProduct 里 Go 类型为 bool 的列：PostgreSQL
+// 下这些列是 boolean，不能与整数 0/1 比较或插入整数（SQLSTATE 42804）。
+func isArchiveProductBoolColumn(col string) bool {
+	switch col {
+	case "need_logistics", "is_free_shipping", "allow_oversold":
+		return true
+	}
+	return false
+}
+
 // archiveProductDefaultExpr 给源表缺失的列提供同类型的默认值。
-func archiveProductDefaultExpr(col string) string {
+func archiveProductDefaultExpr(col string, kind dialect.Kind) string {
 	switch col {
 	case "brand", "video_url", "weight_unit", "length_unit":
 		return "''"
@@ -159,6 +189,9 @@ func archiveProductDefaultExpr(col string) string {
 		return "NULL"
 	case "product_type":
 		return "1"
+	}
+	if isArchiveProductBoolColumn(col) && kind == dialect.Postgres {
+		return "false"
 	}
 	return "0"
 }
@@ -247,7 +280,7 @@ func fillArchiveProducts(tx *gorm.DB, w *Website) {
 	var rows []model.ArchiveProduct
 	err := tx.Session(&gorm.Session{NewDB: true}).
 		Model(&model.ArchiveProduct{}).
-		Where("`archive_id` IN ?", ids).
+		Where(dialect.Q(tx, "`archive_id` IN ?"), ids).
 		Find(&rows).Error
 	if err != nil {
 		return
@@ -278,7 +311,7 @@ func (w *Website) loadArchiveProducts(a *model.Archive) {
 		return
 	}
 	var p model.ArchiveProduct
-	if err := w.DB.Where("`archive_id` = ?", a.Id).Take(&p).Error; err != nil {
+	if err := w.DB.Where(dialect.Q(w.DB, "`archive_id` = ?"), a.Id).Take(&p).Error; err != nil {
 		// 侧表没有行（或读失败）= 属性全默认，与回调里的处理保持一致。
 		a.ApplyProduct(nil)
 		return

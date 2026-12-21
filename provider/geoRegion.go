@@ -94,9 +94,9 @@ func (w *Website) ensureGeoRegionColumns() error {
 		name string
 		ddl  string
 	}{
-		{"latitude", "ALTER TABLE `geo_regions` ADD COLUMN `latitude` decimal(10,6) not null default 0"},
-		{"longitude", "ALTER TABLE `geo_regions` ADD COLUMN `longitude` decimal(10,6) not null default 0"},
-		{"timezone", "ALTER TABLE `geo_regions` ADD COLUMN `timezone` varchar(100) not null default ''"},
+		{"latitude", dialect.Q(w.DB, "ALTER TABLE `geo_regions` ADD COLUMN `latitude` decimal(10,6) not null default 0")},
+		{"longitude", dialect.Q(w.DB, "ALTER TABLE `geo_regions` ADD COLUMN `longitude` decimal(10,6) not null default 0")},
+		{"timezone", dialect.Q(w.DB, "ALTER TABLE `geo_regions` ADD COLUMN `timezone` varchar(100) not null default ''")},
 	}
 	for _, col := range columns {
 		if w.DB.Migrator().HasColumn(&model.GeoRegion{}, col.name) {
@@ -770,15 +770,15 @@ func (w *Website) ensurePlaceColumns() error {
 		name string
 		ddl  string
 	}{
-		{"biz_id", "ALTER TABLE `places` ADD COLUMN `biz_id` int(10) unsigned not null default 0"},
-		{"region_id", "ALTER TABLE `places` ADD COLUMN `region_id` int(10) unsigned not null default 0"},
-		{"level", "ALTER TABLE `places` ADD COLUMN `level` tinyint(1) unsigned not null default 0"},
-		{"theme", "ALTER TABLE `places` ADD COLUMN `theme` varchar(100) not null default ''"},
-		{"siblings_json", "ALTER TABLE `places` ADD COLUMN `siblings_json` text default null"},
-		{"content_version", "ALTER TABLE `places` ADD COLUMN `content_version` bigint(20) not null default 0"},
-		{"published_at", "ALTER TABLE `places` ADD COLUMN `published_at` bigint(20) not null default 0"},
-		{"expire_at", "ALTER TABLE `places` ADD COLUMN `expire_at` bigint(20) not null default 0"},
-		{"frozen_at", "ALTER TABLE `places` ADD COLUMN `frozen_at` bigint(20) not null default 0"},
+		{"biz_id", dialect.Q(w.DB, "ALTER TABLE `places` ADD COLUMN `biz_id` int(10) unsigned not null default 0")},
+		{"region_id", dialect.Q(w.DB, "ALTER TABLE `places` ADD COLUMN `region_id` int(10) unsigned not null default 0")},
+		{"level", dialect.Q(w.DB, "ALTER TABLE `places` ADD COLUMN `level` tinyint(1) unsigned not null default 0")},
+		{"theme", dialect.Q(w.DB, "ALTER TABLE `places` ADD COLUMN `theme` varchar(100) not null default ''")},
+		{"siblings_json", dialect.Q(w.DB, "ALTER TABLE `places` ADD COLUMN `siblings_json` text default null")},
+		{"content_version", dialect.Q(w.DB, "ALTER TABLE `places` ADD COLUMN `content_version` bigint(20) not null default 0")},
+		{"published_at", dialect.Q(w.DB, "ALTER TABLE `places` ADD COLUMN `published_at` bigint(20) not null default 0")},
+		{"expire_at", dialect.Q(w.DB, "ALTER TABLE `places` ADD COLUMN `expire_at` bigint(20) not null default 0")},
+		{"frozen_at", dialect.Q(w.DB, "ALTER TABLE `places` ADD COLUMN `frozen_at` bigint(20) not null default 0")},
 	}
 	for _, col := range columns {
 		if w.DB.Migrator().HasColumn(&model.Place{}, col.name) {
@@ -796,12 +796,12 @@ func (w *Website) ensurePlaceColumns() error {
 		name string
 		ddl  string
 	}{
-		{"idx_place_biz_id", "ALTER TABLE `places` ADD INDEX `idx_place_biz_id` (`biz_id`)"},
-		{"idx_place_region_id", "ALTER TABLE `places` ADD INDEX `idx_place_region_id` (`region_id`)"},
-		{"idx_place_biz_sort", "ALTER TABLE `places` ADD INDEX `idx_place_biz_sort` (`biz_id`, `sort`, `id`)"},
-		{"idx_place_region_sort", "ALTER TABLE `places` ADD INDEX `idx_place_region_sort` (`region_id`, `sort`, `id`)"},
-		{"idx_place_parent_biz_sort", "ALTER TABLE `places` ADD INDEX `idx_place_parent_biz_sort` (`parent_id`, `biz_id`, `sort`, `id`)"},
-		{"idx_place_status_pub_sort", "ALTER TABLE `places` ADD INDEX `idx_place_status_pub_sort` (`status`, `published_at`, `sort`, `id`)"},
+		{"idx_place_biz_id", dialect.Q(w.DB, "ALTER TABLE `places` ADD INDEX `idx_place_biz_id` (`biz_id`)")},
+		{"idx_place_region_id", dialect.Q(w.DB, "ALTER TABLE `places` ADD INDEX `idx_place_region_id` (`region_id`)")},
+		{"idx_place_biz_sort", dialect.Q(w.DB, "ALTER TABLE `places` ADD INDEX `idx_place_biz_sort` (`biz_id`, `sort`, `id`)")},
+		{"idx_place_region_sort", dialect.Q(w.DB, "ALTER TABLE `places` ADD INDEX `idx_place_region_sort` (`region_id`, `sort`, `id`)")},
+		{"idx_place_parent_biz_sort", dialect.Q(w.DB, "ALTER TABLE `places` ADD INDEX `idx_place_parent_biz_sort` (`parent_id`, `biz_id`, `sort`, `id`)")},
+		{"idx_place_status_pub_sort", dialect.Q(w.DB, "ALTER TABLE `places` ADD INDEX `idx_place_status_pub_sort` (`status`, `published_at`, `sort`, `id`)")},
 	} {
 		var count int64
 		if err := w.DB.Raw(

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"kandaoni.com/anqicms/library/dialect"
 	"math"
 	"net/url"
 	"regexp"
@@ -192,7 +193,7 @@ func (w *Website) ApiGetArchive(req *request.ApiArchiveRequest) (*model.Archive,
 				}
 				if len(arcIds) > 0 {
 					archives, _, _ := w.GetArchiveList(func(tx *gorm.DB) *gorm.DB {
-						return tx.Where("archives.`id` IN (?)", arcIds)
+						return tx.Where(dialect.Q(tx, "archives.`id` IN (?)"), arcIds)
 					}, "archives.id ASC", 0, len(arcIds))
 					param.Value = archives
 				} else {
@@ -298,8 +299,8 @@ func (w *Website) ApiGetArchives(req *request.ApiArchiveListRequest) ([]*model.A
 		} else if req.Like == "relation" {
 			if categoryId > 0 || req.ModuleId > 0 || len(req.ExcludeCategoryIds) > 0 {
 				archives, total, _ = w.GetArchiveList(func(tx *gorm.DB) *gorm.DB {
-					tx = tx.Table("`archives` as archives").Group("archives.id").
-						Joins("INNER JOIN `archive_relations` as t ON archives.id = t.relation_id AND t.archive_id = ? AND archives.`id` != ?", req.Id, req.Id)
+					tx = tx.Table(dialect.Q(tx, "`archives` as archives")).Group("archives.id").
+						Joins(dialect.Q(tx, "INNER JOIN `archive_relations` as t ON archives.id = t.relation_id AND t.archive_id = ? AND archives.`id` != ?"), req.Id, req.Id)
 					if w.Content.MultiCategory == 1 && (categoryId > 0 || len(req.ExcludeCategoryIds) > 0) {
 						tx = tx.Joins("INNER JOIN archive_categories ON archives.id = archive_categories.archive_id")
 					}
@@ -307,17 +308,17 @@ func (w *Website) ApiGetArchives(req *request.ApiArchiveListRequest) ([]*model.A
 						if w.Content.MultiCategory == 1 {
 							tx = tx.Where("archive_categories.category_id = ?", categoryId)
 						} else {
-							tx = tx.Where("archives.`category_id` = ?", categoryId)
+							tx = tx.Where(dialect.Q(tx, "archives.`category_id` = ?"), categoryId)
 						}
 					}
 					if req.ModuleId > 0 {
-						tx = tx.Where("archives.`module_id` = ?", req.ModuleId)
+						tx = tx.Where(dialect.Q(tx, "archives.`module_id` = ?"), req.ModuleId)
 					}
 					if len(req.ExcludeCategoryIds) > 0 {
 						if w.Content.MultiCategory == 1 {
 							tx = tx.Where("archive_categories.category_id NOT IN (?)", req.ExcludeCategoryIds)
 						} else {
-							tx = tx.Where("archives.`category_id` NOT IN (?)", req.ExcludeCategoryIds)
+							tx = tx.Where(dialect.Q(tx, "archives.`category_id` NOT IN (?)"), req.ExcludeCategoryIds)
 						}
 					}
 
@@ -329,11 +330,11 @@ func (w *Website) ApiGetArchives(req *request.ApiArchiveListRequest) ([]*model.A
 		} else if req.Like == "tag" {
 			// 根据tag来调用相关
 			var tmpTagIds []uint
-			w.DB.WithContext(w.Ctx()).Model(&model.TagData{}).Where("`item_id` = ?", req.Id).Pluck("tag_id", &tmpTagIds)
+			w.DB.WithContext(w.Ctx()).Model(&model.TagData{}).Where(dialect.Q(w.DB, "`item_id` = ?"), req.Id).Pluck("tag_id", &tmpTagIds)
 			if len(tmpTagIds) > 0 {
 				archives, total, _ = w.GetArchiveList(func(tx *gorm.DB) *gorm.DB {
-					tx = tx.Table("`archives` as archives").Group("archives.id").
-						Joins("INNER JOIN `tag_data` as t ON archives.id = t.item_id AND t.`tag_id` IN (?) AND archives.`id` != ?", tmpTagIds, req.Id)
+					tx = tx.Table(dialect.Q(tx, "`archives` as archives")).Group("archives.id").
+						Joins(dialect.Q(tx, "INNER JOIN `tag_data` as t ON archives.id = t.item_id AND t.`tag_id` IN (?) AND archives.`id` != ?"), tmpTagIds, req.Id)
 					if w.Content.MultiCategory == 1 && (categoryId > 0 || len(req.ExcludeCategoryIds) > 0) {
 						tx = tx.Joins("INNER JOIN archive_categories ON archives.id = archive_categories.archive_id")
 					}
@@ -341,17 +342,17 @@ func (w *Website) ApiGetArchives(req *request.ApiArchiveListRequest) ([]*model.A
 						if w.Content.MultiCategory == 1 {
 							tx = tx.Where("archive_categories.category_id = ?", categoryId)
 						} else {
-							tx = tx.Where("archives.`category_id` = ?", categoryId)
+							tx = tx.Where(dialect.Q(tx, "archives.`category_id` = ?"), categoryId)
 						}
 					}
 					if req.ModuleId > 0 {
-						tx = tx.Where("archives.`module_id` = ?", req.ModuleId)
+						tx = tx.Where(dialect.Q(tx, "archives.`module_id` = ?"), req.ModuleId)
 					}
 					if len(req.ExcludeCategoryIds) > 0 {
 						if w.Content.MultiCategory == 1 {
 							tx = tx.Where("archive_categories.category_id NOT IN (?)", req.ExcludeCategoryIds)
 						} else {
-							tx = tx.Where("archives.`category_id` NOT IN (?)", req.ExcludeCategoryIds)
+							tx = tx.Where(dialect.Q(tx, "archives.`category_id` NOT IN (?)"), req.ExcludeCategoryIds)
 						}
 					}
 
@@ -365,19 +366,19 @@ func (w *Website) ApiGetArchives(req *request.ApiArchiveListRequest) ([]*model.A
 					// 多分类支持
 					tx = tx.Joins("INNER JOIN archive_categories ON archives.id = archive_categories.archive_id and archive_categories.category_id = ?", categoryId)
 				} else {
-					tx = tx.Where("`category_id` = ?", categoryId)
+					tx = tx.Where(dialect.Q(tx, "`category_id` = ?"), categoryId)
 				}
 				if req.ModuleId > 0 {
-					tx = tx.Where("archives.`module_id` = ?", req.ModuleId)
+					tx = tx.Where(dialect.Q(tx, "archives.`module_id` = ?"), req.ModuleId)
 				}
 				if len(req.ExcludeCategoryIds) > 0 {
 					if w.Content.MultiCategory == 1 {
 						tx = tx.Where("archive_categories.category_id NOT IN (?)", req.ExcludeCategoryIds)
 					} else {
-						tx = tx.Where("`category_id` NOT IN (?)", req.ExcludeCategoryIds)
+						tx = tx.Where(dialect.Q(tx, "`category_id` NOT IN (?)"), req.ExcludeCategoryIds)
 					}
 				}
-				tx = tx.Where("archives.`id` > ?", req.Id)
+				tx = tx.Where(dialect.Q(tx, "archives.`id` > ?"), req.Id)
 				return tx
 			}, "archives.id ASC", 0, req.Limit, req.Offset)
 			archives2, _, _ := w.GetArchiveList(func(tx *gorm.DB) *gorm.DB {
@@ -385,19 +386,19 @@ func (w *Website) ApiGetArchives(req *request.ApiArchiveListRequest) ([]*model.A
 					// 多分类支持
 					tx = tx.Joins("INNER JOIN archive_categories ON archives.id = archive_categories.archive_id and archive_categories.category_id = ?", categoryId)
 				} else {
-					tx = tx.Where("`category_id` = ?", categoryId)
+					tx = tx.Where(dialect.Q(tx, "`category_id` = ?"), categoryId)
 				}
 				if req.ModuleId > 0 {
-					tx = tx.Where("archives.`module_id` = ?", req.ModuleId)
+					tx = tx.Where(dialect.Q(tx, "archives.`module_id` = ?"), req.ModuleId)
 				}
 				if len(req.ExcludeCategoryIds) > 0 {
 					if w.Content.MultiCategory == 1 {
 						tx = tx.Where("archive_categories.category_id NOT IN (?)", req.ExcludeCategoryIds)
 					} else {
-						tx = tx.Where("`category_id` NOT IN (?)", req.ExcludeCategoryIds)
+						tx = tx.Where(dialect.Q(tx, "`category_id` NOT IN (?)"), req.ExcludeCategoryIds)
 					}
 				}
-				tx = tx.Where("archives.`id` < ?", req.Id)
+				tx = tx.Where(dialect.Q(tx, "archives.`id` < ?"), req.Id)
 				return tx
 			}, "archives.id DESC", 0, req.Limit, req.Offset)
 			if len(archives1)+len(archives2) > req.Limit {
@@ -425,19 +426,19 @@ func (w *Website) ApiGetArchives(req *request.ApiArchiveListRequest) ([]*model.A
 						// 多分类支持
 						tx = tx.Group("archives.id").Joins("INNER JOIN archive_categories ON archives.id = archive_categories.archive_id and archive_categories.category_id = ?", categoryId)
 					} else {
-						tx = tx.Where("`category_id` = ?", categoryId)
+						tx = tx.Where(dialect.Q(tx, "`category_id` = ?"), categoryId)
 					}
 					if req.ModuleId > 0 {
-						tx = tx.Where("archives.`module_id` = ?", req.ModuleId)
+						tx = tx.Where(dialect.Q(tx, "archives.`module_id` = ?"), req.ModuleId)
 					}
 					if len(req.ExcludeCategoryIds) > 0 {
 						if w.Content.MultiCategory == 1 {
 							tx = tx.Group("archives.id").Where("archive_categories.category_id NOT IN (?)", req.ExcludeCategoryIds)
 						} else {
-							tx = tx.Where("`category_id` NOT IN (?)", req.ExcludeCategoryIds)
+							tx = tx.Where(dialect.Q(tx, "`category_id` NOT IN (?)"), req.ExcludeCategoryIds)
 						}
 					}
-					tx = tx.Where("archives.`id` > ?", req.Id)
+					tx = tx.Where(dialect.Q(tx, "archives.`id` > ?"), req.Id)
 					return tx
 				}, "archives.id ASC", 0, req.Limit, req.Offset)
 				archives2, _, _ := w.GetArchiveList(func(tx *gorm.DB) *gorm.DB {
@@ -445,19 +446,19 @@ func (w *Website) ApiGetArchives(req *request.ApiArchiveListRequest) ([]*model.A
 						// 多分类支持
 						tx = tx.Group("archives.id").Joins("INNER JOIN archive_categories ON archives.id = archive_categories.archive_id and archive_categories.category_id = ?", categoryId)
 					} else {
-						tx = tx.Where("`category_id` = ?", categoryId)
+						tx = tx.Where(dialect.Q(tx, "`category_id` = ?"), categoryId)
 					}
 					if req.ModuleId > 0 {
-						tx = tx.Where("archives.`module_id` = ?", req.ModuleId)
+						tx = tx.Where(dialect.Q(tx, "archives.`module_id` = ?"), req.ModuleId)
 					}
 					if len(req.ExcludeCategoryIds) > 0 {
 						if w.Content.MultiCategory == 1 {
 							tx = tx.Group("archives.id").Where("archive_categories.category_id NOT IN (?)", req.ExcludeCategoryIds)
 						} else {
-							tx = tx.Where("`category_id` NOT IN (?)", req.ExcludeCategoryIds)
+							tx = tx.Where(dialect.Q(tx, "`category_id` NOT IN (?)"), req.ExcludeCategoryIds)
 						}
 					}
-					tx = tx.Where("archives.`id` < ?", req.Id)
+					tx = tx.Where(dialect.Q(tx, "archives.`id` < ?"), req.Id)
 					return tx
 				}, "archives.id DESC", 0, req.Limit, req.Offset)
 				if len(archives1)+len(archives2) > req.Limit {
@@ -661,14 +662,14 @@ func (w *Website) ApiGetArchives(req *request.ApiArchiveListRequest) ([]*model.A
 								}
 							}
 							if len(validValues) > 1 {
-								fields = append(fields, [2]interface{}{"`" + module.TableName + "`.`" + v.FieldName + "` IN(?)", validValues})
+								fields = append(fields, [2]interface{}{dialect.Q(tx, "`"+module.TableName+"`.`"+v.FieldName+"` IN(?)"), validValues})
 							} else if len(validValues) == 1 {
-								fields = append(fields, [2]interface{}{"`" + module.TableName + "`.`" + v.FieldName + "` = ?", validValues[0]})
+								fields = append(fields, [2]interface{}{dialect.Q(tx, "`"+module.TableName+"`.`"+v.FieldName+"` = ?"), validValues[0]})
 							}
 						}
 					}
 					if len(fields) > 0 {
-						tx = tx.InnerJoins(fmt.Sprintf("INNER JOIN `%s` on `%s`.id = `archives`.id", module.TableName, module.TableName))
+						tx = tx.InnerJoins(dialect.Q(tx, fmt.Sprintf("INNER JOIN `%s` on `%s`.id = `archives`.id", module.TableName, module.TableName)))
 						for _, field := range fields {
 							tx = tx.Where(field[0], field[1])
 						}
@@ -755,16 +756,16 @@ func (w *Website) ApiGetArchives(req *request.ApiArchiveListRequest) ([]*model.A
 						tx = tx.Where("archive_categories.category_id IN (?)", subIds)
 					} else {
 						if len(subIds) == 1 {
-							tx = tx.Where("`category_id` = ?", subIds[0])
+							tx = tx.Where(dialect.Q(tx, "`category_id` = ?"), subIds[0])
 						} else {
-							tx = tx.Where("`category_id` IN(?)", subIds)
+							tx = tx.Where(dialect.Q(tx, "`category_id` IN(?)"), subIds)
 						}
 					}
 				} else {
 					if w.Content.MultiCategory == 1 {
 						tx = tx.Where("archive_categories.category_id IN (?)", req.CategoryIds)
 					} else {
-						tx = tx.Where("`category_id` IN(?)", req.CategoryIds)
+						tx = tx.Where(dialect.Q(tx, "`category_id` IN(?)"), req.CategoryIds)
 					}
 				}
 			}
@@ -772,25 +773,25 @@ func (w *Website) ApiGetArchives(req *request.ApiArchiveListRequest) ([]*model.A
 				if w.Content.MultiCategory == 1 {
 					tx = tx.Where("archive_categories.category_id NOT IN (?)", req.ExcludeCategoryIds)
 				} else {
-					tx = tx.Where("`category_id` NOT IN (?)", req.ExcludeCategoryIds)
+					tx = tx.Where(dialect.Q(tx, "`category_id` NOT IN (?)"), req.ExcludeCategoryIds)
 				}
 			}
 			if len(req.TagIds) > 0 {
-				tx = tx.Joins("INNER JOIN `tag_data` as t ON archives.id = t.item_id AND t.`tag_id` IN (?)", req.TagIds)
+				tx = tx.Joins(dialect.Q(tx, "INNER JOIN `tag_data` as t ON archives.id = t.item_id AND t.`tag_id` IN (?)"), req.TagIds)
 			}
 			if len(ids) > 0 || fulltextSearch {
 				// 如果使用了全文搜索，则使用ids来查询
-				tx = tx.Where("archives.`id` IN(?)", ids)
+				tx = tx.Where(dialect.Q(tx, "archives.`id` IN(?)"), ids)
 			} else if len(req.Ids) > 0 {
-				tx = tx.Where("archives.`id` IN(?)", req.Ids)
+				tx = tx.Where(dialect.Q(tx, "archives.`id` IN(?)"), req.Ids)
 			} else if req.Q != "" {
 				// 如果文章数量达到10万，则只能匹配开头，否则就模糊搜索
 				var allArchives int64
 				allArchives = w.GetExplainCount("SELECT id FROM archives")
 				if allArchives > 100000 {
-					tx = tx.Where("`title` like ?", req.Q+"%")
+					tx = tx.Where(dialect.Q(tx, "`title` like ?"), req.Q+"%")
 				} else {
-					tx = tx.Where("`title` like ?", "%"+req.Q+"%")
+					tx = tx.Where(dialect.Q(tx, "`title` like ?"), "%"+req.Q+"%")
 				}
 			}
 			return tx
@@ -808,9 +809,9 @@ func (w *Website) ApiGetArchives(req *request.ApiArchiveListRequest) ([]*model.A
 		} else {
 			// 默认排序规则
 			if w.Content.UseSort == 1 {
-				req.Order = "archives.`sort` desc, archives.`created_time` desc"
+				req.Order = dialect.Q(w.DB, "archives.`sort` desc, archives.`created_time` desc")
 			} else {
-				req.Order = "archives.`created_time` desc"
+				req.Order = dialect.Q(w.DB, "archives.`created_time` desc")
 			}
 		}
 		draftInt := 0
@@ -887,7 +888,7 @@ func (w *Website) ApiGetArchives(req *request.ApiArchiveListRequest) ([]*model.A
 		}
 		if req.ShowFlag {
 			var flags []*model.ArchiveFlags
-			w.DB.WithContext(w.Ctx()).Model(&model.ArchiveFlag{}).Where("`archive_id` IN (?)", archiveIds).Select("archive_id", "GROUP_CONCAT(`flag`) as flags").Group("archive_id").Scan(&flags)
+			w.DB.WithContext(w.Ctx()).Model(&model.ArchiveFlag{}).Where(dialect.Q(w.DB, "`archive_id` IN (?)"), archiveIds).Select("archive_id", dialect.Of(w.DB).GroupConcat(dialect.Of(w.DB).QuoteIdent("flag"), ",")+" as flags").Group("archive_id").Scan(&flags)
 			for i := range archives {
 				for _, f := range flags {
 					if f.ArchiveId == archives[i].Id {
@@ -920,7 +921,7 @@ func (w *Website) ApiGetArchives(req *request.ApiArchiveListRequest) ([]*model.A
 		}
 		if req.ShowContent {
 			var archiveData []model.ArchiveData
-			w.DB.WithContext(w.Ctx()).Where("`id` IN (?)", archiveIds).Find(&archiveData)
+			w.DB.WithContext(w.Ctx()).Where(dialect.Q(w.DB, "`id` IN (?)"), archiveIds).Find(&archiveData)
 			for i := range archives {
 				for _, d := range archiveData {
 					if d.Id == archives[i].Id {
@@ -962,7 +963,7 @@ func (w *Website) ApiGetArchives(req *request.ApiArchiveListRequest) ([]*model.A
 							}
 							if len(arcIds) > 0 {
 								arcs, _, _ := w.GetArchiveList(func(tx *gorm.DB) *gorm.DB {
-									return tx.Where("archives.`id` IN (?)", arcIds)
+									return tx.Where(dialect.Q(tx, "archives.`id` IN (?)"), arcIds)
 								}, "archives.id ASC", 0, len(arcIds))
 								param.Value = arcs
 							} else {
@@ -1316,7 +1317,7 @@ func (w *Website) ApiGetArchiveParams(req *request.ApiArchiveRequest) ([]config.
 				}
 				if len(arcIds) > 0 {
 					archives, _, _ := w.GetArchiveList(func(tx *gorm.DB) *gorm.DB {
-						return tx.Where("archives.`id` IN (?)", arcIds)
+						return tx.Where(dialect.Q(tx, "archives.`id` IN (?)"), arcIds)
 					}, "archives.id ASC", 0, len(arcIds))
 					param.Value = archives
 				} else {
@@ -1531,7 +1532,7 @@ func (w *Website) ApiGetCategory(req *request.ApiCategoryRequest) (*model.Catego
 					}
 					if len(arcIds) > 0 {
 						archives, _, _ := w.GetArchiveList(func(tx *gorm.DB) *gorm.DB {
-							return tx.Where("archives.`id` IN (?)", arcIds)
+							return tx.Where(dialect.Q(tx, "archives.`id` IN (?)"), arcIds)
 						}, "archives.id ASC", 0, len(arcIds))
 						categoryExtra[field.FieldName] = archives
 					} else {
@@ -1656,7 +1657,7 @@ func (w *Website) ApiGetTag(req *request.ApiTagRequest) (*model.Tag, error) {
 						}
 						if len(arcIds) > 0 {
 							archives, _, _ := w.GetArchiveList(func(tx *gorm.DB) *gorm.DB {
-								return tx.Where("archives.`id` IN (?)", arcIds)
+								return tx.Where(dialect.Q(tx, "archives.`id` IN (?)"), arcIds)
 							}, "archives.id ASC", 0, len(arcIds))
 							tagDetail.Extra[field.FieldName] = archives
 						} else {
@@ -1937,7 +1938,7 @@ func (w *Website) ApiGetDiyFields(render bool) []config.CustomField {
 			}
 			if len(arcIds) > 0 {
 				archives, _, _ := w.GetArchiveList(func(tx *gorm.DB) *gorm.DB {
-					return tx.Where("archives.`id` IN (?)", arcIds)
+					return tx.Where(dialect.Q(tx, "archives.`id` IN (?)"), arcIds)
 				}, "archives.id ASC", 0, len(arcIds))
 				field.Value = archives
 			} else {

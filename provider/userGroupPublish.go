@@ -43,14 +43,14 @@ func (w *Website) ensureUserGroupCategoryTable() error {
 	if w.DB == nil {
 		return nil
 	}
-	mysqlDDL := "CREATE TABLE IF NOT EXISTS `" + userGroupCategoryTable + "` (" +
-		"`id` int(10) unsigned NOT NULL AUTO_INCREMENT," +
-		"`group_id` int(10) unsigned NOT NULL DEFAULT 0," +
-		"`category_id` int(10) unsigned NOT NULL DEFAULT 0," +
-		"PRIMARY KEY (`id`)," +
-		"UNIQUE KEY `uk_group_category` (`group_id`,`category_id`)," +
-		"KEY `idx_category_id` (`category_id`)" +
-		") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+	mysqlDDL := dialect.Q(w.DB, "CREATE TABLE IF NOT EXISTS `"+userGroupCategoryTable+"` ("+
+		"`id` int(10) unsigned NOT NULL AUTO_INCREMENT,"+
+		"`group_id` int(10) unsigned NOT NULL DEFAULT 0,"+
+		"`category_id` int(10) unsigned NOT NULL DEFAULT 0,"+
+		"PRIMARY KEY (`id`),"+
+		"UNIQUE KEY `uk_group_category` (`group_id`,`category_id`),"+
+		"KEY `idx_category_id` (`category_id`)"+
+		") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4")
 	pgDDL := `CREATE TABLE IF NOT EXISTS "user_group_categories" (` +
 		`"id" bigserial NOT NULL,` +
 		`"group_id" bigint NOT NULL DEFAULT 0,` +
@@ -79,8 +79,8 @@ func (w *Website) GetUserGroupPublishCategoryIds(groupId uint) []uint {
 	}
 
 	if err := w.DB.Model(&model.UserGroupCategory{}).
-		Where("`group_id` = ?", groupId).
-		Order("`category_id` asc").
+		Where(dialect.Q(w.DB, "`group_id` = ?"), groupId).
+		Order(dialect.Q(w.DB, "`category_id` asc")).
 		Pluck("category_id", &ids).Error; err != nil {
 		return make([]uint, 0)
 	}
@@ -119,9 +119,9 @@ func (w *Website) AttachUserGroupPublishCategories(groups ...*model.UserGroup) {
 	}
 	var rows []groupCategoryRow
 	if err := w.DB.Model(&model.UserGroupCategory{}).
-		Select("`group_id`,`category_id`").
-		Where("`group_id` IN (?)", groupIds).
-		Order("`category_id` asc").
+		Select(dialect.Q(w.DB, "`group_id`,`category_id`")).
+		Where(dialect.Q(w.DB, "`group_id` IN (?)"), groupIds).
+		Order(dialect.Q(w.DB, "`category_id` asc")).
 		Find(&rows).Error; err != nil {
 		return
 	}
@@ -150,7 +150,7 @@ func (w *Website) replaceUserGroupPublishCategories(tx *gorm.DB, groupId uint, c
 	}
 
 	// 先删后插：授权列表通常只有几十条，比 diff 简单且不会漏删。
-	if err := tx.Where("`group_id` = ?", groupId).Delete(&model.UserGroupCategory{}).Error; err != nil {
+	if err := tx.Where(dialect.Q(tx, "`group_id` = ?"), groupId).Delete(&model.UserGroupCategory{}).Error; err != nil {
 		return err
 	}
 
@@ -172,7 +172,7 @@ func (w *Website) DeleteUserGroupPublishCategories(groupId uint) error {
 		return nil
 	}
 
-	return w.DB.Where("`group_id` = ?", groupId).Delete(&model.UserGroupCategory{}).Error
+	return w.DB.Where(dialect.Q(w.DB, "`group_id` = ?"), groupId).Delete(&model.UserGroupCategory{}).Error
 }
 
 // validatePublishCategories 校验提交的栏目 ID 都真实存在且是可投稿（archive）栏目。
@@ -255,15 +255,15 @@ func (w *Website) GetArchiveCategoryIds(archiveId int64) []uint {
 
 	var categoryIds []uint
 	w.DB.Model(&model.ArchiveCategory{}).
-		Where("`archive_id` = ?", archiveId).
-		Order("`category_id` asc").
+		Where(dialect.Q(w.DB, "`archive_id` = ?"), archiveId).
+		Order(dialect.Q(w.DB, "`category_id` asc")).
 		Pluck("category_id", &categoryIds)
 	if len(categoryIds) > 0 {
 		return categoryIds
 	}
 
 	var mainCategoryId uint
-	w.DB.Model(&model.Archive{}).Where("`id` = ?", archiveId).Pluck("category_id", &mainCategoryId)
+	w.DB.Model(&model.Archive{}).Where(dialect.Q(w.DB, "`id` = ?"), archiveId).Pluck("category_id", &mainCategoryId)
 	if mainCategoryId > 0 {
 		return []uint{mainCategoryId}
 	}

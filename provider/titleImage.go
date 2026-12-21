@@ -13,6 +13,7 @@ import (
 	"image/draw"
 	"kandaoni.com/anqicms/config"
 	"kandaoni.com/anqicms/library"
+	"kandaoni.com/anqicms/library/dialect"
 	"kandaoni.com/anqicms/model"
 	"log"
 	"math"
@@ -66,7 +67,7 @@ func (w *Website) GenerateAllTitleImages() {
 	// archive
 	for {
 		var archives []*model.Archive
-		w.DB.Where("`id` > ?", lastId).Order("id asc").Limit(limit).Find(&archives)
+		w.DB.Where(dialect.Q(w.DB, "`id` > ?"), lastId).Order("id asc").Limit(limit).Find(&archives)
 		if len(archives) == 0 {
 			break
 		}
@@ -95,7 +96,7 @@ func (w *Website) GenerateAllTitleImages() {
 	lastId = 0
 	for {
 		var drafts []*model.ArchiveDraft
-		w.DB.Where("`id` > ?", lastId).Order("id asc").Limit(limit).Find(&drafts)
+		w.DB.Where(dialect.Q(w.DB, "`id` > ?"), lastId).Order("id asc").Limit(limit).Find(&drafts)
 		if len(drafts) == 0 {
 			break
 		}

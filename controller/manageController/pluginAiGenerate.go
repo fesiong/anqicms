@@ -3,6 +3,7 @@ package manageController
 import (
 	"github.com/kataras/iris/v12"
 	"kandaoni.com/anqicms/config"
+	"kandaoni.com/anqicms/library/dialect"
 	"kandaoni.com/anqicms/model"
 	"kandaoni.com/anqicms/provider"
 	"kandaoni.com/anqicms/request"
@@ -141,13 +142,13 @@ func HandleAiGenerateGetPlans(ctx iris.Context) {
 	var plans []*model.AiArticlePlan
 	tx := currentSite.DB.Model(&model.AiArticlePlan{})
 	if aiType > 0 {
-		tx = tx.Where("`type` = ?", aiType)
+		tx = tx.Where(dialect.Q(tx, "`type` = ?"), aiType)
 	}
 	if status != 0 {
-		tx = tx.Where("`status` = ?", status)
+		tx = tx.Where(dialect.Q(tx, "`status` = ?"), status)
 	}
 	if len(keyword) > 0 {
-		tx = tx.Where("`keyword` like ?", keyword+"%")
+		tx = tx.Where(dialect.Q(tx, "`keyword` like ?"), keyword+"%")
 	}
 	offset := 0
 	if currentPage > 0 {

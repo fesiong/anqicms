@@ -126,7 +126,17 @@ func designExportExcludedSettingKeys(src []byte) ([]string, error) {
 			if len(call.Args) != 2 {
 				return true
 			}
-			lit, ok := call.Args[0].(*ast.BasicLit)
+			// P3 起条件字符串统一经 dialect.Q 包裹（MySQL 原样返回、PG 转换引号），
+			// 这里只认 dialect.Q(db, "...") 这一种包装，其他写法仍视为对不上。
+			queryExpr := call.Args[0]
+			if qcall, ok := queryExpr.(*ast.CallExpr); ok {
+				if qsel, ok := qcall.Fun.(*ast.SelectorExpr); ok && len(qcall.Args) == 2 {
+					if qid, ok := qsel.X.(*ast.Ident); ok && qid.Name == "dialect" && qsel.Sel.Name == "Q" {
+						queryExpr = qcall.Args[1]
+					}
+				}
+			}
+			lit, ok := queryExpr.(*ast.BasicLit)
 			if !ok || lit.Kind != token.STRING {
 				return true
 			}

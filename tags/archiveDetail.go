@@ -3,6 +3,7 @@ package tags
 import (
 	"fmt"
 	"hash/crc32"
+	"kandaoni.com/anqicms/library/dialect"
 	"reflect"
 	"regexp"
 	"sort"
@@ -357,7 +358,7 @@ func (node *tagArchiveDetailNode) Execute(ctx *pongo2.ExecutionContext, writer p
 							}
 							if len(arcIds) > 0 {
 								archives, _, _ := currentSite.GetArchiveList(func(tx *gorm.DB) *gorm.DB {
-									return tx.Where("archives.`id` IN (?)", arcIds)
+									return tx.Where(dialect.Q(tx, "archives.`id` IN (?)"), arcIds)
 								}, "archives.id ASC", 0, len(arcIds))
 								content = archives
 							} else {

@@ -118,8 +118,8 @@ func TestPlaceListTitleSearchUsesLargeTableFallback(t *testing.T) {
 		{
 			"改回无条件模糊匹配",
 			`like := resolvePlaceTitleLikePattern(title, getPlaceRowsEstimate)
-			tx = tx.Where("` + "`title`" + ` like ?", like)`,
-			`tx = tx.Where("` + "`title`" + ` like ?", "%"+title+"%")`,
+			tx = tx.Where(dialect.Q(tx, "` + "`title`" + ` like ?"), like)`,
+			`tx = tx.Where(dialect.Q(tx, "` + "`title`" + ` like ?"), "%"+title+"%")`,
 		},
 		{
 			"去掉 GetExplainCount",

@@ -2,6 +2,7 @@ package provider
 
 import (
 	"fmt"
+	"kandaoni.com/anqicms/library/dialect"
 	"sort"
 	"strings"
 	"time"
@@ -310,12 +311,12 @@ func (w *Website) aggregateArchiveStat(dimension string, rangeStart, rangeEnd in
 	// 用 DATE_FORMAT 让 MySQL 直接返回周期字符串：与 ChartDateSQL 同理，
 	// 走 DATE()/YEAR() 会被驱动按 parseTime=True 解析成 time.Time，再落到
 	// string 字段就变成 RFC3339 长串（见 ChartDateSQL 顶部说明）。
-	periodExpr := TimezoneDateSQL("a.`created_time`", mysqlLayout)
+	periodExpr := TimezoneDateSQLFor(w.DB, "a."+dialect.Of(w.DB).QuoteIdent("created_time"), mysqlLayout)
 	var rows []archiveStatRow
-	err := w.DB.Table("`archives` as a").
-		Select("a.`module_id` as `group_id`, "+periodExpr+" as `period`, COUNT(*) as `total`").
-		Where("a.`created_time` >= ? and a.`created_time` < ?", rangeStart, rangeEnd).
-		Group("a.`module_id`, `period`").
+	err := w.DB.Table(dialect.Q(w.DB, "`archives` as a")).
+		Select(dialect.Q(w.DB, "a.`module_id` as `group_id`, "+periodExpr+" as `period`, COUNT(*) as `total`")).
+		Where(dialect.Q(w.DB, "a.`created_time` >= ? and a.`created_time` < ?"), rangeStart, rangeEnd).
+		Group(dialect.Q(w.DB, "a.`module_id`, `period`")).
 		Scan(&rows).Error
 	return rows, err
 }
@@ -327,19 +328,19 @@ func (w *Website) aggregateArchiveStat(dimension string, rangeStart, rangeEnd in
 // 判定与后台文档列表（ArchiveList）保持一致，两边口径才不会打架。
 func (w *Website) aggregateArchiveStatByCategory(dimension string, rangeStart, rangeEnd int64) ([]archiveStatRow, error) {
 	_, mysqlLayout, _ := archiveStatLayout(dimension)
-	periodExpr := TimezoneDateSQL("a.`created_time`", mysqlLayout)
+	periodExpr := TimezoneDateSQLFor(w.DB, "a."+dialect.Of(w.DB).QuoteIdent("created_time"), mysqlLayout)
 
-	query := w.DB.Table("`archives` as a")
-	column := "a.`category_id`"
+	query := w.DB.Table(dialect.Q(w.DB, "`archives` as a"))
+	column := dialect.Q(w.DB, "a.`category_id`")
 	if w.Content.MultiCategory == 1 {
-		query = query.Joins("INNER JOIN `archive_categories` as ac ON ac.`archive_id` = a.`id`")
-		column = "ac.`category_id`"
+		query = query.Joins(dialect.Q(query, "INNER JOIN `archive_categories` as ac ON ac.`archive_id` = a.`id`"))
+		column = dialect.Q(query, "ac.`category_id`")
 	}
 	var rows []archiveStatRow
 	err := query.
-		Select(column+" as `group_id`, "+periodExpr+" as `period`, COUNT(*) as `total`").
-		Where("a.`created_time` >= ? and a.`created_time` < ?", rangeStart, rangeEnd).
-		Group(column + ", `period`").
+		Select(dialect.Q(query, column+" as `group_id`, "+periodExpr+" as `period`, COUNT(*) as `total`")).
+		Where(dialect.Q(query, "a.`created_time` >= ? and a.`created_time` < ?"), rangeStart, rangeEnd).
+		Group(dialect.Q(query, column+", `period`")).
 		Scan(&rows).Error
 	return rows, err
 }

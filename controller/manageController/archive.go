@@ -1,6 +1,7 @@
 package manageController
 
 import (
+	"kandaoni.com/anqicms/library/dialect"
 	"os"
 	"strconv"
 	"strings"
@@ -75,9 +76,9 @@ func ArchiveList(ctx iris.Context) {
 
 	var dbTable = func(tx *gorm.DB) *gorm.DB {
 		if status == "ok" {
-			tx = tx.Table("`archives` as archives").Select("*, 1 as status")
+			tx = tx.Table(dialect.Q(tx, "`archives` as archives")).Select("*, 1 as status")
 		} else {
-			tx = tx.Table("`archive_drafts` as archives")
+			tx = tx.Table(dialect.Q(tx, "`archive_drafts` as archives"))
 		}
 		return tx
 	}
@@ -85,7 +86,7 @@ func ArchiveList(ctx iris.Context) {
 	offset := (currentPage - 1) * pageSize
 	if collect {
 		ops = func(tx *gorm.DB) *gorm.DB {
-			return tx.Where("`origin_url` != ''").Order(orderBy)
+			return tx.Where(dialect.Q(tx, "`origin_url` != ''")).Order(orderBy)
 		}
 	} else {
 		// 必须传递分类
@@ -109,21 +110,21 @@ func ArchiveList(ctx iris.Context) {
 					tx = tx.Joins("INNER JOIN archive_categories ON archives.id = archive_categories.archive_id and archive_categories.category_id IN (?)", subIds)
 				} else {
 					if len(subIds) == 1 {
-						tx = tx.Where("`category_id` = ?", subIds[0])
+						tx = tx.Where(dialect.Q(tx, "`category_id` = ?"), subIds[0])
 					} else {
-						tx = tx.Where("`category_id` IN(?)", subIds)
+						tx = tx.Where(dialect.Q(tx, "`category_id` IN(?)"), subIds)
 					}
 				}
 			} else if moduleId > 0 {
-				tx = tx.Where("`module_id` = ?", moduleId)
+				tx = tx.Where(dialect.Q(tx, "`module_id` = ?"), moduleId)
 			} else {
-				tx = tx.Where("`module_id` != ?", 2)
+				tx = tx.Where(dialect.Q(tx, "`module_id` != ?"), 2)
 			}
 			if parentId > 0 {
-				tx = tx.Where("`parent_id` = ?", parentId)
+				tx = tx.Where(dialect.Q(tx, "`parent_id` = ?"), parentId)
 			}
 			if placeId > 0 {
-				tx = tx.Where("`place_id` = ?", placeId)
+				tx = tx.Where(dialect.Q(tx, "`place_id` = ?"), placeId)
 			}
 			if productType > 0 {
 				// product_type 3.8.0 起只在 archive_products 上（archives 的列已删）。
@@ -135,13 +136,13 @@ func ArchiveList(ctx iris.Context) {
 					Where("IFNULL(archive_products.product_type, 1) = ?", productType)
 			}
 			if status == "delete" {
-				tx = tx.Where("`status` = ?", config.ContentStatusDelete)
+				tx = tx.Where(dialect.Q(tx, "`status` = ?"), config.ContentStatusDelete)
 			} else if status == "draft" {
-				tx = tx.Where("`status` = ?", config.ContentStatusDraft)
+				tx = tx.Where(dialect.Q(tx, "`status` = ?"), config.ContentStatusDraft)
 			} else if status == "ok" {
 				// nothing to do
 			} else if status == "plan" {
-				tx = tx.Where("`status` = ?", config.ContentStatusPlan)
+				tx = tx.Where(dialect.Q(tx, "`status` = ?"), config.ContentStatusPlan)
 			}
 			if flag != "" {
 				tx = tx.Joins("INNER JOIN archive_flags ON archives.id = archive_flags.archive_id and archive_flags.flag = ?", flag)
@@ -158,9 +159,9 @@ func ArchiveList(ctx iris.Context) {
 					allArchives = currentSite.GetExplainCount("SELECT id FROM archive_drafts")
 				}
 				if allArchives > 5000000 {
-					tx = tx.Where("`title` like ?", title+"%")
+					tx = tx.Where(dialect.Q(tx, "`title` like ?"), title+"%")
 				} else {
-					tx = tx.Where("`title` like ?", "%"+title+"%")
+					tx = tx.Where(dialect.Q(tx, "`title` like ?"), "%"+title+"%")
 				}
 			}
 			tx = tx.Order(orderBy)
@@ -206,7 +207,7 @@ func ArchiveList(ctx iris.Context) {
 	for i, v := range archives {
 		if currentSite.Content.MultiCategory == 1 {
 			var catIds []uint
-			currentSite.DB.Model(&model.ArchiveCategory{}).Where("`archive_id` = ?", v.Id).Pluck("category_id", &catIds)
+			currentSite.DB.Model(&model.ArchiveCategory{}).Where(dialect.Q(currentSite.DB, "`archive_id` = ?"), v.Id).Pluck("category_id", &catIds)
 			for _, catId := range catIds {
 				for _, cat := range categories {
 					if cat.Id == catId {
@@ -241,7 +242,7 @@ func ArchiveList(ctx iris.Context) {
 	// 读取flags
 	if len(archiveIds) > 0 {
 		var flags []*model.ArchiveFlags
-		currentSite.DB.Model(&model.ArchiveFlag{}).Where("`archive_id` IN (?)", archiveIds).Select("archive_id", "GROUP_CONCAT(`flag`) as flags").Group("archive_id").Scan(&flags)
+		currentSite.DB.Model(&model.ArchiveFlag{}).Where(dialect.Q(currentSite.DB, "`archive_id` IN (?)"), archiveIds).Select("archive_id", dialect.Of(currentSite.DB).GroupConcat(dialect.Of(currentSite.DB).QuoteIdent("flag"), ",")+" as flags").Group("archive_id").Scan(&flags)
 		for i := range archives {
 			for _, f := range flags {
 				if f.ArchiveId == archives[i].Id {
@@ -495,7 +496,7 @@ func ArchiveDetail(ctx iris.Context) {
 	// 读取分类
 	if currentSite.Content.MultiCategory == 1 {
 		var catIds []uint
-		currentSite.DB.Model(&model.ArchiveCategory{}).Where("`archive_id` = ?", archiveDraft.Id).Pluck("category_id", &catIds)
+		currentSite.DB.Model(&model.ArchiveCategory{}).Where(dialect.Q(currentSite.DB, "`archive_id` = ?"), archiveDraft.Id).Pluck("category_id", &catIds)
 		archiveDraft.CategoryIds = catIds
 	} else {
 		archiveDraft.CategoryIds = []uint{archiveDraft.CategoryId}

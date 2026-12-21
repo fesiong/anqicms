@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"kandaoni.com/anqicms/library/dialect"
 	"mime/multipart"
 	"net/url"
 	"os"
@@ -822,7 +823,7 @@ func ApiTagDetail(ctx iris.Context) {
 							}
 							if len(arcIds) > 0 {
 								archives, _, _ := currentSite.GetArchiveList(func(tx *gorm.DB) *gorm.DB {
-									return tx.Where("archives.`id` IN (?)", arcIds)
+									return tx.Where(dialect.Q(tx, "archives.`id` IN (?)"), arcIds)
 								}, "archives.id ASC", 0, len(arcIds))
 								tagDetail.Extra[field.FieldName] = archives
 							} else {
@@ -881,9 +882,9 @@ func ApiTagDataList(ctx iris.Context) {
 	order := ctx.URLParamDefault("order", "")
 	if order == "" {
 		if currentSite.Content.UseSort == 1 {
-			order = "archives.`sort` desc, archives.`created_time` desc"
+			order = dialect.Q(currentSite.DB, "archives.`sort` desc, archives.`created_time` desc")
 		} else {
-			order = "archives.`created_time` desc"
+			order = dialect.Q(currentSite.DB, "archives.`created_time` desc")
 		}
 	}
 	listType := ctx.URLParamDefault("type", "list")
@@ -911,8 +912,8 @@ func ApiTagDataList(ctx iris.Context) {
 		}
 	}
 	archives, total, _ := currentSite.GetArchiveList(func(tx *gorm.DB) *gorm.DB {
-		tx = tx.Table("`archives` as archives").
-			Joins("INNER JOIN `tag_data` as t ON archives.id = t.item_id AND t.`tag_id` = ?", tagDetail.Id)
+		tx = tx.Table(dialect.Q(tx, "`archives` as archives")).
+			Joins(dialect.Q(tx, "INNER JOIN `tag_data` as t ON archives.id = t.item_id AND t.`tag_id` = ?"), tagDetail.Id)
 		return tx
 	}, order, currentPage, limit, offset)
 	var archiveIds = make([]int64, 0, len(archives))
@@ -926,7 +927,7 @@ func ApiTagDataList(ctx iris.Context) {
 	// 读取flags
 	if len(archiveIds) > 0 {
 		var flags []*model.ArchiveFlags
-		currentSite.DB.Model(&model.ArchiveFlag{}).Where("`archive_id` IN (?)", archiveIds).Select("archive_id", "GROUP_CONCAT(`flag`) as flags").Group("archive_id").Scan(&flags)
+		currentSite.DB.Model(&model.ArchiveFlag{}).Where(dialect.Q(currentSite.DB, "`archive_id` IN (?)"), archiveIds).Select("archive_id", dialect.Of(currentSite.DB).GroupConcat(dialect.Of(currentSite.DB).QuoteIdent("flag"), ",")+" as flags").Group("archive_id").Scan(&flags)
 		for i := range archives {
 			for _, f := range flags {
 				if f.ArchiveId == archives[i].Id {

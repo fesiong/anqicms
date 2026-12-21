@@ -2,6 +2,7 @@ package provider
 
 import (
 	"errors"
+	"kandaoni.com/anqicms/library/dialect"
 	"regexp"
 	"strings"
 
@@ -36,9 +37,9 @@ func (w *Website) GetGeoBusinesses(status int) []*model.GeoBusiness {
 		return nil
 	}
 	var list []*model.GeoBusiness
-	q := w.DB.Model(&model.GeoBusiness{}).Order("`id` asc")
+	q := w.DB.Model(&model.GeoBusiness{}).Order(dialect.Q(w.DB, "`id` asc"))
 	if status >= 0 {
-		q = q.Where("`status` = ?", status)
+		q = q.Where(dialect.Q(q, "`status` = ?"), status)
 	}
 	if err := q.Find(&list).Error; err != nil {
 		return nil
@@ -52,7 +53,7 @@ func (w *Website) GetGeoBusinessById(id uint) *model.GeoBusiness {
 		return nil
 	}
 	var biz model.GeoBusiness
-	if err := w.DB.Where("`id` = ?", id).First(&biz).Error; err != nil {
+	if err := w.DB.Where(dialect.Q(w.DB, "`id` = ?"), id).First(&biz).Error; err != nil {
 		return nil
 	}
 	return &biz
@@ -64,7 +65,7 @@ func (w *Website) GetGeoBusinessByPinyinCode(code string) *model.GeoBusiness {
 		return nil
 	}
 	var biz model.GeoBusiness
-	if err := w.DB.Where("`pinyin_code` = ?", strings.ToLower(code)).First(&biz).Error; err != nil {
+	if err := w.DB.Where(dialect.Q(w.DB, "`pinyin_code` = ?"), strings.ToLower(code)).First(&biz).Error; err != nil {
 		return nil
 	}
 	return &biz
@@ -146,7 +147,7 @@ func (w *Website) SaveGeoBusiness(req *request.GeoBusinessRequest) (*model.GeoBu
 		// status 列带 default:1，GORM 的 Create 会把零值字段交给数据库默认值填成 1；
 		// 显式传 0（停用）时补一次更新，把真正的 0 落库。
 		if req.Status != nil && *req.Status == 0 {
-			if err := w.DB.Model(&model.GeoBusiness{}).Where("`id` = ?", biz.Id).
+			if err := w.DB.Model(&model.GeoBusiness{}).Where(dialect.Q(w.DB, "`id` = ?"), biz.Id).
 				UpdateColumn("status", 0).Error; err != nil {
 				return nil, err
 			}
@@ -155,7 +156,7 @@ func (w *Website) SaveGeoBusiness(req *request.GeoBusinessRequest) (*model.GeoBu
 		return biz, nil
 	}
 
-	if err := w.DB.Model(&model.GeoBusiness{}).Where("`id` = ?", biz.Id).
+	if err := w.DB.Model(&model.GeoBusiness{}).Where(dialect.Q(w.DB, "`id` = ?"), biz.Id).
 		Updates(map[string]interface{}{
 			"name":         biz.Name,
 			"pinyin_code":  biz.PinyinCode,
@@ -179,11 +180,11 @@ func (w *Website) DeleteGeoBusiness(id uint) (int64, error) {
 		return 0, errors.New("业务线不存在")
 	}
 	var used int64
-	w.DB.Model(&model.Place{}).Where("`biz_id` = ?", id).Count(&used)
+	w.DB.Model(&model.Place{}).Where(dialect.Q(w.DB, "`biz_id` = ?"), id).Count(&used)
 	if used > 0 {
 		return used, errors.New("该业务线下还有分站，请先删除分站")
 	}
-	if err := w.DB.Where("`id` = ?", id).Delete(&model.GeoBusiness{}).Error; err != nil {
+	if err := w.DB.Where(dialect.Q(w.DB, "`id` = ?"), id).Delete(&model.GeoBusiness{}).Error; err != nil {
 		return 0, err
 	}
 	return 0, nil

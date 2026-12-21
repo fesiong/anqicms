@@ -2,6 +2,7 @@ package provider
 
 import (
 	"errors"
+	"kandaoni.com/anqicms/library/dialect"
 	"log/slog"
 	"net/url"
 	"os"
@@ -349,8 +350,8 @@ func (w *Website) placeBoundArchives(place *model.Place, limit int) []*model.Arc
 	}
 	var archives []*model.Archive
 	err := w.DB.Model(&model.Archive{}).
-		Where("`place_id` = ?", place.Id).
-		Order("`id` DESC").
+		Where(dialect.Q(w.DB, "`place_id` = ?"), place.Id).
+		Order(dialect.Q(w.DB, "`id` DESC")).
 		Limit(limit).
 		Find(&archives).Error
 	if err != nil {
@@ -374,8 +375,8 @@ func (w *Website) placeBoundCategories(place *model.Place) []*model.Category {
 		CategoryId uint
 	}
 	err := w.DB.Model(&model.Archive{}).
-		Select("DISTINCT `category_id`").
-		Where("`place_id` = ?", place.Id).
+		Select(dialect.Q(w.DB, "DISTINCT `category_id`")).
+		Where(dialect.Q(w.DB, "`place_id` = ?"), place.Id).
 		Scan(&rows).Error
 	if err != nil {
 		slog.Error("查询分站绑定的栏目失败", "place_id", place.Id, "error", err)
@@ -702,7 +703,7 @@ func (w *Website) existingPlaceIDSet(ids []uint) map[uint]bool {
 		return nil
 	}
 	var found []uint
-	if err := w.DB.Model(&model.Place{}).Where("`id` IN ?", ids).Pluck("`id`", &found).Error; err != nil {
+	if err := w.DB.Model(&model.Place{}).Where(dialect.Q(w.DB, "`id` IN ?"), ids).Pluck(dialect.Q(w.DB, "`id`"), &found).Error; err != nil {
 		return nil
 	}
 	set := make(map[uint]bool, len(found))

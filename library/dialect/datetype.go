@@ -182,6 +182,11 @@ var pgDateLayouts = map[string]string{
 	"%x-W%v":            `IYYY-"W"IW`,
 }
 
+// PGDateLayout converts a MySQL DATE_FORMAT layout into a PostgreSQL
+// to_char layout. It is the exported form of pgDateLayout for dialect-aware
+// SQL helpers living outside this package.
+func PGDateLayout(layout string) string { return pgDateLayout(layout) }
+
 // pgDateLayout converts a MySQL DATE_FORMAT layout into a to_char layout.
 // Known layouts use the exact table; remaining ones get a token-by-token
 // best-effort translation.

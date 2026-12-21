@@ -6,6 +6,7 @@ import (
 	"gorm.io/gorm"
 	"kandaoni.com/anqicms/config"
 	"kandaoni.com/anqicms/library"
+	"kandaoni.com/anqicms/library/dialect"
 	"kandaoni.com/anqicms/provider"
 	"kandaoni.com/anqicms/request"
 )
@@ -28,16 +29,16 @@ func PluginGetRetailers(ctx iris.Context) {
 
 	ops := func(tx *gorm.DB) *gorm.DB {
 		if currentSite.PluginRetailer.BecomeRetailer == 1 {
-			tx = tx.Where("`is_retailer` = ?", 1)
+			tx = tx.Where(dialect.Q(tx, "`is_retailer` = ?"), 1)
 		}
 		if userId > 0 {
-			tx = tx.Where("`id` = ?", userId)
+			tx = tx.Where(dialect.Q(tx, "`id` = ?"), userId)
 		}
 		if userName != "" {
-			tx = tx.Where("`user_name` like ?", "%"+userName+"%")
+			tx = tx.Where(dialect.Q(tx, "`user_name` like ?"), "%"+userName+"%")
 		}
 		if realName != "" {
-			tx = tx.Where("`real_name` like ?", "%"+realName+"%")
+			tx = tx.Where(dialect.Q(tx, "`real_name` like ?"), "%"+realName+"%")
 		}
 		tx = tx.Order("id desc")
 		return tx

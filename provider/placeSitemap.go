@@ -2,6 +2,7 @@ package provider
 
 import (
 	"fmt"
+	"kandaoni.com/anqicms/library/dialect"
 	"log/slog"
 	"net/url"
 	"os"
@@ -97,10 +98,10 @@ func (w *Website) placeSitemapPlaces() ([]*model.Place, error) {
 	}
 	var places []*model.Place
 	err := w.DB.Model(&model.Place{}).
-		Where("`status` = ?", config.ContentStatusOK).
-		Where("`published_at` > ?", 0).
-		Where("(`level` > ? OR `biz_id` > ?)", 0, 0).
-		Order("`id` ASC").
+		Where(dialect.Q(w.DB, "`status` = ?"), config.ContentStatusOK).
+		Where(dialect.Q(w.DB, "`published_at` > ?"), 0).
+		Where(dialect.Q(w.DB, "(`level` > ? OR `biz_id` > ?)"), 0, 0).
+		Order(dialect.Q(w.DB, "`id` ASC")).
 		Find(&places).Error
 	if err != nil {
 		return nil, err
@@ -220,8 +221,8 @@ func (w *Website) placeSitemapArchives(place *model.Place) []*model.Archive {
 	var archives []*model.Archive
 	err := w.DB.Model(&model.Archive{}).
 		Select("id", "created_time", "updated_time", "url_token", "module_id", "category_id", "fixed_link", "place_id").
-		Where("`place_id` = ?", place.Id).
-		Order("`id` ASC").
+		Where(dialect.Q(w.DB, "`place_id` = ?"), place.Id).
+		Order(dialect.Q(w.DB, "`id` ASC")).
 		Find(&archives).Error
 	if err != nil {
 		slog.Error("查询分站绑定的文档失败", "place_id", place.Id, "error", err)

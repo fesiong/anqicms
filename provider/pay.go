@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"kandaoni.com/anqicms/library/dialect"
 	"log"
 	"math/rand"
 	"net/http"
@@ -245,7 +246,7 @@ func (w *Website) MarkPaymentPaid(payment *model.Payment, terraceId, buyerId, bu
 
 	//生成用户支付记录
 	var userBalance int64
-	err = w.DB.Model(&model.User{}).Where("`id` = ?", payment.UserId).Pluck("balance", &userBalance).Error
+	err = w.DB.Model(&model.User{}).Where(dialect.Q(w.DB, "`id` = ?"), payment.UserId).Pluck("balance", &userBalance).Error
 	finance := model.Finance{
 		UserId:      payment.UserId,
 		Direction:   config.FinanceOutput,
@@ -304,7 +305,7 @@ func (w *Website) GetPaymentInfoByRefundTerraceId(refundId string) (*model.Payme
 		return nil, errors.New("paypal refund id is empty")
 	}
 	var refund model.OrderRefund
-	if err := w.DB.Where("`terrace_id` = ?", refundId).Take(&refund).Error; err != nil {
+	if err := w.DB.Where(dialect.Q(w.DB, "`terrace_id` = ?"), refundId).Take(&refund).Error; err != nil {
 		return nil, err
 	}
 	return w.GetPaymentInfoByOrderId(refund.OrderId)
@@ -316,7 +317,7 @@ func (w *Website) GetPaymentInfoByCaptureId(captureId string) (*model.Payment, e
 		return nil, errors.New("capture id is empty")
 	}
 	var payment model.Payment
-	if err := w.DB.Where("`capture_id` = ?", captureId).Take(&payment).Error; err != nil {
+	if err := w.DB.Where(dialect.Q(w.DB, "`capture_id` = ?"), captureId).Take(&payment).Error; err != nil {
 		return nil, err
 	}
 	return &payment, nil
@@ -324,7 +325,7 @@ func (w *Website) GetPaymentInfoByCaptureId(captureId string) (*model.Payment, e
 
 func (w *Website) GetPaymentWays() []string {
 	var payWays []string
-	w.DB.Model(&model.PaymentAccount{}).Where("`status` = 1").Group("pay_way").Pluck("pay_way", &payWays)
+	w.DB.Model(&model.PaymentAccount{}).Where(dialect.Q(w.DB, "`status` = 1")).Group("pay_way").Pluck("pay_way", &payWays)
 
 	return payWays
 }

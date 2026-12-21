@@ -3,6 +3,7 @@ package provider
 import (
 	"encoding/json"
 	"fmt"
+	"kandaoni.com/anqicms/library/dialect"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -88,7 +89,7 @@ func (w *Website) replaceSettingValues(replacer []config.ReplaceKeyword, replace
 			if needUpdate {
 				itemValue, err := json.Marshal(values)
 				if err == nil {
-					w.DB.Model(&model.Setting{}).Where("`key` = ?", item.Key).UpdateColumn("value", string(itemValue))
+					w.DB.Model(&model.Setting{}).Where(dialect.Q(w.DB, "`key` = ?"), item.Key).UpdateColumn("value", string(itemValue))
 				}
 			}
 		} else {
@@ -100,7 +101,7 @@ func (w *Website) replaceSettingValues(replacer []config.ReplaceKeyword, replace
 					updateCount += changed
 					itemValue, err := json.Marshal(newVal)
 					if err == nil {
-						w.DB.Model(&model.Setting{}).Where("`key` = ?", item.Key).UpdateColumn("value", string(itemValue))
+						w.DB.Model(&model.Setting{}).Where(dialect.Q(w.DB, "`key` = ?"), item.Key).UpdateColumn("value", string(itemValue))
 					}
 				}
 			}
@@ -309,14 +310,14 @@ func (w *Website) replaceArchiveModuleValues(replacer []config.ReplaceKeyword) (
 		// 只读取自定义字段，避免读到 id 等系统字段时被错误覆盖
 		var fieldNames []string
 		for _, v := range module.Fields {
-			fieldNames = append(fieldNames, "`"+v.FieldName+"`")
+			fieldNames = append(fieldNames, dialect.Of(w.DB).QuoteIdent(v.FieldName))
 		}
 		startId := int64(0)
 		for {
 			var rows []map[string]interface{}
 			err := w.DB.Table(module.TableName).
 				Select("id, "+strings.Join(fieldNames, ",")).
-				Where("`id` > ?", startId).
+				Where(dialect.Q(w.DB, "`id` > ?"), startId).
 				Order("id asc").
 				Limit(1000).
 				Scan(&rows).Error
@@ -352,7 +353,7 @@ func (w *Website) replaceArchiveModuleValues(replacer []config.ReplaceKeyword) (
 				if innerUpdate {
 					// 去掉 id 字段，只更新自定义字段
 					delete(row, "id")
-					w.DB.Table(module.TableName).Where("`id` = ?", id).Updates(row)
+					w.DB.Table(module.TableName).Where(dialect.Q(w.DB, "`id` = ?"), id).Updates(row)
 				}
 			}
 			if lastId == 0 {

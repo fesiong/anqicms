@@ -1,6 +1,7 @@
 package manageController
 
 import (
+	"kandaoni.com/anqicms/library/dialect"
 	"strings"
 
 	"github.com/kataras/iris/v12"
@@ -212,7 +213,7 @@ func PluginKeywordDelete(ctx iris.Context) {
 		}
 	} else if req.All {
 		// 删除所有
-		currentSite.DB.Where("`id` > 0").Delete(model.Keyword{})
+		currentSite.DB.Where(dialect.Q(currentSite.DB, "`id` > 0")).Delete(model.Keyword{})
 	}
 
 	currentSite.AddAdminLog(ctx, ctx.Tr("DeleteKeywordLog", req.Id, req.Ids, req.All))

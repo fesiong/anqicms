@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"kandaoni.com/anqicms/library/dialect"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -45,13 +46,13 @@ func (w *Website) GetCategories(ops func(tx *gorm.DB) *gorm.DB, parentId uint, s
 
 func (w *Website) GetCategoryByTitle(title string) (*model.Category, error) {
 	return w.GetCategoryByFunc(func(tx *gorm.DB) *gorm.DB {
-		return tx.Where("`title` = ?", title)
+		return tx.Where(dialect.Q(tx, "`title` = ?"), title)
 	})
 }
 
 func (w *Website) GetCategoryById(id uint) (*model.Category, error) {
 	return w.GetCategoryByFunc(func(tx *gorm.DB) *gorm.DB {
-		return tx.Where("`id` = ?", id)
+		return tx.Where(dialect.Q(tx, "`id` = ?"), id)
 	})
 }
 
@@ -60,7 +61,7 @@ func (w *Website) GetCategoryByUrlToken(urlToken string) (*model.Category, error
 		return nil, errors.New("empty token")
 	}
 	return w.GetCategoryByFunc(func(tx *gorm.DB) *gorm.DB {
-		return tx.Where("`url_token` = ?", urlToken)
+		return tx.Where(dialect.Q(tx, "`url_token` = ?"), urlToken)
 	})
 }
 
@@ -401,9 +402,9 @@ func (w *Website) SaveCategory(req *request.Category) (category *model.Category,
 	}
 	// 如果隐藏的分类有下级，则下级也隐藏
 	if category.Status == config.ContentStatusDraft {
-		w.DB.Model(&model.Category{}).Where("`parent_id` = ?", category.Id).UpdateColumn("status", config.ContentStatusDraft)
+		w.DB.Model(&model.Category{}).Where(dialect.Q(w.DB, "`parent_id` = ?"), category.Id).UpdateColumn("status", config.ContentStatusDraft)
 	} else if category.Status == config.ContentStatusOK && category.ParentId > 0 {
-		w.DB.Model(&model.Category{}).Where("`id` = ?", category.ParentId).UpdateColumn("status", config.ContentStatusOK)
+		w.DB.Model(&model.Category{}).Where(dialect.Q(w.DB, "`id` = ?"), category.ParentId).UpdateColumn("status", config.ContentStatusOK)
 	}
 
 	if newPost && category.Status == config.ContentStatusOK {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"kandaoni.com/anqicms/library/dialect"
 	"strings"
 	"time"
 
@@ -327,7 +328,7 @@ func (w *Website) SyncPendingRefunds() {
 	}
 	var refunds []*model.OrderRefund
 	w.DB.Model(&model.OrderRefund{}).
-		Where("`status` = ?", config.OrderRefundStatusWaiting).
+		Where(dialect.Q(w.DB, "`status` = ?"), config.OrderRefundStatusWaiting).
 		Order("id asc").Limit(50).Find(&refunds)
 	if len(refunds) == 0 {
 		return

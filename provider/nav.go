@@ -3,6 +3,7 @@ package provider
 import (
 	"errors"
 	"fmt"
+	"kandaoni.com/anqicms/library/dialect"
 	"strings"
 
 	"kandaoni.com/anqicms/library"
@@ -102,7 +103,7 @@ func buildNavTree(navs []*model.Nav, showType string) []*model.Nav {
 
 func (w *Website) GetNavById(id uint) (*model.Nav, error) {
 	var nav model.Nav
-	if err := w.DB.Where("`id` = ?", id).First(&nav).Error; err != nil {
+	if err := w.DB.Where(dialect.Q(w.DB, "`id` = ?"), id).First(&nav).Error; err != nil {
 		return nil, err
 	}
 	nav.GetThumb(w.PluginStorage.StorageUrl)
@@ -119,7 +120,7 @@ func (w *Website) GetNavTypeList() ([]*model.NavType, error) {
 
 func (w *Website) GetNavTypeById(id uint) (*model.NavType, error) {
 	var navType model.NavType
-	if err := w.DB.Where("`id` = ?", id).First(&navType).Error; err != nil {
+	if err := w.DB.Where(dialect.Q(w.DB, "`id` = ?"), id).First(&navType).Error; err != nil {
 		return nil, err
 	}
 
@@ -128,7 +129,7 @@ func (w *Website) GetNavTypeById(id uint) (*model.NavType, error) {
 
 func (w *Website) GetNavTypeByTitle(title string) (*model.NavType, error) {
 	var navType model.NavType
-	if err := w.DB.Where("`title` = ?", title).First(&navType).Error; err != nil {
+	if err := w.DB.Where(dialect.Q(w.DB, "`title` = ?"), title).First(&navType).Error; err != nil {
 		return nil, err
 	}
 

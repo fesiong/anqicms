@@ -1,6 +1,9 @@
 package model
 
-import "gorm.io/gorm"
+import (
+	"gorm.io/gorm"
+	"kandaoni.com/anqicms/library/dialect"
+)
 
 // ArchiveRelation 相关文档
 type ArchiveRelation struct {
@@ -21,8 +24,8 @@ type ArchiveFavorite struct {
 func (a *ArchiveFavorite) AfterCreate(tx *gorm.DB) (err error) {
 	// 更新数量
 	var total int64
-	tx.Model(&ArchiveFavorite{}).Where("`archive_id` = ?", a.ArchiveId).Count(&total)
-	tx.Model(&Archive{}).Where("`id` = ?", a.ArchiveId).UpdateColumn("favorite_count", total)
+	tx.Model(&ArchiveFavorite{}).Where(dialect.Q(tx, "`archive_id` = ?"), a.ArchiveId).Count(&total)
+	tx.Model(&Archive{}).Where(dialect.Q(tx, "`id` = ?"), a.ArchiveId).UpdateColumn("favorite_count", total)
 
 	return
 }

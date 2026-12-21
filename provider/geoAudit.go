@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"kandaoni.com/anqicms/library/dialect"
 	"net/url"
 	"strings"
 	"sync"
@@ -209,7 +210,7 @@ func (w *Website) geoSeeds() []geo.Seed {
 	}
 
 	var categories []*model.Category
-	w.DB.Where("`status` = 1").Order("id asc").Limit(60).Find(&categories)
+	w.DB.Where(dialect.Q(w.DB, "`status` = 1")).Order("id asc").Limit(60).Find(&categories)
 	for _, c := range categories {
 		if c == nil || c.UrlToken == "" {
 			continue
@@ -234,7 +235,7 @@ func (w *Website) geoSeeds() []geo.Seed {
 	// 只取 id/module_id/url_token/title 会把链接算成 //48.html 之类的错地址。
 	var archives []*model.Archive
 	w.DB.Select(strings.Join(archiveUrlColumns, ", ")).
-		Where("`url_token` <> ''").Order("id desc").Limit(60).Find(&archives)
+		Where(dialect.Q(w.DB, "`url_token` <> ''")).Order("id desc").Limit(60).Find(&archives)
 	for _, a := range archives {
 		if a == nil || a.UrlToken == "" {
 			continue
@@ -391,7 +392,7 @@ func (w *Website) LatestGeoAudit() (*model.GeoAudit, error) {
 		return nil, errors.New("数据库未初始化")
 	}
 	var row model.GeoAudit
-	err := w.DB.Order("`id` desc").First(&row).Error
+	err := w.DB.Order(dialect.Q(w.DB, "`id` desc")).First(&row).Error
 	if err != nil {
 		return nil, err
 	}
@@ -404,7 +405,7 @@ func (w *Website) GetGeoAuditById(id uint) (*model.GeoAudit, error) {
 		return nil, errors.New("报告不存在")
 	}
 	var row model.GeoAudit
-	if err := w.DB.Where("`id` = ?", id).First(&row).Error; err != nil {
+	if err := w.DB.Where(dialect.Q(w.DB, "`id` = ?"), id).First(&row).Error; err != nil {
 		return nil, err
 	}
 	return &row, nil

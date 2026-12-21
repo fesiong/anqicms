@@ -3,6 +3,7 @@ package manageController
 import (
 	"encoding/json"
 	"fmt"
+	"kandaoni.com/anqicms/library/dialect"
 	"time"
 
 	"github.com/kataras/iris/v12"
@@ -34,15 +35,15 @@ func PluginOrderList(ctx iris.Context) {
 
 	orders, total := currentSite.GetOrderList(func(tx *gorm.DB) *gorm.DB {
 		if orderType != "" {
-			tx = tx.Where("`type` = ?", orderType)
+			tx = tx.Where(dialect.Q(tx, "`type` = ?"), orderType)
 		}
 		if orderId != "" {
-			tx = tx.Where("`order_id` = ?", orderId)
+			tx = tx.Where(dialect.Q(tx, "`order_id` = ?"), orderId)
 		}
 		if userName != "" {
 			var userIds []uint
-			currentSite.DB.Model(&model.User{}).Where("`user_name` LIKE ?", "%"+userName+"%").Pluck("id", &userIds)
-			tx = tx.Where("`user_id` IN (?)", userIds)
+			currentSite.DB.Model(&model.User{}).Where(dialect.Q(currentSite.DB, "`user_name` LIKE ?"), "%"+userName+"%").Pluck("id", &userIds)
+			tx = tx.Where(dialect.Q(tx, "`user_id` IN (?)"), userIds)
 		}
 		return tx
 	}, status, currentPage, pageSize)
@@ -156,7 +157,7 @@ func PluginOrderSetPay(ctx iris.Context) {
 
 	//生成用户支付记录
 	var userBalance int64
-	err = currentSite.DB.Model(&model.User{}).Where("`id` = ?", payment.UserId).Pluck("balance", &userBalance).Error
+	err = currentSite.DB.Model(&model.User{}).Where(dialect.Q(currentSite.DB, "`id` = ?"), payment.UserId).Pluck("balance", &userBalance).Error
 	//状态更改了，增加一条记录到用户
 	finance := model.Finance{
 		UserId:      payment.UserId,
@@ -498,10 +499,10 @@ func PluginGetOrderReviews(ctx iris.Context) {
 
 	orders, total := currentSite.GetOrderReviews(func(tx *gorm.DB) *gorm.DB {
 		if orderId != "" {
-			tx = tx.Where("`order_id` = ?", orderId)
+			tx = tx.Where(dialect.Q(tx, "`order_id` = ?"), orderId)
 		}
 		if archiveId > 0 {
-			tx = tx.Where("`archive_id` = ?", archiveId)
+			tx = tx.Where(dialect.Q(tx, "`archive_id` = ?"), archiveId)
 		}
 		return tx
 	}, "id desc", currentPage, pageSize)

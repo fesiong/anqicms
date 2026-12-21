@@ -4,6 +4,7 @@ import (
 	"github.com/kataras/iris/v12"
 	"gorm.io/gorm"
 	"kandaoni.com/anqicms/config"
+	"kandaoni.com/anqicms/library/dialect"
 	"kandaoni.com/anqicms/model"
 	"kandaoni.com/anqicms/provider"
 	"kandaoni.com/anqicms/request"
@@ -272,7 +273,7 @@ func GetCouponArchives(ctx iris.Context) {
 	for i, v := range archives {
 		if currentSite.Content.MultiCategory == 1 {
 			var catIds []uint
-			currentSite.DB.Model(&model.ArchiveCategory{}).Where("`archive_id` = ?", v.Id).Pluck("category_id", &catIds)
+			currentSite.DB.Model(&model.ArchiveCategory{}).Where(dialect.Q(currentSite.DB, "`archive_id` = ?"), v.Id).Pluck("category_id", &catIds)
 			for _, catId := range catIds {
 				for _, cat := range categories {
 					if cat.Id == catId {

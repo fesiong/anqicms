@@ -2,6 +2,7 @@ package provider
 
 import (
 	"errors"
+	"kandaoni.com/anqicms/library/dialect"
 
 	"kandaoni.com/anqicms/model"
 	"kandaoni.com/anqicms/request"
@@ -9,7 +10,7 @@ import (
 
 func (w *Website) GetAttachmentFolders() ([]*model.AttachmentFolder, error) {
 	var folders []*model.AttachmentFolder
-	err := w.DB.Model(&model.AttachmentFolder{}).Where("`status` = 1").Order("id desc").Find(&folders).Error
+	err := w.DB.Model(&model.AttachmentFolder{}).Where(dialect.Q(w.DB, "`status` = 1")).Order("id desc").Find(&folders).Error
 	return folders, err
 }
 
@@ -19,7 +20,7 @@ func (w *Website) SaveAttachmentFolder(req *request.AttachmentFolderRequest) (*m
 	}
 	var folder model.AttachmentFolder
 	if req.Id > 0 {
-		if err := w.DB.Where("`id` = ?", req.Id).Take(&folder).Error; err != nil {
+		if err := w.DB.Where(dialect.Q(w.DB, "`id` = ?"), req.Id).Take(&folder).Error; err != nil {
 			return nil, err
 		}
 	}
@@ -36,13 +37,13 @@ func (w *Website) DeleteAttachmentFolder(id uint) error {
 		return nil
 	}
 	// 删除文件夹不删除图片，只把图片移出该文件夹，避免误删资源。
-	w.DB.Model(&model.Attachment{}).Where("`folder_id` = ?", id).UpdateColumn("folder_id", 0)
-	return w.DB.Where("`id` = ?", id).Delete(&model.AttachmentFolder{}).Error
+	w.DB.Model(&model.Attachment{}).Where(dialect.Q(w.DB, "`folder_id` = ?"), id).UpdateColumn("folder_id", 0)
+	return w.DB.Where(dialect.Q(w.DB, "`id` = ?"), id).Delete(&model.AttachmentFolder{}).Error
 }
 
 func (w *Website) ChangeAttachmentFolder(folderId uint, ids []uint) error {
 	if len(ids) == 0 {
 		return nil
 	}
-	return w.DB.Model(&model.Attachment{}).Where("`id` IN(?)", ids).UpdateColumn("folder_id", folderId).Error
+	return w.DB.Model(&model.Attachment{}).Where(dialect.Q(w.DB, "`id` IN(?)"), ids).UpdateColumn("folder_id", folderId).Error
 }

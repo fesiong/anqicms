@@ -2,6 +2,7 @@ package controller
 
 import (
 	"errors"
+	"kandaoni.com/anqicms/library/dialect"
 	"log"
 	"net"
 	"net/http"
@@ -1312,9 +1313,9 @@ func SafeVerify(ctx iris.Context, req map[string]string, returnType string, from
 		if currentSite.Safe.DailyLimit > 0 {
 			var todayCount int64
 			if from == "guestbook" {
-				currentSite.DB.Model(&model.Guestbook{}).Where("`ip` = ? and `created_time` >= ?", ip, now.BeginningOfDay().Unix()).Count(&todayCount)
+				currentSite.DB.Model(&model.Guestbook{}).Where(dialect.Q(currentSite.DB, "`ip` = ? and `created_time` >= ?"), ip, now.BeginningOfDay().Unix()).Count(&todayCount)
 			} else if from == "comment" {
-				currentSite.DB.Model(&model.Comment{}).Where("`ip` = ? and `created_time` >= ?", ip, now.BeginningOfDay().Unix()).Count(&todayCount)
+				currentSite.DB.Model(&model.Comment{}).Where(dialect.Q(currentSite.DB, "`ip` = ? and `created_time` >= ?"), ip, now.BeginningOfDay().Unix()).Count(&todayCount)
 			}
 			if int(todayCount) >= currentSite.Safe.DailyLimit {
 				if returnType == "json" {
@@ -1346,19 +1347,19 @@ func SafeVerify(ctx iris.Context, req map[string]string, returnType string, from
 						return false
 					}
 				}
-				err := currentSite.DB.Model(&model.Guestbook{}).Where("`ip` = ?", ip).Order("id desc").Pluck("created_time", &lastTime).Error
+				err := currentSite.DB.Model(&model.Guestbook{}).Where(dialect.Q(currentSite.DB, "`ip` = ?"), ip).Order("id desc").Pluck("created_time", &lastTime).Error
 				if err != nil {
 					if contact, ok := req["contact"]; ok {
-						err = currentSite.DB.Model(&model.Guestbook{}).Where("`contact` = ?", contact).Order("id desc").Pluck("created_time", &lastTime).Error
+						err = currentSite.DB.Model(&model.Guestbook{}).Where(dialect.Q(currentSite.DB, "`contact` = ?"), contact).Order("id desc").Pluck("created_time", &lastTime).Error
 					}
 				}
 				if err != nil {
 					if userName, ok := req["user_name"]; ok {
-						currentSite.DB.Model(&model.Guestbook{}).Where("`user_name` = ?", userName).Order("id desc").Pluck("created_time", &lastTime)
+						currentSite.DB.Model(&model.Guestbook{}).Where(dialect.Q(currentSite.DB, "`user_name` = ?"), userName).Order("id desc").Pluck("created_time", &lastTime)
 					}
 				}
 			} else if from == "comment" {
-				currentSite.DB.Model(&model.Comment{}).Where("`ip` = ?", ip).Order("id desc").Pluck("created_time", &lastTime)
+				currentSite.DB.Model(&model.Comment{}).Where(dialect.Q(currentSite.DB, "`ip` = ?"), ip).Order("id desc").Pluck("created_time", &lastTime)
 			}
 			if lastTime > 0 && lastTime >= time.Now().Unix()-int64(currentSite.Safe.IntervalLimit) {
 				if returnType == "json" {

@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"errors"
+	"kandaoni.com/anqicms/library/dialect"
 	"log"
 	"strconv"
 	"strings"
@@ -120,9 +121,9 @@ func (c *channelInboxConsumer) claimNext(ctx context.Context) (*model.ChannelInb
 	now := time.Now().Unix()
 	var row model.ChannelInbox
 	err := c.site.DB.WithContext(ctx).
-		Where("`site_id` = ? AND `channel_id` = ? AND (`status` = ? OR (`status` = ? AND `lease_until` <= ?))",
+		Where(dialect.Q(c.site.DB, "`site_id` = ? AND `channel_id` = ? AND (`status` = ? OR (`status` = ? AND `lease_until` <= ?))"),
 			c.site.Id, c.channelId, model.InboxStatusPending, model.InboxStatusProcessing, now).
-		Order("`id` asc").
+		Order(dialect.Q(c.site.DB, "`id` asc")).
 		Take(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, false, nil
@@ -133,7 +134,7 @@ func (c *channelInboxConsumer) claimNext(ctx context.Context) (*model.ChannelInb
 
 	leaseUntil := now + int64(channelInboxLease/time.Second)
 	res := c.site.DB.WithContext(ctx).Model(&model.ChannelInbox{}).
-		Where("`id` = ? AND `status` = ? AND `lease_until` = ?", row.Id, row.Status, row.LeaseUntil).
+		Where(dialect.Q(c.site.DB, "`id` = ? AND `status` = ? AND `lease_until` = ?"), row.Id, row.Status, row.LeaseUntil).
 		Updates(map[string]any{
 			"status":      model.InboxStatusProcessing,
 			"lease_until": leaseUntil,
@@ -174,7 +175,7 @@ func (c *channelInboxConsumer) consumeInbox(ctx context.Context, inbox *model.Ch
 	}
 	var channel model.MessageChannel
 	err := site.DB.WithContext(ctx).
-		Where("`id` = ? AND `site_id` = ?", c.channelId, site.Id).
+		Where(dialect.Q(site.DB, "`id` = ? AND `site_id` = ?"), c.channelId, site.Id).
 		Take(&channel).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -277,7 +278,7 @@ func (c *channelInboxConsumer) turnRequest(
 	// 不存在就传 0，由 RunChannelTurn 统一按 ErrChannelTargetNotApproved 拒绝。
 	var target model.ChannelTarget
 	err := c.site.DB.WithContext(ctx).
-		Where("`site_id` = ? AND `channel_id` = ? AND `kind` = ? AND `platform_target_id` = ?",
+		Where(dialect.Q(c.site.DB, "`site_id` = ? AND `channel_id` = ? AND `kind` = ? AND `platform_target_id` = ?"),
 			c.site.Id, channel.Id, TargetKindGroup, strings.TrimSpace(inbox.PlatformChatId)).
 		Take(&target).Error
 	if err == nil {
@@ -309,7 +310,7 @@ func (c *channelInboxConsumer) sessionGeneration(
 	)
 	var row model.ChannelSession
 	if err := site.DB.WithContext(ctx).
-		Where("`site_id` = ? AND `session_hash` = ?", site.Id, sessionHash).
+		Where(dialect.Q(site.DB, "`site_id` = ? AND `session_hash` = ?"), site.Id, sessionHash).
 		Take(&row).Error; err != nil {
 		return 1
 	}
@@ -324,7 +325,7 @@ func (c *channelInboxConsumer) loadBinding(ctx context.Context, identityHash str
 	}
 	var binding model.ChannelBinding
 	err := c.site.DB.WithContext(ctx).
-		Where("`site_id` = ? AND `channel_id` = ? AND `identity_hash` = ? AND `revoked_at` = 0",
+		Where(dialect.Q(c.site.DB, "`site_id` = ? AND `channel_id` = ? AND `identity_hash` = ? AND `revoked_at` = 0"),
 			c.site.Id, c.channelId, hash).
 		Take(&binding).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -374,7 +375,7 @@ func (c *channelInboxConsumer) finishInbox(ctx context.Context, id uint, status,
 	writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), channelInboxFinishTimeout)
 	defer cancel()
 	res := c.site.DB.WithContext(writeCtx).Model(&model.ChannelInbox{}).
-		Where("`id` = ? AND `site_id` = ? AND `channel_id` = ?", id, c.site.Id, c.channelId).
+		Where(dialect.Q(c.site.DB, "`id` = ? AND `site_id` = ? AND `channel_id` = ?"), id, c.site.Id, c.channelId).
 		Updates(map[string]any{
 			"status":      status,
 			"last_error":  channelInboxReasonText(reason),

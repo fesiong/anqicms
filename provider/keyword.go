@@ -3,6 +3,7 @@ package provider
 import (
 	"encoding/json"
 	"io"
+	"kandaoni.com/anqicms/library/dialect"
 	"mime/multipart"
 	"strconv"
 	"strings"
@@ -72,7 +73,7 @@ func (w *Website) GetKeywordList(keyword string, currentPage, pageSize int) ([]*
 	builder := w.DB.Model(&model.Keyword{}).Order("id desc")
 	if keyword != "" {
 		//模糊搜索
-		builder = builder.Where("(`title` like ?)", "%"+keyword+"%")
+		builder = builder.Where(dialect.Q(builder, "(`title` like ?)"), "%"+keyword+"%")
 	}
 
 	err := builder.Count(&total).Limit(pageSize).Offset(offset).Find(&keywords).Error
@@ -96,7 +97,7 @@ func (w *Website) GetAllKeywords() ([]*model.Keyword, error) {
 func (w *Website) GetKeywordById(id uint) (*model.Keyword, error) {
 	var keyword model.Keyword
 
-	err := w.DB.Where("`id` = ?", id).First(&keyword).Error
+	err := w.DB.Where(dialect.Q(w.DB, "`id` = ?"), id).First(&keyword).Error
 	if err != nil {
 		return nil, err
 	}
@@ -107,7 +108,7 @@ func (w *Website) GetKeywordById(id uint) (*model.Keyword, error) {
 func (w *Website) GetKeywordByTitle(title string) (*model.Keyword, error) {
 	var keyword model.Keyword
 
-	err := w.DB.Where("`title` = ?", title).First(&keyword).Error
+	err := w.DB.Where(dialect.Q(w.DB, "`title` = ?"), title).First(&keyword).Error
 	if err != nil {
 		return nil, err
 	}

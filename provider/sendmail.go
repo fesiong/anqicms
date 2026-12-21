@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"gorm.io/gorm"
 	"io"
+	"kandaoni.com/anqicms/library/dialect"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -1009,7 +1010,7 @@ func (w *Website) NotifySubscribersNewProduct(archive *model.Archive) {
 	}
 	// 仅通知有效订阅用户（Status==1）。
 	var subscribers []*model.Subscriber
-	w.DB.Model(&model.Subscriber{}).Where("`status` = 1").Find(&subscribers)
+	w.DB.Model(&model.Subscriber{}).Where(dialect.Q(w.DB, "`status` = 1")).Find(&subscribers)
 	if len(subscribers) == 0 {
 		return
 	}
@@ -1029,11 +1030,11 @@ func (w *Website) NotifySubscribersNewProduct(archive *model.Archive) {
 		}
 		if err := w.SendMail(rendered.Subject, rendered.Content, nil, sub.Email); err != nil {
 			// 记录错误次数，但不阻塞后续订阅者。
-			w.DB.Model(&model.Subscriber{}).Where("`id` = ?", sub.Id).UpdateColumn("error_times", gorm.Expr("`error_times` + 1"))
+			w.DB.Model(&model.Subscriber{}).Where(dialect.Q(w.DB, "`id` = ?"), sub.Id).UpdateColumn("error_times", gorm.Expr(dialect.Q(w.DB, "`error_times` + 1")))
 			continue
 		}
-		w.DB.Model(&model.Subscriber{}).Where("`id` = ?", sub.Id).UpdateColumns(map[string]interface{}{
-			"send_times": gorm.Expr("`send_times` + 1"),
+		w.DB.Model(&model.Subscriber{}).Where(dialect.Q(w.DB, "`id` = ?"), sub.Id).UpdateColumns(map[string]interface{}{
+			"send_times": gorm.Expr(dialect.Q(w.DB, "`send_times` + 1")),
 			"status":     1,
 		})
 	}
@@ -1166,12 +1167,12 @@ func (w *Website) AddMailPlan(plan *model.MailPlan) error {
 func (w *Website) CancelMailPlan(identifier string, isDel bool) error {
 	// 删除计划
 	var plan model.MailPlan
-	err := w.DB.Where("`identifier` = ?", identifier).First(&plan).Error
+	err := w.DB.Where(dialect.Q(w.DB, "`identifier` = ?"), identifier).First(&plan).Error
 	if err == nil && plan.Status != 2 {
 		if isDel {
-			return w.DB.Where("`identifier` = ?", identifier).Delete(&model.MailPlan{}).Error
+			return w.DB.Where(dialect.Q(w.DB, "`identifier` = ?"), identifier).Delete(&model.MailPlan{}).Error
 		} else {
-			w.DB.Model(&model.MailPlan{}).Where("`identifier` = ?", identifier).UpdateColumn("status", -1)
+			w.DB.Model(&model.MailPlan{}).Where(dialect.Q(w.DB, "`identifier` = ?"), identifier).UpdateColumn("status", -1)
 		}
 	}
 	return nil

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"kandaoni.com/anqicms/library/dialect"
 	"os"
 	"sort"
 	"strings"
@@ -383,7 +384,7 @@ func (s *StatisticLog) Calc(db *gorm.DB) {
 			db.Model(&model.StatisticLog{}).Clauses(clause.OnConflict{
 				Columns:   []clause.Column{{Name: "created_time"}},
 				UpdateAll: true,
-			}).Where("`created_time` = ?", startTime.Unix()).Create(&logData)
+			}).Where(dialect.Q(db, "`created_time` = ?"), startTime.Unix()).Create(&logData)
 			s.storeGeoCrawlDaily(db, startTime)
 		}
 		startTime = startTime.AddDate(0, 0, 1)
@@ -395,7 +396,7 @@ func (s *StatisticLog) Calc(db *gorm.DB) {
 		db.Model(&model.StatisticLog{}).Clauses(clause.OnConflict{
 			Columns:   []clause.Column{{Name: "created_time"}},
 			UpdateAll: true,
-		}).Where("`created_time` = ?", today.Unix()).Create(&logData)
+		}).Where(dialect.Q(db, "`created_time` = ?"), today.Unix()).Create(&logData)
 		s.storeGeoCrawlDaily(db, today)
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"gorm.io/gorm"
 	"kandaoni.com/anqicms/config"
 	"kandaoni.com/anqicms/library"
+	"kandaoni.com/anqicms/library/dialect"
 	"kandaoni.com/anqicms/model"
 	"kandaoni.com/anqicms/provider"
 	"kandaoni.com/anqicms/request"
@@ -221,7 +222,7 @@ func SortSettingNav(ctx iris.Context) {
 
 	// 以"该分组该父级下的实际记录"为准，ids 只声明顺序。
 	var existing []*model.Nav
-	err := currentSite.DB.Where("`type_id` = ? AND `parent_id` = ?", req.TypeId, req.ParentId).Find(&existing).Error
+	err := currentSite.DB.Where(dialect.Q(currentSite.DB, "`type_id` = ? AND `parent_id` = ?"), req.TypeId, req.ParentId).Find(&existing).Error
 	if err != nil {
 		ctx.JSON(iris.Map{
 			"code": config.StatusFailed,
@@ -237,7 +238,7 @@ func SortSettingNav(ctx iris.Context) {
 	// 同一批 sort 必须一起生效，部分成功会让层级顺序错乱。
 	err = currentSite.DB.Transaction(func(tx *gorm.DB) error {
 		for id, sort := range plan {
-			if err := tx.Model(&model.Nav{}).Where("`id` = ?", id).UpdateColumn("sort", sort).Error; err != nil {
+			if err := tx.Model(&model.Nav{}).Where(dialect.Q(tx, "`id` = ?"), id).UpdateColumn("sort", sort).Error; err != nil {
 				return err
 			}
 		}
@@ -262,7 +263,7 @@ func SortSettingNav(ctx iris.Context) {
 				continue
 			}
 			for id, sort := range plan {
-				subSite.DB.Model(&model.Nav{}).Where("`id` = ?", id).UpdateColumn("sort", sort)
+				subSite.DB.Model(&model.Nav{}).Where(dialect.Q(subSite.DB, "`id` = ?"), id).UpdateColumn("sort", sort)
 			}
 		}
 	}
@@ -376,7 +377,7 @@ func SettingNavTypeDelete(ctx iris.Context) {
 
 	// 删除更多信息
 	// 删除一类导航
-	currentSite.DB.Where("`type_id` = ?", navType).Delete(&model.Nav{})
+	currentSite.DB.Where(dialect.Q(currentSite.DB, "`type_id` = ?"), navType).Delete(&model.Nav{})
 	err = currentSite.DB.Delete(navType).Error
 	if err != nil {
 		ctx.JSON(iris.Map{
@@ -396,7 +397,7 @@ func SettingNavTypeDelete(ctx iris.Context) {
 			if subSite != nil && subSite.Initialed {
 				// 同步删除
 				// 删除一类导航
-				subSite.DB.Where("`type_id` = ?", navType).Delete(&model.Nav{})
+				subSite.DB.Where(dialect.Q(subSite.DB, "`type_id` = ?"), navType).Delete(&model.Nav{})
 				subSite.DB.Delete(navType)
 			}
 		}

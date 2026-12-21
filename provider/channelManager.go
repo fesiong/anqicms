@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"kandaoni.com/anqicms/library/dialect"
 	"log"
 	"strconv"
 	"strings"
@@ -427,7 +428,7 @@ func (m *channelManager) persistChannelOrganization(channel *model.MessageChanne
 		return "", errors.New("组织标识不能为空")
 	}
 	res := m.site.DB.Model(&model.MessageChannel{}).
-		Where("`id` = ? AND `site_id` = ? AND (`org_id` IS NULL OR TRIM(`org_id`) = '')", channel.Id, m.site.Id).
+		Where(dialect.Q(m.site.DB, "`id` = ? AND `site_id` = ? AND (`org_id` IS NULL OR TRIM(`org_id`) = '')"), channel.Id, m.site.Id).
 		Updates(map[string]any{
 			"org_id":            org,
 			"app_identity_hash": model.ComputeAppIdentityHash(channel.Platform, channel.AppId, org),
@@ -441,7 +442,7 @@ func (m *channelManager) persistChannelOrganization(channel *model.MessageChanne
 		return org, nil
 	}
 	var current model.MessageChannel
-	if err := m.site.DB.Where("`id` = ? AND `site_id` = ?", channel.Id, m.site.Id).Take(&current).Error; err != nil {
+	if err := m.site.DB.Where(dialect.Q(m.site.DB, "`id` = ? AND `site_id` = ?"), channel.Id, m.site.Id).Take(&current).Error; err != nil {
 		return "", err
 	}
 	currentOrg := strings.TrimSpace(current.OrgId)

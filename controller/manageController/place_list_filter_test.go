@@ -11,17 +11,17 @@ func checkPlaceListFilters(body string) []string {
 	var errs []string
 	for _, marker := range []string{
 		"ctx.URLParamIntDefault(\"id\"",
-		"tx = tx.Where(\"`id` = ?\", id)",
+		"tx = tx.Where(dialect.Q(tx, \"`id` = ?\"), id)",
 		"id > 0 || title != \"\"",
 		"ctx.URLParamIntDefault(\"biz_id\"",
 		"ctx.URLParamIntDefault(\"region_id\"",
-		"tx = tx.Where(\"`biz_id` = ?\", bizId)",
-		"tx = tx.Where(\"`region_id` = ?\", regionId)",
-		"tx = tx.Where(\"`parent_id` = ?\", parentId)",
-		"tx = tx.Where(\"`level` = ?\", level)",
-		"tx = tx.Where(\"`status` = ?\", status)",
-		"tx = tx.Where(\"`published_at` > 0\")",
-		"tx = tx.Where(\"`published_at` = 0\")",
+		"tx = tx.Where(dialect.Q(tx, \"`biz_id` = ?\"), bizId)",
+		"tx = tx.Where(dialect.Q(tx, \"`region_id` = ?\"), regionId)",
+		"tx = tx.Where(dialect.Q(tx, \"`parent_id` = ?\"), parentId)",
+		"tx = tx.Where(dialect.Q(tx, \"`level` = ?\"), level)",
+		"tx = tx.Where(dialect.Q(tx, \"`status` = ?\"), status)",
+		"tx = tx.Where(dialect.Q(tx, \"`published_at` > 0\"))",
+		"tx = tx.Where(dialect.Q(tx, \"`published_at` = 0\"))",
 		"parseOptionalIntParam",
 		"if !paged && hasFilter {",
 		"showType = config.CategoryShowTypeList",
@@ -47,11 +47,11 @@ func TestPlaceListSupportsStationFilters(t *testing.T) {
 		name     string
 		old, new string
 	}{
-		{"去掉按ID查询", `tx = tx.Where("` + "`id`" + ` = ?", id)`, ""},
-		{"去掉业务线筛选", `tx = tx.Where("` + "`biz_id`" + ` = ?", bizId)`, ""},
-		{"去掉区域筛选", `tx = tx.Where("` + "`region_id`" + ` = ?", regionId)`, ""},
-		{"去掉层级筛选", `tx = tx.Where("` + "`level`" + ` = ?", level)`, ""},
-		{"去掉发布状态筛选", `tx = tx.Where("` + "`published_at`" + ` = 0")`, ""},
+		{"去掉按ID查询", `tx = tx.Where(dialect.Q(tx, "` + "`id`" + ` = ?"), id)`, ""},
+		{"去掉业务线筛选", `tx = tx.Where(dialect.Q(tx, "` + "`biz_id`" + ` = ?"), bizId)`, ""},
+		{"去掉区域筛选", `tx = tx.Where(dialect.Q(tx, "` + "`region_id`" + ` = ?"), regionId)`, ""},
+		{"去掉层级筛选", `tx = tx.Where(dialect.Q(tx, "` + "`level`" + ` = ?"), level)`, ""},
+		{"去掉发布状态筛选", `tx = tx.Where(dialect.Q(tx, "` + "`published_at`" + ` = 0"))`, ""},
 		{"筛选时不切列表模式", "showType = config.CategoryShowTypeList", ""},
 	}
 	for _, m := range mutations {

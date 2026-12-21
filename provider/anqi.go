@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"image"
 	"io"
+	"kandaoni.com/anqicms/library/dialect"
 	"log"
 	"math/rand"
 	"mime/multipart"
@@ -985,12 +986,12 @@ func (w *Website) AnqiSyncAiPlanResult(plan *model.AiArticlePlan) error {
 			} else {
 				tx = tx.Model(&model.Archive{})
 			}
-			tx.Where("`id` = ?", plan.ArticleId).UpdateColumns(map[string]interface{}{
+			tx.Where(dialect.Q(tx, "`id` = ?"), plan.ArticleId).UpdateColumns(map[string]interface{}{
 				"title":       result.Data.Title,
 				"description": library.ParseDescription(strings.ReplaceAll(library.StripTags(result.Data.Content), "\n", " "), 250),
 			})
 			// 再保存内容
-			w.DB.Model(&model.ArchiveData{}).Where("`id` = ?", plan.ArticleId).UpdateColumn("content", result.Data.Content)
+			w.DB.Model(&model.ArchiveData{}).Where(dialect.Q(w.DB, "`id` = ?"), plan.ArticleId).UpdateColumn("content", result.Data.Content)
 			// 更新plan
 			plan.Status = config.AiArticleStatusCompleted
 			w.DB.Model(plan).UpdateColumn("status", plan.Status)
@@ -1075,7 +1076,7 @@ func (w *Website) AnqiSyncAiPlanResult(plan *model.AiArticlePlan) error {
 		}
 		// 如果是AI改写
 		if plan.Type == config.AiArticleTypeAiPseudo {
-			w.DB.Model(&model.Archive{}).Where("`id` = ?", plan.ArticleId).UpdateColumn("has_pseudo", 1)
+			w.DB.Model(&model.Archive{}).Where(dialect.Q(w.DB, "`id` = ?"), plan.ArticleId).UpdateColumn("has_pseudo", 1)
 		}
 	} else {
 		// 其它类型
@@ -1367,7 +1368,7 @@ func AddTranslateLog(result *AnqiTranslateTextRequest) {
 	db.Model(&model.TranslateLog{}).Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "md5"}},
 		UpdateAll: true,
-	}).Where("`md5` = ?", md5Str).Create(&logData)
+	}).Where(dialect.Q(db, "`md5` = ?"), md5Str).Create(&logData)
 }
 
 func AddTranslateHtmlLog(result *AnqiTranslateHtmlResult) {
@@ -1456,7 +1457,7 @@ func (w *Website) AnqiTranslateHtml(req *AnqiTranslateHtmlRequest) (content stri
 			// 使用MD5哈希作为缓存键
 			textMd5 := library.Md5(req.Language + "-" + req.ToLanguage + "-" + text)
 			var textLog model.TranslateTextLog
-			if err := w.DB.Where("`md5` = ?", textMd5).First(&textLog).Error; err == nil {
+			if err := w.DB.Where(dialect.Q(w.DB, "`md5` = ?"), textMd5).First(&textLog).Error; err == nil {
 				textMap[text] = textLog.Translated
 			} else {
 				uncachedTexts = append(uncachedTexts, text)
@@ -1548,7 +1549,7 @@ func (w *Website) AnqiTranslateHtml(req *AnqiTranslateHtmlRequest) (content stri
 						Text:       text,
 						Translated: translated,
 					}
-					_ = w.DB.Where("`md5` = ?", textMd5).FirstOrCreate(&textLog).Error
+					_ = w.DB.Where(dialect.Q(w.DB, "`md5` = ?"), textMd5).FirstOrCreate(&textLog).Error
 				} else {
 					log.Printf("no translate text, %+v", text)
 				}

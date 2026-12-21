@@ -1,6 +1,7 @@
 package manageController
 
 import (
+	"kandaoni.com/anqicms/library/dialect"
 	"net"
 	"net/url"
 	"os"
@@ -295,13 +296,13 @@ func AdminList(ctx iris.Context) {
 
 	ops := func(tx *gorm.DB) *gorm.DB {
 		if searchId > 0 {
-			tx = tx.Where("`id` = ?", searchId)
+			tx = tx.Where(dialect.Q(tx, "`id` = ?"), searchId)
 		}
 		if groupId > 0 {
-			tx = tx.Where("`group_id` = ?", groupId)
+			tx = tx.Where(dialect.Q(tx, "`group_id` = ?"), groupId)
 		}
 		if userName != "" {
-			tx = tx.Where("`user_name` like ?", "%"+userName+"%")
+			tx = tx.Where(dialect.Q(tx, "`user_name` like ?"), "%"+userName+"%")
 		}
 		tx = tx.Order("id desc")
 		return tx

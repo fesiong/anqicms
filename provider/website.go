@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"kandaoni.com/anqicms/library/dialect"
 	"log"
 	"log/slog"
 	"net/url"
@@ -382,9 +383,9 @@ func InitWebsites() {
 		Name:     "Default Website",
 		Status:   1,
 	}
-	db.Where("`id` = 1").FirstOrCreate(&defaultSite)
+	db.Where(dialect.Q(db, "`id` = 1")).FirstOrCreate(&defaultSite)
 	var sites []*model.Website
-	db.Order("`id` asc").Find(&sites)
+	db.Order(dialect.Q(db, "`id` asc")).Find(&sites)
 	// 迁移进度的分母：本轮一共要看多少个站点。
 	BeginSiteMigrationRound(len(sites))
 	// 并发度复用迁移闸门（默认 2，`ANQI_MIGRATE_CONCURRENCY` 可调）：每个 worker
@@ -1014,7 +1015,7 @@ func RemoveWebsite(siteId uint, removeFile bool) {
 			_ = os.RemoveAll(site.RootPath + "public")
 			// 删除数据库
 			if site.DB != nil {
-				site.DB.Exec("DROP DATABASE `?`", gorm.Expr(site.Mysql.Database))
+				site.DB.Exec(dialect.Q(site.DB, "DROP DATABASE `?`"), gorm.Expr(site.Mysql.Database))
 			}
 		}
 	}
@@ -1046,7 +1047,7 @@ func GetDBWebsites(name, baseUrl string, page, pageSize int) ([]*model.Website, 
 	offset := (page - 1) * pageSize
 	tx := db.Model(&model.Website{}).Order("id asc")
 	if name != "" {
-		tx = tx.Where("`name` LIKE ?", "%"+name+"%")
+		tx = tx.Where(dialect.Q(tx, "`name` LIKE ?"), "%"+name+"%")
 	}
 	if baseUrl != "" {
 		ids := websites.Keys(baseUrl)
@@ -1101,7 +1102,7 @@ func GetDBWebsiteInfo(id uint) (*model.Website, error) {
 		return nil, errors.New("please initialize the database first")
 	}
 	var website model.Website
-	err := db.Where("`id` = ?", id).Take(&website).Error
+	err := db.Where(dialect.Q(db, "`id` = ?"), id).Take(&website).Error
 	if err != nil {
 		return nil, err
 	}

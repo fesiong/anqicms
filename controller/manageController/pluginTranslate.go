@@ -2,6 +2,7 @@ package manageController
 
 import (
 	"encoding/json"
+	"kandaoni.com/anqicms/library/dialect"
 	"os"
 	"strconv"
 
@@ -165,7 +166,7 @@ func PluginRemoveTranslateTextLog(ctx iris.Context) {
 
 	if req.All {
 		// 删除所有
-		currentSite.DB.Where("`id` > 0").Delete(model.TranslateTextLog{})
+		currentSite.DB.Where(dialect.Q(currentSite.DB, "`id` > 0")).Delete(model.TranslateTextLog{})
 	} else if req.Id > 0 {
 		// 必须按模型删除：此前误传请求 DTO &req，GORM 据此推导出
 		// translate_text_log_delete_requests 这张不存在的表，单条删除恒报 1146。
@@ -174,7 +175,7 @@ func PluginRemoveTranslateTextLog(ctx iris.Context) {
 		// 于是 id=999999 会「删除成功」地返回——调用方以为记录已删，实际什么都没发生。
 		var exist int64
 		if err := currentSite.DB.Model(&model.TranslateTextLog{}).
-			Where("`id` = ?", req.Id).Count(&exist).Error; err != nil {
+			Where(dialect.Q(currentSite.DB, "`id` = ?"), req.Id).Count(&exist).Error; err != nil {
 			ctx.JSON(iris.Map{"code": config.StatusFailed, "msg": err.Error()})
 			return
 		}
@@ -185,7 +186,7 @@ func PluginRemoveTranslateTextLog(ctx iris.Context) {
 			})
 			return
 		}
-		err := currentSite.DB.Where("`id` = ?", req.Id).Delete(model.TranslateTextLog{}).Error
+		err := currentSite.DB.Where(dialect.Q(currentSite.DB, "`id` = ?"), req.Id).Delete(model.TranslateTextLog{}).Error
 		if err != nil {
 			ctx.JSON(iris.Map{
 				"code": config.StatusFailed,
@@ -240,7 +241,7 @@ func PluginSaveTranslateTextLog(ctx iris.Context) {
 			originText = textLog.Translated
 		}
 	} else {
-		if err := currentSite.DB.Where("`md5` = ?", textMd5).First(&textLog).Error; err == nil {
+		if err := currentSite.DB.Where(dialect.Q(currentSite.DB, "`md5` = ?"), textMd5).First(&textLog).Error; err == nil {
 			// 更新
 			originText = textLog.Translated
 		}

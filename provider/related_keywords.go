@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"kandaoni.com/anqicms/library/dialect"
 	"log"
 	"slices"
 	"sort"
@@ -24,20 +25,20 @@ func (w *Website) getRelatedKeywordArchives(req *request.ApiArchiveListRequest, 
 			if w.Content.MultiCategory == 1 {
 				tx = tx.Where("archive_categories.category_id = ?", categoryID)
 			} else {
-				tx = tx.Where("`category_id` = ?", categoryID)
+				tx = tx.Where(dialect.Q(tx, "`category_id` = ?"), categoryID)
 			}
 		}
 		if req.ModuleId > 0 {
-			tx = tx.Where("`module_id` = ?", req.ModuleId)
+			tx = tx.Where(dialect.Q(tx, "`module_id` = ?"), req.ModuleId)
 		}
 		if len(req.ExcludeCategoryIds) > 0 {
 			if w.Content.MultiCategory == 1 {
 				tx = tx.Where("archive_categories.category_id NOT IN (?)", req.ExcludeCategoryIds)
 			} else {
-				tx = tx.Where("`category_id` NOT IN (?)", req.ExcludeCategoryIds)
+				tx = tx.Where(dialect.Q(tx, "`category_id` NOT IN (?)"), req.ExcludeCategoryIds)
 			}
 		}
-		return tx.Where("archives.`id` != ?", req.Id)
+		return tx.Where(dialect.Q(tx, "archives.`id` != ?"), req.Id)
 	}
 	cfg := w.PluginFulltext
 	useIndex := cfg != nil && cfg.Open && req.ModuleId > 0
@@ -50,7 +51,7 @@ func (w *Website) getRelatedKeywordArchives(req *request.ApiArchiveListRequest, 
 			pattern = keywords + "%"
 		}
 		archives, _, err := w.GetArchiveList(func(tx *gorm.DB) *gorm.DB {
-			return filters(tx).Where("`keywords` like ?", pattern)
+			return filters(tx).Where(dialect.Q(tx, "`keywords` like ?"), pattern)
 		}, "archives.id DESC", 0, req.Limit, req.Offset)
 		if err != nil {
 			log.Printf("related keywords query failed: %v", err)
@@ -82,7 +83,7 @@ func (w *Website) getRelatedKeywordArchives(req *request.ApiArchiveListRequest, 
 		}
 		if len(ids) > 0 {
 			archives, _, queryErr := w.GetArchiveList(func(tx *gorm.DB) *gorm.DB {
-				return filters(tx).Where("archives.`id` IN (?)", ids)
+				return filters(tx).Where(dialect.Q(tx, "archives.`id` IN (?)"), ids)
 			}, "archives.id DESC", 0, len(ids))
 			if queryErr != nil {
 				log.Printf("related fulltext documents query failed: %v", queryErr)

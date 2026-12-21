@@ -3,6 +3,7 @@ package provider
 import (
 	"fmt"
 	"io"
+	"kandaoni.com/anqicms/library/dialect"
 	"mime/multipart"
 	"net/url"
 	"strings"
@@ -18,7 +19,7 @@ func (w *Website) GetRedirectList(keyword string, currentPage, pageSize int) ([]
 	builder := w.DB.Model(&model.Redirect{}).Order("id desc")
 	if keyword != "" {
 		//模糊搜索
-		builder = builder.Where("(`from_url` like ?)", "%"+keyword+"%")
+		builder = builder.Where(dialect.Q(builder, "(`from_url` like ?)"), "%"+keyword+"%")
 	}
 
 	err := builder.Count(&total).Limit(pageSize).Offset(offset).Find(&redirects).Error
@@ -32,7 +33,7 @@ func (w *Website) GetRedirectList(keyword string, currentPage, pageSize int) ([]
 func (w *Website) GetRedirectById(id uint) (*model.Redirect, error) {
 	var redirect model.Redirect
 
-	err := w.DB.Where("`id` = ?", id).First(&redirect).Error
+	err := w.DB.Where(dialect.Q(w.DB, "`id` = ?"), id).First(&redirect).Error
 	if err != nil {
 		return nil, err
 	}
@@ -43,7 +44,7 @@ func (w *Website) GetRedirectById(id uint) (*model.Redirect, error) {
 func (w *Website) GetRedirectByFromUrl(fromUrl string) (*model.Redirect, error) {
 	var redirect model.Redirect
 
-	err := w.DB.Where("`from_url` = ?", fromUrl).First(&redirect).Error
+	err := w.DB.Where(dialect.Q(w.DB, "`from_url` = ?"), fromUrl).First(&redirect).Error
 	if err != nil {
 		return nil, err
 	}

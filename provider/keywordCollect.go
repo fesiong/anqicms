@@ -7,6 +7,7 @@ import (
 	"gorm.io/gorm/clause"
 	"kandaoni.com/anqicms/config"
 	"kandaoni.com/anqicms/library"
+	"kandaoni.com/anqicms/library/dialect"
 	"kandaoni.com/anqicms/model"
 	"log"
 	"math/rand"
@@ -109,7 +110,7 @@ func NewKeywordCollect(w *Website) *KeywordCollect {
 
 func (k *KeywordCollect) InitRootWords() {
 	var rootKeywords []string
-	k.DB.Model(&model.Keyword{}).Where("`level` = 0").Limit(500).Pluck("title", &rootKeywords)
+	k.DB.Model(&model.Keyword{}).Where(dialect.Q(k.DB, "`level` = 0")).Limit(500).Pluck("title", &rootKeywords)
 
 	var result = make([][]string, 0, len(rootKeywords))
 	for i := range rootKeywords {
@@ -152,7 +153,7 @@ func (k *KeywordCollect) Start() {
 			_, _ = k.collectKeyword(keyword, true)
 		}
 		keyword.HasDig = 1
-		k.DB.Model(&model.Keyword{}).Where("`id` = ?", keyword.Id).UpdateColumn("has_dig", keyword.HasDig)
+		k.DB.Model(&model.Keyword{}).Where(dialect.Q(k.DB, "`id` = ?"), keyword.Id).UpdateColumn("has_dig", keyword.HasDig)
 		//不能太快，每次休息随机1-10秒钟
 		time.Sleep(time.Duration(1+rand.Intn(10)) * time.Second)
 	}

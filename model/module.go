@@ -99,7 +99,7 @@ func (m *Module) Migrate(tx *gorm.DB, tplPath string, focus bool) {
 			tx.Exec("CREATE TABLE IF NOT EXISTS " + d.QuoteIdent(m.TableName) +
 				` ("id" bigserial NOT NULL, PRIMARY KEY ("id"))`)
 		} else {
-			tx.Exec("CREATE TABLE `?` (`id` bigint(20) NOT NULL AUTO_INCREMENT, PRIMARY KEY (`id`)) DEFAULT CHARSET=utf8mb4;", gorm.Expr(m.TableName))
+			tx.Exec(dialect.Q(tx, "CREATE TABLE `?` (`id` bigint(20) NOT NULL AUTO_INCREMENT, PRIMARY KEY (`id`)) DEFAULT CHARSET=utf8mb4;"), gorm.Expr(m.TableName))
 		}
 	}
 	// 根据表单字段，生成数据

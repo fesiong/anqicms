@@ -2,6 +2,7 @@ package provider
 
 import (
 	"errors"
+	"kandaoni.com/anqicms/library/dialect"
 	"strings"
 	"time"
 
@@ -40,9 +41,9 @@ func (w *Website) GetLinkByLinkAndTitle(link, title string) (*model.Link, error)
 
 	var friendLink model.Link
 	var err error
-	tx := w.DB.Where("`link` = ?", link)
+	tx := w.DB.Where(dialect.Q(w.DB, "`link` = ?"), link)
 	if title != "" {
-		tx = tx.Where("`title` = ?", title)
+		tx = tx.Where(dialect.Q(tx, "`title` = ?"), title)
 	}
 	err = tx.First(&friendLink).Error
 	if err != nil {
@@ -52,9 +53,9 @@ func (w *Website) GetLinkByLinkAndTitle(link, title string) (*model.Link, error)
 		} else {
 			link = strings.ReplaceAll(link, "http://", "https://")
 		}
-		tx = w.DB.Where("`link` = ?", link)
+		tx = w.DB.Where(dialect.Q(w.DB, "`link` = ?"), link)
 		if title != "" {
-			tx = tx.Where("`title` = ?", title)
+			tx = tx.Where(dialect.Q(tx, "`title` = ?"), title)
 		}
 		err = tx.First(&friendLink).Error
 	}

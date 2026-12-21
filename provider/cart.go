@@ -2,6 +2,7 @@ package provider
 
 import (
 	"errors"
+	"kandaoni.com/anqicms/library/dialect"
 
 	"kandaoni.com/anqicms/config"
 	"kandaoni.com/anqicms/model"
@@ -154,7 +155,7 @@ func (w *Website) CartAdd(req *request.CartRequest) error {
 		_ = w.DB.Model(&model.Cart{}).Where("token = ?", req.Token).Update("user_id", req.UserId)
 	}
 	var exist model.Cart
-	tx := w.DB.Where("archive_id = ? and `sku_id` = ? and user_id = ?", req.ArchiveId, req.SkuId, req.UserId)
+	tx := w.DB.Where(dialect.Q(w.DB, "archive_id = ? and `sku_id` = ? and user_id = ?"), req.ArchiveId, req.SkuId, req.UserId)
 	if req.UserId == 0 {
 		tx = tx.Where("token = ?", req.Token)
 	}
@@ -253,7 +254,7 @@ func (w *Website) CartUpdate(req *request.CartRequest) error {
 			return err
 		}
 	} else {
-		tx := w.DB.Where("archive_id = ? and `sku_id` = ?", req.ArchiveId, req.SkuId)
+		tx := w.DB.Where(dialect.Q(w.DB, "archive_id = ? and `sku_id` = ?"), req.ArchiveId, req.SkuId)
 		if req.UserId > 0 {
 			tx = tx.Where("user_id = ?", req.UserId)
 		} else {

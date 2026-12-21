@@ -3,6 +3,7 @@ package manageController
 import (
 	"encoding/json"
 	"io"
+	"kandaoni.com/anqicms/library/dialect"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -515,7 +516,7 @@ func PluginHtmlCachePushLogs(ctx iris.Context) {
 	tx := currentSite.DB.Model(&model.HtmlPushLog{}).Order("created_time desc")
 	if status == "error" {
 		//模糊搜索
-		tx = tx.Where("`status` = 0")
+		tx = tx.Where(dialect.Q(tx, "`status` = 0"))
 	}
 
 	tx.Count(&total).Limit(pageSize).Offset(offset).Find(&list)

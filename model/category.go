@@ -1,6 +1,7 @@
 package model
 
 import (
+	"kandaoni.com/anqicms/library/dialect"
 	"path/filepath"
 	"strings"
 
@@ -91,8 +92,8 @@ func (category *Category) Delete(db *gorm.DB) error {
 		return err
 	}
 	//删除后，如果存在下级分类，则需要将它们的分类级别上移，文章也需要
-	db.Model(&Category{}).Where("`parent_id` = ?", category.Id).Update("parent_id", category.ParentId)
-	db.Model(&Archive{}).Where("`category_id` = ?", category.Id).Update("category_id", category.ParentId)
+	db.Model(&Category{}).Where(dialect.Q(db, "`parent_id` = ?"), category.Id).Update("parent_id", category.ParentId)
+	db.Model(&Archive{}).Where(dialect.Q(db, "`category_id` = ?"), category.Id).Update("category_id", category.ParentId)
 
 	return nil
 }

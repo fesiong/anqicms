@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"kandaoni.com/anqicms/library/dialect"
 	"net/http"
 	"time"
 
@@ -34,7 +35,7 @@ func (w *Website) GetWeappClient(focus bool) *weapp.Client {
 
 func (w *Website) GetWeappQrcode(weappPath, scene string, userId uint) (string, error) {
 	var qrcode model.WeappQrcode
-	err := w.DB.Where("`user_id` = ? and `path` = ?", userId, weappPath).Take(&qrcode).Error
+	err := w.DB.Where(dialect.Q(w.DB, "`user_id` = ? and `path` = ?"), userId, weappPath).Take(&qrcode).Error
 	if err != nil {
 		// 没有
 		codeUrl, err := w.CreateWeappQrcode(weappPath, scene)

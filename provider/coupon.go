@@ -3,6 +3,7 @@ package provider
 import (
 	"errors"
 	"fmt"
+	"kandaoni.com/anqicms/library/dialect"
 	"strconv"
 	"time"
 
@@ -30,8 +31,8 @@ var (
 // 查不到时返回 gorm.ErrRecordNotFound。
 func (w *Website) GetUserUnusedCouponCode(couponId, userId int64) (*model.CouponCode, error) {
 	var couponCode model.CouponCode
-	err := w.DB.Where("`coupon_id` = ? AND `user_id` = ? AND `status` = ?", couponId, userId, config.CouponStatusUnused).
-		Order("`id` desc").
+	err := w.DB.Where(dialect.Q(w.DB, "`coupon_id` = ? AND `user_id` = ? AND `status` = ?"), couponId, userId, config.CouponStatusUnused).
+		Order(dialect.Q(w.DB, "`id` desc")).
 		First(&couponCode).Error
 	if err != nil {
 		return nil, err
@@ -85,7 +86,7 @@ func (w *Website) SaveCoupon(req *request.CouponRequest) error {
 	var coupon model.Coupon
 	newPost := false
 	if req.Id > 0 {
-		if err := w.DB.Where("`id` = ?", req.Id).First(&coupon).Error; err != nil {
+		if err := w.DB.Where(dialect.Q(w.DB, "`id` = ?"), req.Id).First(&coupon).Error; err != nil {
 			return err
 		}
 	} else {
@@ -458,7 +459,7 @@ func (w *Website) exchangeCouponWithIntegral(coupon *model.Coupon, userId int64)
 	// 锁定用户行：同一用户的并发兑换在事务里串行化，避免两个请求同时通过
 	// 「未持有该券」检查而各扣一次分（也避免与其它积分扣减交错）。
 	var locked int64
-	if err := tx.Raw("SELECT `id` FROM `users` WHERE `id` = ? FOR UPDATE", userId).Scan(&locked).Error; err != nil {
+	if err := tx.Raw(dialect.Q(tx, "SELECT `id` FROM `users` WHERE `id` = ? FOR UPDATE"), userId).Scan(&locked).Error; err != nil {
 		tx.Rollback()
 		return nil, err
 	}
@@ -471,7 +472,7 @@ func (w *Website) exchangeCouponWithIntegral(coupon *model.Coupon, userId int64)
 	// 注意是在用户行锁之后检查，保证并发请求里后到者能看到先到者已提交的券码。
 	var existing int64
 	if err := tx.Model(&model.CouponCode{}).
-		Where("`coupon_id` = ? AND `user_id` = ? AND `status` = ?", coupon.Id, userId, config.CouponStatusUnused).
+		Where(dialect.Q(tx, "`coupon_id` = ? AND `user_id` = ? AND `status` = ?"), coupon.Id, userId, config.CouponStatusUnused).
 		Count(&existing).Error; err != nil {
 		tx.Rollback()
 		return nil, err

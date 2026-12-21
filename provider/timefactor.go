@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"kandaoni.com/anqicms/library/dialect"
 	"log"
 	"math/rand"
 	"sync"
@@ -90,10 +91,10 @@ func (w *Website) TimeRenewArchives(setting *config.PluginTimeFactor) {
 	startStamp := time.Now().AddDate(0, 0, -setting.StartDay).Unix()
 	for _, field := range setting.Types {
 		if field == "created_time" {
-			db = db.Where("`created_time` < ?", startStamp)
+			db = db.Where(dialect.Q(db, "`created_time` < ?"), startStamp)
 		}
 		if field == "updated_time" {
-			db = db.Where("`updated_time` < ?", startStamp)
+			db = db.Where(dialect.Q(db, "`updated_time` < ?"), startStamp)
 		}
 	}
 	addStamp := time.Now()
@@ -207,7 +208,7 @@ func (w *Website) TimeReleaseArchives(setting *config.PluginTimeFactor) {
 	}
 
 	// 从草稿箱发布
-	db := w.DB.Model(&model.ArchiveDraft{}).Where("`status` = 0")
+	db := w.DB.Model(&model.ArchiveDraft{}).Where(dialect.Q(w.DB, "`status` = 0"))
 	db = db.Where("module_id IN (?)", setting.ModuleIds)
 	if len(setting.CategoryIds) > 0 {
 		db = db.Where("category_id NOT IN (?)", setting.CategoryIds)

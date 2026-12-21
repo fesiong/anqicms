@@ -3,6 +3,7 @@ package provider
 import (
 	"errors"
 	"fmt"
+	"kandaoni.com/anqicms/library/dialect"
 	"log"
 	"strconv"
 	"strings"
@@ -80,17 +81,17 @@ func (w *Website) ChangeUserIntegralTx(tx *gorm.DB, userId uint, amount int64, l
 	if amount > 0 {
 		if maxIntegral > 0 {
 			res = tx.Model(&model.User{}).
-				Where("`id` = ? AND `integral` + ? <= ?", userId, amount, maxIntegral).
-				UpdateColumn("integral", gorm.Expr("`integral` + ?", amount))
+				Where(dialect.Q(tx, "`id` = ? AND `integral` + ? <= ?"), userId, amount, maxIntegral).
+				UpdateColumn("integral", gorm.Expr(dialect.Q(tx, "`integral` + ?"), amount))
 		} else {
 			res = tx.Model(&model.User{}).
-				Where("`id` = ?", userId).
-				UpdateColumn("integral", gorm.Expr("`integral` + ?", amount))
+				Where(dialect.Q(tx, "`id` = ?"), userId).
+				UpdateColumn("integral", gorm.Expr(dialect.Q(tx, "`integral` + ?"), amount))
 		}
 	} else {
 		res = tx.Model(&model.User{}).
-			Where("`id` = ? AND `integral` - `frozen_integral` + ? >= 0", userId, amount).
-			UpdateColumn("integral", gorm.Expr("`integral` + ?", amount))
+			Where(dialect.Q(tx, "`id` = ? AND `integral` - `frozen_integral` + ? >= 0"), userId, amount).
+			UpdateColumn("integral", gorm.Expr(dialect.Q(tx, "`integral` + ?"), amount))
 	}
 	if res.Error != nil {
 		return nil, res.Error
@@ -99,7 +100,7 @@ func (w *Website) ChangeUserIntegralTx(tx *gorm.DB, userId uint, amount int64, l
 		// 条件更新影响 0 行：要么用户不存在，要么扣减后为负（积分不足），
 		// 要么正向增加会超过积分上限。
 		var count int64
-		if err := tx.Model(&model.User{}).Where("`id` = ?", userId).Count(&count).Error; err != nil {
+		if err := tx.Model(&model.User{}).Where(dialect.Q(tx, "`id` = ?"), userId).Count(&count).Error; err != nil {
 			return nil, err
 		}
 		if count == 0 {
@@ -114,8 +115,8 @@ func (w *Website) ChangeUserIntegralTx(tx *gorm.DB, userId uint, amount int64, l
 	// 事务内重读变更后的积分与冻结积分，保证流水 AfterIntegral / AfterFrozenIntegral 与库中最终值一致。
 	var afterIntegral, afterFrozen int64
 	if err := tx.Model(&model.User{}).
-		Select("`integral`, `frozen_integral`").
-		Where("`id` = ?", userId).
+		Select(dialect.Q(tx, "`integral`, `frozen_integral`")).
+		Where(dialect.Q(tx, "`id` = ?"), userId).
 		Row().Scan(&afterIntegral, &afterFrozen); err != nil {
 		return nil, err
 	}
@@ -195,20 +196,20 @@ func (w *Website) FreezeUserIntegralTx(tx *gorm.DB, userId uint, amount int64, r
 	var res *gorm.DB
 	if amount > 0 {
 		res = tx.Model(&model.User{}).
-			Where("`id` = ? AND `integral` - `frozen_integral` >= ?", userId, amount).
-			UpdateColumn("frozen_integral", gorm.Expr("`frozen_integral` + ?", amount))
+			Where(dialect.Q(tx, "`id` = ? AND `integral` - `frozen_integral` >= ?"), userId, amount).
+			UpdateColumn("frozen_integral", gorm.Expr(dialect.Q(tx, "`frozen_integral` + ?"), amount))
 	} else {
 		delta := -amount
 		res = tx.Model(&model.User{}).
-			Where("`id` = ? AND `frozen_integral` >= ?", userId, delta).
-			UpdateColumn("frozen_integral", gorm.Expr("`frozen_integral` - ?", delta))
+			Where(dialect.Q(tx, "`id` = ? AND `frozen_integral` >= ?"), userId, delta).
+			UpdateColumn("frozen_integral", gorm.Expr(dialect.Q(tx, "`frozen_integral` - ?"), delta))
 	}
 	if res.Error != nil {
 		return nil, res.Error
 	}
 	if res.RowsAffected == 0 {
 		var count int64
-		if err := tx.Model(&model.User{}).Where("`id` = ?", userId).Count(&count).Error; err != nil {
+		if err := tx.Model(&model.User{}).Where(dialect.Q(tx, "`id` = ?"), userId).Count(&count).Error; err != nil {
 			return nil, err
 		}
 		if count == 0 {
@@ -220,8 +221,8 @@ func (w *Website) FreezeUserIntegralTx(tx *gorm.DB, userId uint, amount int64, r
 	// 事务内重读当前总积分与冻结积分，流水记录库中最终值。
 	var afterIntegral, afterFrozen int64
 	if err := tx.Model(&model.User{}).
-		Select("`integral`, `frozen_integral`").
-		Where("`id` = ?", userId).
+		Select(dialect.Q(tx, "`integral`, `frozen_integral`")).
+		Where(dialect.Q(tx, "`id` = ?"), userId).
 		Row().Scan(&afterIntegral, &afterFrozen); err != nil {
 		return nil, err
 	}
@@ -276,7 +277,7 @@ func (w *Website) GetIntegralLogs(ops func(tx *gorm.DB) *gorm.DB, current, pageS
 	if ops != nil {
 		findTx = ops(findTx)
 	}
-	if err := findTx.Order("`id` desc").
+	if err := findTx.Order(dialect.Q(findTx, "`id` desc")).
 		Limit(pageSize).
 		Offset((current - 1) * pageSize).
 		Find(&logs).Error; err != nil {
@@ -301,8 +302,8 @@ func (w *Website) GetIntegralLogs(ops func(tx *gorm.DB) *gorm.DB, current, pageS
 			// 用户被移入回收站后流水仍要保留可查：这里不按 recycled_at 过滤，
 			// 以便回收站里的用户也能补出用户名用于对账（查不到的用户保持空 UserName）。
 			if err := w.DB.Model(&model.User{}).
-				Select("`id`, `user_name`").
-				Where("`id` IN ?", userIds).
+				Select(dialect.Q(w.DB, "`id`, `user_name`")).
+				Where(dialect.Q(w.DB, "`id` IN ?"), userIds).
 				Find(&users).Error; err != nil {
 				return nil, 0, err
 			}
@@ -382,19 +383,19 @@ func (w *Website) ExportIntegralLogs(req *request.IntegralLogExportRequest) (hea
 
 	applyFilters := func(tx *gorm.DB) *gorm.DB {
 		if req.UserId > 0 {
-			tx = tx.Where("`user_id` = ?", req.UserId)
+			tx = tx.Where(dialect.Q(tx, "`user_id` = ?"), req.UserId)
 		}
 		if req.Type > 0 {
-			tx = tx.Where("`type` = ?", req.Type)
+			tx = tx.Where(dialect.Q(tx, "`type` = ?"), req.Type)
 		}
 		if req.OrderId != "" {
-			tx = tx.Where("`order_id` = ?", req.OrderId)
+			tx = tx.Where(dialect.Q(tx, "`order_id` = ?"), req.OrderId)
 		}
 		if req.StartTime > 0 {
-			tx = tx.Where("`created_time` >= ?", req.StartTime)
+			tx = tx.Where(dialect.Q(tx, "`created_time` >= ?"), req.StartTime)
 		}
 		if req.EndTime > 0 {
-			tx = tx.Where("`created_time` <= ?", req.EndTime)
+			tx = tx.Where(dialect.Q(tx, "`created_time` <= ?"), req.EndTime)
 		}
 		return tx
 	}
@@ -404,8 +405,8 @@ func (w *Website) ExportIntegralLogs(req *request.IntegralLogExportRequest) (hea
 		var logs []*model.IntegralLog
 		tx := w.DB.Model(&model.IntegralLog{})
 		tx = applyFilters(tx)
-		if err := tx.Where("`id` > ?", lastId).
-			Order("`id` asc").
+		if err := tx.Where(dialect.Q(tx, "`id` > ?"), lastId).
+			Order(dialect.Q(tx, "`id` asc")).
 			Limit(integralLogExportBatchSize).
 			Find(&logs).Error; err != nil {
 			break
@@ -432,8 +433,8 @@ func (w *Website) ExportIntegralLogs(req *request.IntegralLogExportRequest) (hea
 		if len(userIds) > 0 {
 			var users []*model.User
 			if err := w.DB.Model(&model.User{}).
-				Select("`id`, `user_name`").
-				Where("`id` IN ?", userIds).
+				Select(dialect.Q(w.DB, "`id`, `user_name`")).
+				Where(dialect.Q(w.DB, "`id` IN ?"), userIds).
 				Find(&users).Error; err == nil {
 				for _, u := range users {
 					names[u.Id] = u.UserName
@@ -490,8 +491,8 @@ func (w *Website) ExpireUserIntegrals(now int64) (int, error) {
 	for {
 		var userIds []uint
 		if err := w.DB.Model(&model.User{}).
-			Where("`id` > ? AND `integral` - `frozen_integral` > 0", lastId).
-			Order("`id` asc").
+			Where(dialect.Q(w.DB, "`id` > ? AND `integral` - `frozen_integral` > 0"), lastId).
+			Order(dialect.Q(w.DB, "`id` asc")).
 			Limit(integralExpireBatchSize).
 			Pluck("id", &userIds).Error; err != nil {
 			if firstErr == nil {
@@ -532,8 +533,8 @@ func (w *Website) expireUserIntegral(userId uint, cutoff int64) (bool, error) {
 	err := w.DB.Transaction(func(tx *gorm.DB) error {
 		var user model.User
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Select("`id`, `integral`, `frozen_integral`").
-			Where("`id` = ?", userId).
+			Select(dialect.Q(tx, "`id`, `integral`, `frozen_integral`")).
+			Where(dialect.Q(tx, "`id` = ?"), userId).
 			Take(&user).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return nil
@@ -546,7 +547,7 @@ func (w *Website) expireUserIntegral(userId uint, cutoff int64) (bool, error) {
 		}
 		var lastTime int64
 		if err := tx.Raw(
-			"SELECT COALESCE(MAX(`created_time`), 0) FROM `integral_logs` WHERE `user_id` = ? AND `integral` > 0", userId).
+			dialect.Q(tx, "SELECT COALESCE(MAX(`created_time`), 0) FROM `integral_logs` WHERE `user_id` = ? AND `integral` > 0"), userId).
 			Scan(&lastTime).Error; err != nil {
 			return err
 		}
@@ -590,7 +591,7 @@ func (w *Website) grantRegisterIntegral(user *model.User) {
 	err := w.DB.Transaction(func(tx *gorm.DB) error {
 		// 锁住该用户行，串行化同一用户的并发补发检查。
 		var lockedId uint
-		if err := tx.Raw("SELECT `id` FROM `users` WHERE `id` = ? FOR UPDATE", user.Id).Scan(&lockedId).Error; err != nil {
+		if err := tx.Raw(dialect.Q(tx, "SELECT `id` FROM `users` WHERE `id` = ? FOR UPDATE"), user.Id).Scan(&lockedId).Error; err != nil {
 			return err
 		}
 		if lockedId == 0 {
@@ -598,7 +599,7 @@ func (w *Website) grantRegisterIntegral(user *model.User) {
 		}
 		var count int64
 		if err := tx.Model(&model.IntegralLog{}).
-			Where("`user_id` = ? AND `type` = ? AND `order_id` = ?", user.Id, config.IntegralLogTypeRegister, marker).
+			Where(dialect.Q(tx, "`user_id` = ? AND `type` = ? AND `order_id` = ?"), user.Id, config.IntegralLogTypeRegister, marker).
 			Count(&count).Error; err != nil {
 			return err
 		}

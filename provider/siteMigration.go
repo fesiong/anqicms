@@ -141,7 +141,7 @@ func SiteMigrationPending(db *gorm.DB) (pending bool, lastVersion string, err er
 	if db == nil {
 		return false, "", nil
 	}
-	err = db.Model(&model.Setting{}).Where("`key` = ?", LastRunVersionKey).Pluck("value", &lastVersion).Error
+	err = db.Model(&model.Setting{}).Where(dialect.Q(db, "`key` = ?"), LastRunVersionKey).Pluck("value", &lastVersion).Error
 	if err != nil {
 		return true, lastVersion, err
 	}
@@ -355,9 +355,9 @@ func migrateVideoTaskTimeColumns(db *gorm.DB) error {
 			}
 			continue
 		}
-		if err := db.Exec(fmt.Sprintf(
+		if err := db.Exec(dialect.Q(db, fmt.Sprintf(
 			"ALTER TABLE `video_tasks` ADD COLUMN `%s` BIGINT NOT NULL DEFAULT 0", staging,
-		)).Error; err != nil {
+		))).Error; err != nil {
 			return err
 		}
 	}
@@ -400,10 +400,10 @@ func migrateVideoTaskTimeColumns(db *gorm.DB) error {
 	}
 	changes := make([]string, 0, len(legacy)*2+2)
 	if dropRetryIndex && db.Migrator().HasIndex(&model.VideoTask{}, "idx_status_retry") {
-		changes = append(changes, "DROP INDEX `idx_status_retry`")
+		changes = append(changes, dialect.Q(db, "DROP INDEX `idx_status_retry`"))
 	}
 	if dropCreatedIndex && db.Migrator().HasIndex(&model.VideoTask{}, "idx_created_time") {
-		changes = append(changes, "DROP INDEX `idx_created_time`")
+		changes = append(changes, dialect.Q(db, "DROP INDEX `idx_created_time`"))
 	}
 	for _, column := range legacy {
 		changes = append(changes,
@@ -411,7 +411,7 @@ func migrateVideoTaskTimeColumns(db *gorm.DB) error {
 			fmt.Sprintf("CHANGE COLUMN `%s_unix` `%s` BIGINT NOT NULL DEFAULT 0", column, column),
 		)
 	}
-	if err := db.Exec("ALTER TABLE `video_tasks` " + strings.Join(changes, ", ")).Error; err != nil {
+	if err := db.Exec(dialect.Q(db, "ALTER TABLE `video_tasks` "+strings.Join(changes, ", "))).Error; err != nil {
 		return err
 	}
 	return nil
@@ -573,7 +573,7 @@ func MigrateAllSites(opts SiteMigrateOptions) (res SiteMigrateResult, err error)
 		return res, errors.New("默认数据库未初始化：请先确认 config.json 中的数据库配置")
 	}
 	var sites []*model.Website
-	if err = db.Order("`id` asc").Find(&sites).Error; err != nil {
+	if err = db.Order(dialect.Q(db, "`id` asc")).Find(&sites).Error; err != nil {
 		return res, fmt.Errorf("读取站点列表失败：%w", err)
 	}
 	selected := selectSitesForMigration(sites, opts)

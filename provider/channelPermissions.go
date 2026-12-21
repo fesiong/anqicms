@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"fmt"
+	"kandaoni.com/anqicms/library/dialect"
 
 	"kandaoni.com/anqicms/model"
 	"kandaoni.com/anqicms/pkg/mcp/intent"
@@ -45,7 +46,7 @@ func (w *Website) checkChannelPrincipal(p ExecutionPrincipal) error {
 func (w *Website) channelForPrincipal(ctx context.Context, p ExecutionPrincipal) (*model.MessageChannel, error) {
 	var ch model.MessageChannel
 	err := w.DB.WithContext(ctx).
-		Where("`id` = ? AND `site_id` = ?", p.ChannelId, w.Id).
+		Where(dialect.Q(w.DB, "`id` = ? AND `site_id` = ?"), p.ChannelId, w.Id).
 		Take(&ch).Error
 	if err != nil {
 		return nil, fmt.Errorf("%w：渠道不存在或不属于当前站点", ErrChannelPrincipalInvalid)
@@ -107,7 +108,7 @@ func (w *Website) checkChannelCall(ctx context.Context, p ExecutionPrincipal) er
 func (w *Website) checkChannelBinding(ctx context.Context, p ExecutionPrincipal) error {
 	var binding model.ChannelBinding
 	err := w.DB.WithContext(ctx).
-		Where("`id` = ? AND `site_id` = ? AND `channel_id` = ? AND `admin_id` = ? AND `revoked_at` = 0",
+		Where(dialect.Q(w.DB, "`id` = ? AND `site_id` = ? AND `channel_id` = ? AND `admin_id` = ? AND `revoked_at` = 0"),
 			p.BindingId, w.Id, p.ChannelId, p.AdminId).
 		Take(&binding).Error
 	if err != nil {

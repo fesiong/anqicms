@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"kandaoni.com/anqicms/library/dialect"
 	"strconv"
 	"strings"
 	"time"
@@ -99,7 +100,7 @@ func normalizeAdminGroupPermissions(group *model.AdminGroup) {
 func (w *Website) GetAdminGroupInfo(groupId uint) (*model.AdminGroup, error) {
 	var group model.AdminGroup
 
-	err := w.DB.Where("`id` = ?", groupId).Take(&group).Error
+	err := w.DB.Where(dialect.Q(w.DB, "`id` = ?"), groupId).Take(&group).Error
 
 	if err != nil {
 		return nil, err
@@ -137,7 +138,7 @@ func (w *Website) SaveAdminGroupInfo(req *request.GroupRequest) error {
 
 func (w *Website) DeleteAdminGroup(groupId uint) error {
 	var group model.AdminGroup
-	err := w.DB.Where("`id` = ?", groupId).Take(&group).Error
+	err := w.DB.Where(dialect.Q(w.DB, "`id` = ?"), groupId).Take(&group).Error
 
 	if err != nil {
 		return err
@@ -154,7 +155,7 @@ func (w *Website) DeleteAdminGroup(groupId uint) error {
 
 func (w *Website) DeleteAdminInfo(adminId uint) error {
 	var admin model.Admin
-	err := w.DB.Where("`id` = ?", adminId).Take(&admin).Error
+	err := w.DB.Where(dialect.Q(w.DB, "`id` = ?"), adminId).Take(&admin).Error
 
 	if err != nil {
 		return err
@@ -172,7 +173,7 @@ func (w *Website) DeleteAdminInfo(adminId uint) error {
 func (w *Website) GetAdminByUserName(userName string) (*model.Admin, error) {
 	var admin model.Admin
 	db := w.DB
-	err := db.Where("`user_name` = ?", userName).First(&admin).Error
+	err := db.Where(dialect.Q(db, "`user_name` = ?"), userName).First(&admin).Error
 	if err != nil {
 		return nil, err
 	}
@@ -185,7 +186,7 @@ func (w *Website) GetAdminInfoById(id uint) (*model.Admin, error) {
 		return nil, errors.New("database not ready")
 	}
 	db := w.DB
-	err := db.Where("`id` = ?", id).First(&admin).Error
+	err := db.Where(dialect.Q(db, "`id` = ?"), id).First(&admin).Error
 	if err != nil {
 		return nil, err
 	}

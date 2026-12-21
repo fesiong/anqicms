@@ -2,6 +2,7 @@ package provider
 
 import (
 	"errors"
+	"kandaoni.com/anqicms/library/dialect"
 	"time"
 
 	"kandaoni.com/anqicms/model"
@@ -33,7 +34,7 @@ func (w *Website) SoftDeleteOrders(ids []uint) (int64, error) {
 		return 0, errors.New("no ids")
 	}
 	res := w.DB.Model(&model.Order{}).
-		Where("`id` IN ? AND `recycled_at` = 0", ids).
+		Where(dialect.Q(w.DB, "`id` IN ? AND `recycled_at` = 0"), ids).
 		UpdateColumn("recycled_at", time.Now().Unix())
 	return res.RowsAffected, res.Error
 }
@@ -45,7 +46,7 @@ func (w *Website) RestoreOrders(ids []uint) (int64, error) {
 		return 0, errors.New("no ids")
 	}
 	res := w.DB.Model(&model.Order{}).
-		Where("`id` IN ? AND `recycled_at` > 0", ids).
+		Where(dialect.Q(w.DB, "`id` IN ? AND `recycled_at` > 0"), ids).
 		UpdateColumn("recycled_at", 0)
 	return res.RowsAffected, res.Error
 }
@@ -57,7 +58,7 @@ func (w *Website) GetRecycleOrderList(page, pageSize int) ([]*model.Order, int64
 	if page < 1 {
 		page = 1
 	}
-	tx := w.DB.Model(&model.Order{}).Where("`recycled_at` > 0")
+	tx := w.DB.Model(&model.Order{}).Where(dialect.Q(w.DB, "`recycled_at` > 0"))
 	tx.Count(&total)
 	tx.Order("recycled_at desc").Limit(pageSize).Offset((page - 1) * pageSize).Find(&orders)
 	for _, order := range orders {
@@ -81,7 +82,7 @@ func (w *Website) PurgeOrders(ids []uint) (int64, error) {
 		return 0, tx.Error
 	}
 	var orders []*model.Order
-	if err := tx.Where("`id` IN ? AND `recycled_at` > 0", ids).Find(&orders).Error; err != nil {
+	if err := tx.Where(dialect.Q(tx, "`id` IN ? AND `recycled_at` > 0"), ids).Find(&orders).Error; err != nil {
 		tx.Rollback()
 		return 0, err
 	}
@@ -94,24 +95,24 @@ func (w *Website) PurgeOrders(ids []uint) (int64, error) {
 		orderIds = append(orderIds, order.OrderId)
 	}
 	var reviewIds []int64
-	tx.Model(&model.OrderReview{}).Where("`order_id` IN ?", orderIds).Pluck("id", &reviewIds)
+	tx.Model(&model.OrderReview{}).Where(dialect.Q(tx, "`order_id` IN ?"), orderIds).Pluck("id", &reviewIds)
 
 	for _, table := range []string{
 		"order_details", "order_option_stocks", "order_refunds",
 		"order_service_addons", "order_reviews",
 	} {
-		if err := tx.Exec("DELETE FROM `"+table+"` WHERE `order_id` IN ?", orderIds).Error; err != nil {
+		if err := tx.Exec(dialect.Q(tx, "DELETE FROM `"+table+"` WHERE `order_id` IN ?"), orderIds).Error; err != nil {
 			tx.Rollback()
 			return 0, err
 		}
 	}
 	if len(reviewIds) > 0 {
-		if err := tx.Exec("DELETE FROM `order_review_praises` WHERE `review_id` IN ?", reviewIds).Error; err != nil {
+		if err := tx.Exec(dialect.Q(tx, "DELETE FROM `order_review_praises` WHERE `review_id` IN ?"), reviewIds).Error; err != nil {
 			tx.Rollback()
 			return 0, err
 		}
 	}
-	if err := tx.Where("`id` IN ? AND `recycled_at` > 0", ids).Delete(&model.Order{}).Error; err != nil {
+	if err := tx.Where(dialect.Q(tx, "`id` IN ? AND `recycled_at` > 0"), ids).Delete(&model.Order{}).Error; err != nil {
 		tx.Rollback()
 		return 0, err
 	}
@@ -130,7 +131,7 @@ func (w *Website) SoftDeleteUsers(ids []uint) (int64, error) {
 		return 0, errors.New("no ids")
 	}
 	res := w.DB.Model(&model.User{}).
-		Where("`id` IN ? AND `recycled_at` = 0", ids).
+		Where(dialect.Q(w.DB, "`id` IN ? AND `recycled_at` = 0"), ids).
 		UpdateColumn("recycled_at", time.Now().Unix())
 	return res.RowsAffected, res.Error
 }
@@ -142,7 +143,7 @@ func (w *Website) RestoreUsers(ids []uint) (int64, error) {
 		return 0, errors.New("no ids")
 	}
 	res := w.DB.Model(&model.User{}).
-		Where("`id` IN ? AND `recycled_at` > 0", ids).
+		Where(dialect.Q(w.DB, "`id` IN ? AND `recycled_at` > 0"), ids).
 		UpdateColumn("recycled_at", 0)
 	return res.RowsAffected, res.Error
 }
@@ -154,7 +155,7 @@ func (w *Website) GetRecycleUserList(page, pageSize int) ([]*model.User, int64) 
 	if page < 1 {
 		page = 1
 	}
-	tx := w.DB.Model(&model.User{}).Where("`recycled_at` > 0")
+	tx := w.DB.Model(&model.User{}).Where(dialect.Q(w.DB, "`recycled_at` > 0"))
 	tx.Count(&total)
 	tx.Order("recycled_at desc").Limit(pageSize).Offset((page - 1) * pageSize).Find(&users)
 	for _, user := range users {
@@ -174,7 +175,7 @@ func (w *Website) PurgeUsers(ids []uint) (int64, error) {
 		return 0, tx.Error
 	}
 	var users []*model.User
-	if err := tx.Where("`id` IN ? AND `recycled_at` > 0", ids).Find(&users).Error; err != nil {
+	if err := tx.Where(dialect.Q(tx, "`id` IN ? AND `recycled_at` > 0"), ids).Find(&users).Error; err != nil {
 		tx.Rollback()
 		return 0, err
 	}
@@ -187,12 +188,12 @@ func (w *Website) PurgeUsers(ids []uint) (int64, error) {
 		purgedIds = append(purgedIds, u.Id)
 	}
 	for _, table := range []string{"user_wechats", "carts", "archive_favorites"} {
-		if err := tx.Exec("DELETE FROM `"+table+"` WHERE `user_id` IN ?", purgedIds).Error; err != nil {
+		if err := tx.Exec(dialect.Q(tx, "DELETE FROM `"+table+"` WHERE `user_id` IN ?"), purgedIds).Error; err != nil {
 			tx.Rollback()
 			return 0, err
 		}
 	}
-	if err := tx.Where("`id` IN ? AND `recycled_at` > 0", purgedIds).Delete(&model.User{}).Error; err != nil {
+	if err := tx.Where(dialect.Q(tx, "`id` IN ? AND `recycled_at` > 0"), purgedIds).Delete(&model.User{}).Error; err != nil {
 		tx.Rollback()
 		return 0, err
 	}

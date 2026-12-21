@@ -3,6 +3,7 @@ package manageController
 import (
 	"encoding/json"
 	"fmt"
+	"kandaoni.com/anqicms/library/dialect"
 
 	"github.com/kataras/iris/v12"
 	"gorm.io/gorm"
@@ -32,20 +33,20 @@ func CategoryList(ctx iris.Context) {
 	var ops func(tx *gorm.DB) *gorm.DB
 	if categoryType == config.CategoryTypePage {
 		ops = func(tx *gorm.DB) *gorm.DB {
-			tx = tx.Where("`type` = ?", config.CategoryTypePage).Order("sort asc")
+			tx = tx.Where(dialect.Q(tx, "`type` = ?"), config.CategoryTypePage).Order("sort asc")
 			if title != "" {
-				tx = tx.Where("`title` like ?", "%"+title+"%")
+				tx = tx.Where(dialect.Q(tx, "`title` like ?"), "%"+title+"%")
 			}
 			return tx
 		}
 	} else {
 		ops = func(tx *gorm.DB) *gorm.DB {
-			tx = tx.Where("`type` = ?", config.CategoryTypeArchive).Order("module_id asc,sort asc")
+			tx = tx.Where(dialect.Q(tx, "`type` = ?"), config.CategoryTypeArchive).Order("module_id asc,sort asc")
 			if moduleId > 0 {
-				tx = tx.Where("`module_id` = ?", moduleId)
+				tx = tx.Where(dialect.Q(tx, "`module_id` = ?"), moduleId)
 			}
 			if title != "" {
-				tx = tx.Where("`title` like ?", "%"+title+"%")
+				tx = tx.Where(dialect.Q(tx, "`title` like ?"), "%"+title+"%")
 			}
 			return tx
 		}

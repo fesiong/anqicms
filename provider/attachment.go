@@ -13,6 +13,7 @@ import (
 	"image/jpeg"
 	"image/png"
 	"io"
+	"kandaoni.com/anqicms/library/dialect"
 	"log"
 	"math"
 	"math/rand"
@@ -563,7 +564,7 @@ func (w *Website) GetAttachmentByMd5(md5 string) (*model.Attachment, error) {
 	db := w.DB
 	var attach model.Attachment
 
-	if err := db.Unscoped().Where("`file_md5` = ?", md5).First(&attach).Error; err != nil {
+	if err := db.Unscoped().Where(dialect.Q(db, "`file_md5` = ?"), md5).First(&attach).Error; err != nil {
 		return nil, err
 	}
 
@@ -579,7 +580,7 @@ func (w *Website) GetAttachmentByFileLocation(fileLocation string) (*model.Attac
 
 	// 兼容外部数据
 	if strings.HasPrefix(fileLocation, "http") {
-		if err := db.Unscoped().Where("`file_location` = ?", fileLocation).First(&attach).Error; err == nil {
+		if err := db.Unscoped().Where(dialect.Q(db, "`file_location` = ?"), fileLocation).First(&attach).Error; err == nil {
 			attach.GetThumb(w.PluginStorage.StorageUrl)
 			return nil, err
 		}
@@ -588,7 +589,7 @@ func (w *Website) GetAttachmentByFileLocation(fileLocation string) (*model.Attac
 	if strings.Index(fileLocation, "uploads/") > 0 {
 		fileLocation = fileLocation[strings.Index(fileLocation, "uploads/"):]
 	}
-	if err := db.Unscoped().Where("`file_location` = ?", fileLocation).First(&attach).Error; err != nil {
+	if err := db.Unscoped().Where(dialect.Q(db, "`file_location` = ?"), fileLocation).First(&attach).Error; err != nil {
 		return nil, err
 	}
 
@@ -602,7 +603,7 @@ func (w *Website) GetAttachmentById(id uint) (*model.Attachment, error) {
 	db := w.DB
 	var attach model.Attachment
 
-	if err := db.Where("`id` = ?", id).First(&attach).Error; err != nil {
+	if err := db.Where(dialect.Q(db, "`id` = ?"), id).First(&attach).Error; err != nil {
 		return nil, err
 	}
 
@@ -625,7 +626,7 @@ func (w *Website) replaceVideoAttachment(
 	err := w.DB.Transaction(func(tx *gorm.DB) error {
 		var current model.Attachment
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("`id` = ?", replacement.Id).First(&current).Error; err != nil {
+			Where(dialect.Q(tx, "`id` = ?"), replacement.Id).First(&current).Error; err != nil {
 			return err
 		}
 		if current.FileMd5 != expectedMD5 || current.FileLocation != location {
@@ -633,7 +634,7 @@ func (w *Website) replaceVideoAttachment(
 		}
 		var active int64
 		if err := tx.Model(&model.VideoTask{}).
-			Where("`attachment_id` = ? AND `status` IN ?", current.Id,
+			Where(dialect.Q(tx, "`attachment_id` = ? AND `status` IN ?"), current.Id,
 				[]int{model.VideoTaskStatusPending, model.VideoTaskStatusProcessing}).Count(&active).Error; err != nil {
 			return err
 		}
@@ -641,7 +642,7 @@ func (w *Website) replaceVideoAttachment(
 			return fmt.Errorf("video attachment %d is being processed", current.Id)
 		}
 		tasks := make([]*model.VideoTask, 0)
-		if err := tx.Where("`attachment_id` = ?", current.Id).Find(&tasks).Error; err != nil {
+		if err := tx.Where(dialect.Q(tx, "`attachment_id` = ?"), current.Id).Find(&tasks).Error; err != nil {
 			return err
 		}
 		var err error
@@ -684,7 +685,7 @@ func (w *Website) replaceVideoAttachment(
 		if err := tx.Model(replacement).UpdateColumn("logo", "").Error; err != nil {
 			return err
 		}
-		if err := tx.Model(&model.VideoTask{}).Where("`attachment_id` = ?", current.Id).
+		if err := tx.Model(&model.VideoTask{}).Where(dialect.Q(tx, "`attachment_id` = ?"), current.Id).
 			Updates(map[string]any{
 				"status":        model.VideoTaskStatusCancelled,
 				"progress":      0,
@@ -706,7 +707,7 @@ func (w *Website) replaceVideoAttachment(
 			return err
 		}
 		var current model.Attachment
-		lookupErr := w.DB.Where("`id` = ?", replacement.Id).First(&current).Error
+		lookupErr := w.DB.Where(dialect.Q(w.DB, "`id` = ?"), replacement.Id).First(&current).Error
 		if lookupErr != nil {
 			return errors.Join(err, fmt.Errorf("verify replacement video commit: %w", lookupErr))
 		}
@@ -743,19 +744,19 @@ func (w *Website) DeleteAttachment(attach *model.Attachment) error {
 	err := w.DB.Transaction(func(tx *gorm.DB) error {
 		var current model.Attachment
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("`id` = ?", attach.Id).First(&current).Error; err != nil {
+			Where(dialect.Q(tx, "`id` = ?"), attach.Id).First(&current).Error; err != nil {
 			return err
 		}
-		if err := tx.Where("`attachment_id` = ?", current.Id).Find(&tasks).Error; err != nil {
+		if err := tx.Where(dialect.Q(tx, "`attachment_id` = ?"), current.Id).Find(&tasks).Error; err != nil {
 			return err
 		}
 		if err := tx.Model(&model.VideoTask{}).
-			Where("`attachment_id` = ? AND `status` IN ?", current.Id,
+			Where(dialect.Q(tx, "`attachment_id` = ? AND `status` IN ?"), current.Id,
 				[]int{model.VideoTaskStatusPending, model.VideoTaskStatusProcessing}).
 			UpdateColumn("status", model.VideoTaskStatusCancelled).Error; err != nil {
 			return err
 		}
-		if err := tx.Unscoped().Where("`attachment_id` = ?", current.Id).Delete(&model.VideoTask{}).Error; err != nil {
+		if err := tx.Unscoped().Where(dialect.Q(tx, "`attachment_id` = ?"), current.Id).Delete(&model.VideoTask{}).Error; err != nil {
 			return err
 		}
 		if err := tx.Unscoped().Delete(&current).Error; err != nil {
@@ -806,18 +807,18 @@ func (w *Website) GetAttachmentList(categoryId uint, folderId uint, q string, is
 
 	builder := w.DB.Model(&model.Attachment{})
 	if categoryId > 0 {
-		builder = builder.Where("`category_id` = ?", categoryId)
+		builder = builder.Where(dialect.Q(builder, "`category_id` = ?"), categoryId)
 	}
 	if folderId > 0 {
-		builder = builder.Where("`folder_id` = ?", folderId)
+		builder = builder.Where(dialect.Q(builder, "`folder_id` = ?"), folderId)
 	}
 	if isImage > 0 {
-		builder = builder.Where("`is_image` = ?", isImage)
+		builder = builder.Where(dialect.Q(builder, "`is_image` = ?"), isImage)
 	}
 	if q != "" {
-		builder = builder.Where("`file_name` like ?", "%"+q+"%")
+		builder = builder.Where(dialect.Q(builder, "`file_name` like ?"), "%"+q+"%")
 	}
-	builder = builder.Where("`status` = 1").Order("updated_time desc")
+	builder = builder.Where(dialect.Q(builder, "`status` = 1")).Order("updated_time desc")
 	if err := builder.Count(&total).Limit(pageSize).Offset(offset).Find(&attachments).Error; err != nil {
 		return nil, 0, err
 	}
@@ -833,7 +834,7 @@ func (w *Website) ThumbRebuild() {
 	db := w.DB
 	limit := 1000
 	var total int64
-	attachmentBuilder := db.Model(&model.Attachment{}).Where("`status` = 1").Order("id desc").Count(&total)
+	attachmentBuilder := db.Model(&model.Attachment{}).Where(dialect.Q(db, "`status` = 1")).Order("id desc").Count(&total)
 	if total == 0 {
 		return
 	}
@@ -898,7 +899,7 @@ func (w *Website) ChangeAttachmentCategory(categoryId uint, ids []uint) error {
 		return nil
 	}
 
-	w.DB.Model(&model.Attachment{}).Where("`id` IN(?)", ids).UpdateColumn("category_id", categoryId)
+	w.DB.Model(&model.Attachment{}).Where(dialect.Q(w.DB, "`id` IN(?)"), ids).UpdateColumn("category_id", categoryId)
 
 	return nil
 }
@@ -913,7 +914,7 @@ func (w *Website) StartConvertImageToWebp() {
 	limit := 500
 	for {
 		var attaches []model.Attachment
-		w.DB.Where("`id` > ?", lastId).Order("id asc").Limit(limit).Find(&attaches)
+		w.DB.Where(dialect.Q(w.DB, "`id` > ?"), lastId).Order("id asc").Limit(limit).Find(&attaches)
 		if len(attaches) == 0 {
 			break
 		}
@@ -969,7 +970,7 @@ func (w *Website) StartConvertImageToWebp() {
 		innerLastId := int64(0)
 		for {
 			var archives []model.Archive
-			w.DB.Where("`id` > ?", innerLastId).Order("id asc").Limit(1000).Find(&archives)
+			w.DB.Where(dialect.Q(w.DB, "`id` > ?"), innerLastId).Order("id asc").Limit(1000).Find(&archives)
 			if len(archives) == 0 {
 				break
 			}
@@ -999,7 +1000,7 @@ func (w *Website) StartConvertImageToWebp() {
 		innerLastId = 0
 		for {
 			var archiveData []model.ArchiveData
-			w.DB.Where("`id` > ?", innerLastId).Order("id asc").Limit(1000).Find(&archiveData)
+			w.DB.Where(dialect.Q(w.DB, "`id` > ?"), innerLastId).Order("id asc").Limit(1000).Find(&archiveData)
 			if len(archiveData) == 0 {
 				break
 			}
@@ -1021,7 +1022,7 @@ func (w *Website) StartConvertImageToWebp() {
 		innerLastId = 0
 		for {
 			var comments []model.Comment
-			w.DB.Where("`id` > ?", innerLastId).Order("id asc").Limit(1000).Find(&comments)
+			w.DB.Where(dialect.Q(w.DB, "`id` > ?"), innerLastId).Order("id asc").Limit(1000).Find(&comments)
 			if len(comments) == 0 {
 				break
 			}
@@ -1043,7 +1044,7 @@ func (w *Website) StartConvertImageToWebp() {
 		innerLastId = 0
 		for {
 			var materials []model.Material
-			w.DB.Where("`id` > ?", innerLastId).Order("id asc").Limit(1000).Find(&materials)
+			w.DB.Where(dialect.Q(w.DB, "`id` > ?"), innerLastId).Order("id asc").Limit(1000).Find(&materials)
 			if len(materials) == 0 {
 				break
 			}
@@ -1194,7 +1195,7 @@ func (w *Website) AttachmentScanUploads(baseDir string) {
 
 			// 检查是否存在数据库
 			var exist model.Attachment
-			err = w.DB.Unscoped().Model(&model.Attachment{}).Where("`file_location` = ?", fileLocation).Take(&exist).Error
+			err = w.DB.Unscoped().Model(&model.Attachment{}).Where(dialect.Q(w.DB, "`file_location` = ?"), fileLocation).Take(&exist).Error
 			if err == nil {
 				continue
 			}

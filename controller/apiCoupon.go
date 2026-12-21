@@ -2,6 +2,7 @@ package controller
 
 import (
 	"errors"
+	"kandaoni.com/anqicms/library/dialect"
 	"time"
 
 	"github.com/kataras/iris/v12"
@@ -49,7 +50,7 @@ func ApiGetValidCoupons(ctx iris.Context) {
 
 	var validCodes []*model.CouponCode
 	coupons, _ := currentSite.GetCoupons(func(tx *gorm.DB) *gorm.DB {
-		tx = tx.Where("`type` = ? and status = ? and end_time > ?", config.CouponTypePromotion, config.CouponStatusUsing, time.Now().Unix())
+		tx = tx.Where(dialect.Q(tx, "`type` = ? and status = ? and end_time > ?"), config.CouponTypePromotion, config.CouponStatusUsing, time.Now().Unix())
 		return tx
 	}, "", 1, 100)
 	for _, coupon := range coupons {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"kandaoni.com/anqicms/library/dialect"
 	"log"
 	"math"
 	"mime/multipart"
@@ -36,7 +37,7 @@ func (w *Website) GetAnchorList(keyword string, currentPage, pageSize int) ([]*m
 	builder := w.DB.Model(&model.Anchor{}).Order("id desc")
 	if keyword != "" {
 		//模糊搜索
-		builder = builder.Where("(`title` like ? OR `link` like ?)", "%"+keyword+"%", "%"+keyword+"%")
+		builder = builder.Where(dialect.Q(builder, "(`title` like ? OR `link` like ?)"), "%"+keyword+"%", "%"+keyword+"%")
 	}
 
 	err := builder.Count(&total).Limit(pageSize).Offset(offset).Find(&anchors).Error
@@ -66,7 +67,7 @@ func (w *Website) GetAllAnchors() ([]*model.Anchor, error) {
 func (w *Website) GetAnchorById(id uint) (*model.Anchor, error) {
 	var anchor model.Anchor
 
-	err := w.DB.Where("`id` = ?", id).First(&anchor).Error
+	err := w.DB.Where(dialect.Q(w.DB, "`id` = ?"), id).First(&anchor).Error
 	if err != nil {
 		return nil, err
 	}
@@ -77,7 +78,7 @@ func (w *Website) GetAnchorById(id uint) (*model.Anchor, error) {
 func (w *Website) GetAnchorByTitle(title string) (*model.Anchor, error) {
 	var anchor model.Anchor
 
-	err := w.DB.Where("`title` = ?", title).First(&anchor).Error
+	err := w.DB.Where(dialect.Q(w.DB, "`title` = ?"), title).First(&anchor).Error
 	if err != nil {
 		return nil, err
 	}
@@ -140,7 +141,7 @@ func (w *Website) DeleteAnchor(anchor *model.Anchor) error {
 
 func (w *Website) CleanAnchor(anchor *model.Anchor) {
 	var anchorData []*model.AnchorData
-	err := w.DB.Where("`anchor_id` = ?", anchor.Id).Find(&anchorData).Error
+	err := w.DB.Where(dialect.Q(w.DB, "`anchor_id` = ?"), anchor.Id).Find(&anchorData).Error
 	if err != nil {
 		return
 	}
@@ -237,7 +238,7 @@ func (w *Website) ChangeAnchor(anchor *model.Anchor, changeTitle bool) {
 	//其他当做更改了连接
 	//如果锚文本只更改了连接，则需要重新替换新的连接
 	var anchorData []*model.AnchorData
-	err := w.DB.Where("`anchor_id` = ?", anchor.Id).Find(&anchorData).Error
+	err := w.DB.Where(dialect.Q(w.DB, "`anchor_id` = ?"), anchor.Id).Find(&anchorData).Error
 	if err != nil {
 		return
 	}
@@ -340,7 +341,7 @@ func (w *Website) ReplaceAnchors(anchors []*model.Anchor) {
 		var archives []*model.Archive
 		// 查询错误必须显式处理：静默失败会让任务看起来「执行成功但没效果」，
 		// 而 lastId 不前进时下一轮又会重复取同一批，白白空转。
-		err := w.DB.Where("`id` > ?", lastId).Order("id asc").Limit(limit).Find(&archives).Error
+		err := w.DB.Where(dialect.Q(w.DB, "`id` > ?"), lastId).Order("id asc").Limit(limit).Find(&archives).Error
 		if err != nil {
 			log.Printf("[anchor] 批量替换中断：读取文章列表失败（lastId=%d）：%v", lastId, err)
 			break
@@ -744,11 +745,11 @@ func (w *Website) ReplaceContent(anchors []*model.Anchor, itemType string, itemI
 				ItemType: itemType,
 				ItemId:   itemId,
 			}
-			w.DB.Where("`anchor_id` = ? and `item_type` = ? and `item_id` = ?", anchorId, itemType, itemId).FirstOrCreate(anchorData)
+			w.DB.Where(dialect.Q(w.DB, "`anchor_id` = ? and `item_type` = ? and `item_id` = ?"), anchorId, itemType, itemId).FirstOrCreate(anchorData)
 			//更新计数
 			var count int64
-			w.DB.Model(&model.AnchorData{}).Where("`anchor_id` = ?", anchorId).Count(&count)
-			w.DB.Model(&model.Anchor{}).Where("`id` = ?", anchorId).UpdateColumn("replace_count", count)
+			w.DB.Model(&model.AnchorData{}).Where(dialect.Q(w.DB, "`anchor_id` = ?"), anchorId).Count(&count)
+			w.DB.Model(&model.Anchor{}).Where(dialect.Q(w.DB, "`id` = ?"), anchorId).UpdateColumn("replace_count", count)
 		}
 	}
 
@@ -785,21 +786,21 @@ func (w *Website) InsertTitleToAnchor(req *request.PluginAnchorAddFromTitle) err
 	if req.Type == "category" {
 		// from category
 		var categories []*model.Category
-		w.DB.Where("`id` IN (?)", req.Ids).Find(&categories)
+		w.DB.Where(dialect.Q(w.DB, "`id` IN (?)"), req.Ids).Find(&categories)
 		for _, category := range categories {
 			category.Link = w.GetUrl(PatternCategory, category, 0)
 			w.AutoInsertAnchor(0, category.Title, category.Link)
 		}
 	} else if req.Type == "archive" {
 		var archives []*model.Archive
-		w.DB.Where("`id` IN (?)", req.Ids).Find(&archives)
+		w.DB.Where(dialect.Q(w.DB, "`id` IN (?)"), req.Ids).Find(&archives)
 		for _, archive := range archives {
 			archive.Link = w.GetUrl(PatternArchive, archive, 0)
 			w.AutoInsertAnchor(archive.Id, archive.Title, archive.Link)
 		}
 	} else if req.Type == "tag" {
 		var tags []*model.Tag
-		w.DB.Where("`id` IN (?)", req.Ids).Find(&tags)
+		w.DB.Where(dialect.Q(w.DB, "`id` IN (?)"), req.Ids).Find(&tags)
 		for _, tag := range tags {
 			tag.Link = w.GetUrl(PatternTag, tag, 0)
 			w.AutoInsertAnchor(int64(tag.Id), tag.Title, tag.Link)

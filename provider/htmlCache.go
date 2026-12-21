@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"kandaoni.com/anqicms/library/dialect"
 	"log"
 	"net/http"
 	"net/url"
@@ -256,7 +257,7 @@ func (w *Website) BuildModuleCache(ctx iris.Context) {
 	// 生成栏目
 	w.HtmlCacheStatus.Current = w.Tr("StartGeneratingModel")
 	var modules []*model.Module
-	w.DB.Model(&model.Module{}).Where("`status` = 1").Order("id asc").Find(&modules)
+	w.DB.Model(&model.Module{}).Where(dialect.Q(w.DB, "`status` = 1")).Order("id asc").Find(&modules)
 	w.HtmlCacheStatus.Total += len(modules)
 	for _, module := range modules {
 		w.HtmlCacheStatus.Current = w.Tr("GeneratingModelLog", module.Title)
@@ -347,7 +348,7 @@ func (w *Website) BuildCategoryCache(ctx iris.Context) {
 	// 生成栏目
 	w.HtmlCacheStatus.Current = w.Tr("StartGeneratingColumns")
 	var categories []*model.Category
-	w.DB.Model(&model.Category{}).Where("`status` = 1").Order("id asc").Find(&categories)
+	w.DB.Model(&model.Category{}).Where(dialect.Q(w.DB, "`status` = 1")).Order("id asc").Find(&categories)
 	w.HtmlCacheStatus.Total += len(categories)
 	for _, category := range categories {
 		w.BuildSingleCategoryCache(ctx, category)
@@ -690,7 +691,7 @@ func (w *Website) BuildArchiveCache() {
 	lastId := int64(0)
 	for {
 		var archives []*model.Archive
-		w.DB.Model(&model.Archive{}).Where("`id` > ?", lastId).Limit(1000).Order("id asc").Find(&archives)
+		w.DB.Model(&model.Archive{}).Where(dialect.Q(w.DB, "`id` > ?"), lastId).Limit(1000).Order("id asc").Find(&archives)
 		if len(archives) == 0 {
 			break
 		}
@@ -817,7 +818,7 @@ func (w *Website) BuildTagCache(ctx iris.Context) {
 	lastId := uint(0)
 	for {
 		var tags []*model.Tag
-		w.DB.Model(&model.Tag{}).Where("`status` = 1 and `id` > ?", lastId).Limit(1000).Order("id asc").Find(&tags)
+		w.DB.Model(&model.Tag{}).Where(dialect.Q(w.DB, "`status` = 1 and `id` > ?"), lastId).Limit(1000).Order("id asc").Find(&tags)
 		if len(tags) == 0 {
 			break
 		}
@@ -1540,12 +1541,12 @@ func (w *Website) InitCacheBucket() {
 }
 
 func (w *Website) CleanHtmlPushLog() {
-	w.DB.Exec("TRUNCATE `html_push_logs`")
+	w.DB.Exec(dialect.Q(w.DB, "TRUNCATE `html_push_logs`"))
 }
 
 func (w *Website) GetHtmlPushLog(localFile string) (*model.HtmlPushLog, error) {
 	var pushLog model.HtmlPushLog
-	err := w.DB.Where("`local_file` = ?", localFile).Take(&pushLog).Error
+	err := w.DB.Where(dialect.Q(w.DB, "`local_file` = ?"), localFile).Take(&pushLog).Error
 	if err != nil {
 		return nil, err
 	}

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"kandaoni.com/anqicms/library/dialect"
 	"log"
 	"strings"
 	"time"
@@ -58,8 +59,8 @@ func (w *Website) EnqueueVideoTask(
 		}
 
 		var existing model.VideoTask
-		queryErr := tx.Unscoped().Where("`attachment_id` = ?", current.Id).
-			Order("`id` desc").First(&existing).Error
+		queryErr := tx.Unscoped().Where(dialect.Q(tx, "`attachment_id` = ?"), current.Id).
+			Order(dialect.Q(tx, "`id` desc")).First(&existing).Error
 		if queryErr == nil {
 			active := existing.Status == model.VideoTaskStatusPending ||
 				existing.Status == model.VideoTaskStatusProcessing
@@ -91,7 +92,7 @@ func (w *Website) EnqueueVideoTask(
 
 func (w *Website) GetVideoTask(id uint) (*model.VideoTask, error) {
 	var task model.VideoTask
-	if err := w.DB.Where("`id` = ?", id).First(&task).Error; err != nil {
+	if err := w.DB.Where(dialect.Q(w.DB, "`id` = ?"), id).First(&task).Error; err != nil {
 		return nil, err
 	}
 	return &task, nil
@@ -106,14 +107,14 @@ func (w *Website) ListVideoTasks(status int, page int, pageSize int) ([]*model.V
 	}
 	builder := w.DB.Model(&model.VideoTask{})
 	if status >= 0 {
-		builder = builder.Where("`status` = ?", status)
+		builder = builder.Where(dialect.Q(builder, "`status` = ?"), status)
 	}
 	var total int64
 	if err := builder.Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
 	tasks := make([]*model.VideoTask, 0)
-	if err := builder.Order("`id` desc").Limit(pageSize).Offset((page - 1) * pageSize).Find(&tasks).Error; err != nil {
+	if err := builder.Order(dialect.Q(builder, "`id` desc")).Limit(pageSize).Offset((page - 1) * pageSize).Find(&tasks).Error; err != nil {
 		return nil, 0, err
 	}
 	if len(tasks) == 0 {
@@ -125,7 +126,7 @@ func (w *Website) ListVideoTasks(status int, page int, pageSize int) ([]*model.V
 		ids = append(ids, task.AttachmentId)
 	}
 	attachments := make([]*model.Attachment, 0, len(ids))
-	if err := w.DB.Where("`id` IN ?", ids).Find(&attachments).Error; err != nil {
+	if err := w.DB.Where(dialect.Q(w.DB, "`id` IN ?"), ids).Find(&attachments).Error; err != nil {
 		return nil, 0, err
 	}
 	byID := make(map[uint]*model.Attachment, len(attachments))
@@ -143,7 +144,7 @@ func (w *Website) RetryVideoTask(id uint) (*model.VideoTask, error) {
 	var task model.VideoTask
 	err := w.DB.Transaction(func(tx *gorm.DB) error {
 		var initial model.VideoTask
-		if err := tx.Where("`id` = ?", id).First(&initial).Error; err != nil {
+		if err := tx.Where(dialect.Q(tx, "`id` = ?"), id).First(&initial).Error; err != nil {
 			return err
 		}
 		if initial.Status != model.VideoTaskStatusFailed {
@@ -151,11 +152,11 @@ func (w *Website) RetryVideoTask(id uint) (*model.VideoTask, error) {
 		}
 		var source model.Attachment
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("`id` = ?", initial.AttachmentId).First(&source).Error; err != nil {
+			Where(dialect.Q(tx, "`id` = ?"), initial.AttachmentId).First(&source).Error; err != nil {
 			return fmt.Errorf("load video source for retry: %w", err)
 		}
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("`id` = ?", id).First(&task).Error; err != nil {
+			Where(dialect.Q(tx, "`id` = ?"), id).First(&task).Error; err != nil {
 			return err
 		}
 		if task.AttachmentId != source.Id || task.Status != model.VideoTaskStatusFailed {
@@ -170,7 +171,7 @@ func (w *Website) RetryVideoTask(id uint) (*model.VideoTask, error) {
 		posterTask := task
 		task.ResetForManualRetry(time.Now())
 		updateResult := tx.Model(&model.VideoTask{}).
-			Where("`id` = ? AND `status` = ?", task.Id, model.VideoTaskStatusFailed).
+			Where(dialect.Q(tx, "`id` = ? AND `status` = ?"), task.Id, model.VideoTaskStatusFailed).
 			Updates(map[string]any{
 				"status":        task.Status,
 				"progress":      task.Progress,
@@ -206,8 +207,8 @@ func (w *Website) EnqueueHistoricalVideoTasks(force bool) (int, int, int, error)
 	}
 	for page := 1; ; page++ {
 		attachments := make([]*model.Attachment, 0, pageSize)
-		if err := w.DB.Where("`is_image` = ? AND `status` = ?", 2, 1).
-			Order("`id` asc").Limit(pageSize).Offset((page - 1) * pageSize).Find(&attachments).Error; err != nil {
+		if err := w.DB.Where(dialect.Q(w.DB, "`is_image` = ? AND `status` = ?"), 2, 1).
+			Order(dialect.Q(w.DB, "`id` asc")).Limit(pageSize).Offset((page - 1) * pageSize).Find(&attachments).Error; err != nil {
 			return created, retried, skipped, err
 		}
 		if len(attachments) == 0 {
@@ -219,8 +220,8 @@ func (w *Website) EnqueueHistoricalVideoTasks(force bool) (int, int, int, error)
 				continue
 			}
 			var latest model.VideoTask
-			err := w.DB.Unscoped().Where("`attachment_id` = ?", attachment.Id).
-				Order("`id` desc").First(&latest).Error
+			err := w.DB.Unscoped().Where(dialect.Q(w.DB, "`attachment_id` = ?"), attachment.Id).
+				Order(dialect.Q(w.DB, "`id` desc")).First(&latest).Error
 			switch {
 			case err == nil && (latest.Status == model.VideoTaskStatusPending ||
 				latest.Status == model.VideoTaskStatusProcessing):
@@ -267,7 +268,7 @@ func (w *Website) attachVideoTasks(attachments []*model.Attachment) error {
 		return nil
 	}
 	tasks := make([]*model.VideoTask, 0, len(ids))
-	if err := w.DB.Where("`attachment_id` IN ?", ids).Order("`id` desc").Find(&tasks).Error; err != nil {
+	if err := w.DB.Where(dialect.Q(w.DB, "`attachment_id` IN ?"), ids).Order(dialect.Q(w.DB, "`id` desc")).Find(&tasks).Error; err != nil {
 		return err
 	}
 	latest := make(map[uint]*model.VideoTask, len(tasks))

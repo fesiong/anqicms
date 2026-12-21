@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"kandaoni.com/anqicms/library/dialect"
 	"kandaoni.com/anqicms/model"
 )
 
@@ -220,10 +221,10 @@ func AggregateByDay(db *gorm.DB, startTime, endTime int64) ([]UsageStats, error)
 	}
 	var results []UsageStats
 	err := db.Table("ai_usage_logs").
-		Select(`
+		Select(dialect.Q(db, `
 			'common' as session_id,
 			0 as agent_id,
-			`+ChartDateSQL("created_time")+`,
+			`+ChartDateSQLFor(db, "created_time")+`,
 			model_name,
 			COUNT(*) as turns,
 			SUM(prompt_tokens) as prompt_tokens,
@@ -231,10 +232,10 @@ func AggregateByDay(db *gorm.DB, startTime, endTime int64) ([]UsageStats, error)
 			SUM(total_tokens) as total_tokens,
 			SUM(cost) as cost,
 			SUM(tool_calls) as tool_calls
-		`).
+		`)).
 		Where("created_time >= ? AND created_time < ?", startTime, endTime).
-		Group("date, model_name").
-		Order("date DESC, model_name").
+		Group(dialect.Q(db, "`date`, model_name")).
+		Order(dialect.Q(db, "`date` DESC, model_name")).
 		Scan(&results).Error
 	return results, err
 }

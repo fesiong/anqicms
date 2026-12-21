@@ -2,6 +2,7 @@ package provider
 
 import (
 	"errors"
+	"kandaoni.com/anqicms/library/dialect"
 	"strings"
 	"time"
 
@@ -58,7 +59,7 @@ func (w *Website) GetPlaceTitlePool(bizId uint) []string {
 				businesses = append(businesses, biz)
 			}
 		} else {
-			w.DB.Model(&model.GeoBusiness{}).Where("`status` = ?", 1).Order("`id` asc").Find(&businesses)
+			w.DB.Model(&model.GeoBusiness{}).Where(dialect.Q(w.DB, "`status` = ?"), 1).Order(dialect.Q(w.DB, "`id` asc")).Find(&businesses)
 		}
 		for _, biz := range businesses {
 			for _, title := range splitPlaceTitleCandidates(biz.Keyword) {
@@ -67,7 +68,7 @@ func (w *Website) GetPlaceTitlePool(bizId uint) []string {
 		}
 
 		var keywords []model.Keyword
-		w.DB.Model(&model.Keyword{}).Order("`id` asc").Find(&keywords)
+		w.DB.Model(&model.Keyword{}).Order(dialect.Q(w.DB, "`id` asc")).Find(&keywords)
 		for _, kw := range keywords {
 			add(kw.Title)
 		}
@@ -86,13 +87,13 @@ func (w *Website) GetAvailablePlaceTitles(bizId uint) []string {
 	if w != nil && w.DB != nil {
 		var planKeywords []string
 		w.DB.Model(&model.AiArticlePlan{}).
-			Where("`type` = ?", config.AiArticleTypeGenerate).
-			Pluck("`keyword`", &planKeywords)
+			Where(dialect.Q(w.DB, "`type` = ?"), config.AiArticleTypeGenerate).
+			Pluck(dialect.Q(w.DB, "`keyword`"), &planKeywords)
 		for _, title := range planKeywords {
 			used[title] = struct{}{}
 		}
 		var occupied []string
-		w.DB.Model(&model.Keyword{}).Where("`last_time` > 0").Pluck("`title`", &occupied)
+		w.DB.Model(&model.Keyword{}).Where(dialect.Q(w.DB, "`last_time` > 0")).Pluck(dialect.Q(w.DB, "`title`"), &occupied)
 		for _, title := range occupied {
 			used[strings.TrimSpace(title)] = struct{}{}
 		}
@@ -148,7 +149,7 @@ func (w *Website) AllocatePlaceTitle(req *request.PlaceTitleAllocateRequest) (*m
 	// 全站唯一：同 keyword 的写作计划（不分分站）存在即视为已分配。
 	var planCount int64
 	if err := w.DB.Model(&model.AiArticlePlan{}).
-		Where("`type` = ? and `keyword` = ?", config.AiArticleTypeGenerate, title).
+		Where(dialect.Q(w.DB, "`type` = ? and `keyword` = ?"), config.AiArticleTypeGenerate, title).
 		Count(&planCount).Error; err != nil {
 		return nil, err
 	}
@@ -173,7 +174,7 @@ func (w *Website) AllocatePlaceTitle(req *request.PlaceTitleAllocateRequest) (*m
 		// 占用权用条件更新抢占（last_time=0 → now）：全站唯一性靠这一条 CAS 闭合，
 		// 而不是事务外的 Count 预检——两个请求可能同时通过预检。
 		res := tx.Model(&model.Keyword{}).
-			Where("`id` = ? AND `last_time` = 0", keyword.Id).
+			Where(dialect.Q(tx, "`id` = ? AND `last_time` = 0"), keyword.Id).
 			UpdateColumn("last_time", now)
 		if res.Error != nil {
 			return res.Error

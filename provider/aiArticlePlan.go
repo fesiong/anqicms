@@ -251,15 +251,15 @@ func ensureAiArticlePlanUTF8MB4(db *gorm.DB) error {
 	}
 	var charset string
 	if err := db.Raw(
-		"SELECT `CHARACTER_SET_NAME` FROM information_schema.COLUMNS " +
-			"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'ai_article_plans' AND COLUMN_NAME = 'keyword'").
+		dialect.Q(db, "SELECT `CHARACTER_SET_NAME` FROM information_schema.COLUMNS "+
+			"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'ai_article_plans' AND COLUMN_NAME = 'keyword'")).
 		Scan(&charset).Error; err != nil {
 		return err
 	}
 	if charset == "" || strings.EqualFold(charset, "utf8mb4") {
 		return nil
 	}
-	if err := db.Exec("ALTER TABLE `ai_article_plans` CONVERT TO CHARACTER SET utf8mb4").Error; err != nil {
+	if err := db.Exec(dialect.Q(db, "ALTER TABLE `ai_article_plans` CONVERT TO CHARACTER SET utf8mb4")).Error; err != nil {
 		log.Printf("恢复 ai_article_plans 字符集 utf8mb4 失败（当前 %s）：%v", charset, err)
 		return err
 	}
@@ -282,9 +282,9 @@ func aiArticlePlanUniqueIndexColumns(db *gorm.DB) ([]aiArticlePlanIndexColumn, b
 	}
 	var cols []aiArticlePlanIndexColumn
 	if err := db.Raw(
-		"SELECT `NON_UNIQUE`, `SEQ_IN_INDEX`, `COLUMN_NAME`, `SUB_PART` FROM `information_schema`.`STATISTICS` "+
+		dialect.Q(db, "SELECT `NON_UNIQUE`, `SEQ_IN_INDEX`, `COLUMN_NAME`, `SUB_PART` FROM `information_schema`.`STATISTICS` "+
 			"WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'ai_article_plans' AND `INDEX_NAME` = ? "+
-			"ORDER BY `SEQ_IN_INDEX` ASC", aiArticlePlanUniqueIndex).
+			"ORDER BY `SEQ_IN_INDEX` ASC"), aiArticlePlanUniqueIndex).
 		Scan(&cols).Error; err != nil {
 		return nil, false, err
 	}
@@ -380,7 +380,7 @@ func dropAiArticlePlanUniqueIndex(db *gorm.DB) error {
 	if dialect.Of(db).Kind() == dialect.Postgres {
 		return dialect.DropIndex(db, aiArticlePlanTable, aiArticlePlanUniqueIndex)
 	}
-	return db.Exec("ALTER TABLE `ai_article_plans` DROP INDEX `" + aiArticlePlanUniqueIndex + "`").Error
+	return db.Exec(dialect.Q(db, "ALTER TABLE `ai_article_plans` DROP INDEX `"+aiArticlePlanUniqueIndex+"`")).Error
 }
 
 // addAiArticlePlanUniqueIndex 建唯一索引：MySQL 保持历史 ALTER ... ADD UNIQUE INDEX 原文，
@@ -389,7 +389,7 @@ func addAiArticlePlanUniqueIndex(db *gorm.DB) error {
 	if dialect.Of(db).Kind() == dialect.Postgres {
 		return dialect.AddIndexIfMissing(db, aiArticlePlanTable, aiArticlePlanUniqueIndex, true, "type", "keyword_hash", "place_id")
 	}
-	return db.Exec("ALTER TABLE `ai_article_plans` ADD UNIQUE INDEX `" + aiArticlePlanUniqueIndex + "` (`type`, `keyword_hash`, `place_id`)").Error
+	return db.Exec(dialect.Q(db, "ALTER TABLE `ai_article_plans` ADD UNIQUE INDEX `"+aiArticlePlanUniqueIndex+"` (`type`, `keyword_hash`, `place_id`)")).Error
 }
 
 // SyncAiArticlePlan 从服务器中拉取进行中的任务

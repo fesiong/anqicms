@@ -2,6 +2,7 @@ package provider
 
 import (
 	"encoding/json"
+	"kandaoni.com/anqicms/library/dialect"
 	"log/slog"
 	"sort"
 	"strconv"
@@ -125,10 +126,10 @@ func (w *Website) PlaceHubPlaces() []*model.Place {
 	}
 	var places []*model.Place
 	if err := w.DB.Model(&model.Place{}).
-		Where("`status` = ?", config.ContentStatusOK).
-		Where("`published_at` > ?", 0).
-		Where("(`level` > ? OR `biz_id` > ?)", 0, 0).
-		Order("`id` ASC").
+		Where(dialect.Q(w.DB, "`status` = ?"), config.ContentStatusOK).
+		Where(dialect.Q(w.DB, "`published_at` > ?"), 0).
+		Where(dialect.Q(w.DB, "(`level` > ? OR `biz_id` > ?)"), 0, 0).
+		Order(dialect.Q(w.DB, "`id` ASC")).
 		Find(&places).Error; err != nil {
 		slog.Error("查询枢纽页分站失败", "site_id", w.Id, "error", err)
 		return nil
@@ -309,7 +310,7 @@ func (w *Website) recalcPlaceSiblingsCity(bizId uint, cityPlaceId uint, forceBum
 			continue
 		}
 		if err := w.DB.Model(&model.Place{}).
-			Where("`id` = ?", up.place.Id).
+			Where(dialect.Q(w.DB, "`id` = ?"), up.place.Id).
 			UpdateColumn("siblings_json", up.jsonStr).Error; err != nil {
 			slog.Error("写入分站互链名单失败", "place_id", up.place.Id, "error", err)
 			if firstErr == nil {

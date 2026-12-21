@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"kandaoni.com/anqicms/library/dialect"
 	"strconv"
 	"strings"
 	"time"
@@ -87,7 +88,7 @@ func bumpChannelSessionGeneration(tx *gorm.DB, siteId uint, channel *model.Messa
 	}
 	userHash := PlatformIdentityHash(siteId, channel.Id, channel.Platform, orgId, userId)
 	return tx.Model(&model.ChannelSession{}).
-		Where("`site_id` = ? AND `channel_id` = ? AND `user_hash` = ?", siteId, channel.Id, userHash).
+		Where(dialect.Q(tx, "`site_id` = ? AND `channel_id` = ? AND `user_hash` = ?"), siteId, channel.Id, userHash).
 		Update("generation", gorm.Expr("generation + 1")).Error
 }
 
@@ -425,7 +426,7 @@ func (w *Website) RevokeBinding(bindingId, operatorAdminId uint) error {
 		// 绑定身份变化：同一平台用户在该渠道的会话代次必须递增，
 		// 让换绑前的旧上下文全部失效。
 		var channel model.MessageChannel
-		if txErr := tx.Where("`id` = ? AND `site_id` = ?", binding.ChannelId, w.Id).Take(&channel).Error; txErr != nil {
+		if txErr := tx.Where(dialect.Q(tx, "`id` = ? AND `site_id` = ?"), binding.ChannelId, w.Id).Take(&channel).Error; txErr != nil {
 			if !errors.Is(txErr, gorm.ErrRecordNotFound) {
 				return errors.New("失效渠道会话失败")
 			}

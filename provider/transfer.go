@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"kandaoni.com/anqicms/library/dialect"
 	"log"
 	"mime/multipart"
 	"net/url"
@@ -639,14 +640,14 @@ func (t *TransferWebsite) transferArchivesOld(moduleIds []uint) error {
 				if len(extraFields) > 0 {
 					// 先检查是否存在
 					var existsId uint
-					t.w.DB.Table(module.TableName).Where("`id` = ?", archive.Id).Pluck("id", &existsId)
+					t.w.DB.Table(module.TableName).Where(dialect.Q(t.w.DB, "`id` = ?"), archive.Id).Pluck("id", &existsId)
 					if existsId > 0 {
 						// 已存在
-						t.w.DB.Table(module.TableName).Where("`id` = ?", archive.Id).Updates(extraFields)
+						t.w.DB.Table(module.TableName).Where(dialect.Q(t.w.DB, "`id` = ?"), archive.Id).Updates(extraFields)
 					} else {
 						// 新建
 						extraFields["id"] = archive.Id
-						t.w.DB.Table(module.TableName).Where("`id` = ?", archive.Id).Create(extraFields)
+						t.w.DB.Table(module.TableName).Where(dialect.Q(t.w.DB, "`id` = ?"), archive.Id).Create(extraFields)
 					}
 				}
 			}
@@ -730,7 +731,7 @@ func (t *TransferWebsite) transferArchives(moduleIds []uint) error {
 				// 删除分类关联
 				t.w.DB.Where("archive_id = ?", result.Data[i].Id).Delete(&model.ArchiveCategory{})
 				if module != nil {
-					t.w.DB.Exec("DELETE FROM ? WHERE `id` = ?", clause.Table{Name: module.TableName}, result.Data[i].Id)
+					t.w.DB.Exec(dialect.Q(t.w.DB, "DELETE FROM ? WHERE `id` = ?"), clause.Table{Name: module.TableName}, result.Data[i].Id)
 				}
 			}
 			// 迁移过来需要保持ID不变
@@ -1011,7 +1012,7 @@ func (w *Website) insertAttachment(realName string, isImage int) {
 	fileLocation := strings.TrimPrefix(realName, w.PublicPath)
 	var exists model.Attachment
 	// location 存在跳过
-	err := w.DB.Where("`file_location` = ?", fileLocation).Take(&exists).Error
+	err := w.DB.Where(dialect.Q(w.DB, "`file_location` = ?"), fileLocation).Take(&exists).Error
 	if err == nil {
 		// 已存在，跳过
 		return

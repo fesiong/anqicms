@@ -3,6 +3,7 @@ package provider
 import (
 	"encoding/json"
 	"fmt"
+	"kandaoni.com/anqicms/library/dialect"
 	"log"
 	"strconv"
 
@@ -109,7 +110,7 @@ func ProcessExtra(extraData model.ExtraData, fields []config.CustomField, curren
 				}
 				if len(arcIds) > 0 {
 					archives, _, _ := currentSite.GetArchiveList(func(tx *gorm.DB) *gorm.DB {
-						return tx.Where("archives.`id` IN (?)", arcIds)
+						return tx.Where(dialect.Q(tx, "archives.`id` IN (?)"), arcIds)
 					}, "archives.id ASC", 0, len(arcIds))
 					extra[field.FieldName] = archives
 				} else {

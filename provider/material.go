@@ -3,6 +3,7 @@ package provider
 import (
 	"errors"
 	"fmt"
+	"kandaoni.com/anqicms/library/dialect"
 	"net/url"
 	"regexp"
 	"strings"
@@ -22,11 +23,11 @@ func (w *Website) GetMaterialList(categoryId uint, keyword string, currentPage, 
 	builder := w.DB.Model(&model.Material{}).Order("id desc")
 	if keyword != "" {
 		//模糊搜索
-		builder = builder.Where("(`title` like ?)", "%"+keyword+"%")
+		builder = builder.Where(dialect.Q(builder, "(`title` like ?)"), "%"+keyword+"%")
 	}
 	if categoryId != 0 {
 		// 查询指定分类的素材
-		builder = builder.Where("`category_id` = ?", categoryId)
+		builder = builder.Where(dialect.Q(builder, "`category_id` = ?"), categoryId)
 	}
 
 	err := builder.Count(&total).Limit(pageSize).Offset(offset).Find(&materials).Error
@@ -170,8 +171,8 @@ func (w *Website) SaveMaterial(req *request.PluginMaterial) (material *model.Mat
 	}
 	//增加素材的时候，更新素材计数
 	var materialCount int64
-	w.DB.Model(&model.Material{}).Where("`category_id` = ?", material.CategoryId).Count(&materialCount)
-	w.DB.Model(&model.MaterialCategory{}).Where("`id` = ?", material.CategoryId).Update("material_count", materialCount)
+	w.DB.Model(&model.Material{}).Where(dialect.Q(w.DB, "`category_id` = ?"), material.CategoryId).Count(&materialCount)
+	w.DB.Model(&model.MaterialCategory{}).Where(dialect.Q(w.DB, "`id` = ?"), material.CategoryId).Update("material_count", materialCount)
 
 	//如果素材是自动更新，则自动
 	if material.AutoUpdate == 1 && strings.Compare(oldContent, material.Content) != 0 {
@@ -197,7 +198,7 @@ func (w *Website) DeleteMaterial(id uint) error {
 	}
 
 	//删除素材，删除记录
-	w.DB.Unscoped().Where("`material_id` = ?", material.Id).Delete(model.MaterialData{})
+	w.DB.Unscoped().Where(dialect.Q(w.DB, "`material_id` = ?"), material.Id).Delete(model.MaterialData{})
 
 	//执行删除操作
 	err = w.DB.Delete(material).Error
@@ -207,8 +208,8 @@ func (w *Website) DeleteMaterial(id uint) error {
 	}
 	//删除素材的时候，更新素材计数
 	var materialCount int64
-	w.DB.Model(&model.Material{}).Where("`category_id` = ?", material.CategoryId).Count(&materialCount)
-	w.DB.Model(&model.MaterialCategory{}).Where("`id` = ?", material.CategoryId).Update("material_count", materialCount)
+	w.DB.Model(&model.Material{}).Where(dialect.Q(w.DB, "`category_id` = ?"), material.CategoryId).Count(&materialCount)
+	w.DB.Model(&model.MaterialCategory{}).Where(dialect.Q(w.DB, "`id` = ?"), material.CategoryId).Update("material_count", materialCount)
 
 	return nil
 }
@@ -217,7 +218,7 @@ func (w *Website) DeleteMaterial(id uint) error {
 func (w *Website) GetMaterialCategories() ([]*model.MaterialCategory, error) {
 	var categories []*model.MaterialCategory
 
-	err := w.DB.Where("`status` = 1").Find(&categories).Error
+	err := w.DB.Where(dialect.Q(w.DB, "`status` = 1")).Find(&categories).Error
 	if err != nil {
 		return nil, err
 	}
@@ -242,7 +243,7 @@ func (w *Website) DeleteMaterialCategory(id uint) error {
 
 	//如果存在内容，则不能删除
 	var materialCount int64
-	w.DB.Model(&model.Material{}).Where("`category_id` = ?", category.Id).Count(&materialCount)
+	w.DB.Model(&model.Material{}).Where(dialect.Q(w.DB, "`category_id` = ?"), category.Id).Count(&materialCount)
 	if materialCount > 0 {
 		return errors.New(w.Tr("PleaseDeleteTheMaterialsUnderTheCategoryBeforeDeletingTheCategory"))
 	}
@@ -286,7 +287,7 @@ func (w *Website) SaveMaterialCategory(req *request.PluginMaterialCategory) (cat
 
 func (w *Website) LogMaterialData(materialIds []uint, itemType string, itemId int64) {
 	//清理不存在的
-	w.DB.Unscoped().Model(&model.MaterialData{}).Where("`material_id` not in(?) and `item_type` = ? and `item_id` = ?", materialIds, itemType, itemId).Delete(model.MaterialData{})
+	w.DB.Unscoped().Model(&model.MaterialData{}).Where(dialect.Q(w.DB, "`material_id` not in(?) and `item_type` = ? and `item_id` = ?"), materialIds, itemType, itemId).Delete(model.MaterialData{})
 	//先检查是否存在
 	var dataCount int64
 	for _, materialId := range materialIds {
@@ -295,7 +296,7 @@ func (w *Website) LogMaterialData(materialIds []uint, itemType string, itemId in
 			//素材被删了，不再入库
 			continue
 		}
-		w.DB.Model(&model.MaterialData{}).Where("`material_id` = ? and `item_type` = ? and `item_id` = ?", material.Id, itemType, itemId).Count(&dataCount)
+		w.DB.Model(&model.MaterialData{}).Where(dialect.Q(w.DB, "`material_id` = ? and `item_type` = ? and `item_id` = ?"), material.Id, itemType, itemId).Count(&dataCount)
 		if dataCount > 0 {
 			continue
 		}
@@ -310,8 +311,8 @@ func (w *Website) LogMaterialData(materialIds []uint, itemType string, itemId in
 
 		//更新素材使用计数
 		var useCount int64
-		w.DB.Model(&model.MaterialData{}).Where("`material_id` = ?", material.Id).Count(&useCount)
-		w.DB.Model(&model.Material{}).Where("`id` = ?", material.Id).Update("use_count", useCount)
+		w.DB.Model(&model.MaterialData{}).Where(dialect.Q(w.DB, "`material_id` = ?"), material.Id).Count(&useCount)
+		w.DB.Model(&model.Material{}).Where(dialect.Q(w.DB, "`id` = ?"), material.Id).Update("use_count", useCount)
 	}
 }
 
@@ -323,7 +324,7 @@ func (w *Website) AutoUpdateMaterial(material *model.Material) {
 
 	//检查有多少个内容使用了这个素材
 	var materialData []*model.MaterialData
-	w.DB.Where("`material_id` = ?", material.Id).Find(&materialData)
+	w.DB.Where(dialect.Q(w.DB, "`material_id` = ?"), material.Id).Find(&materialData)
 	for _, datum := range materialData {
 		archiveData, err := w.GetArchiveDataById(datum.ItemId)
 		if err == nil {
@@ -408,7 +409,7 @@ func (w *Website) GetMaterialByTitle(title string) (*model.Material, error) {
 		title = string([]rune(title)[:30])
 	}
 	var material model.Material
-	err := w.DB.Where("`title` like ?", title+"%").Take(&material).Error
+	err := w.DB.Where(dialect.Q(w.DB, "`title` like ?"), title+"%").Take(&material).Error
 	if err != nil {
 		return nil, err
 	}
@@ -418,7 +419,7 @@ func (w *Website) GetMaterialByTitle(title string) (*model.Material, error) {
 
 func (w *Website) GetMaterialByOriginUrl(originUrl string) (*model.Material, error) {
 	var material model.Material
-	err := w.DB.Where("`origin_url` = ?", originUrl).Take(&material).Error
+	err := w.DB.Where(dialect.Q(w.DB, "`origin_url` = ?"), originUrl).Take(&material).Error
 	if err != nil {
 		return nil, err
 	}
@@ -428,7 +429,7 @@ func (w *Website) GetMaterialByOriginUrl(originUrl string) (*model.Material, err
 
 func (w *Website) GetMaterialsByKeyword(keyword string) []*model.Material {
 	var materials []*model.Material
-	w.DB.Where("`keyword` = ?", keyword).Find(&materials)
+	w.DB.Where(dialect.Q(w.DB, "`keyword` = ?"), keyword).Find(&materials)
 
 	return materials
 }

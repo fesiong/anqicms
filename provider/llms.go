@@ -3,6 +3,7 @@ package provider
 import (
 	"bytes"
 	"fmt"
+	"kandaoni.com/anqicms/library/dialect"
 	"log"
 	"os"
 	"path/filepath"
@@ -594,7 +595,7 @@ func (w *Website) llmsBuildFile(status *LLMsBuildStatus) error {
 			}
 			// 写入该分类下的所有文章
 			archives, _, _ := w.GetArchiveList(func(tx *gorm.DB) *gorm.DB {
-				tx = tx.Where("`module_id` = ? AND `category_id` = ?", module.Id, category.Id)
+				tx = tx.Where(dialect.Q(tx, "`module_id` = ? AND `category_id` = ?"), module.Id, category.Id)
 				return tx
 			}, "archives.id DESC", 0, limit, 0)
 			for _, archive := range archives {

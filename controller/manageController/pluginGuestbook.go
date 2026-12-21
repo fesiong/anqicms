@@ -2,6 +2,7 @@ package manageController
 
 import (
 	"encoding/json"
+	"kandaoni.com/anqicms/library/dialect"
 	"strings"
 	"time"
 
@@ -41,7 +42,7 @@ func PluginGuestbookList(ctx iris.Context) {
 			status = 2
 		}
 		if status != -1 {
-			tx = tx.Where("`status` = ?", status)
+			tx = tx.Where(dialect.Q(tx, "`status` = ?"), status)
 		}
 		return tx
 	}, currentPage, pageSize)

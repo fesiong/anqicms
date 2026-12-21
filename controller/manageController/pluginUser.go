@@ -3,6 +3,7 @@ package manageController
 import (
 	"encoding/json"
 	"errors"
+	"kandaoni.com/anqicms/library/dialect"
 	"regexp"
 	"strings"
 
@@ -190,36 +191,36 @@ func PluginUserList(ctx iris.Context) {
 
 	ops := func(tx *gorm.DB) *gorm.DB {
 		if userId > 0 {
-			tx = tx.Where("`id` = ?", userId)
+			tx = tx.Where(dialect.Q(tx, "`id` = ?"), userId)
 		}
 		if groupId > 0 {
-			tx = tx.Where("`group_id` = ?", userId)
+			tx = tx.Where(dialect.Q(tx, "`group_id` = ?"), userId)
 		}
 		if q != "" {
-			tx = tx.Where("`user_name` like ? or `real_name` like ? or `phone` like ?", "%"+q+"%", "%"+q+"%", "%"+q+"%")
+			tx = tx.Where(dialect.Q(tx, "`user_name` like ? or `real_name` like ? or `phone` like ?"), "%"+q+"%", "%"+q+"%", "%"+q+"%")
 		} else {
 			if phone != "" {
-				tx = tx.Where("`phone` = ?", phone)
+				tx = tx.Where(dialect.Q(tx, "`phone` = ?"), phone)
 			}
 			if userName != "" {
-				tx = tx.Where("`user_name` like ?", "%"+userName+"%")
+				tx = tx.Where(dialect.Q(tx, "`user_name` like ?"), "%"+userName+"%")
 			}
 			if realName != "" {
-				tx = tx.Where("`real_name` like ?", "%"+realName+"%")
+				tx = tx.Where(dialect.Q(tx, "`real_name` like ?"), "%"+realName+"%")
 			}
 		}
 		if status != "" {
 			if status == "normal" {
-				tx = tx.Where("`status` = ?", 1)
+				tx = tx.Where(dialect.Q(tx, "`status` = ?"), 1)
 			} else if status == "blocked" {
-				tx = tx.Where("`status` = ?", -1)
+				tx = tx.Where(dialect.Q(tx, "`status` = ?"), -1)
 			} else if status == "pending" {
-				tx = tx.Where("`status` = ?", 0)
+				tx = tx.Where(dialect.Q(tx, "`status` = ?"), 0)
 			}
 		}
 		// 订阅
 		if userType == "subscribed" {
-			tx = tx.Where("`subscribed` = ?", true)
+			tx = tx.Where(dialect.Q(tx, "`subscribed` = ?"), true)
 		} else if userType == "ordered" {
 			tx = tx.Where("order_count > 0")
 		} else if userType == "repurchase" {
@@ -517,19 +518,19 @@ func PluginUserIntegralLogs(ctx iris.Context) {
 
 	logs, total, err := currentSite.GetIntegralLogs(func(tx *gorm.DB) *gorm.DB {
 		if userId > 0 {
-			tx = tx.Where("`user_id` = ?", userId)
+			tx = tx.Where(dialect.Q(tx, "`user_id` = ?"), userId)
 		}
 		if logType > 0 {
-			tx = tx.Where("`type` = ?", logType)
+			tx = tx.Where(dialect.Q(tx, "`type` = ?"), logType)
 		}
 		if orderId != "" {
-			tx = tx.Where("`order_id` = ?", orderId)
+			tx = tx.Where(dialect.Q(tx, "`order_id` = ?"), orderId)
 		}
 		if startTime > 0 {
-			tx = tx.Where("`created_time` >= ?", startTime)
+			tx = tx.Where(dialect.Q(tx, "`created_time` >= ?"), startTime)
 		}
 		if endTime > 0 {
-			tx = tx.Where("`created_time` <= ?", endTime)
+			tx = tx.Where(dialect.Q(tx, "`created_time` <= ?"), endTime)
 		}
 		return tx
 	}, currentPage, pageSize)

@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"kandaoni.com/anqicms/library/dialect"
 	"log"
 	"os"
 	"strconv"
@@ -39,10 +40,10 @@ func ApiGetOrders(ctx iris.Context) {
 
 	orders, total := currentSite.GetOrderList(func(tx *gorm.DB) *gorm.DB {
 		if userId > 0 {
-			tx = tx.Where("`user_id` = ?", userId)
+			tx = tx.Where(dialect.Q(tx, "`user_id` = ?"), userId)
 		}
 		if orderType != "" {
-			tx = tx.Where("`type` = ?", orderType)
+			tx = tx.Where(dialect.Q(tx, "`type` = ?"), orderType)
 		}
 
 		return tx
@@ -73,13 +74,13 @@ func ApiGetOrdersStatistics(ctx iris.Context) {
 	userId := ctx.Values().GetUintDefault("userId", 0)
 
 	// 统计当前用户的订单（排除回收站）
-	currentSite.DB.Model(&model.Order{}).Where("user_id = ? AND `recycled_at` = 0", userId).Count(&statistic.Total)
-	currentSite.DB.Model(&model.Order{}).Where("user_id = ? AND `recycled_at` = 0 AND status = ?", userId, config.OrderStatusWaiting).Count(&statistic.Pending)
-	currentSite.DB.Model(&model.Order{}).Where("user_id = ? AND `recycled_at` = 0 AND status IN (?)", userId, []int{config.OrderStatusPaid, config.OrderStatusDelivering}).Count(&statistic.Processing)
-	currentSite.DB.Model(&model.Order{}).Where("user_id = ? AND `recycled_at` = 0 AND status = ?", userId, config.OrderStatusCompleted).Count(&statistic.Completed)
-	currentSite.DB.Model(&model.Order{}).Where("user_id = ? AND `recycled_at` = 0 AND status = ?", userId, config.OrderStatusCanceled).Count(&statistic.Canceled)
-	currentSite.DB.Model(&model.Order{}).Where("user_id = ? AND `recycled_at` = 0 AND status = ?", userId, config.OrderStatusRefunding).Count(&statistic.Refunding)
-	currentSite.DB.Model(&model.Order{}).Where("user_id = ? AND `recycled_at` = 0 AND status = ?", userId, config.OrderStatusRefunded).Count(&statistic.Refunded)
+	currentSite.DB.Model(&model.Order{}).Where(dialect.Q(currentSite.DB, "user_id = ? AND `recycled_at` = 0"), userId).Count(&statistic.Total)
+	currentSite.DB.Model(&model.Order{}).Where(dialect.Q(currentSite.DB, "user_id = ? AND `recycled_at` = 0 AND status = ?"), userId, config.OrderStatusWaiting).Count(&statistic.Pending)
+	currentSite.DB.Model(&model.Order{}).Where(dialect.Q(currentSite.DB, "user_id = ? AND `recycled_at` = 0 AND status IN (?)"), userId, []int{config.OrderStatusPaid, config.OrderStatusDelivering}).Count(&statistic.Processing)
+	currentSite.DB.Model(&model.Order{}).Where(dialect.Q(currentSite.DB, "user_id = ? AND `recycled_at` = 0 AND status = ?"), userId, config.OrderStatusCompleted).Count(&statistic.Completed)
+	currentSite.DB.Model(&model.Order{}).Where(dialect.Q(currentSite.DB, "user_id = ? AND `recycled_at` = 0 AND status = ?"), userId, config.OrderStatusCanceled).Count(&statistic.Canceled)
+	currentSite.DB.Model(&model.Order{}).Where(dialect.Q(currentSite.DB, "user_id = ? AND `recycled_at` = 0 AND status = ?"), userId, config.OrderStatusRefunding).Count(&statistic.Refunding)
+	currentSite.DB.Model(&model.Order{}).Where(dialect.Q(currentSite.DB, "user_id = ? AND `recycled_at` = 0 AND status = ?"), userId, config.OrderStatusRefunded).Count(&statistic.Refunded)
 	currentSite.DB.Model(&model.Wishlist{}).Where("user_id = ?", userId).Count(&statistic.Wishlist)
 
 	ctx.JSON(iris.Map{
@@ -97,13 +98,13 @@ func ApiGetOrderChartData(ctx iris.Context) {
 	// 最近30天
 	startTime := time.Now().AddDate(0, 0, -30).Unix()
 	if showType == "" { // total
-		currentSite.DB.Model(&model.Order{}).Where("user_id = ? and created_time >= ? and status not in(?)", userId, startTime, []int{config.OrderStatusCanceled, config.OrderStatusWaiting}).Select(provider.ChartDateSQL("created_time") + ", sum(amount) as `value`, 'total' as `label`").Group("`date`").Order("`date`").Scan(&tmpResult)
+		currentSite.DB.Model(&model.Order{}).Where("user_id = ? and created_time >= ? and status not in(?)", userId, startTime, []int{config.OrderStatusCanceled, config.OrderStatusWaiting}).Select(dialect.Q(currentSite.DB, provider.ChartDateSQLFor(currentSite.DB, "created_time")+", sum(amount) as `value`, 'total' as `label`")).Group(dialect.Q(currentSite.DB, "`date`")).Order(dialect.Q(currentSite.DB, "`date`")).Scan(&tmpResult)
 	} else if showType == "pending" {
-		currentSite.DB.Model(&model.Order{}).Where("user_id = ? and created_time >= ? and status = ?", userId, startTime, config.OrderStatusWaiting).Select(provider.ChartDateSQL("created_time") + ", sum(amount) as `value`, 'pending' as `label`").Group("`date`").Order("`date`").Scan(&tmpResult)
+		currentSite.DB.Model(&model.Order{}).Where("user_id = ? and created_time >= ? and status = ?", userId, startTime, config.OrderStatusWaiting).Select(dialect.Q(currentSite.DB, provider.ChartDateSQLFor(currentSite.DB, "created_time")+", sum(amount) as `value`, 'pending' as `label`")).Group(dialect.Q(currentSite.DB, "`date`")).Order(dialect.Q(currentSite.DB, "`date`")).Scan(&tmpResult)
 	} else if showType == "processing" {
-		currentSite.DB.Model(&model.Order{}).Where("user_id = ? and created_time >= ? and status (?)", userId, startTime, []int{config.OrderStatusPaid, config.OrderStatusDelivering}).Select(provider.ChartDateSQL("created_time") + ", sum(amount) as `value`, 'processing' as `label`").Group("`date`").Order("`date`").Scan(&tmpResult)
+		currentSite.DB.Model(&model.Order{}).Where("user_id = ? and created_time >= ? and status (?)", userId, startTime, []int{config.OrderStatusPaid, config.OrderStatusDelivering}).Select(dialect.Q(currentSite.DB, provider.ChartDateSQLFor(currentSite.DB, "created_time")+", sum(amount) as `value`, 'processing' as `label`")).Group(dialect.Q(currentSite.DB, "`date`")).Order(dialect.Q(currentSite.DB, "`date`")).Scan(&tmpResult)
 	} else if showType == "completed" {
-		currentSite.DB.Model(&model.Order{}).Where("user_id = ? and created_time >= ? and status = ?", userId, startTime, config.OrderStatusCompleted).Select(provider.ChartDateSQL("created_time") + ", sum(amount) as `value`, 'completed' as `label`").Group("`date`").Order("`date`").Scan(&tmpResult)
+		currentSite.DB.Model(&model.Order{}).Where("user_id = ? and created_time >= ? and status = ?", userId, startTime, config.OrderStatusCompleted).Select(dialect.Q(currentSite.DB, provider.ChartDateSQLFor(currentSite.DB, "created_time")+", sum(amount) as `value`, 'completed' as `label`")).Group(dialect.Q(currentSite.DB, "`date`")).Order(dialect.Q(currentSite.DB, "`date`")).Scan(&tmpResult)
 	}
 
 	ctx.JSON(iris.Map{
@@ -1556,7 +1557,7 @@ func createBalancePayment(ctx iris.Context, payment *model.Payment, order *model
 	// 用 paid_time = 0 的条件更新抢占这张支付单：用户双击「余额支付」/前端重试会并发打进来，
 	// 原来是无条件 Save，两次都会扣一次余额、记一条付款流水。
 	res := tx.Model(&model.Payment{}).
-		Where("`id` = ? AND `paid_time` = 0", payment.Id).
+		Where(dialect.Q(tx, "`id` = ? AND `paid_time` = 0"), payment.Id).
 		Updates(map[string]interface{}{
 			"pay_way":    payment.PayWay,
 			"paid_time":  payment.PaidTime,
@@ -1583,9 +1584,9 @@ func createBalancePayment(ctx iris.Context, payment *model.Payment, order *model
 	tx.Save(order)
 
 	//生成用户支付记录
-	tx.Model(user).Where("id = ?", user.Id).UpdateColumn("balance", gorm.Expr("`balance` - ?", payment.Amount))
+	tx.Model(user).Where("id = ?", user.Id).UpdateColumn("balance", gorm.Expr(dialect.Q(tx, "`balance` - ?"), payment.Amount))
 	var userBalance int64
-	tx.Model(&model.User{}).Where("`id` = ?", payment.UserId).Pluck("balance", &userBalance)
+	tx.Model(&model.User{}).Where(dialect.Q(tx, "`id` = ?"), payment.UserId).Pluck("balance", &userBalance)
 	//状态更改了，增加一条记录到用户
 	finance := model.Finance{
 		UserId:      payment.UserId,
@@ -2233,7 +2234,7 @@ func ApiSaveOrderCustomForm(ctx iris.Context) {
 	for _, val := range req.Details {
 		if val.OrderExtra != nil {
 			var detail model.OrderDetail
-			err = currentSite.DB.Where("`order_id` = ? AND id = ?", order.OrderId, val.Id).Take(&detail).Error
+			err = currentSite.DB.Where(dialect.Q(currentSite.DB, "`order_id` = ? AND id = ?"), order.OrderId, val.Id).Take(&detail).Error
 			if err != nil {
 				ctx.JSON(iris.Map{
 					"code": config.StatusFailed,

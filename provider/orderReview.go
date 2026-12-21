@@ -2,6 +2,7 @@ package provider
 
 import (
 	"errors"
+	"kandaoni.com/anqicms/library/dialect"
 
 	"gorm.io/gorm"
 	"kandaoni.com/anqicms/model"
@@ -93,7 +94,7 @@ func (w *Website) SaveOrderReview(req *request.OrderReviewRequest) error {
 		}
 	} else if req.OrderId != "" {
 		var exist model.OrderReview
-		err := w.DB.Where("`user_id` = ? and `order_id` = ? and `archive_id` = ?", req.UserId, req.OrderId, req.ArchiveId).Take(&exist).Error
+		err := w.DB.Where(dialect.Q(w.DB, "`user_id` = ? and `order_id` = ? and `archive_id` = ?"), req.UserId, req.OrderId, req.ArchiveId).Take(&exist).Error
 		if err == nil {
 			return nil
 		}
@@ -120,12 +121,12 @@ func (w *Website) SaveOrderReview(req *request.OrderReviewRequest) error {
 
 func (w *Website) DeleteOrderReview(id int64) error {
 	var exist model.OrderReview
-	err := w.DB.Where("`id` = ?", id).Take(&exist).Error
+	err := w.DB.Where(dialect.Q(w.DB, "`id` = ?"), id).Take(&exist).Error
 	if err != nil {
 		return err
 	}
 
-	return w.DB.Where("`id` = ?", id).Delete(&model.OrderReview{}).Error
+	return w.DB.Where(dialect.Q(w.DB, "`id` = ?"), id).Delete(&model.OrderReview{}).Error
 }
 
 func (w *Website) GetReviewPraise(userId uint, reviewId int64) (*model.OrderReviewPraise, error) {

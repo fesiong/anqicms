@@ -3,6 +3,7 @@ package provider
 import (
 	"errors"
 	"fmt"
+	"kandaoni.com/anqicms/library/dialect"
 	"log"
 
 	"gorm.io/gorm"
@@ -81,7 +82,7 @@ func (w *Website) InitFulltext(focus bool) {
 		w.searcher.Index(nil)
 
 		w.fulltextStatus.Total = w.GetExplainCount(w.DB.ToSQL(func(tx *gorm.DB) *gorm.DB {
-			return tx.Model(&model.Archive{}).Where("`module_id` IN(?)", w.PluginFulltext.Modules).Find(&[]*model.Archive{})
+			return tx.Model(&model.Archive{}).Where(dialect.Q(tx, "`module_id` IN(?)"), w.PluginFulltext.Modules).Find(&[]*model.Archive{})
 		}))
 		w.fulltextStatus.Current = 0
 		var archiveCount int64
@@ -90,9 +91,9 @@ func (w *Website) InitFulltext(focus bool) {
 		for {
 			var archives = make([]fulltext.TinyArchive, 0, InitSqlLimit)
 			if w.PluginFulltext.UseContent {
-				w.DB.Table("`archives` as archives").Joins("left join `archive_data` as d on archives.id=d.id").Select("archives.id,archives.title,archives.keywords,archives.description,archives.module_id,archives.category_id,d.content,'archive' as `type`").Where("archives.`id` > ? and archives.`module_id` IN(?)", lastId, w.PluginFulltext.Modules).Order("archives.id asc").Limit(InitSqlLimit).Scan(&archives)
+				w.DB.Table(dialect.Q(w.DB, "`archives` as archives")).Joins(dialect.Q(w.DB, "left join `archive_data` as d on archives.id=d.id")).Select(dialect.Q(w.DB, "archives.id,archives.title,archives.keywords,archives.description,archives.module_id,archives.category_id,d.content,'archive' as `type`")).Where(dialect.Q(w.DB, "archives.`id` > ? and archives.`module_id` IN(?)"), lastId, w.PluginFulltext.Modules).Order("archives.id asc").Limit(InitSqlLimit).Scan(&archives)
 			} else {
-				w.DB.Table("`archives` as archives").Select("archives.id,archives.title,archives.keywords,archives.description,archives.module_id,archives.category_id,'archive' as `type`").Where("archives.`id` > ? and archives.`module_id` IN(?)", lastId, w.PluginFulltext.Modules).Order("archives.id asc").Limit(InitSqlLimit).Scan(&archives)
+				w.DB.Table(dialect.Q(w.DB, "`archives` as archives")).Select(dialect.Q(w.DB, "archives.id,archives.title,archives.keywords,archives.description,archives.module_id,archives.category_id,'archive' as `type`")).Where(dialect.Q(w.DB, "archives.`id` > ? and archives.`module_id` IN(?)"), lastId, w.PluginFulltext.Modules).Order("archives.id asc").Limit(InitSqlLimit).Scan(&archives)
 			}
 			if len(archives) == 0 {
 				break
@@ -106,15 +107,15 @@ func (w *Website) InitFulltext(focus bool) {
 		// 导入分类
 		if w.PluginFulltext.UseCategory {
 			w.fulltextStatus.Total += w.GetExplainCount(w.DB.ToSQL(func(tx *gorm.DB) *gorm.DB {
-				return tx.Model(&model.Category{}).Where("`module_id` IN(?)", w.PluginFulltext.Modules).Find(&[]*model.Category{})
+				return tx.Model(&model.Category{}).Where(dialect.Q(tx, "`module_id` IN(?)"), w.PluginFulltext.Modules).Find(&[]*model.Category{})
 			}))
 			lastId = 0
 			for {
 				var categories = make([]fulltext.TinyArchive, 0, InitSqlLimit)
 				if w.PluginFulltext.UseContent {
-					w.DB.Model(&model.Category{}).Select("id,title,keywords,description,module_id,content,'category' as `type`").Where("`id` > ? and `module_id` IN(?)", lastId, w.PluginFulltext.Modules).Order("id asc").Limit(InitSqlLimit).Scan(&categories)
+					w.DB.Model(&model.Category{}).Select(dialect.Q(w.DB, "id,title,keywords,description,module_id,content,'category' as `type`")).Where(dialect.Q(w.DB, "`id` > ? and `module_id` IN(?)"), lastId, w.PluginFulltext.Modules).Order("id asc").Limit(InitSqlLimit).Scan(&categories)
 				} else {
-					w.DB.Model(&model.Category{}).Select("id,title,keywords,description,module_id,'category' as `type`").Where("`id` > ? and `module_id` IN(?)", lastId, w.PluginFulltext.Modules).Order("id asc").Limit(InitSqlLimit).Scan(&categories)
+					w.DB.Model(&model.Category{}).Select(dialect.Q(w.DB, "id,title,keywords,description,module_id,'category' as `type`")).Where(dialect.Q(w.DB, "`id` > ? and `module_id` IN(?)"), lastId, w.PluginFulltext.Modules).Order("id asc").Limit(InitSqlLimit).Scan(&categories)
 				}
 				if len(categories) == 0 {
 					break
@@ -134,7 +135,7 @@ func (w *Website) InitFulltext(focus bool) {
 			lastId = 0
 			for {
 				var tags = make([]fulltext.TinyArchive, 0, InitSqlLimit)
-				w.DB.Model(&model.Tag{}).Select("id,title,keywords,description,'tag' as `type`").Where("`id` > ?", lastId).Order("id asc").Limit(InitSqlLimit).Scan(&tags)
+				w.DB.Model(&model.Tag{}).Select(dialect.Q(w.DB, "id,title,keywords,description,'tag' as `type`")).Where(dialect.Q(w.DB, "`id` > ?"), lastId).Order("id asc").Limit(InitSqlLimit).Scan(&tags)
 				if len(tags) == 0 {
 					break
 				}

@@ -3,6 +3,7 @@ package manageController
 import (
 	"encoding/json"
 	"fmt"
+	"kandaoni.com/anqicms/library/dialect"
 	"log/slog"
 	"strconv"
 	"strings"
@@ -183,36 +184,36 @@ func PluginPlaceList(ctx iris.Context) {
 	var ops func(tx *gorm.DB) *gorm.DB
 	ops = func(tx *gorm.DB) *gorm.DB {
 		if id > 0 {
-			tx = tx.Where("`id` = ?", id)
+			tx = tx.Where(dialect.Q(tx, "`id` = ?"), id)
 		}
 		if title != "" {
 			// 口径同 archive 列表：places 表数据量超过 500 万行时只匹配开头，否则模糊搜索。
 			// 分页 / 非分页 / 筛选模式共用同一个 ops 闭包，title 条件始终一致。
 			// 行数估算走本请求内复用的 getPlaceRowsEstimate（底层仍是 currentSite.GetExplainCount）。
 			like := resolvePlaceTitleLikePattern(title, getPlaceRowsEstimate)
-			tx = tx.Where("`title` like ?", like)
+			tx = tx.Where(dialect.Q(tx, "`title` like ?"), like)
 		}
 		if bizId > 0 {
-			tx = tx.Where("`biz_id` = ?", bizId)
+			tx = tx.Where(dialect.Q(tx, "`biz_id` = ?"), bizId)
 		}
 		if regionId > 0 {
-			tx = tx.Where("`region_id` = ?", regionId)
+			tx = tx.Where(dialect.Q(tx, "`region_id` = ?"), regionId)
 		}
 		// parent_id 只在列表/分页模式下下沉 SQL 过滤；tree/node 模式语义不变（由树构建器处理）。
 		if parentId > 0 && listMode {
-			tx = tx.Where("`parent_id` = ?", parentId)
+			tx = tx.Where(dialect.Q(tx, "`parent_id` = ?"), parentId)
 		}
 		if hasLevel && level >= 0 {
-			tx = tx.Where("`level` = ?", level)
+			tx = tx.Where(dialect.Q(tx, "`level` = ?"), level)
 		}
 		if hasStatus && status >= 0 {
-			tx = tx.Where("`status` = ?", status)
+			tx = tx.Where(dialect.Q(tx, "`status` = ?"), status)
 		}
 		if hasPublished && published >= 0 {
 			if published == 1 {
-				tx = tx.Where("`published_at` > 0")
+				tx = tx.Where(dialect.Q(tx, "`published_at` > 0"))
 			} else {
-				tx = tx.Where("`published_at` = 0")
+				tx = tx.Where(dialect.Q(tx, "`published_at` = 0"))
 			}
 		}
 		return tx

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"kandaoni.com/anqicms/library/dialect"
 	"log"
 	"math/rand"
 	"net/url"
@@ -1267,11 +1268,11 @@ func (w *Website) GetTodayArticleCount(from int) int64 {
 	todayUnix := today.Unix()
 	var collectCount int64
 	var aiCount int64
-	w.DB.Model(&model.Archive{}).Where("`origin_id` = ? and created_time >= ? and created_time < ?", config.ArchiveFromCollect, todayUnix, todayUnix+86400).Count(&w.cachedTodayArticleCount.CollectCount)
-	w.DB.Model(&model.ArchiveDraft{}).Where("`origin_id` = ? and created_time >= ? and created_time < ?", config.ArchiveFromCollect, todayUnix, todayUnix+86400).Count(&collectCount)
+	w.DB.Model(&model.Archive{}).Where(dialect.Q(w.DB, "`origin_id` = ? and created_time >= ? and created_time < ?"), config.ArchiveFromCollect, todayUnix, todayUnix+86400).Count(&w.cachedTodayArticleCount.CollectCount)
+	w.DB.Model(&model.ArchiveDraft{}).Where(dialect.Q(w.DB, "`origin_id` = ? and created_time >= ? and created_time < ?"), config.ArchiveFromCollect, todayUnix, todayUnix+86400).Count(&collectCount)
 	w.cachedTodayArticleCount.CollectCount += collectCount
-	w.DB.Model(&model.Archive{}).Where("`origin_id` = ? and created_time >= ? and created_time < ?", config.ArchiveFromAi, todayUnix, todayUnix+86400).Count(&w.cachedTodayArticleCount.AiGenerateCount)
-	w.DB.Model(&model.ArchiveDraft{}).Where("`origin_id` = ? and created_time >= ? and created_time < ?", config.ArchiveFromAi, todayUnix, todayUnix+86400).Count(&aiCount)
+	w.DB.Model(&model.Archive{}).Where(dialect.Q(w.DB, "`origin_id` = ? and created_time >= ? and created_time < ?"), config.ArchiveFromAi, todayUnix, todayUnix+86400).Count(&w.cachedTodayArticleCount.AiGenerateCount)
+	w.DB.Model(&model.ArchiveDraft{}).Where(dialect.Q(w.DB, "`origin_id` = ? and created_time >= ? and created_time < ?"), config.ArchiveFromAi, todayUnix, todayUnix+86400).Count(&aiCount)
 	w.cachedTodayArticleCount.AiGenerateCount += aiCount
 
 	if from == config.ArchiveFromAi {
@@ -1333,11 +1334,11 @@ func (w *Website) checkArticleExists(originUrl, originTitle, title string) bool 
 		}
 	}
 	if len(title) > 0 {
-		w.DB.Model(&model.Archive{}).Where("`title` = ?", title).Count(&total)
+		w.DB.Model(&model.Archive{}).Where(dialect.Q(w.DB, "`title` = ?"), title).Count(&total)
 		if total > 0 {
 			return true
 		}
-		w.DB.Model(&model.ArchiveDraft{}).Where("`title` = ?", title).Count(&total)
+		w.DB.Model(&model.ArchiveDraft{}).Where(dialect.Q(w.DB, "`title` = ?"), title).Count(&total)
 		if total > 0 {
 			return true
 		}

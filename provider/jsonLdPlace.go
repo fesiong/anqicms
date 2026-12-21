@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"kandaoni.com/anqicms/library/dialect"
 	"log/slog"
 	"strings"
 
@@ -172,8 +173,8 @@ func (w *Website) placeBoundFaqItems(place *model.Place) []jsonLdFaqItem {
 	}
 	var archives []*model.Archive
 	if err := w.DB.Model(&model.Archive{}).
-		Where("`place_id` = ?", place.Id).
-		Order("`id` ASC").
+		Where(dialect.Q(w.DB, "`place_id` = ?"), place.Id).
+		Order(dialect.Q(w.DB, "`id` ASC")).
 		Find(&archives).Error; err != nil {
 		slog.Error("查询分站绑定的 FAQ 文档失败", "place_id", place.Id, "error", err)
 		return nil

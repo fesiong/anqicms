@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"kandaoni.com/anqicms/library/dialect"
 	"kandaoni.com/anqicms/model"
 )
 
@@ -28,7 +29,7 @@ func (w *Website) GetFinanceList(page, pageSize int) ([]*model.Finance, int64) {
 
 func (w *Website) GetFinanceById(id uint) (*model.Finance, error) {
 	var finance model.Finance
-	err := w.DB.Where(&model.Finance{}).Where("`id` = ?", id).Take(&finance).Error
+	err := w.DB.Where(&model.Finance{}).Where(dialect.Q(w.DB, "`id` = ?"), id).Take(&finance).Error
 	if err != nil {
 		return nil, err
 	}

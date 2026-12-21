@@ -1,6 +1,7 @@
 package manageController
 
 import (
+	"kandaoni.com/anqicms/library/dialect"
 	"strconv"
 	"time"
 
@@ -124,7 +125,7 @@ func GetSpiderIncludeDetail(ctx iris.Context) {
 
 	builder := currentSite.DB.Model(&model.SpiderInclude{})
 
-	builder.Count(&total).Limit(pageSize).Offset(offset).Order("`id` desc").Find(&list)
+	builder.Count(&total).Limit(pageSize).Offset(offset).Order(dialect.Q(builder, "`id` desc")).Find(&list)
 
 	ctx.JSON(iris.Map{
 		"code":  config.StatusOK,
@@ -142,7 +143,7 @@ func GetSpiderInclude(ctx iris.Context) {
 	timeStamp := now.BeginningOfDay().AddDate(0, 0, -30).Unix()
 
 	var includeLogs []model.SpiderInclude
-	currentSite.DB.Model(&model.SpiderInclude{}).Where("`created_time` >= ?", timeStamp).
+	currentSite.DB.Model(&model.SpiderInclude{}).Where(dialect.Q(currentSite.DB, "`created_time` >= ?"), timeStamp).
 		Order("created_time asc").
 		Scan(&includeLogs)
 
