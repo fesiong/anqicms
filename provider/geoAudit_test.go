@@ -2,9 +2,13 @@ package provider
 
 import (
 	"errors"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"testing"
 
 	"kandaoni.com/anqicms/config"
+	"kandaoni.com/anqicms/model"
 	"kandaoni.com/anqicms/provider/geo"
 )
 
@@ -124,6 +128,93 @@ func TestGeoEntitySnapshotFlattensCredentialsAndSameAs(t *testing.T) {
 	if len(snap.SameAs) != 1 || len(snap.SameAsTypes) != 1 || snap.SameAsTypes[0] != "baike" {
 		t.Fatalf("sameAs 拍平错误：%v / %v", snap.SameAs, snap.SameAsTypes)
 	}
+}
+
+// TestGeoSeedsArchiveQueryUsesArchiveUrlColumns 守住采样清单的归档取列。
+//
+// 2026-12-21 实测：geoSeeds 曾只 Select("id","module_id","url_token","title")，
+// GetUrl(PatternArchive) 读不到 category_id/created_time 等列，StringMode2
+// （/{catname}/{id}.html）下把归档链接算成 //48.html，采样清单里全是 404。
+// 这里用 AST 断言归档查询必须复用 archiveUrlColumns，并做反向对照。
+func TestGeoSeedsArchiveQueryUsesArchiveUrlColumns(t *testing.T) {
+	// 返回 geoSeeds 里的 Select 调用是否引用了 archiveUrlColumns；第二个返回值
+	// 用于确认护栏没有空转（必须真的找到了 Select）。
+	checkSeedsSelect := func(body *ast.BlockStmt) (found, usesColumns bool) {
+		ast.Inspect(body, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			sel, ok := call.Fun.(*ast.SelectorExpr)
+			if !ok || sel.Sel.Name != "Select" {
+				return true
+			}
+			found = true
+			ast.Inspect(call, func(arg ast.Node) bool {
+				if id, ok := arg.(*ast.Ident); ok && id.Name == "archiveUrlColumns" {
+					usesColumns = true
+				}
+				return true
+			})
+			return true
+		})
+		return found, usesColumns
+	}
+
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, "geoAudit.go", nil, 0)
+	if err != nil {
+		t.Fatalf("解析 geoAudit.go 失败：%v", err)
+	}
+	var seedsFn *ast.FuncDecl
+	for _, d := range file.Decls {
+		if f, ok := d.(*ast.FuncDecl); ok && f.Name.Name == "geoSeeds" {
+			seedsFn = f
+			break
+		}
+	}
+	if seedsFn == nil {
+		t.Fatal("护栏空转：没找到 (*Website).geoSeeds")
+	}
+	found, usesColumns := checkSeedsSelect(seedsFn.Body)
+	if !found {
+		t.Fatal("护栏空转：geoSeeds 里没找到归档查询的 Select 调用")
+	}
+	if !usesColumns {
+		t.Fatal("geoSeeds 归档查询必须复用 archiveUrlColumns，禁止手写残缺列清单")
+	}
+
+	// 反向对照：旧版残缺列清单必须被同一检查判为不合规。
+	oldSrc := `package provider
+func (w *Website) geoSeeds() {
+	var archives []*model.Archive
+	w.DB.Select("id", "module_id", "url_token", "title").Find(&archives)
+}`
+	oldFile, err := parser.ParseFile(fset, "old.go", oldSrc, 0)
+	if err != nil {
+		t.Fatalf("解析反向对照片段失败：%v", err)
+	}
+	oldFn := oldFile.Decls[0].(*ast.FuncDecl)
+	if found, uses := checkSeedsSelect(oldFn.Body); !found || uses {
+		t.Fatal("负向对照未变红：旧版残缺列清单应被判定为未复用 archiveUrlColumns")
+	}
+}
+
+// TestGeoSeedsLinksFollowGetUrl 用真实站点库核对采样清单链接与 GetUrl 一致。
+func TestGeoSeedsLinksFollowGetUrl(t *testing.T) {
+	w := newZeroValueTestSite(t)
+
+	var full model.Archive
+	if err := w.DB.Where("`url_token` <> '' AND `category_id` > 0").Order("id desc").Take(&full).Error; err != nil {
+		t.Skipf("测试库没有可用归档，跳过：%v", err)
+	}
+	want := w.GetUrl("archive", &full, 0)
+	for _, seed := range w.geoSeeds() {
+		if seed.URL == want {
+			return
+		}
+	}
+	t.Fatalf("geoSeeds 未按 GetUrl 生成归档链接：want %q，seeds=%v", want, w.geoSeeds())
 }
 
 // TestClassifyPageKind 验证单页归类不会把普通列表页误判成关于/联系。

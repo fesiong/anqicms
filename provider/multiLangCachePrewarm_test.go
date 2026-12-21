@@ -248,12 +248,12 @@ func TestPrewarmArchiveColumnsCoverUrlDeps(t *testing.T) {
 		return nil
 	}
 
-	if err := check(prewarmArchiveColumns); err != nil {
+	if err := check(archiveUrlColumns); err != nil {
 		t.Fatal(err)
 	}
 	// 反向对照：砍掉 created_time 后同一检查必须变红。
-	broken := make([]string, 0, len(prewarmArchiveColumns))
-	for _, column := range prewarmArchiveColumns {
+	broken := make([]string, 0, len(archiveUrlColumns))
+	for _, column := range archiveUrlColumns {
 		if column != "created_time" {
 			broken = append(broken, column)
 		}

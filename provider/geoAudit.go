@@ -219,7 +219,7 @@ func (w *Website) geoSeeds() []geo.Seed {
 			continue
 		}
 		kind := "list"
-		if c.Type == 3 {
+		if c.Type == config.CategoryTypePage {
 			kind = classifyPageKind(c.Title + " " + c.UrlToken)
 		}
 		seeds = append(seeds, geo.Seed{URL: link, Kind: kind})
@@ -228,8 +228,12 @@ func (w *Website) geoSeeds() []geo.Seed {
 	// 不按 status 过滤：3.8.0 起 archives 是瘦表，发布状态在 archive_flags 里，
 	// 直接写 status = 1 在老库会报 1054。抓取阶段本来就会跳过 404/非 200 的页，
 	// 多带几篇未发布内容只影响样本有效率，不会让结论失真。
+	//
+	// 取列必须复用 archiveUrlColumns：GetUrl(PatternArchive) 会读 category_id
+	// （{catid}/{catname}）、created_time（年月日）、place_id、fixed_link 等，
+	// 只取 id/module_id/url_token/title 会把链接算成 //48.html 之类的错地址。
 	var archives []*model.Archive
-	w.DB.Select("id", "module_id", "url_token", "title").
+	w.DB.Select(strings.Join(archiveUrlColumns, ", ")).
 		Where("`url_token` <> ''").Order("id desc").Limit(60).Find(&archives)
 	for _, a := range archives {
 		if a == nil || a.UrlToken == "" {

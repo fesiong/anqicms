@@ -163,7 +163,7 @@ type multiLangPrewarmPage struct {
 	Params map[string]string
 }
 
-// prewarmArchiveColumns 是枚举归档时**必须**取到的列，和 GetUrl(PatternArchive)
+// archiveUrlColumns 是枚举归档时**必须**取到的列，和 GetUrl(PatternArchive)
 // 的读取点一一对应：
 //   - id / module_id / category_id：路径占位符 {id}{catid}{catname}{module}；
 //   - url_token：{filename}；
@@ -173,7 +173,8 @@ type multiLangPrewarmPage struct {
 //   - fixed_link：固化的链接优先于伪静态。
 //
 // 改动这份清单前先看 provider/uri.go 的 PatternArchive 分支，别按“看起来没用”删。
-var prewarmArchiveColumns = []string{
+// 任何按 GetUrl 生成归档链接的查询（多语言预缓存、GEO 就绪度审计采样）都必须复用它。
+var archiveUrlColumns = []string{
 	"id",
 	"created_time",
 	"title",
@@ -278,7 +279,7 @@ func collectMultiLangPrewarmPages(w *Website) ([]multiLangPrewarmPage, error) {
 		// category_id/module_id（路径占位符）。少一列都会算出错误的 URI，
 		// 预缓存“跑完”了但真实地址仍未命中。
 		err := w.DB.Model(&model.Archive{}).
-			Select(strings.Join(prewarmArchiveColumns, ", ")).
+			Select(strings.Join(archiveUrlColumns, ", ")).
 			Where("id > ?", lastId).Order("id asc").Limit(1000).Find(&archives).Error
 		if err != nil {
 			return nil, err
