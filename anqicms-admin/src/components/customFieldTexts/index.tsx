@@ -41,8 +41,9 @@ export type CustomFieldTextsEditorProps = {
   value?: any;
   /** 回写序列化后的条目数组（text 类型不带 type 字段，与历史数据同形） */
   onChange?: (items: any[]) => void;
+  /** 不传时使用 field.name，避免各调用方漏传字段标题 */
   label?: React.ReactNode;
-  /** 原始 CustomField，用来取选项（content）等信息 */
+  /** 原始 CustomField，用来取选项（content）、字段名等信息 */
   field?: any;
   disabled?: boolean;
 };
@@ -75,6 +76,7 @@ const CustomFieldTextsEditor: React.FC<CustomFieldTextsEditorProps> = (props) =>
 
   const items = normalizeTextsItems(value);
   const options = parseTextsOptions(field?.content);
+  const fieldLabel = label ?? field?.name;
 
   const emit = (next: CustomFieldTextsItem[]) => {
     onChange?.(serializeTextsItems(next));
@@ -421,7 +423,7 @@ const CustomFieldTextsEditor: React.FC<CustomFieldTextsEditorProps> = (props) =>
   };
 
   return (
-    <ProFormText label={label}>
+    <ProFormText label={fieldLabel}>
       {field?.schema_role === 'faq' && (
         <div style={{ marginBottom: 8, color: '#888', fontSize: 12 }}>
           {intl.formatMessage({ id: 'content.module.field.schema-role.faq.hint' })}
