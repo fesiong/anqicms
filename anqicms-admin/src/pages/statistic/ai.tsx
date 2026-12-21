@@ -7,7 +7,7 @@ import {
 } from '@/services/statistic';
 import { ProColumns, ProTable } from '@ant-design/pro-components';
 import { useIntl } from '@umijs/max';
-import { Drawer, Select, Space, Table, Tabs, Tag } from 'antd';
+import { DatePicker, Drawer, Select, Space, Table, Tabs, Tag } from 'antd';
 import dayjs from 'dayjs';
 import React, { useState } from 'react';
 
@@ -284,18 +284,23 @@ const StatisticAI: React.FC = () => {
                   id: 'statistic.ai.referrer.tips',
                 })}
                 columns={referrerColumns}
-                request={async () => {
-                  const res = await getGeoReferrer({ date: referrerDate });
+                params={{ date: referrerDate }}
+                request={async (params) => {
+                  const res = await getGeoReferrer({
+                    date: params?.date || referrerDate,
+                  });
                   return { data: res.data || [], total: (res.data || []).length, success: true };
                 }}
                 toolBarRender={() => [
-                  <input
+                  <DatePicker
                     key="date"
-                    type="date"
-                    value={dayjs(referrerDate).format('YYYY-MM-DD')}
-                    onChange={(e) =>
-                      setReferrerDate(dayjs(e.target.value).format('YYYYMMDD'))
-                    }
+                    allowClear={false}
+                    value={dayjs(referrerDate, 'YYYYMMDD')}
+                    onChange={(date) => {
+                      if (date) {
+                        setReferrerDate(date.format('YYYYMMDD'));
+                      }
+                    }}
                   />,
                 ]}
                 pagination={false}
