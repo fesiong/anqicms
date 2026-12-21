@@ -549,6 +549,9 @@ func TestDomainIntentDefaultExposure(t *testing.T) {
 		"commerce_fulfillment": "运费规则与对外报价，改错即算错运费、报价会真实发出",
 		"commerce_review":      "评价审核与增值服务定价",
 		"seo_merchant":         "Google 商品同步：含 client_secret/refresh_token，且向外推送商品数据",
+		// 2026-12-21：积分闭环新增意图，按交易域口径默认关闭（涉及用户资产/用户数据）。
+		"user_integral":      "后台增减会员积分，直接操作用户资产",
+		"user_integral_logs": "积分流水含会员资产变动明细与用户数据",
 		// 注：skill 曾以「涉及文件系统」列在此处，2026-10-07 移出并改为默认开放——
 		// 该理由不成立，它的 delete 已被审批门 + 端点字符白名单 + 只删 skills/<name> 覆盖。
 		// 改默认策略时必须同时改intent 包的 openNonDomainIntents 与这里。

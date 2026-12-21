@@ -683,6 +683,44 @@ var domainIntentCatalog = append([]*IntentSpec{
 			"withdraw_finished": "POST /plugin/withdraw/finished",
 		}),
 	},
+	{
+		// 2026-12-21：积分是用户资产，后台调分直接增减余额且不可回滚（只能反向再调一次），
+		// 误操作会立刻影响会员权益，保持 DefaultOff。
+		Name: "user_integral", Title: "调整会员积分", Domain: DomainCommerce, Risk: RiskWrite,
+		Desc: "后台调整指定会员积分（写操作，默认关闭）。action: adjust；" +
+			"amount 正数增加、负数扣减，不能为 0；remark 必填（调整原因）；" +
+			"不允许扣成负积分，余额不足会被端点拒绝；失败时返回错误。",
+		DefaultOff: true,
+		Params: map[string]ParamSpec{
+			"action":  {Type: "string", Desc: "操作", Required: true, Enum: []string{"adjust"}},
+			"user_id": {Type: "integer", Desc: "会员 ID（adjust 必填）"},
+			"amount":  {Type: "integer", Desc: "积分变动值：正数增加、负数扣减，不能为 0（adjust 必填）"},
+			"remark":  {Type: "string", Desc: "调整原因，必填（adjust）"},
+		},
+		Required: []string{"action"},
+		Caps:     []string{"api_invoke"},
+		Compose:  invokeRoutes("user_integral", map[string]string{"adjust": "POST /plugin/user/integral"}),
+	},
+	{
+		// 2026-12-21：积分流水含会员资产变动明细与用户数据，只读但涉及用户隐私，
+		// 按交易域口径默认关闭。
+		Name: "user_integral_logs", Title: "积分流水查询", Domain: DomainCommerce, Risk: RiskRead,
+		Desc: "分页查询会员积分流水（按 id 倒序，只读，默认关闭）。action: list；" +
+			"支持 user_id/type/start_time/end_time 筛选；返回 total 与 data；列表为空返回 []。",
+		DefaultOff: true,
+		Params: map[string]ParamSpec{
+			"action":     {Type: "string", Desc: "操作", Required: true, Enum: []string{"list"}},
+			"user_id":    {Type: "integer", Desc: "会员 ID 筛选（不传或 0=全部）"},
+			"type":       {Type: "integer", Desc: "流水类型：1=充值订单发放 2=系统赠送 3=注册赠送 4=订单完成奖励 7=订单退款扣回 10=后台手动调整 11=优惠券积分兑换（0/不传=全部）"},
+			"start_time": {Type: "integer", Desc: "创建时间下界，Unix 秒（含）；0/不传=不限"},
+			"end_time":   {Type: "integer", Desc: "创建时间上界，Unix 秒（含）；0/不传=不限"},
+			"page":       {Type: "integer", Desc: "页码，从 1 开始", Default: 1},
+			"page_size":  {Type: "integer", Desc: "每页条数", Default: 20},
+		},
+		Required: []string{"action"},
+		Caps:     []string{"api_invoke"},
+		Compose:  invokeRoutes("user_integral_logs", map[string]string{"list": "GET /plugin/user/integral/logs"}),
+	},
 	// ───────────────────────── 渠道域 ─────────────────────────
 	{
 		Name: "channel_wechat", Title: "公众号运营", Domain: DomainChannel, Risk: RiskWrite,
@@ -1120,6 +1158,8 @@ var gatedDomainIntents = map[string]string{
 	"contentops_imagedeco": "配图/水印：上传字体图片文件并批量改写附件",
 	"commerce_pay":         "收款账户与支付证书，涉及资金凭证",
 	"commerce_finance":     "财务流水与提现审批，直接涉及资金",
+	"user_integral":        "后台增减会员积分：直接操作用户资产且不可回滚，误操作影响会员权益",
+	"user_integral_logs":   "积分流水含会员资产变动明细与用户数据，只读但涉及用户隐私",
 	// 2026-10-25：商城合并带来的新端点，一并按交易域口径默认关闭。
 	"commerce_marketing":   "发券与做活动直接改价格（面额/活动价/门槛），发出去收不回来",
 	"commerce_fulfillment": "运费规则与对外报价：改错即算错运费，报价会真实发给客户",
