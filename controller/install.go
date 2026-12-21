@@ -204,6 +204,16 @@ func Install(ctx iris.Context) {
     <form class="layui-form" id="install-form" action="/install" method="post" onsubmit="return checkSubmit(this);">
       <div>
         <div class="layui-form-item">
+          <label class="layui-form-label">{% tr "DatabaseType" %}</label>
+          <div class="layui-input-block">
+            <select name="driver" id="db-driver" class="layui-input" onchange="onDbDriverChange()">
+              <option value="mysql" selected>MySQL</option>
+              <option value="postgres">PostgreSQL</option>
+            </select>
+            <div class="layui-form-mid layui-aux-word">{% tr "PostgreSQLVersionHint" %}</div>
+          </div>
+        </div>
+        <div class="layui-form-item">
           <label class="layui-form-label">{% tr "DatabaseAddress" %}</label>
           <div class="layui-input-block">
             <input type="text" name="host" value="localhost" required placeholder="{% tr "UsuallyLocalhost" %}" autocomplete="off" class="layui-input">
@@ -212,7 +222,21 @@ func Install(ctx iris.Context) {
         <div class="layui-form-item">
           <label class="layui-form-label">{% tr "DatabasePort" %}</label>
           <div class="layui-input-block">
-            <input type="text" name="port" value="3306" required placeholder="{% tr "Usually3306" %}" autocomplete="off" class="layui-input">
+            <input type="text" name="port" id="db-port" value="3306" required placeholder="{% tr "Usually3306" %}" autocomplete="off" class="layui-input">
+          </div>
+        </div>
+        <div class="layui-form-item" id="db-ssl-row" style="display: none;">
+          <label class="layui-form-label">{% tr "SSLMode" %}</label>
+          <div class="layui-input-block">
+            <select name="sslmode" class="layui-input">
+              <option value="prefer" selected>prefer</option>
+              <option value="disable">disable</option>
+              <option value="allow">allow</option>
+              <option value="require">require</option>
+              <option value="verify-ca">verify-ca</option>
+              <option value="verify-full">verify-full</option>
+            </select>
+            <div class="layui-form-mid layui-aux-word">{% tr "SSLModeHint" %}</div>
           </div>
         </div>
         <div class="layui-form-item">
@@ -274,6 +298,18 @@ func Install(ctx iris.Context) {
 </body>
 <script>
   let installing = false;
+  function onDbDriverChange() {
+    let driverEl = document.getElementById("db-driver");
+    let portEl = document.getElementById("db-port");
+    let sslRow = document.getElementById("db-ssl-row");
+    if (!driverEl || !portEl || !sslRow) {
+      return;
+    }
+    let isPg = driverEl.value === "postgres";
+    portEl.value = isPg ? "5432" : "3306";
+    portEl.placeholder = isPg ? "{% tr "Usually5432" %}" : "{% tr "Usually3306" %}";
+    sslRow.style.display = isPg ? "flex" : "none";
+  }
   function checkSubmit(form) {
     if (installing) {
       return false;
@@ -312,6 +348,7 @@ func Install(ctx iris.Context) {
     }
     el.innerHTML = text;
   }
+  onDbDriverChange();
 </script>
 
 </html>`
@@ -359,7 +396,15 @@ func InstallForm(ctx iris.Context) {
 	req.User = ctx.PostValueTrim("user")
 	req.Password = ctx.PostValueTrim("password")
 	req.Host = ctx.PostValueTrim("host")
-	req.Port = ctx.PostValueIntDefault("port", 3306)
+	driver := ctx.PostValueTrim("driver")
+	if driver == "" {
+		driver = string(config.DriverMySQL)
+	}
+	defaultPort := 3306
+	if driver == string(config.DriverPostgres) {
+		defaultPort = 5432
+	}
+	req.Port = ctx.PostValueIntDefault("port", defaultPort)
 	req.AdminUser = ctx.PostValueTrim("admin_user")
 	req.AdminPassword = ctx.PostValueTrim("admin_password")
 	req.BaseUrl = ctx.PostValueTrim("base_url")
@@ -384,12 +429,21 @@ func InstallForm(ctx iris.Context) {
 		}
 	}
 
+	sslMode := ""
+	if driver == string(config.DriverPostgres) {
+		sslMode = ctx.PostValueTrim("sslmode")
+		if sslMode == "" {
+			sslMode = "prefer"
+		}
+	}
 	var mysqlConfig = config.MysqlConfig{
 		Database: req.Database,
 		User:     req.User,
 		Password: req.Password,
 		Host:     req.Host,
 		Port:     req.Port,
+		Driver:   driver,
+		SSLMode:  sslMode,
 	}
 
 	db, err := provider.InitDB(&mysqlConfig)

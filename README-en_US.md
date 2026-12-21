@@ -44,6 +44,33 @@ docker pull anqicms/anqicms:latest
 docker run -d --name anqicms -p 8001:8001 anqicms/anqicms:latest
 ```
 
+### Database Engines (MySQL / PostgreSQL)
+
+The same binary supports both MySQL (default) and PostgreSQL (version 12+, 14+ recommended, no extensions required).
+
+- **At install time**: both the installation page and the admin site form let you choose the database type. PostgreSQL defaults to port 5432 and `ssl_mode=prefer` (use `disable` on a local/private network). A missing database is created automatically when the role has `CREATEDB`; otherwise create an empty database first.
+- **Config file**: the `mysql` section of `config.json` is the default connection config (legacy configs without `driver` are treated as MySQL):
+
+  ```json
+  {
+    "mysql": {
+      "driver": "postgres",
+      "host": "127.0.0.1",
+      "port": 5432,
+      "database": "anqicms",
+      "user": "anqicms",
+      "password": "***",
+      "sslmode": "disable"
+    },
+    "server": { "pg_max_open_conns": 0 }
+  }
+  ```
+
+- **Environment variables**: `DATABASE_DRIVER=postgres`, with `DATABASE_URL=postgres://...` (takes precedence) or `PG_HOST/PG_PORT/PG_DATABASE/PG_USER/PG_PASSWORD`. Existing `MYSQL_*` variables remain supported.
+- **Connection pool**: PostgreSQL `max_connections` is instance-wide (default 100) and shared by all sites. Each site gets `floor((max_connections - superuser_reserved_connections) * 0.8 / expected sites)`, clamped to 4–50 (`maxIdle = maxOpen / 2`); set `server.pg_max_open_conns` to override the per-site limit. With more than ~30 sites put PgBouncer in front (transaction pooling; avoid session-level `SET` and cross-transaction temp tables).
+- **Docker**: run `docker compose --profile postgres up -d postgres`, configure `DATABASE_DRIVER=postgres` and `PG_*` as in `.env.example`, then start `anqicms`.
+- **Backup & restore**: each engine uses its own SQL format inside the same `.zip` container (`database.sql` + template files). A MySQL backup cannot be restored on PostgreSQL and vice versa; there is no cross-engine data migration tool.
+
 ### Demo Site
 
 Frontend: [https://demo.anqicms.com](https://demo.anqicms.com)  

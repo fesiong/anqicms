@@ -20,6 +20,7 @@ const (
 	PgDeadlock             = "40P01"
 	PgLockNotAvailable     = "55P03"
 	PgSerializationFailure = "40001"
+	PgTooManyConnections   = "53300"
 )
 
 // MySQL server error numbers used by error classification.
@@ -28,6 +29,7 @@ const (
 	MySQLErrDuplicateKey       uint16 = 1062
 	MySQLErrDuplicateIndexName uint16 = 1061
 	MySQLErrUnknownColumn      uint16 = 1054
+	MySQLErrTooManyConnections uint16 = 1040
 )
 
 type errorClass uint16
@@ -172,6 +174,25 @@ func IsRetryableTxError(err error) bool {
 		case PgDeadlock, PgLockNotAvailable, PgSerializationFailure:
 			return true
 		}
+	}
+	return false
+}
+
+// IsTooManyConnections reports the server-level connection limit rejection:
+// MySQL 1040 (ER_CON_COUNT_ERROR) / PostgreSQL 53300 (too_many_connections).
+// Like IsTypedDuplicateKey it only trusts typed driver errors; callers use it
+// to retry connection setup during startup instead of matching message digits.
+func IsTooManyConnections(err error) bool {
+	if err == nil {
+		return false
+	}
+	var mysqlErr *mysql.MySQLError
+	if errors.As(err, &mysqlErr) {
+		return mysqlErr.Number == MySQLErrTooManyConnections
+	}
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) {
+		return strings.EqualFold(pgErr.Code, PgTooManyConnections)
 	}
 	return false
 }

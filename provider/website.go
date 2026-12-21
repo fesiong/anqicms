@@ -449,6 +449,22 @@ func InitWebsites() {
 	}
 }
 
+// ApplyDefaultMysqlConfig copies the default database connection settings into
+// m when use_default is set: credentials, host/port, and also Driver/SSLMode
+// so a PostgreSQL default site does not produce MySQL child sites with an empty
+// driver. Shared by InitWebsite (startup) and the admin site save handler.
+func ApplyDefaultMysqlConfig(m *config.MysqlConfig) {
+	if m == nil || !m.UseDefault {
+		return
+	}
+	m.User = config.Server.Mysql.User
+	m.Password = config.Server.Mysql.Password
+	m.Host = config.Server.Mysql.Host
+	m.Port = config.Server.Mysql.Port
+	m.Driver = config.Server.Mysql.Driver
+	m.SSLMode = config.Server.Mysql.SSLMode
+}
+
 func InitWebsite(mw *model.Website) {
 	var db *gorm.DB
 	var err error
@@ -457,12 +473,7 @@ func InitWebsite(mw *model.Website) {
 		db = defaultDB
 		mw.RootPath = config.ExecPath
 	} else {
-		if mw.Mysql.UseDefault {
-			mw.Mysql.User = config.Server.Mysql.User
-			mw.Mysql.Password = config.Server.Mysql.Password
-			mw.Mysql.Host = config.Server.Mysql.Host
-			mw.Mysql.Port = config.Server.Mysql.Port
-		}
+		ApplyDefaultMysqlConfig(&mw.Mysql)
 		mw.RootPath = filepath.Clean(mw.RootPath)
 		db, err = InitDB(&mw.Mysql)
 	}
@@ -1013,9 +1024,11 @@ func RemoveWebsite(siteId uint, removeFile bool) {
 			// 仅删除模板和public目录
 			_ = os.RemoveAll(site.RootPath + "template")
 			_ = os.RemoveAll(site.RootPath + "public")
-			// 删除数据库
+			// 删除数据库（双引擎：MySQL 带库名引号，PG 走 DROP DATABASE IF EXISTS）。
+			// 注意：上面 Delete 之后 GetWebsite 必为 nil，这段是既有行为，这里只把
+			// SQL 收到 dialector，不改变 MySQL 侧「是否真的删库」的历史语义。
 			if site.DB != nil {
-				site.DB.Exec(dialect.Q(site.DB, "DROP DATABASE `?`"), gorm.Expr(site.Mysql.Database))
+				_ = dialect.Of(site.DB).DropDatabase(site.DB, site.Mysql.Database)
 			}
 		}
 	}

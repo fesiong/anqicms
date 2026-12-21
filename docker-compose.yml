@@ -22,6 +22,32 @@ services:
     environment:
       - TZ=Asia/Shanghai
 
+  # 可选 PostgreSQL 引擎（默认不启动）：
+  #   docker compose --profile postgres up -d postgres
+  # 然后在 .env 中设置 DATABASE_DRIVER=postgres 与 PG_HOST=postgres 等（见 .env.example），
+  # 再启动 anqicms：docker compose up -d anqicms
+  postgres:
+    image: postgres:16-alpine
+    container_name: anqicms-postgres
+    restart: unless-stopped
+    profiles: ["postgres"]
+    environment:
+      POSTGRES_DB: ${PG_DATABASE:-anqicms}
+      POSTGRES_USER: ${PG_USER:-anqicms}
+      POSTGRES_PASSWORD: ${PG_PASSWORD:-anqicms}
+      TZ: Asia/Shanghai
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+    ports:
+      - "${PG_PUBLISH_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - anqicms_net
+
 networks:
   anqicms_net:
     name: anqicms_net

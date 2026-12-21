@@ -238,17 +238,12 @@ func SaveWebsiteInfo(ctx iris.Context) {
 				})
 				return
 			}
-			if req.Mysql.UseDefault {
-				req.Mysql.User = config.Server.Mysql.User
-				req.Mysql.Password = config.Server.Mysql.Password
-				req.Mysql.Host = config.Server.Mysql.Host
-				req.Mysql.Port = config.Server.Mysql.Port
-			}
+			provider.ApplyDefaultMysqlConfig(&req.Mysql)
 			_, err = provider.InitDB(&req.Mysql)
 			if err != nil {
 				ctx.JSON(iris.Map{
 					"code": config.StatusFailed,
-					"msg":  ctx.Tr("DatabaseError"),
+					"msg":  ctx.Tr("DatabaseError") + ": " + err.Error(),
 				})
 				return
 			}
@@ -340,10 +335,7 @@ func SaveWebsiteInfo(ctx iris.Context) {
 			TokenSecret: config.GenerateRandString(32),
 		}
 		if req.Mysql.UseDefault {
-			req.Mysql.User = config.Server.Mysql.User
-			req.Mysql.Password = config.Server.Mysql.Password
-			req.Mysql.Host = config.Server.Mysql.Host
-			req.Mysql.Port = config.Server.Mysql.Port
+			provider.ApplyDefaultMysqlConfig(&req.Mysql)
 		} else if req.Mysql.Password == request.MysqlPasswordMask {
 			// 回写保护：读接口的密码是掩码（见 request.SafeMysql）。
 			// 调用方若把读到的详情原样保存，掩码会被写进库——
@@ -355,7 +347,7 @@ func SaveWebsiteInfo(ctx iris.Context) {
 		if err != nil {
 			ctx.JSON(iris.Map{
 				"code": config.StatusFailed,
-				"msg":  ctx.Tr("DatabaseError"),
+				"msg":  ctx.Tr("DatabaseError") + ": " + err.Error(),
 			})
 			return
 		}

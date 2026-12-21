@@ -28,6 +28,9 @@ type PoolHints struct {
 	ConnMaxLifetime      time.Duration
 	ConnMaxIdleTime      time.Duration
 	ServerMaxConnections int // raw server value, informational
+	// ServerReservedConnections is PostgreSQL superuser_reserved_connections
+	// (0 when unknown / not applicable). The pool budget subtracts it.
+	ServerReservedConnections int
 }
 
 // Dialect is the engine-specific surface used by the rest of the codebase.

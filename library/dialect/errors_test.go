@@ -139,3 +139,27 @@ func TestIsTypedDuplicateKeyRejectsTextMatch(t *testing.T) {
 		t.Fatal("pg 23503 must not be typed duplicate key")
 	}
 }
+
+func TestIsTooManyConnectionsIsTypedOnly(t *testing.T) {
+	retryable := []error{
+		&pgconn.PgError{Code: PgTooManyConnections, Message: "sorry, too many clients already"},
+		fmt.Errorf("open: %w", &pgconn.PgError{Code: PgTooManyConnections}),
+		&mysql.MySQLError{Number: MySQLErrTooManyConnections, Message: "Too many connections"},
+	}
+	for _, err := range retryable {
+		if !IsTooManyConnections(err) {
+			t.Errorf("expected too-many-connections: %v", err)
+		}
+	}
+	notRetryable := []error{
+		nil,
+		errors.New("Error 53300: sorry, too many clients already"),
+		&pgconn.PgError{Code: PgTooManyConnections + "0"},
+		&mysql.MySQLError{Number: 1045, Message: "Access denied"},
+	}
+	for _, err := range notRetryable {
+		if IsTooManyConnections(err) {
+			t.Errorf("expected not too-many-connections: %v", err)
+		}
+	}
+}

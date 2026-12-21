@@ -38,8 +38,13 @@ export default {
     'Reuse the default database account credentials',
   'website.db.host': 'Database host',
   'website.db.host.description': 'Usually 127',
+  'website.db.driver': 'Database type',
   'website.db.port': 'Database port',
   'website.db.port.description': 'Usually 3306',
+  'website.db.port.description.postgres': 'Usually 5432',
+  'website.db.sslmode': 'SSL mode',
+  'website.db.sslmode.description':
+    'PostgreSQL only; use "disable" on a private network',
   'website.db.user': 'Database username',
   'website.db.password': 'Database password',
   'website.db.template': 'Template to Use',

@@ -33,8 +33,13 @@ export default {
   'website.db.use-default.default': 'Использовать учётную запись базы данных по умолчанию',
   'website.db.host': 'Адрес базы данных',
   'website.db.host.description': 'Обычно 127.0.0.1',
+  'website.db.driver': 'Тип базы данных',
   'website.db.port': 'Порт базы данных',
   'website.db.port.description': 'Обычно 3306',
+  'website.db.port.description.postgres': 'Обычно 5432',
+  'website.db.sslmode': 'Режим SSL',
+  'website.db.sslmode.description':
+    'Только для PostgreSQL; в локальной сети можно указать disable',
   'website.db.user': 'Имя пользователя базы данных',
   'website.db.password': 'Пароль базы данных',
   'website.db.template': 'Выберите шаблон',

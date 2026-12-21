@@ -21,9 +21,6 @@ type ServerJson struct {
 	Mysql  MysqlConfig  `json:"mysql"`
 	Server ServerConfig `json:"server"`
 
-	// PGMaxOpenConns 是每站点 PostgreSQL 连接数上限；缺省时走实例预算。
-	PGMaxOpenConns int `json:"pg_max_open_conns,omitempty"`
-
 	Sparks map[string]SparkSetting `json:"sparks"`
 }
 

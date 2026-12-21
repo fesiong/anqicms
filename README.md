@@ -46,6 +46,33 @@ docker pull anqicms/anqicms:latest
 docker run -d --name anqicms -p 8001:8001 anqicms/anqicms:latest
 ```
 
+### 数据库引擎（MySQL / PostgreSQL）
+
+同一份二进制同时支持 MySQL（默认）与 PostgreSQL（要求 ≥ 12，推荐 14+，不依赖任何扩展）。
+
+- **安装时选择**：初始化安装页与后台「站点管理」新增/编辑站点均可选择数据库类型。PostgreSQL 端口默认 5432，`ssl_mode` 默认 `prefer`（本机/内网可填 `disable`）；库不存在时会尝试自动创建，数据库账号需具备 `CREATEDB` 权限（或提前建好空库）。
+- **配置文件**：`config.json` 的 `mysql` 段就是默认连接配置（旧配置没有 `driver` 字段时自动按 MySQL 处理）：
+
+  ```json
+  {
+    "mysql": {
+      "driver": "postgres",
+      "host": "127.0.0.1",
+      "port": 5432,
+      "database": "anqicms",
+      "user": "anqicms",
+      "password": "***",
+      "sslmode": "disable"
+    },
+    "server": { "pg_max_open_conns": 0 }
+  }
+  ```
+
+- **环境变量**：`DATABASE_DRIVER=postgres`，连接可用 `DATABASE_URL=postgres://...`（优先）或 `PG_HOST/PG_PORT/PG_DATABASE/PG_USER/PG_PASSWORD`；原有 `MYSQL_*` 保持兼容。
+- **连接池**：PostgreSQL 的 `max_connections` 是实例级（默认 100），多站点共用。默认按 `floor((max_connections - superuser_reserved_connections) × 0.8 / 站点数)` 给每个站点分配连接数，单站点夹在 4–50 之间（`maxIdle = maxOpen / 2`）；可用 `server.pg_max_open_conns` 显式指定每站点上限。站点数 > 30 建议前置 PgBouncer（transaction pooling；应用不要依赖会话级 `SET` 或跨事务临时表）。
+- **Docker**：`docker compose --profile postgres up -d postgres` 启动内置 PostgreSQL，按 `.env.example` 设置 `DATABASE_DRIVER=postgres` 与 `PG_*` 后再启动 `anqicms`。
+- **备份与恢复**：两个引擎各自使用本引擎的 SQL 格式（同一个 `.zip` 内含 `database.sql` 与模板文件）。MySQL 备份不能在 PostgreSQL 上恢复，反之亦然；不提供 MySQL → PostgreSQL 的存量数据迁移工具。
+
 ### 在线体验
 
 环境地址：[https://demo.anqicms.com](https://demo.anqicms.com)  

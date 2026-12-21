@@ -3,13 +3,14 @@ import {
   ModalForm,
   ProFormCheckbox,
   ProFormDigit,
+  ProFormInstance,
   ProFormRadio,
   ProFormSelect,
   ProFormText,
 } from '@ant-design/pro-components';
 import { useIntl } from '@umijs/max';
 import { Collapse, RadioChangeEvent, message } from 'antd';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 const { Panel } = Collapse;
 
@@ -24,7 +25,11 @@ export type WebsiteFormProps = {
 
 const WebsiteForm: React.FC<WebsiteFormProps> = (props) => {
   const intl = useIntl();
+  const formRef = useRef<ProFormInstance>();
   const [userDefault, setUseDefault] = useState<boolean>(false);
+  const [driver, setDriver] = useState<string>(
+    props.website?.mysql?.driver === 'postgres' ? 'postgres' : 'mysql',
+  );
 
   useEffect(() => {
     if (props.website.mysql && props.website.mysql.use_default) {
@@ -32,8 +37,30 @@ const WebsiteForm: React.FC<WebsiteFormProps> = (props) => {
     }
   }, []);
 
+  // 弹窗复用同一个组件实例：切换编辑对象时同步驱动类型，否则 sslmode 显隐会停留在上一个站点。
+  useEffect(() => {
+    setDriver(props.website?.mysql?.driver === 'postgres' ? 'postgres' : 'mysql');
+  }, [props.open, props.website?.id, props.website?.mysql?.driver]);
+
   const handleChangeUse = (e: RadioChangeEvent) => {
     setUseDefault(e.target.value);
+  };
+
+  const handleDriverChange = (value: string) => {
+    setDriver(value);
+    const currentMysql = {
+      ...(props.website.mysql || {}),
+      ...(formRef.current?.getFieldValue('mysql') || {}),
+    };
+    const nextMysql: any = {
+      ...currentMysql,
+      driver: value,
+      port: value === 'postgres' ? 5432 : 3306,
+    };
+    if (value === 'postgres' && !nextMysql.sslmode) {
+      nextMysql.sslmode = 'prefer';
+    }
+    formRef.current?.setFieldsValue({ mysql: nextMysql });
   };
 
   const onSubmitEdit = async (values: any) => {
@@ -67,6 +94,22 @@ const WebsiteForm: React.FC<WebsiteFormProps> = (props) => {
       });
   };
 
+  // 旧站点的 driver/sslmode 可能为空或未返回，规范化后再交给表单
+  let initialValues: any = props.website;
+  if (props.website.id !== 1 && props.website.mysql) {
+    const mysql: any = {
+      ...props.website.mysql,
+      driver: props.website.mysql.driver === 'postgres' ? 'postgres' : 'mysql',
+    };
+    if (mysql.driver === 'postgres' && !mysql.sslmode) {
+      mysql.sslmode = 'prefer';
+    }
+    initialValues = {
+      ...props.website,
+      mysql,
+    };
+  }
+
   return (
     <ModalForm
       width={600}
@@ -76,11 +119,12 @@ const WebsiteForm: React.FC<WebsiteFormProps> = (props) => {
           : intl.formatMessage({ id: 'website.add' })
       }
       open={props.open}
+      formRef={formRef}
       layout="horizontal"
       modalProps={{
         maskClosable: false,
       }}
-      initialValues={props.website}
+      initialValues={initialValues}
       onFinish={onSubmitEdit}
       onOpenChange={(flag) => {
         if (!flag) {
@@ -170,6 +214,36 @@ const WebsiteForm: React.FC<WebsiteFormProps> = (props) => {
             />
             {!userDefault && (
               <>
+                <ProFormSelect
+                  name={['mysql', 'driver']}
+                  label={intl.formatMessage({ id: 'website.db.driver' })}
+                  initialValue="mysql"
+                  options={[
+                    { label: 'MySQL', value: 'mysql' },
+                    { label: 'PostgreSQL', value: 'postgres' },
+                  ]}
+                  fieldProps={{
+                    onChange: handleDriverChange,
+                  }}
+                />
+                {driver === 'postgres' && (
+                  <ProFormSelect
+                    name={['mysql', 'sslmode']}
+                    label={intl.formatMessage({ id: 'website.db.sslmode' })}
+                    initialValue="prefer"
+                    options={[
+                      { label: 'disable', value: 'disable' },
+                      { label: 'allow', value: 'allow' },
+                      { label: 'prefer', value: 'prefer' },
+                      { label: 'require', value: 'require' },
+                      { label: 'verify-ca', value: 'verify-ca' },
+                      { label: 'verify-full', value: 'verify-full' },
+                    ]}
+                    extra={intl.formatMessage({
+                      id: 'website.db.sslmode.description',
+                    })}
+                  />
+                )}
                 <ProFormText
                   name={['mysql', 'host']}
                   label={intl.formatMessage({ id: 'website.db.host' })}
@@ -181,7 +255,10 @@ const WebsiteForm: React.FC<WebsiteFormProps> = (props) => {
                   name={['mysql', 'port']}
                   label={intl.formatMessage({ id: 'website.db.port' })}
                   placeholder={intl.formatMessage({
-                    id: 'website.db.port.description',
+                    id:
+                      driver === 'postgres'
+                        ? 'website.db.port.description.postgres'
+                        : 'website.db.port.description',
                   })}
                 />
                 <ProFormText

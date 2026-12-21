@@ -5,18 +5,15 @@ import (
 	"bufio"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"log"
 	"os"
 	"path/filepath"
-	"reflect"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
 
-	"kandaoni.com/anqicms/library"
+	"kandaoni.com/anqicms/library/dialect"
 	"kandaoni.com/anqicms/response"
 )
 
@@ -57,137 +54,71 @@ func (w *Website) NewBackup() (*BackupStatus, error) {
 	return backupStatus, nil
 }
 
-func (bs *BackupStatus) dumpTableSchema(tableName string, file *os.File) error {
-	return bs.dumpTableSchemaTo(tableName, file)
+// backupDumper isolates the engine-specific parts of backup/restore (spec
+// §3.7). backup.go keeps the shared container (zip with database.sql +
+// template/), status/progress and backup-file management.
+//
+// Implementations: backup_mysql.go (pre-dual-engine SQL/zip format kept
+// byte-for-byte compatible) and backup_postgres.go (pg_catalog DDL + COPY-free
+// INSERT dump + PostgreSQL restore).
+type backupDumper interface {
+	DumpSchema(table string, writer io.Writer) error
+	DumpRows(table string, writer io.Writer) error
+	RestoreSQL(r io.Reader, size int64) error
+	Truncate(table string) error
 }
 
-func (bs *BackupStatus) dumpTableSchemaTo(tableName string, writer io.Writer) error {
-	var data string
-	err := bs.w.DB.Raw(fmt.Sprintf("SHOW CREATE TABLE `%s`.`%s`", bs.w.Mysql.Database, tableName)).Row().Scan(&tableName, &data)
-	if err != nil {
-		return err
+func (bs *BackupStatus) dumper() backupDumper {
+	if bs.w != nil && bs.w.DB != nil && dialect.Of(bs.w.DB).Kind() == dialect.Postgres {
+		return &postgresBackupDumper{bs: bs}
 	}
-
-	// 移除 CHARACTER SET utf8mb4 COLLATE utf8mb4_latvian_ci NOT NULL DEFAULT '',
-	// 移除 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
-	re, _ := regexp.Compile(` COLLATE utf8([a-z0-9_]+)(\s|,)`)
-	data = re.ReplaceAllStringFunc(data, func(s string) string {
-		if strings.HasSuffix(s, " ") {
-			return " "
-		}
-		return ","
-	})
-	re, _ = regexp.Compile(` COLLATE=utf8([a-z0-9_]+)(\s|;)?`)
-	data = re.ReplaceAllStringFunc(data, func(s string) string {
-		if strings.HasSuffix(s, " ") {
-			return " "
-		}
-		return ";"
-	})
-	if !strings.HasSuffix(data, ";") {
-		data += ";"
-	}
-	_, err = io.WriteString(writer, fmt.Sprintf("DROP TABLE IF EXISTS `%s`;\n", tableName))
-	if err != nil {
-		return err
-	}
-	data = data + "\n\n"
-	_, err = io.WriteString(writer, data)
-	return err
+	return &mysqlBackupDumper{bs: bs}
 }
 
-func (bs *BackupStatus) dumpTable(table string, file *os.File) (err error) {
-	return bs.dumpTableTo(table, file)
-}
-
-func (bs *BackupStatus) dumpTableTo(table string, writer io.Writer) (err error) {
-	var allBytes uint64
-	var allRows uint64
-
-	cursor, err := bs.w.DB.Raw(fmt.Sprintf("SELECT * FROM `%s`.`%s`", bs.w.Mysql.Database, table)).Rows()
-	if err != nil {
-		return err
-	}
-	defer func() {
-		err = cursor.Close()
-	}()
-	colTypes, err := cursor.ColumnTypes()
-	if err != nil {
-		return err
-	}
-	cols, err := cursor.Columns()
-	if err != nil {
-		return err
-	}
-	destColNames := bs.w.DB.Statement.Quote(cols)
-	stmtSize := 0
-	chunkBytes := 0
-	rows := make([]string, 0, 256)
-	inserts := make([]string, 0, 256)
-	for cursor.Next() {
-		var dest map[string]interface{}
-		err = bs.w.DB.ScanRows(cursor, &dest)
-		if err != nil {
+// restoreSQLStream reads a dump script statement by statement. Statements are
+// delimited by a line ending in ";\n" (the format both dumpers emit: one row
+// group per line, values containing newlines are escaped), which also keeps
+// backward compatibility with legacy MySQL .sql backups.
+//
+// handle receives the full statement and its first line (used for progress
+// messages and the *_logs skip rule). Read errors other than EOF abort the
+// restore; handle errors abort too.
+func (bs *BackupStatus) restoreSQLStream(r io.Reader, size int64, handle func(stmt, firstLine string) error) error {
+	reader := bufio.NewReader(r)
+	var buf strings.Builder
+	var curSize int64
+	for {
+		line, err := reader.ReadString('\n')
+		if err != nil && err != io.EOF {
 			return err
 		}
-		values := make([]string, 0, 16)
-		for i, c := range cols {
-			d, ok := dest[c]
-			if !ok || d == nil {
-				values = append(values, "NULL")
-			} else {
-				str := fmt.Sprint(d)
-				switch reflect.TypeOf(d).Kind() {
-				case reflect.Int16, reflect.Int8, reflect.Int32, reflect.Int64, reflect.Int, reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Float32, reflect.Float64:
-					values = append(values, str)
-				case reflect.String:
-					values = append(values, fmt.Sprintf("'%s'", library.EscapeString(str)))
-				default:
-					colType := colTypes[i]
-					if strings.Contains(colType.DatabaseTypeName(), "DATE") || strings.Contains(colType.DatabaseTypeName(), "TIME") {
-						str = str[0:strings.Index(str, " +")]
-					}
-					values = append(values, fmt.Sprintf("'%s'", str))
+		isEOF := err == io.EOF
+		buf.WriteString(line)
+		if strings.HasSuffix(line, ";\n") || isEOF {
+			stmt := buf.String()
+			buf.Reset()
+			if size > 0 {
+				curSize += int64(len(stmt))
+				bs.Percent = int(curSize * 100 / size)
+			}
+			if strings.TrimSpace(stmt) == "" {
+				if isEOF {
+					return nil
 				}
+				continue
+			}
+			firstLine := stmt
+			if lnIndex := strings.IndexByte(stmt, '\n'); lnIndex > 0 {
+				firstLine = stmt[:lnIndex]
+			}
+			if herr := handle(stmt, firstLine); herr != nil {
+				return herr
 			}
 		}
-
-		r := "(" + strings.Join(values, ",") + ")"
-		rows = append(rows, r)
-
-		allRows++
-		stmtSize += len(r)
-		chunkBytes += len(r)
-		allBytes += uint64(len(r))
-
-		if stmtSize >= MaxStmtSize {
-			insertOne := fmt.Sprintf("INSERT INTO `%s`%s VALUES\n%s", table, destColNames, strings.Join(rows, ",\n"))
-			inserts = append(inserts, insertOne)
-			rows = rows[:0]
-			stmtSize = 0
-		}
-
-		if (chunkBytes / 1024 / 1024) >= ChunkSizeInMB {
-			query := strings.Join(inserts, ";\n") + ";\n"
-			_, err = io.WriteString(writer, query)
-			if err != nil {
-				return err
-			}
-			inserts = inserts[:0]
-			chunkBytes = 0
+		if isEOF {
+			return nil
 		}
 	}
-	if chunkBytes > 0 {
-		if len(rows) > 0 {
-			insertOne := fmt.Sprintf("INSERT INTO `%s`%s VALUES\n%s", table, destColNames, strings.Join(rows, ",\n"))
-			inserts = append(inserts, insertOne)
-		}
-
-		query := strings.Join(inserts, ";\n") + ";\n"
-		_, err = io.WriteString(writer, query)
-	}
-
-	return nil
 }
 
 func (bs *BackupStatus) BackupData() error {
@@ -225,6 +156,7 @@ func (bs *BackupStatus) BackupData() error {
 	if err != nil {
 		return err
 	}
+	dumper := bs.dumper()
 	for _, table := range tables {
 		if bs.Percent < 99 {
 			bs.Percent++
@@ -234,13 +166,12 @@ func (bs *BackupStatus) BackupData() error {
 		if strings.Contains(table, "_logs") {
 			continue
 		}
-		// dumpTableSchema 直接写入 sqlWriter
-		if err = bs.dumpTableSchemaTo(table, sqlWriter); err != nil {
+		// 表结构与数据都按当前方言写入 sqlWriter
+		if err = dumper.DumpSchema(table, sqlWriter); err != nil {
 			log.Println(err)
 			continue
 		}
-		// dumpTable 需要逐行写入，这里复用现有逻辑但写入 sqlWriter
-		if err = bs.dumpTableTo(table, sqlWriter); err != nil {
+		if err = dumper.DumpRows(table, sqlWriter); err != nil {
 			log.Println(err)
 			continue
 		}
@@ -336,56 +267,14 @@ func (bs *BackupStatus) restoreFromSQL(backupFile string) error {
 	}
 	defer outFile.Close()
 
-	var tmpStr string
-	lineReader := bufio.NewReader(outFile)
 	var size int64 = 0
-	var curSize int64 = 0
-	stat, err := outFile.Stat()
-	if err == nil {
+	if stat, statErr := outFile.Stat(); statErr == nil {
 		size = stat.Size()
 	}
-
-	isEOF := false
-	for {
-		line, err := lineReader.ReadString('\n')
-		if err != nil {
-			log.Println("is restore finished", err)
-		}
-		if err == io.EOF {
-			isEOF = true
-		}
-		//log.Println("is eof", isEOF)
-		tmpStr += line
-		if strings.HasSuffix(line, ";\n") || isEOF {
-			curSize += int64(len(tmpStr))
-			if size > 0 {
-				bs.Percent = int(curSize * 100 / size)
-			}
-			if strings.HasPrefix(tmpStr, "DROP TABLE") {
-				re, _ := regexp.Compile("`(.+?)`")
-				match := re.FindStringSubmatch(tmpStr)
-				if len(match) == 2 {
-					bs.Message = bs.w.Tr("RestoringData%s", match[1])
-				}
-			}
-			// 跳过logs表
-			var checkStr string
-			lnIndex := strings.Index(tmpStr, "\n")
-			if lnIndex > 0 {
-				checkStr = tmpStr[0:lnIndex]
-			} else {
-				checkStr = tmpStr
-			}
-			if !strings.Contains(checkStr, "_logs`") {
-				bs.w.DB.Exec(tmpStr)
-			}
-			tmpStr = ""
-		}
-		if isEOF {
-			break
-		}
+	if err := bs.dumper().RestoreSQL(outFile, size); err != nil {
+		bs.Message = err.Error()
+		return err
 	}
-
 	return nil
 }
 
@@ -470,7 +359,7 @@ func (bs *BackupStatus) restoreFromZip(backupFile string) error {
 		_ = rc.Close()
 	}
 
-	// 再还原数据库
+	// 再还原数据库（SQL 解析/执行按当前方言走 dumper）
 	for _, f := range zipReader.File {
 		if f.Name != "database.sql" {
 			continue
@@ -479,51 +368,11 @@ func (bs *BackupStatus) restoreFromZip(backupFile string) error {
 		if openErr != nil {
 			return openErr
 		}
-		defer rc.Close()
-
-		var tmpStr string
-		lineReader := bufio.NewReader(rc)
-		var size int64 = int64(f.UncompressedSize64)
-		var curSize int64 = 0
-
-		isEOF := false
-		for {
-			line, err := lineReader.ReadString('\n')
-			if err != nil {
-				log.Println("is restore finished", err)
-			}
-			if err == io.EOF {
-				isEOF = true
-			}
-			tmpStr += line
-			if strings.HasSuffix(line, ";\n") || isEOF {
-				curSize += int64(len(tmpStr))
-				if size > 0 {
-					bs.Percent = int(curSize * 100 / size)
-				}
-				if strings.HasPrefix(tmpStr, "DROP TABLE") {
-					re, _ := regexp.Compile("`(.+?)`")
-					match := re.FindStringSubmatch(tmpStr)
-					if len(match) == 2 {
-						bs.Message = bs.w.Tr("RestoringData%s", match[1])
-					}
-				}
-				// 跳过logs表
-				var checkStr string
-				lnIndex := strings.Index(tmpStr, "\n")
-				if lnIndex > 0 {
-					checkStr = tmpStr[0:lnIndex]
-				} else {
-					checkStr = tmpStr
-				}
-				if !strings.Contains(checkStr, "_logs`") {
-					bs.w.DB.Exec(tmpStr)
-				}
-				tmpStr = ""
-			}
-			if isEOF {
-				break
-			}
+		restoreErr := bs.dumper().RestoreSQL(rc, int64(f.UncompressedSize64))
+		_ = rc.Close()
+		if restoreErr != nil {
+			bs.Message = restoreErr.Error()
+			return restoreErr
 		}
 	}
 
@@ -659,6 +508,7 @@ func (w *Website) CleanupWebsiteData(cleanUploads bool) {
 		return
 	}
 
+	dumper := (&BackupStatus{w: w}).dumper()
 	for _, table := range tables {
 		// 排除几个表
 		if table == "admin_groups" ||
@@ -669,8 +519,7 @@ func (w *Website) CleanupWebsiteData(cleanUploads bool) {
 			table == "websites" {
 			continue
 		}
-		err = w.DB.Exec(fmt.Sprintf("TRUNCATE `%s`.`%s`", w.Mysql.Database, table)).Error
-		if err != nil {
+		if err = dumper.Truncate(table); err != nil {
 			log.Println(err)
 			continue
 		}

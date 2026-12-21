@@ -69,6 +69,15 @@ func mysqlDSN(cfg *config.MysqlConfig, database string) string {
 // "postgres" takes the new branch; ""/"mysql" (and legacy configs without a
 // driver field) keep the old MySQL body in initMySQLDB untouched (R1).
 func InitDB(cfg *config.MysqlConfig) (*gorm.DB, error) {
+	if cfg == nil {
+		return nil, fmt.Errorf("database config is nil")
+	}
+	// Reject unknown drivers instead of silently falling through to MySQL
+	// (site-level configs come from the websites table and are not validated
+	// at process start).
+	if err := cfg.Validate(); err != nil {
+		return nil, err
+	}
 	switch cfg.Kind() {
 	case config.DriverPostgres:
 		return initPostgresDB(cfg)
@@ -93,7 +102,7 @@ func initPostgresDB(cfg *config.MysqlConfig) (db *gorm.DB, err error) {
 		PrepareStmtTTL:                           15 * time.Minute,
 		Logger:                                   defaultLogger,
 	}
-	open := func(database string) (*gorm.DB, error) {
+	openOnce := func(database string) (*gorm.DB, error) {
 		// P2 finding: with PreferSimpleProtocol the pgx driver cannot see the
 		// target column type and encodes driver.Valuer []byte results (the many
 		// json.Marshal-based columns) as bytea hex ("\\x7b..." stored in a text
@@ -107,6 +116,26 @@ func initPostgresDB(cfg *config.MysqlConfig) (db *gorm.DB, err error) {
 			return nil, fmt.Errorf("unexpected PostgreSQL dialector type %T", base)
 		}
 		return gorm.Open(pgDialector{Dialector: *pgBase}, gormCfg)
+	}
+	// P4/S3.8: max_connections is instance-wide (default 100); during startup
+	// several sites connect concurrently and external clients may already hold
+	// slots. Retry the typed 53300 rejection a few times instead of failing
+	// the site immediately (a site that still cannot connect is recorded by
+	// the startup gate and serves 503, never a panic).
+	open := func(database string) (*gorm.DB, error) {
+		var lastErr error
+		for attempt := 0; attempt < 4; attempt++ {
+			db, err := openOnce(database)
+			if err == nil {
+				return db, nil
+			}
+			lastErr = err
+			if !dialect.IsTooManyConnections(err) {
+				return nil, err
+			}
+			time.Sleep(time.Duration(attempt+1) * 250 * time.Millisecond)
+		}
+		return nil, lastErr
 	}
 
 	db, err = open(cfg.Database)
@@ -137,6 +166,11 @@ func initPostgresDB(cfg *config.MysqlConfig) (db *gorm.DB, err error) {
 	if err != nil {
 		return nil, err
 	}
+	// Per-instance budget (spec §3.8): divide the instance allowance across
+	// the sites known to the default database (1 during first install) unless
+	// server.pg_max_open_conns overrides it.
+	hints = dialect.PGPoolBudget(hints.ServerMaxConnections, hints.ServerReservedConnections,
+		expectedSitesForPool(db), config.Server.Server.PGMaxOpenConns)
 	sqlDB.SetMaxIdleConns(hints.MaxIdle)
 	sqlDB.SetMaxOpenConns(hints.MaxOpen)
 	sqlDB.SetConnMaxLifetime(hints.ConnMaxLifetime)
@@ -222,6 +256,20 @@ func initMySQLDB(cfg *config.MysqlConfig) (*gorm.DB, error) {
 		return nil, err
 	}
 	return db, nil
+}
+
+// expectedSitesForPool returns how many sites share this PostgreSQL instance.
+// Called from initPostgresDB before AutoMigrateDB may have created the
+// websites table, so a missing table/row simply means "one site".
+func expectedSitesForPool(db *gorm.DB) int {
+	if db == nil || !db.Migrator().HasTable(&model.Website{}) {
+		return 1
+	}
+	var n int64
+	if err := db.Model(&model.Website{}).Count(&n).Error; err != nil || n < 1 {
+		return 1
+	}
+	return int(n)
 }
 
 func AutoMigrateDB(db *gorm.DB, force bool) error {

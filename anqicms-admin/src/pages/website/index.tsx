@@ -120,14 +120,14 @@ const WebsiteList: React.FC = () => {
     if (multiSites.length > 4) {
       checkVip(() => {
         handleEdit({
-          mysql: { use_default: true },
+          mysql: { use_default: true, driver: 'mysql' },
           initialed: false,
           status: 1,
         });
       }, intl.formatMessage({ id: 'website.vip.multi-site' }));
     } else {
       handleEdit({
-        mysql: { use_default: true },
+        mysql: { use_default: true, driver: 'mysql' },
         initialed: false,
         status: 1,
       });

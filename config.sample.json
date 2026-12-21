@@ -1,8 +1,17 @@
 {
 	"server": {
-		"site_name": "安企内容管理系统(AnqiCMS)",
+		"site_name": "安企内容管理系统(AnQiCMS)",
 		"env": "production",
 		"port": 8001,
-		"log_level": "release"
+		"log_level": "release",
+		"pg_max_open_conns": 0
+	},
+	"mysql": {
+		"database": "anqicms",
+		"user": "root",
+		"password": "",
+		"host": "127.0.0.1",
+		"port": 3306,
+		"driver": "mysql"
 	}
 }

@@ -2,6 +2,7 @@ package dialect
 
 import (
 	"database/sql"
+	"math"
 	"sync"
 	"time"
 
@@ -130,11 +131,15 @@ func (postgresDialect) IsDuplicateIndexName(err error) bool { return IsDuplicate
 
 func (postgresDialect) IsUnknownColumn(err error) bool { return IsUnknownColumn(err) }
 
-// max_connections is a process-level setting: cache it after the first
-// successful read so per-site pool setup does not hit the server repeatedly.
+// max_connections / superuser_reserved_connections are instance-level settings:
+// cache them after the first successful read so per-site pool setup does not
+// hit the server repeatedly (spec §3.8).
 var (
 	pgMaxConnectionsMu    sync.Mutex
 	pgMaxConnectionsCache int
+	pgReservedConnsMu     sync.Mutex
+	pgReservedConnsCache  int
+	pgReservedConnsRead   bool
 )
 
 func queryPGMaxConnections(sqlDB *sql.DB) (int, error) {
@@ -156,24 +161,95 @@ func queryPGMaxConnections(sqlDB *sql.DB) (int, error) {
 	return n, nil
 }
 
-func (postgresDialect) QueryPoolSettings(sqlDB *sql.DB) (PoolHints, error) {
+func queryPGReservedConnections(sqlDB *sql.DB) (int, error) {
+	pgReservedConnsMu.Lock()
+	defer pgReservedConnsMu.Unlock()
+	if pgReservedConnsRead {
+		return pgReservedConnsCache, nil
+	}
+	if sqlDB == nil {
+		return 0, nil
+	}
+	var n int
+	if err := sqlDB.QueryRow("SHOW superuser_reserved_connections").Scan(&n); err != nil {
+		return 0, err
+	}
+	pgReservedConnsCache = n
+	pgReservedConnsRead = true
+	return n, nil
+}
+
+// PGPoolBudget computes the per-site connection-pool size for PostgreSQL.
+//
+// PostgreSQL's max_connections is instance-wide (default 100), so dividing it
+// out per site is mandatory for multi-site installs: each site used to grab
+// max_connections*0.8 on its own and a handful of sites exhausted the server.
+//
+//   - override > 0: explicit `server.pg_max_open_conns`, used verbatim.
+//   - otherwise floor((maxConnections - reserved) * 0.8 / expectedSites),
+//     clamped to [4, 50]; MaxIdle = MaxOpen/2.
+//
+// A missing maxConnections (0, e.g. the SHOW query was refused) falls back to
+// the PostgreSQL default of 100 rather than 1000 (MySQL's legacy default).
+func PGPoolBudget(maxConnections, reserved, expectedSites, override int) PoolHints {
 	hints := defaultPoolHints()
-	// PostgreSQL does not have a wait_timeout equivalent; keep idle
-	// connections shorter than the server/proxy idle cutoff.
+	// PostgreSQL has no wait_timeout equivalent; keep idle connections shorter
+	// than the server/proxy idle cutoff.
 	hints.ConnMaxLifetime = 30 * time.Minute
 	hints.ConnMaxIdleTime = 5 * time.Minute
-	if n, err := queryPGMaxConnections(sqlDB); err == nil && n > 0 {
-		hints.ServerMaxConnections = n
-		hints.MaxOpen = int(float64(n) * 0.8)
-		if hints.MaxOpen < 20 {
-			hints.MaxOpen = 20
-		}
-		hints.MaxIdle = hints.MaxOpen / 2
-		if hints.MaxIdle < 20 {
-			hints.MaxIdle = 20
-		}
+	if maxConnections <= 0 {
+		maxConnections = 100
 	}
-	return hints, nil
+	if reserved < 0 {
+		reserved = 0
+	}
+	if reserved >= maxConnections {
+		reserved = 0
+	}
+	hints.ServerMaxConnections = maxConnections
+	hints.ServerReservedConnections = reserved
+
+	if override > 0 {
+		hints.MaxOpen = override
+		hints.MaxIdle = override / 2
+		if hints.MaxIdle < 1 {
+			hints.MaxIdle = 1
+		}
+		return hints
+	}
+	if expectedSites < 1 {
+		expectedSites = 1
+	}
+	budget := int(math.Floor(float64(maxConnections-reserved) * 0.8 / float64(expectedSites)))
+	if budget < 4 {
+		budget = 4
+	}
+	if budget > 50 {
+		budget = 50
+	}
+	hints.MaxOpen = budget
+	hints.MaxIdle = budget / 2
+	if hints.MaxIdle < 1 {
+		hints.MaxIdle = 1
+	}
+	return hints
+}
+
+func (postgresDialect) QueryPoolSettings(sqlDB *sql.DB) (PoolHints, error) {
+	maxConns := 100
+	if n, err := queryPGMaxConnections(sqlDB); err == nil && n > 0 {
+		maxConns = n
+	}
+	reserved := 0
+	if n, err := queryPGReservedConnections(sqlDB); err == nil && n >= 0 {
+		reserved = n
+	} else if maxConns > 0 {
+		// PostgreSQL default when the setting cannot be read.
+		reserved = 3
+	}
+	// Single-site budget here; provider recomputes with the actual site count
+	// and `server.pg_max_open_conns` override via PGPoolBudget.
+	return PGPoolBudget(maxConns, reserved, 1, 0), nil
 }
 
 func (d postgresDialect) CreateDatabase(db *gorm.DB, name string) error {
