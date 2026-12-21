@@ -74,6 +74,7 @@ import {
   message,
   Modal,
   Popover,
+  Radio,
   Row,
   Space,
   Spin,
@@ -144,6 +145,8 @@ class ArchiveForm extends React.Component<intlProps> {
     geoAiKind: '',
     geoAiResult: null,
     geoAiChecked: false,
+    // answer_block 已有摘要时的冲突选择：false=保留现有摘要，true=替换为本次答案。
+    geoAiAnswerReplace: false,
 
     aiVisible: false,
     aiTitle: '',
@@ -1488,13 +1491,25 @@ class ArchiveForm extends React.Component<intlProps> {
     );
   };
 
-  // 有 faq 字段时按钮是「写入 FAQ 字段」，否则降级插正文。
+  // 要点字段与 FAQ 同构：识别按「类型 + 角色」，不硬匹配字段名。
+  geoAiPointsField = (): any | null => {
+    const { module } = this.state;
+    const fields = module?.fields || [];
+    return (
+      fields.find(
+        (field: any) =>
+          field.type === 'texts' && field.schema_role === 'points',
+      ) || null
+    );
+  };
+
+  // 有对应字段时按钮是「写入 XX 字段」，否则降级插正文。
   geoAiOkTextId = () => {
-    if (
-      this.state.geoAiKind === 'faq' &&
-      this.geoAiFaqField()
-    ) {
+    if (this.state.geoAiKind === 'faq' && this.geoAiFaqField()) {
       return 'content.geo.ai.insert.field';
+    }
+    if (this.state.geoAiKind === 'key_points' && this.geoAiPointsField()) {
+      return 'content.geo.ai.insert.field.points';
     }
     return 'content.geo.ai.insert';
   };
@@ -1505,12 +1520,67 @@ class ArchiveForm extends React.Component<intlProps> {
     history.push('/archive/module');
   };
 
+  // 读取表单里未保存的当前摘要（description），拿不到时回退已加载的存档值。
+  getGeoAiCurrentDescription = (): string => {
+    return (
+      this.formRef.current?.getFieldValue('description') ||
+      this.formRef.current?.getFieldsFormatValue?.()?.description ||
+      this.state.archive?.description ||
+      ''
+    );
+  };
+
+  // 答案块转摘要纯文本：去 Markdown/HTML 标记与多余空白，按码点截断到 1000，
+  // 与数据库 varchar(1000) 对齐。
+  geoAiAnswerToDescription = (text: string): string => {
+    let t = (text || '')
+      .replace(/```[\s\S]*?```/g, ' ') // 代码块
+      .replace(/`([^`]*)`/g, '$1') // 行内代码
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, '') // 图片
+      .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1') // 链接保留文字
+      .replace(/^#{1,6}\s+/gm, '') // 标题
+      .replace(/^>\s?/gm, '') // 引用
+      .replace(/^[-*+]\s+/gm, '') // 无序列表符号
+      .replace(/^\s*\d+\.\s+/gm, '') // 有序列表符号
+      .replace(/\*\*([^*]+)\*\*/g, '$1') // 粗体
+      .replace(/__([^_]+)__/g, '$1')
+      .replace(/\*([^*]+)\*/g, '$1') // 斜体
+      .replace(/~~([^~]+)~~/g, '$1')
+      .replace(/<[^>]+>/g, ' '); // HTML 标签
+    t = t
+      .replace(/[ \t]+/g, ' ')
+      .replace(/\s*\n\s*/g, '\n')
+      .replace(/\n{2,}/g, '\n')
+      .trim();
+    const chars = Array.from(t);
+    if (chars.length > 1000) {
+      t = chars.slice(0, 1000).join('');
+    }
+    return t;
+  };
+
+  // 要点优先取后端结构化 items 的 text；items 为空时回退解析 text 行。
+  extractGeoPoints = (result: any): string[] => {
+    const items = (result?.items || [])
+      .map((item: any) => (item.text || '').trim())
+      .filter(Boolean);
+    if (items.length > 0) {
+      return items;
+    }
+    return (result?.text || '')
+      .split(/\r?\n/)
+      .map((line: string) => line.replace(/^\s*[-*+]\s+/, '').trim())
+      .filter(Boolean);
+  };
+
   openGeoAi = (kind: string) => {
     this.setState({
       geoAiVisible: true,
       geoAiKind: kind,
       geoAiResult: null,
       geoAiChecked: false,
+      // 每次打开按当前摘要重置：默认保留现有摘要，不预选替换。
+      geoAiAnswerReplace: false,
     });
     this.generateGeoAi(kind);
   };
@@ -1551,8 +1621,14 @@ class ArchiveForm extends React.Component<intlProps> {
   };
 
   insertGeoAi = () => {
-    const { geoAiKind, geoAiResult, geoAiChecked, content, contentSetting } =
-      this.state;
+    const {
+      geoAiKind,
+      geoAiResult,
+      geoAiChecked,
+      content,
+      contentSetting,
+      geoAiAnswerReplace,
+    } = this.state;
     if (!geoAiResult || !geoAiChecked) {
       return;
     }
@@ -1563,14 +1639,18 @@ class ArchiveForm extends React.Component<intlProps> {
       const faqField = this.geoAiFaqField();
       if (faqField) {
         const items = (geoAiResult.items || [])
-          .map((item: any) => ({
+          .map((item: any) => {
             // texts 条目：key=问题、value=答案、type 留空表示历史纯文本格式；
             // 与后端 jsonLdFaqItems 的「key=问题、value=答案」约定一致。
-            key: (item.question || '').trim(),
-            value: (item.answer || '').trim(),
-            values: [] as string[],
-            type: '' as const,
-          }))
+            // 多值序列化以 values 为真相，value 与 values 必须同时填充。
+            const answer = (item.answer || '').trim();
+            return {
+              key: (item.question || '').trim(),
+              value: (item.answer || '').trim(),
+              values: answer ? [answer] : ([] as string[]),
+              type: '' as const,
+            };
+          })
           .filter((item: any) => item.key && item.value);
         if (items.length === 0) {
           message.error(
@@ -1584,6 +1664,33 @@ class ArchiveForm extends React.Component<intlProps> {
         this.setState({ geoAiVisible: false });
         message.success(
           this.props.intl.formatMessage({ id: 'content.geo.ai.faq.field' }),
+        );
+        return;
+      }
+    }
+
+    // 要点优先写 schema_role=points 的 texts 字段；没有该字段时降级追加正文末尾。
+    if (geoAiKind === 'key_points') {
+      const pointsField = this.geoAiPointsField();
+      if (pointsField) {
+        const points = this.extractGeoPoints(geoAiResult);
+        if (points.length === 0) {
+          message.error(
+            this.props.intl.formatMessage({ id: 'content.geo.ai.empty' }),
+          );
+          return;
+        }
+        const items = points.map((point: string) => ({
+          key: '',
+          value: point,
+          values: [point],
+          type: '' as const,
+        }));
+        const existing = this.state.extraTexts?.[pointsField.field_name] || [];
+        this.onChangeExtraTexts(pointsField.field_name, [...existing, ...items]);
+        this.setState({ geoAiVisible: false });
+        message.success(
+          this.props.intl.formatMessage({ id: 'content.geo.ai.points.field' }),
         );
         return;
       }
@@ -1618,7 +1725,22 @@ class ArchiveForm extends React.Component<intlProps> {
       );
       return;
     }
+
+    // answer_block：前插正文开头，同时按冲突策略更新摘要 description。
+    // 摘要为空才直接写入；已有摘要时默认保留，只有用户显式选择替换才覆盖，不自动拼接。
+    if (geoAiKind === 'answer_block') {
+      const desc = this.geoAiAnswerToDescription(
+        isMarkdown ? geoAiResult.text : geoAiResult.html,
+      );
+      const currentDesc = this.getGeoAiCurrentDescription();
+      if (desc && (!currentDesc || geoAiAnswerReplace)) {
+        this.formRef.current?.setFieldsValue({ description: desc });
+      }
+    }
+
     const sep = content.trim() ? '\n\n' : '';
+    // sources 显式走正文末尾追加；answer_block 前插正文开头；其余（含降级的
+    // FAQ/要点）一律追加末尾，避免被 answer_block 的前插逻辑误伤。
     const next =
       geoAiKind === 'answer_block'
         ? `${block}${sep}${content}`
@@ -1762,6 +1884,7 @@ class ArchiveForm extends React.Component<intlProps> {
       geoAiResult,
       geoAiChecked,
       geoAiKind,
+      geoAiAnswerReplace,
       newKey,
     } = this.state;
     return (
@@ -3639,6 +3762,28 @@ class ArchiveForm extends React.Component<intlProps> {
                     }
                   />
                 )}
+                {geoAiKind === 'key_points' && !this.geoAiPointsField() && (
+                  <Alert
+                    type="warning"
+                    showIcon
+                    style={{ marginBottom: 12 }}
+                    message={this.props.intl.formatMessage({
+                      id: 'content.geo.ai.points.nofield',
+                    })}
+                    description={
+                      <span>
+                        {this.props.intl.formatMessage({
+                          id: 'content.geo.ai.points.nofield.desc',
+                        })}{' '}
+                        <a onClick={this.goGeoAiFaqConfig}>
+                          {this.props.intl.formatMessage({
+                            id: 'content.geo.ai.points.nofield.link',
+                          })}
+                        </a>
+                      </span>
+                    }
+                  />
+                )}
                 <Alert
                   type="warning"
                   showIcon
@@ -3735,6 +3880,38 @@ class ArchiveForm extends React.Component<intlProps> {
                     }}
                   />
                 )}
+                {geoAiKind === 'answer_block' &&
+                  (this.getGeoAiCurrentDescription() ? (
+                    <div style={{ marginBottom: 12, marginTop: 12 }}>
+                      <div style={{ marginBottom: 8 }}>
+                        <FormattedMessage id="content.geo.ai.answer.desc.conflict" />
+                      </div>
+                      <Radio.Group
+                        value={geoAiAnswerReplace}
+                        onChange={(e) =>
+                          this.setState({
+                            geoAiAnswerReplace: e.target.value,
+                          })
+                        }
+                      >
+                        <Radio value={false}>
+                          <FormattedMessage id="content.geo.ai.answer.desc.keep" />
+                        </Radio>
+                        <Radio value={true}>
+                          <FormattedMessage id="content.geo.ai.answer.desc.replace" />
+                        </Radio>
+                      </Radio.Group>
+                    </div>
+                  ) : (
+                    <Alert
+                      type="info"
+                      showIcon
+                      style={{ marginBottom: 12 }}
+                      message={this.props.intl.formatMessage({
+                        id: 'content.geo.ai.answer.desc.empty',
+                      })}
+                    />
+                  ))}
                 <div style={{ marginTop: 12 }}>
                   <Checkbox
                     checked={geoAiChecked}

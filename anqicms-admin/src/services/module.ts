@@ -39,3 +39,12 @@ export async function deleteModuleField(body: any, options?: { [key: string]: an
     options,
   });
 }
+
+// 为当前站点内容模型幂等补齐 points/faq 系统字段（后端按需加列，不重复添加）。
+export async function ensureGeoFields(body: any, options?: { [key: string]: any }) {
+  return post({
+    url: '/module/geo-fields/ensure',
+    body,
+    options,
+  });
+}

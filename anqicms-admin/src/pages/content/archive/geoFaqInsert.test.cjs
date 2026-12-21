@@ -79,6 +79,21 @@ test('faq preview edits items in place', () => {
   );
 });
 
+// texts 多值序列化以 values 为真相：FAQ 答案与要点条目必须同时填充 value 与 values，
+// 否则只填 value、values=[] 时序列化结果可能被清空。
+test('faq and points items fill values alongside value', () => {
+  assert.match(
+    detailSrc,
+    /values: answer \? \[answer\] : \(\[\] as string\[\]\)/,
+    'FAQ 条目必须把答案同步进 values，不能只写 value',
+  );
+  assert.match(
+    detailSrc,
+    /values: \[point\]/,
+    '要点条目必须把要点同步进 values',
+  );
+});
+
 // 三语文案齐全，英文 key 不含中文字符。
 test('all three locales carry the new FAQ keys', () => {
   const keys = [

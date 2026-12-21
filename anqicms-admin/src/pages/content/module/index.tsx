@@ -1,5 +1,5 @@
 import NewContainer from '@/components/NewContainer';
-import { deleteModule, getModules } from '@/services';
+import { deleteModule, ensureGeoFields, getModules } from '@/services';
 import { getSessionStore } from '@/utils/store';
 import { PlusOutlined } from '@ant-design/icons';
 import { ActionType, ProColumns, ProTable } from '@ant-design/pro-components';
@@ -63,6 +63,80 @@ const ModuleList: React.FC = () => {
 
   const handleShowArchive = async (record: any) => {
     history.push('/archive/list?module_id=' + record.id);
+  };
+
+  // 为当前站点全部内容模型幂等补齐 points/faq 系统字段；结果按模型展示
+  // 新增 / 跳过 / 冲突。已配置的字段后端会跳过，冲突字段不会被自动改写。
+  const handleEnsureGeoFields = () => {
+    Modal.confirm({
+      title: intl.formatMessage({ id: 'content.module.geo-fields.confirm.title' }),
+      content: intl.formatMessage({
+        id: 'content.module.geo-fields.confirm.content',
+      }),
+      onOk: async () => {
+        const hide = message.loading(
+          intl.formatMessage({ id: 'content.module.geo-fields.running' }),
+          0,
+        );
+        try {
+          const res = await ensureGeoFields({
+            all: true,
+            roles: ['points', 'faq'],
+          });
+          hide();
+          if (res.code !== 0) {
+            message.error(
+              res.msg ||
+                intl.formatMessage({ id: 'content.module.geo-fields.failure' }),
+            );
+            return true;
+          }
+          const data = Array.isArray(res.data) ? res.data : [];
+          Modal.info({
+            title: intl.formatMessage({
+              id: 'content.module.geo-fields.result',
+            }),
+            content: (
+              <div style={{ maxHeight: 320, overflow: 'auto' }}>
+                {data.length === 0 ? (
+                  intl.formatMessage({ id: 'content.module.geo-fields.empty' })
+                ) : (
+                  data.map((item: any, idx: number) => (
+                    <div key={idx} style={{ marginBottom: 8 }}>
+                      <div>{item.table_name || `#${item.module_id}`}</div>
+                      <div>
+                        {intl.formatMessage({
+                          id: 'content.module.geo-fields.added',
+                        })}
+                        ：{(item.added || []).join(', ') || '—'}
+                        ；
+                        {intl.formatMessage({
+                          id: 'content.module.geo-fields.skipped',
+                        })}
+                        ：{(item.skipped || []).join(', ') || '—'}
+                        ；
+                        {intl.formatMessage({
+                          id: 'content.module.geo-fields.conflicts',
+                        })}
+                        ：{(item.conflicts || []).join(', ') || '—'}
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            ),
+          });
+          actionRef.current?.reloadAndRest?.();
+          return true;
+        } catch (error) {
+          hide();
+          message.error(
+            intl.formatMessage({ id: 'content.module.geo-fields.failure' }),
+          );
+          return true;
+        }
+      },
+    });
   };
 
   const columns: ProColumns<any>[] = [
@@ -184,6 +258,11 @@ const ModuleList: React.FC = () => {
               }}
             >
               <PlusOutlined /> <FormattedMessage id="content.module.add" />
+            </Button>
+          ),
+          !isSubSite && (
+            <Button key="geo-fields" onClick={handleEnsureGeoFields}>
+              <FormattedMessage id="content.module.geo-fields.ensure" />
             </Button>
           ),
         ]}

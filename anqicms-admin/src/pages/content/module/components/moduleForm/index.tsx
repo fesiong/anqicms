@@ -180,6 +180,16 @@ const ModuleForm: React.FC<ModuleFormProps> = (props) => {
     {
       title: intl.formatMessage({ id: 'content.module.field.name' }),
       dataIndex: 'name',
+      render: (text: any, record) => (
+        <Space size={6}>
+          <span>{text}</span>
+          {record.is_system && (
+            <Tag color="blue" style={{ marginInlineEnd: 0 }}>
+              <FormattedMessage id="content.module.field.built-in" />
+            </Tag>
+          )}
+        </Space>
+      ),
     },
     {
       title: intl.formatMessage({ id: 'content.module.field.field-name' }),
@@ -188,16 +198,7 @@ const ModuleForm: React.FC<ModuleFormProps> = (props) => {
     {
       title: intl.formatMessage({ id: 'content.module.field.type' }),
       dataIndex: 'type',
-      render: (text: any, record) => (
-        <div>
-          <span>
-            {record.is_system
-              ? intl.formatMessage({ id: 'content.module.field.type.built-in' })
-              : ''}
-          </span>
-          <span>{text}</span>
-        </div>
-      ),
+      render: (text: any) => <span>{text}</span>,
     },
     {
       title: intl.formatMessage({ id: 'content.module.field.isrequired' }),
@@ -223,7 +224,11 @@ const ModuleForm: React.FC<ModuleFormProps> = (props) => {
       dataIndex: 'option',
       render: (text: any, record, index) => (
         <Space size={20}>
-          {!record.is_system && (
+          {record.is_system ? (
+            <span className="text-muted">
+              <FormattedMessage id="content.module.field.built-in.readonly" />
+            </span>
+          ) : (
             <>
               <a
                 onClick={() => {
