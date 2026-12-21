@@ -268,6 +268,31 @@ func ApiGetOrderCheckout(ctx iris.Context) {
 		return
 	}
 
+	// 积分充值订单：必须登录，且后台已配置充值单价与每份积分；不支持优惠券。
+	if req.Type == config.OrderTypeIntegral {
+		if userId == 0 {
+			ctx.JSON(iris.Map{
+				"code": config.StatusFailed,
+				"msg":  ctx.Tr("IntegralRechargeRequiresLogin"),
+			})
+			return
+		}
+		if currentSite.PluginOrder == nil || currentSite.PluginOrder.IntegralPrice <= 0 || currentSite.PluginOrder.IntegralQuantity <= 0 {
+			ctx.JSON(iris.Map{
+				"code": config.StatusFailed,
+				"msg":  ctx.Tr("IntegralRechargeNotAvailable"),
+			})
+			return
+		}
+		if req.CouponCode != "" || req.CouponCodeId > 0 || req.CouponId > 0 {
+			ctx.JSON(iris.Map{
+				"code": config.StatusFailed,
+				"msg":  ctx.Tr("CouponCannotBeUsed"),
+			})
+			return
+		}
+	}
+
 	var couponCode *model.CouponCode
 	// 使用优惠券
 	if req.CouponCode != "" {
@@ -333,7 +358,7 @@ func ApiGetOrderCheckout(ctx iris.Context) {
 	orderResp.CurrencySymbol = currentSite.Currency.Symbol
 	orderResp.PayWays = currentSite.GetPaymentWays()
 
-	if len(req.Details) == 0 && req.GoodsId == 0 {
+	if len(req.Details) == 0 && req.GoodsId == 0 && req.Type != config.OrderTypeIntegral {
 		ctx.JSON(iris.Map{
 			"code": config.StatusFailed,
 			"msg":  ctx.Tr("PleaseSelectTheProduct"),
@@ -361,6 +386,13 @@ func ApiGetOrderCheckout(ctx iris.Context) {
 			})
 			return
 		}
+	}
+	if req.Type == config.OrderTypeIntegral && len(req.Details) > 1 {
+		var quantity int
+		for _, d := range req.Details {
+			quantity += d.Quantity
+		}
+		req.Details = []request.OrderDetail{{Quantity: quantity, QuantityProvided: true}}
 	}
 	var activity *model.Activity
 	if req.ActivityId > 0 {
@@ -475,6 +507,40 @@ func ApiGetOrderCheckout(ctx iris.Context) {
 			Link:        "",
 			Logo:        communicationOrder.Logo,
 			Thumb:       communicationOrder.Thumb,
+			SkuTitle:    "",
+		})
+	} else if req.Type == config.OrderTypeIntegral {
+		// 积分充值结算预览：与 CreateOrder 同一套报价规则（单价 × 份数，可享用户组折扣）。
+		quantity := int64(req.Details[0].Quantity)
+		price := currentSite.PluginOrder.IntegralPrice
+		originPrice := price
+		if userDiscount > 0 {
+			price = price * userDiscount / 100
+		}
+		detailAmount := price * quantity
+		originDetailAmount := originPrice * quantity
+		integralAmount := quantity * currentSite.PluginOrder.IntegralQuantity
+		if detailAmount <= 0 || integralAmount <= 0 {
+			ctx.JSON(iris.Map{
+				"code": config.StatusFailed,
+				"msg":  ctx.Tr("IntegralRechargeNotAvailable"),
+			})
+			return
+		}
+		userDiscountAmount += originDetailAmount - detailAmount
+		amount += detailAmount
+		originAmount += originDetailAmount
+		orderResp.IntegralAmount = integralAmount
+		orderResp.Details = append(orderResp.Details, response.OrderDetail{
+			GoodsId:     0,
+			Price:       price,
+			OriginPrice: originPrice,
+			Amount:      originDetailAmount,
+			RealAmount:  detailAmount,
+			Quantity:    req.Details[0].Quantity,
+			Title:       currentSite.TplTr("IntegralRecharge"),
+			Link:        "",
+			Thumb:       "",
 			SkuTitle:    "",
 		})
 	} else {

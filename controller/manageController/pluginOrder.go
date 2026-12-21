@@ -420,12 +420,23 @@ func PluginOrderConfigForm(ctx iris.Context) {
 		return
 	}
 
+	if req.FinishIntegral < 0 || req.IntegralPrice < 0 || req.IntegralQuantity < 0 {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  ctx.Tr("IntegralConfigInvalid"),
+		})
+		return
+	}
+
 	currentSite.PluginOrder.NoProcess = req.NoProcess
 	currentSite.PluginOrder.AutoFinishDay = req.AutoFinishDay
 	currentSite.PluginOrder.AutoCloseMinute = req.AutoCloseMinute
 	currentSite.PluginOrder.SellerPercent = req.SellerPercent
 	currentSite.PluginOrder.NoNeedLogin = req.NoNeedLogin
 	currentSite.PluginOrder.ExpressCompanies = req.ExpressCompanies
+	currentSite.PluginOrder.FinishIntegral = req.FinishIntegral
+	currentSite.PluginOrder.IntegralPrice = req.IntegralPrice
+	currentSite.PluginOrder.IntegralQuantity = req.IntegralQuantity
 
 	err = currentSite.SaveSettingValue(provider.OrderSettingKey, currentSite.PluginOrder)
 	if err != nil {

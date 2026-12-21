@@ -86,10 +86,19 @@ func PluginUserFieldsSettingForm(ctx iris.Context) {
 		}
 	}
 
+	if req.RegisterIntegral < 0 {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  ctx.Tr("IntegralConfigInvalid"),
+		})
+		return
+	}
+
 	currentSite.PluginUser.DefaultGroupId = req.DefaultGroupId
 	currentSite.PluginUser.DefaultStatus = req.DefaultStatus
 	currentSite.PluginUser.RequireEmailVerify = req.RequireEmailVerify
 	currentSite.PluginUser.EmailUniqueLogin = req.EmailUniqueLogin
+	currentSite.PluginUser.RegisterIntegral = req.RegisterIntegral
 	currentSite.PluginUser.Fields = fields
 
 	err = currentSite.SaveSettingValue(provider.UserSettingKey, currentSite.PluginUser)
