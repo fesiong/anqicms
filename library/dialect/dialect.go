@@ -158,6 +158,21 @@ func queryString(db *gorm.DB, query string, args ...interface{}) (string, error)
 	return out.V.String, nil
 }
 
+// SyncSerialSequences advances every owned serial/identity sequence in the
+// current schema to MAX(column)+1. PostgreSQL sequences do not move when a
+// restore inserts explicit IDs, so any later auto-generated ID would collide
+// with restored rows. MySQL updates AUTO_INCREMENT implicitly, making this a
+// no-op there.
+func SyncSerialSequences(db *gorm.DB) error {
+	if db == nil {
+		return nil
+	}
+	if Of(db).Kind() != Postgres {
+		return nil
+	}
+	return postgresSyncSerialSequences(db)
+}
+
 // UpsertAll performs an INSERT ... ON CONFLICT DO UPDATE SET all columns.
 // conflictColumns must be explicit for PostgreSQL (it cannot infer an
 // arbitrary conflict target when UpdateAll is used).

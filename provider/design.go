@@ -1286,6 +1286,11 @@ func (w *Website) RestoreDesignData(packageName string) error {
 		w2.restoreSingleData(f.Name, reader)
 		reader.Close()
 	}
+	// PostgreSQL 的序列不会因显式 ID INSERT 自动推进，恢复演示数据后必须
+	// 补齐，否则后续新建分类/文档会撞上已存在的 ID（主键冲突）。
+	if err := dialect.SyncSerialSequences(w2.DB); err != nil {
+		return err
+	}
 	// 更新缓存
 	w2.Cache.CleanAll()
 	return nil

@@ -2,6 +2,7 @@ package dialect
 
 import (
 	"database/sql"
+	"fmt"
 	"math"
 	"sync"
 	"time"
@@ -270,4 +271,44 @@ func (d postgresDialect) CreateDatabase(db *gorm.DB, name string) error {
 
 func (d postgresDialect) DropDatabase(db *gorm.DB, name string) error {
 	return db.Exec("DROP DATABASE IF EXISTS " + d.QuoteIdent(name)).Error
+}
+
+// postgresSyncSerialSequences resets every serial/identity sequence owned by a
+// table in the current schema so the next generated ID is greater than any
+// explicitly restored ID. Explicit-ID tables (e.g. archives.id is a plain
+// bigint) have no owned sequence and are deliberately skipped.
+func postgresSyncSerialSequences(db *gorm.DB) error {
+	var rows []struct {
+		Schema string
+		Table  string
+		Column string
+		Seq    string
+	}
+	err := db.Raw(`SELECT n.nspname AS schema, c.relname AS "table", a.attname AS column,
+       pg_catalog.pg_get_serial_sequence(pg_catalog.format('%I.%I', n.nspname, c.relname), a.attname) AS seq
+FROM pg_catalog.pg_class c
+JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid
+WHERE n.nspname = current_schema()
+  AND c.relkind IN ('r', 'p')
+  AND a.attnum > 0
+  AND NOT a.attisdropped
+  AND pg_catalog.pg_get_serial_sequence(pg_catalog.format('%I.%I', n.nspname, c.relname), a.attname) IS NOT NULL
+ORDER BY n.nspname, c.relname, a.attnum`).Scan(&rows).Error
+	if err != nil {
+		return err
+	}
+	d := postgresDialect{}
+	for _, row := range rows {
+		table := d.QuoteIdent(row.Schema) + "." + d.QuoteIdent(row.Table)
+		column := d.QuoteIdent(row.Column)
+		stmt := fmt.Sprintf(
+			"SELECT pg_catalog.setval($1::regclass, COALESCE((SELECT MAX(%s) FROM %s), 0) + 1, false)",
+			column, table,
+		)
+		if err := db.Exec(stmt, row.Seq).Error; err != nil {
+			return err
+		}
+	}
+	return nil
 }
