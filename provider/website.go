@@ -112,6 +112,9 @@ type Website struct {
 	// PluginGeo 是 GEO 实体单一事实源（企业名称/地址/资质/sameAs/表述约束）。
 	// JSON-LD、页脚、联系页、llms.txt 与审计都读它；旧三处配置只作迁移种子。
 	PluginGeo *config.PluginGeoConfig
+	// GeoMonitor 是 GEO 可见度监测配置（settings key = "geo_monitor"）。
+	// 独立于 PluginGeo：别名 / 竞品 / 平台口径 / 最小样本量与实体事实源分开保存。
+	GeoMonitor *config.GeoMonitorConfig
 
 	sensitiveAcMatcher         *library.AhoCorasick
 	sensitiveRegexes           []*regexp.Regexp

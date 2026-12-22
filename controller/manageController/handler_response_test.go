@@ -32,6 +32,9 @@ var noJSONResponseHandlers = map[string]string{
 	"GetQuickImportExcelTemplate": "直接回写 xlsx 文件流（ctx.ResponseWriter）",
 	"AdminFileServ":               "静态文件服务：ctx.ServeFile 回写文件，失败时才用 JSON 报错",
 	"DownloadDesignInfo":          "直接回写模板压缩包（ctx.ResponseWriter）",
+	"PluginGeoQuestionExport":     "GEO 问题库 CSV 导出：设置下载头后通过回调流式写 ctx.ResponseWriter",
+	"PluginGeoAnswerSampleExport": "GEO 样本库 CSV 导出：设置下载头后通过回调流式写 ctx.ResponseWriter",
+	"PluginGeoSourceExport":       "GEO 信源库 CSV 导出：设置下载头后通过回调流式写 ctx.ResponseWriter",
 }
 
 // ctxResponseMethods 是「写出响应」的判定集合。只认 ctx.<Method>() 形式，

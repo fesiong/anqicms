@@ -148,6 +148,7 @@ func (w *Website) InitSetting() {
 	w.LoadTranslateSetting(settingMap[TranslateSettingKey])
 	w.LoadJsonLdSetting(settingMap[JsonLdSettingKey])
 	w.LoadGeoSetting(settingMap[GeoSettingKey])
+	w.LoadGeoMonitorSetting(settingMap[GeoMonitorSettingKey])
 	w.LoadCurrencySetting(settingMap[CurrencySettingKey])
 	w.LoadLLMsSetting(settingMap[LLMsSettingKey])
 	w.LoadPlaceSetting(settingMap[PlaceSettingKey])

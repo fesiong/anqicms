@@ -120,6 +120,8 @@ AnQiCMS originated from the GoBlog project in 2019. After multiple refactoring a
 
 - **Latest**
   > Continuous iteration and optimization, with AI deeply integrated into content creation and site management, supporting AI Agent, MCP protocol, and multilingual global operations
+- **December 22, 2026, v3.9.0 Released**
+  > Added GEO Visibility Monitoring (P0+P1): monitor settings, question bank, AI answer samples (with citations and screenshots), source ledger, visibility dashboard, remediation actions, and content brief generation, with CSV import/export, batch operations, and own-citation recomputation; six new tables are created automatically during the version upgrade; new default-open `seo_geo` MCP tool
 - **October 20, 2026, v3.6.7 Released**
   > Settings save endpoints now support partial updates, so changing one field no longer wipes sibling config; added automatic image alt text with a site-wide backfill endpoint (GEO retrievability); fixed sitemap wiping real config on a single "generate" click, object storage uploads failing for filenames with parentheses or spaces, captcha responses being replayed from cache, template switches still rendering the old template, and meaningless UUIDs in editor HTML
 - **October 8, 2026, v3.6.6 Released**
