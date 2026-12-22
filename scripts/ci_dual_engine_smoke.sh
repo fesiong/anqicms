@@ -69,6 +69,7 @@ server_bin="$repo_root/anqicms_ci_smoke_$$"
 server_pid=""
 had_config=0
 had_lock=0
+created_system=0
 
 if [ -f "$repo_root/config.json" ]; then
   had_config=1
@@ -90,6 +91,10 @@ stop_server() {
 cleanup() {
   stop_server
   rm -f "$server_bin"
+  if [ "$created_system" = "1" ]; then
+    rm -f "$repo_root/system/placeholder.txt"
+    rmdir "$repo_root/system" >/dev/null 2>&1 || true
+  fi
   if [ "$had_config" = "1" ] && [ -f "$tmp_dir/config.json.bak" ]; then
     cp "$tmp_dir/config.json.bak" "$repo_root/config.json"
   else
@@ -128,6 +133,14 @@ start_server() {
   "$server_bin" -port "$PORT" >>"$log" 2>&1 &
   server_pid=$!
 }
+
+# icon.go 的 //go:embed system 要求目录内有至少一个文件；全新 checkout 里
+# system/ 被 .gitignore 排除，不补占位文件会直接编译失败。
+if [ ! -f "$repo_root/system/placeholder.txt" ]; then
+  mkdir -p "$repo_root/system"
+  echo "placeholder" > "$repo_root/system/placeholder.txt"
+  created_system=1
+fi
 
 port_busy="$( (command -v lsof >/dev/null 2>&1 && lsof -ti "tcp:$PORT" -sTCP:LISTEN) || true)"
 if [ -n "$port_busy" ]; then

@@ -16,7 +16,6 @@ concurrency:
 
 env:
   GOTOOLCHAIN: local
-  GOPROXY: https://goproxy.cn,direct
 
 jobs:
   guards:
