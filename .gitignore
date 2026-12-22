@@ -12,7 +12,10 @@ goblog
 /data
 /system
 /release
-/scripts
+# 目录历史上整体忽略；CI/验证脚本需要入库，改成内容级忽略 + 反向白名单
+/scripts/*
+!/scripts/ci_dual_engine_smoke.sh
+!/scripts/verify_mysql_schema_diff.sh
 collector.json
 keyword.json
 *.log

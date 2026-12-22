@@ -791,7 +791,8 @@ func (w *Website) ensurePlaceColumns() error {
 		}
 		log.Printf("places.%s 列已补齐", col.name)
 	}
-	// 索引单独补（HasIndex 在部分驱动上不可靠，用 information_schema 判断）
+	// 索引单独补（用方言元数据接口判断，避免不同驱动 HasIndex 行为差异）
+	d := dialect.Of(w.DB)
 	for _, idx := range []struct {
 		name string
 		ddl  string
@@ -803,14 +804,8 @@ func (w *Website) ensurePlaceColumns() error {
 		{"idx_place_parent_biz_sort", dialect.Q(w.DB, "ALTER TABLE `places` ADD INDEX `idx_place_parent_biz_sort` (`parent_id`, `biz_id`, `sort`, `id`)")},
 		{"idx_place_status_pub_sort", dialect.Q(w.DB, "ALTER TABLE `places` ADD INDEX `idx_place_status_pub_sort` (`status`, `published_at`, `sort`, `id`)")},
 	} {
-		var count int64
-		if err := w.DB.Raw(
-			"SELECT COUNT(*) FROM information_schema.STATISTICS "+
-				"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'places' AND INDEX_NAME = ?", idx.name).
-			Row().Scan(&count); err != nil {
-			continue
-		}
-		if count > 0 {
+		exists, err := d.IndexExists(w.DB, "places", idx.name)
+		if err != nil || exists {
 			continue
 		}
 		// 同上：DDL 为写死的完整字面量。

@@ -168,29 +168,11 @@ func moduleColumnTypeDef(column, fieldName string) string {
 }
 
 func (m *Module) HasColumn(tx *gorm.DB, field string) bool {
-	if dialect.Of(tx).Kind() == dialect.Postgres {
-		exists, err := dialect.Of(tx).ColumnExists(tx, m.TableName, field)
-		return err == nil && exists
-	}
-	var count int64
-	tx.Raw(
-		"SELECT count(*) FROM INFORMATION_SCHEMA.columns WHERE table_schema = ? AND table_name = ? AND column_name = ?",
-		m.Database, m.TableName, field,
-	).Row().Scan(&count)
-
-	return count > 0
+	exists, err := dialect.Of(tx).ColumnExists(tx, m.TableName, field)
+	return err == nil && exists
 }
 
 func (m *Module) HasIndex(tx *gorm.DB, name string) bool {
-	if dialect.Of(tx).Kind() == dialect.Postgres {
-		exists, err := dialect.Of(tx).IndexExists(tx, m.TableName, name)
-		return err == nil && exists
-	}
-	var count int64
-	tx.Raw(
-		"SELECT count(*) FROM information_schema.statistics WHERE table_schema = ? AND table_name = ? AND index_name = ?",
-		m.Database, m.TableName, name,
-	).Row().Scan(&count)
-
-	return count > 0
+	exists, err := dialect.Of(tx).IndexExists(tx, m.TableName, name)
+	return err == nil && exists
 }

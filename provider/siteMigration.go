@@ -203,6 +203,11 @@ func ensureVideoTaskTable(db *gorm.DB) error {
 	if db == nil {
 		return nil
 	}
+	// 启动补建走的是独立进程里的独立 AutoMigrate，schema 缓存是空的：
+	// 先做 PG 专有规范化（内联 NOT NULL、重名索引），否则 gorm 会把
+	// `varchar(1000) not null` 拼进 ALTER COLUMN ... USING 报 42601，
+	// 且重名索引被静默跳过导致每次启动都判定为不完整。
+	normalizePGModelSchemas(db)
 	complete, err := videoTaskSchemaStatus(db)
 	if err != nil {
 		return err
@@ -258,33 +263,16 @@ func videoTaskSchemaStatus(db *gorm.DB) (bool, error) {
 		}
 	}
 	types := make(map[string]string, len(videoTaskTimeColumns))
-	if dialect.Of(db).Kind() == dialect.Postgres {
-		d := dialect.Of(db)
-		for _, column := range videoTaskTimeColumns {
-			dataType, err := d.ColumnDataType(db, "video_tasks", column)
-			if errors.Is(err, sql.ErrNoRows) {
-				continue
-			}
-			if err != nil {
-				return false, fmt.Errorf("inspect video_tasks timestamp columns: %w", err)
-			}
-			types[column] = dataType
+	d := dialect.Of(db)
+	for _, column := range videoTaskTimeColumns {
+		dataType, err := d.ColumnDataType(db, "video_tasks", column)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
 		}
-	} else {
-		var columns []struct {
-			ColumnName string `gorm:"column:column_name"`
-			DataType   string `gorm:"column:data_type"`
-		}
-		if err := db.Raw(
-			"SELECT COLUMN_NAME, DATA_TYPE FROM information_schema.COLUMNS "+
-				"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME IN ?",
-			"video_tasks", videoTaskTimeColumns,
-		).Scan(&columns).Error; err != nil {
+		if err != nil {
 			return false, fmt.Errorf("inspect video_tasks timestamp columns: %w", err)
 		}
-		for _, column := range columns {
-			types[column.ColumnName] = column.DataType
-		}
+		types[column] = dataType
 	}
 	for _, column := range videoTaskTimeColumns {
 		if !strings.EqualFold(types[column], "bigint") {
@@ -304,33 +292,16 @@ func migrateVideoTaskTimeColumns(db *gorm.DB) error {
 		return nil
 	}
 	types := make(map[string]string, len(videoTaskTimeColumns))
-	if dialect.Of(db).Kind() == dialect.Postgres {
-		d := dialect.Of(db)
-		for _, column := range videoTaskTimeColumns {
-			dataType, err := d.ColumnDataType(db, "video_tasks", column)
-			if errors.Is(err, sql.ErrNoRows) {
-				continue
-			}
-			if err != nil {
-				return err
-			}
-			types[column] = dataType
+	md := dialect.Of(db)
+	for _, column := range videoTaskTimeColumns {
+		dataType, err := md.ColumnDataType(db, "video_tasks", column)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
 		}
-	} else {
-		var columns []struct {
-			ColumnName string `gorm:"column:column_name"`
-			DataType   string `gorm:"column:data_type"`
-		}
-		if err := db.Raw(
-			"SELECT COLUMN_NAME, DATA_TYPE FROM information_schema.COLUMNS "+
-				"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME IN ?",
-			"video_tasks", videoTaskTimeColumns,
-		).Scan(&columns).Error; err != nil {
+		if err != nil {
 			return err
 		}
-		for _, column := range columns {
-			types[column.ColumnName] = column.DataType
-		}
+		types[column] = dataType
 	}
 	legacy := make([]string, 0, len(videoTaskTimeColumns))
 	for _, column := range videoTaskTimeColumns {

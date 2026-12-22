@@ -1,7 +1,7 @@
 // Command apilive 在**真实环境**里跑一轮通用 REST 调用链路（G4 验证工具）。
 //
 // 与单元测试的区别：单测用的是 mock 站点与桩路由，这里用的是
-//   - config.json 里真实的 MySQL 连接（真实数据、真实站点配置）
+//   - config.json 里真实的数据库连接（MySQL 或 PostgreSQL，由 driver 决定；真实数据、真实站点配置）
 //   - route.Register 注册的真实路由表与真实中间件链
 //   - BuildAPICatalog 提供的后台端点表（编译期嵌入 api_catalog.json，不依赖源码）
 //   - 数据库里真实存在的管理员账号
@@ -62,7 +62,7 @@ func main() {
 	// ---------- 1. 真实数据库与真实站点 ----------
 	db := provider.GetDefaultDB()
 	if db == nil {
-		logger.Fatal("数据库未就绪：请检查 config.json 的 mysql 配置")
+		logger.Fatal("数据库未就绪：请检查 config.json 的数据库配置")
 	}
 	provider.InitWebsites()
 
@@ -144,6 +144,11 @@ func main() {
 	if *open {
 		cfg := site.LoadAiSetting("")
 		cfg.Mcp.Enabled = true
+		if cfg.Mcp.Token == "" {
+			// MCP 端点在 token 为空时等同禁用（middleware.McpTokenAuth），
+			// 全开配置必须带一个可用 token，后续 `-wire` 才能做真实 JSON-RPC 冒烟。
+			cfg.Mcp.Token = config.GenerateRandString(32)
+		}
 		cfg.Mcp.ExposedIntents = []string{"*"}
 		if adminID > 0 {
 			cfg.Mcp.InvokeAdminId = adminID

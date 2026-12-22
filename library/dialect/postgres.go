@@ -106,6 +106,16 @@ ORDER BY k.ord`
 	return names, nil
 }
 
+func (postgresDialect) ColumnCharset(db *gorm.DB, table, column string) (string, error) {
+	// PostgreSQL databases are always UTF-8; there is no per-column charset.
+	return "", nil
+}
+
+func (postgresDialect) IndexColumnPrefixes(db *gorm.DB, table, index string) (map[string]int64, error) {
+	// PostgreSQL has no prefix indexes (SUB_PART equivalent).
+	return map[string]int64{}, nil
+}
+
 func (postgresDialect) TableOptions() string { return "" }
 
 func (postgresDialect) GroupConcat(expr, sep string) string {

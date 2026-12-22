@@ -45,9 +45,15 @@ type Dialect interface {
 	ColumnExists(db *gorm.DB, table, column string) (bool, error)
 	ColumnLength(db *gorm.DB, table, column string) (int64, error)
 	ColumnDataType(db *gorm.DB, table, column string) (string, error)
+	// ColumnCharset returns the MySQL character set of a column ("" on
+	// PostgreSQL, which has no per-column charset switching).
+	ColumnCharset(db *gorm.DB, table, column string) (string, error)
 	IndexExists(db *gorm.DB, table, index string) (bool, error)
 	IndexIsUnique(db *gorm.DB, table, index string) (bool, error)
 	IndexColumns(db *gorm.DB, table, index string) ([]string, error)
+	// IndexColumnPrefixes returns column -> prefix length for MySQL prefix
+	// indexes (SUB_PART). PostgreSQL has no prefix indexes, so the map is empty.
+	IndexColumnPrefixes(db *gorm.DB, table, index string) (map[string]int64, error)
 
 	TableOptions() string
 

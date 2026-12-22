@@ -249,11 +249,8 @@ func ensureAiArticlePlanUTF8MB4(db *gorm.DB) error {
 	if dialect.Of(db).Kind() == dialect.Postgres {
 		return nil
 	}
-	var charset string
-	if err := db.Raw(
-		dialect.Q(db, "SELECT `CHARACTER_SET_NAME` FROM information_schema.COLUMNS "+
-			"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'ai_article_plans' AND COLUMN_NAME = 'keyword'")).
-		Scan(&charset).Error; err != nil {
+	charset, err := dialect.Of(db).ColumnCharset(db, aiArticlePlanTable, "keyword")
+	if err != nil {
 		return err
 	}
 	if charset == "" || strings.EqualFold(charset, "utf8mb4") {
@@ -275,25 +272,6 @@ type aiArticlePlanIndexColumn struct {
 }
 
 func aiArticlePlanUniqueIndexColumns(db *gorm.DB) ([]aiArticlePlanIndexColumn, bool, error) {
-	// 保留原有 MySQL information_schema 查询（含 SUB_PART 前缀索引判定）不动，
-	// PostgreSQL 走 pg_catalog 元数据查询；PG 没有前缀索引，列齐且唯一即匹配。
-	if dialect.Of(db).Kind() == dialect.Postgres {
-		return postgresAiArticlePlanUniqueIndexColumns(db)
-	}
-	var cols []aiArticlePlanIndexColumn
-	if err := db.Raw(
-		dialect.Q(db, "SELECT `NON_UNIQUE`, `SEQ_IN_INDEX`, `COLUMN_NAME`, `SUB_PART` FROM `information_schema`.`STATISTICS` "+
-			"WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'ai_article_plans' AND `INDEX_NAME` = ? "+
-			"ORDER BY `SEQ_IN_INDEX` ASC"), aiArticlePlanUniqueIndex).
-		Scan(&cols).Error; err != nil {
-		return nil, false, err
-	}
-	return cols, len(cols) > 0, nil
-}
-
-// postgresAiArticlePlanUniqueIndexColumns 用方言元数据接口读取同名索引的
-// 唯一性与列顺序，结果映射回 aiArticlePlanIndexColumn（PG 无 SUB_PART，恒为 NULL）。
-func postgresAiArticlePlanUniqueIndexColumns(db *gorm.DB) ([]aiArticlePlanIndexColumn, bool, error) {
 	d := dialect.Of(db)
 	exists, err := d.IndexExists(db, aiArticlePlanTable, aiArticlePlanUniqueIndex)
 	if err != nil || !exists {
@@ -307,17 +285,26 @@ func postgresAiArticlePlanUniqueIndexColumns(db *gorm.DB) ([]aiArticlePlanIndexC
 	if err != nil {
 		return nil, false, err
 	}
+	// SUB_PART 前缀索引仅 MySQL 存在；PG 返回空 map（PG 没有前缀索引）。
+	prefixes, err := d.IndexColumnPrefixes(db, aiArticlePlanTable, aiArticlePlanUniqueIndex)
+	if err != nil {
+		return nil, false, err
+	}
 	nonUnique := 1
 	if unique {
 		nonUnique = 0
 	}
 	cols := make([]aiArticlePlanIndexColumn, 0, len(names))
 	for i, name := range names {
-		cols = append(cols, aiArticlePlanIndexColumn{
+		col := aiArticlePlanIndexColumn{
 			NonUnique:  nonUnique,
 			SeqInIndex: i + 1,
 			ColumnName: name,
-		})
+		}
+		if n := prefixes[name]; n > 0 {
+			col.SubPart = sql.NullInt64{Int64: n, Valid: true}
+		}
+		cols = append(cols, col)
 	}
 	return cols, len(cols) > 0, nil
 }

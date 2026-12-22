@@ -34,44 +34,17 @@ func (w *Website) ensureTranslateTextUniqueIndex() error {
 	d := dialect.Of(w.DB)
 	isPG := d.Kind() == dialect.Postgres
 
-	var existed bool
-	if isPG {
-		var err error
-		existed, err = d.IndexExists(w.DB, table, index)
-		if err != nil {
-			return fmt.Errorf("查询索引 %s 失败：%w", index, err)
-		}
-	} else {
-		var count int64
-		if err := w.DB.Raw(
-			"SELECT COUNT(*) FROM information_schema.STATISTICS "+
-				"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ?",
-			table, index).Scan(&count).Error; err != nil {
-			return fmt.Errorf("查询索引 %s 失败：%w", index, err)
-		}
-		existed = count > 0
+	existed, err := d.IndexExists(w.DB, table, index)
+	if err != nil {
+		return fmt.Errorf("查询索引 %s 失败：%w", index, err)
 	}
-
 	if existed {
-		if isPG {
-			uniq, err := d.IndexIsUnique(w.DB, table, index)
-			if err != nil {
-				return fmt.Errorf("查询索引 %s 唯一性失败：%w", index, err)
-			}
-			if uniq {
-				return nil
-			}
-		} else {
-			var nonUnique int
-			if err := w.DB.Raw(
-				"SELECT NON_UNIQUE FROM information_schema.STATISTICS "+
-					"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ? LIMIT 1",
-				table, index).Scan(&nonUnique).Error; err != nil {
-				return fmt.Errorf("查询索引 %s 唯一性失败：%w", index, err)
-			}
-			if nonUnique == 0 {
-				return nil
-			}
+		uniq, err := d.IndexIsUnique(w.DB, table, index)
+		if err != nil {
+			return fmt.Errorf("查询索引 %s 唯一性失败：%w", index, err)
+		}
+		if uniq {
+			return nil
 		}
 	}
 

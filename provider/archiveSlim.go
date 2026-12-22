@@ -195,30 +195,9 @@ func (w *Website) fixArchiveUpdatedTimeIndex() error {
 // 不用 GORM Migrator 的接口：它没有"取索引列"的方法，而这些迁移的判断
 // 恰恰依赖"同名索引在不同库里可能索引不同列"这个事实。
 func (w *Website) indexColumns(table, index string) []string {
-	d := dialect.Of(w.DB)
-	if d.Kind() == dialect.Postgres {
-		cols, err := d.IndexColumns(w.DB, table, index)
-		if err != nil {
-			return nil
-		}
-		return cols
-	}
-	rows, err := w.DB.Raw(
-		"SELECT COLUMN_NAME FROM information_schema.STATISTICS "+
-			"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ? "+
-			"ORDER BY SEQ_IN_INDEX", table, index).Rows()
+	cols, err := dialect.Of(w.DB).IndexColumns(w.DB, table, index)
 	if err != nil {
 		return nil
-	}
-	defer rows.Close()
-
-	var cols []string
-	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
-			return nil
-		}
-		cols = append(cols, name)
 	}
 	return cols
 }

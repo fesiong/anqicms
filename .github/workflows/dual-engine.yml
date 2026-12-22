@@ -1,0 +1,128 @@
+name: dual-engine
+
+# 双引擎常绿门禁（方案 §4.10 / §5）：
+#   - 静态护栏 + 单测 + apicatalog -check（不依赖数据库）
+#   - R1 零漂移：MySQL 侧 AutoMigrateDB/InitModelData 前后结构快照必须零 diff
+#   - 真实链路矩阵 mysql × {all, wire} + postgres × {all, wire}
+# 所有数据库都是一次性服务/一次性库，不接触任何线上数据。
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: dual-engine-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GOTOOLCHAIN: local
+  GOPROXY: https://goproxy.cn,direct
+
+jobs:
+  guards:
+    name: guards / build + unit + static guards
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          cache: true
+      # config.initPath 用 ExecPath；build 期需要 system/ 占位目录（.gitignore 已排除）。
+      - name: build
+        run: |
+          mkdir -p system && : > system/placeholder.txt
+          go build ./...
+          go vet ./library/... ./config/... ./provider/ ./controller/... ./tags/ ./model/
+      - name: api catalog drift
+        run: go run ./cmd/apicatalog -check
+      - name: unit tests (non-provider packages)
+        run: go test ./library/dialect/ ./config/ ./tags/ ./model/ ./controller/... -count=1
+      - name: static guards + targeted provider tests
+        run: |
+          go test ./provider/ -run 'TestNoMySQLOnlySQLOutsideDialect|TestMySQLOnlySQLGuardIsNotVacuous|TestInitDBHasBothEngineBranches|TestInitDBBranchGuardIsNotVacuous|TestNoUnwrappedBacktick|TestPGQuoteString|TestPGSerialTypeDetection|TestRestoreSQLStreamBoundaries|TestApplyDefaultMysqlConfig|TestInitDBRejectsUnknownDriver|TestTimezone|TestPGDateLayout|TestPGPoolBudget' -count=1
+      - name: gofmt (changed-file gate for new helpers)
+        run: |
+          out=$(gofmt -l library/dialect cmd/schemadump provider/postgres_dialect_guard_test.go)
+          if [ -n "$out" ]; then echo "unformatted: $out"; exit 1; fi
+
+  mysql-schema-diff:
+    name: R1 zero drift / MySQL 8.0
+    runs-on: ubuntu-latest
+    needs: guards
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: anqicms_ci_root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -panqicms_ci_root"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          cache: true
+      - name: schema diff vs merge-base
+        env:
+          MYSQL_HOST: 127.0.0.1
+          MYSQL_PORT: '3306'
+          MYSQL_USER: root
+          MYSQL_PASSWORD: anqicms_ci_root
+        run: bash scripts/verify_mysql_schema_diff.sh
+
+  smoke:
+    name: smoke / ${{ matrix.engine }} × ${{ matrix.phase }}
+    runs-on: ubuntu-latest
+    needs: guards
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [mysql, postgres]
+        phase: [all, wire]
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: anqicms_ci_root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -panqicms_ci_root"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: anqicms_ci
+          POSTGRES_PASSWORD: anqicms_ci_pass
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U anqicms_ci"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          cache: true
+      - name: install + apilive real-chain smoke
+        env:
+          ENGINE: ${{ matrix.engine }}
+          SMOKE_PHASE: ${{ matrix.phase }}
+          MYSQL_HOST: 127.0.0.1
+          MYSQL_PORT: '3306'
+          MYSQL_USER: root
+          MYSQL_PASSWORD: anqicms_ci_root
+          PG_HOST: 127.0.0.1
+          PG_PORT: '5432'
+          PG_USER: anqicms_ci
+          PG_PASSWORD: anqicms_ci_pass
+          PG_SSLMODE: disable
+        run: bash scripts/ci_dual_engine_smoke.sh

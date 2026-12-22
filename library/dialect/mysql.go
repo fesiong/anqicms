@@ -49,6 +49,13 @@ func (mysqlDialect) ColumnDataType(db *gorm.DB, table, column string) (string, e
 		table, column)
 }
 
+func (mysqlDialect) ColumnCharset(db *gorm.DB, table, column string) (string, error) {
+	return queryString(db,
+		"SELECT CHARACTER_SET_NAME AS v FROM information_schema.COLUMNS "+
+			"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?",
+		table, column)
+}
+
 func (mysqlDialect) IndexExists(db *gorm.DB, table, index string) (bool, error) {
 	return existsRows(db,
 		"SELECT COUNT(*) AS c FROM information_schema.STATISTICS "+
@@ -91,6 +98,28 @@ func (mysqlDialect) IndexColumns(db *gorm.DB, table, index string) ([]string, er
 		names = append(names, row.ColumnName)
 	}
 	return names, nil
+}
+
+func (mysqlDialect) IndexColumnPrefixes(db *gorm.DB, table, index string) (map[string]int64, error) {
+	var rows []struct {
+		ColumnName string
+		SubPart    sql.NullInt64
+	}
+	err := db.Raw(
+		"SELECT COLUMN_NAME AS column_name, SUB_PART AS sub_part FROM information_schema.STATISTICS "+
+			"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ? "+
+			"AND SUB_PART IS NOT NULL",
+		table, index).Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]int64, len(rows))
+	for _, row := range rows {
+		if row.SubPart.Valid {
+			out[row.ColumnName] = row.SubPart.Int64
+		}
+	}
+	return out, nil
 }
 
 func (mysqlDialect) TableOptions() string { return "DEFAULT CHARSET=utf8mb4" }

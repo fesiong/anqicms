@@ -222,35 +222,15 @@ func initMySQLDB(cfg *config.MysqlConfig) (*gorm.DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	// 连接池设置 — 优先通过数据库服务端系统变量自动配置
-	maxConns := 1000
-	maxIdle := 500
-	connMaxLifetime := 5 * time.Minute
-	connMaxIdleTime := 30 * time.Second
-
-	var maxConnections int
-	row := sqlDB.QueryRow("SHOW VARIABLES LIKE 'max_connections'")
-	if err := row.Scan(new(string), &maxConnections); err == nil && maxConnections > 0 {
-		maxConns = int(float64(maxConnections) * 0.8)
-		if maxConns < 20 {
-			maxConns = 20
-		}
-		maxIdle = maxConns / 2
-		if maxIdle < 20 {
-			maxIdle = 20
-		}
+	// 连接池设置 — 通过方言读取服务端系统变量自动配置（MySQL: SHOW VARIABLES）。
+	hints, err := dialect.Of(db).QueryPoolSettings(sqlDB)
+	if err != nil {
+		return nil, err
 	}
-
-	var waitTimeout int
-	row = sqlDB.QueryRow("SHOW VARIABLES LIKE 'wait_timeout'")
-	if err := row.Scan(new(string), &waitTimeout); err == nil && waitTimeout > 10 {
-		connMaxLifetime = time.Duration(waitTimeout*8/10) * time.Second
-	}
-
-	sqlDB.SetMaxIdleConns(maxIdle)
-	sqlDB.SetMaxOpenConns(maxConns)
-	sqlDB.SetConnMaxLifetime(connMaxLifetime)
-	sqlDB.SetConnMaxIdleTime(connMaxIdleTime)
+	sqlDB.SetMaxIdleConns(hints.MaxIdle)
+	sqlDB.SetMaxOpenConns(hints.MaxOpen)
+	sqlDB.SetConnMaxLifetime(hints.ConnMaxLifetime)
+	sqlDB.SetConnMaxIdleTime(hints.ConnMaxIdleTime)
 	err = db.Use(&model.NextArchiveIdPlugin{})
 	if err != nil {
 		return nil, err
@@ -290,130 +270,7 @@ func AutoMigrateDB(db *gorm.DB, force bool) error {
 		hadUserPhoneVerified := db.Migrator().HasTable(&model.User{}) &&
 			db.Migrator().HasColumn(&model.User{}, "phone_verified")
 		// 自动迁移数据库
-		var models = []interface{}{
-			&model.Admin{},
-			&model.AdminGroup{},
-			&model.AdminLoginLog{},
-			&model.AdminLog{},
-			&model.Attachment{},
-			&model.AttachmentFolder{},
-			&model.VideoTask{},
-			&model.Category{},
-			&model.Nav{},
-			&model.NavType{},
-			&model.Link{},
-			&model.Comment{},
-			&model.CommentPraise{},
-			&model.Anchor{},
-			&model.AnchorData{},
-			&model.Guestbook{},
-			&model.Keyword{},
-			&model.Material{},
-			&model.MaterialCategory{},
-			&model.MaterialData{},
-			&model.StatisticLog{},
-			&model.Tag{},
-			&model.TagData{},
-			&model.Redirect{},
-			&model.Module{},
-			&model.ArchiveData{},
-			&model.SpiderInclude{},
-			&model.Setting{},
-			&model.Website{},
-			&model.AiArticlePlan{},
-			&model.ArchiveCategory{},
-			&model.ArchiveRelation{},
-			&model.ArchiveFlag{},
-			&model.HtmlPushLog{},
-			&model.Archive{},
-			&model.ArchiveProduct{},
-			&model.ArchiveDraft{},
-			&model.TranslateLog{},
-			&model.TranslateHtmlLog{},
-			&model.TranslateTextLog{},
-
-			&model.User{},
-			&model.UserGroup{},
-			&model.UserGroupCategory{},
-			&model.LoginLog{},
-			&model.UserWechat{},
-			&model.UserWithdraw{},
-			&model.WeappQrcode{},
-			&model.SubscribedUser{},
-			&model.Order{},
-			&model.OrderDetail{},
-			&model.OrderAddress{},
-			&model.OrderRefund{},
-			&model.OrderAftersales{},
-			&model.Payment{},
-			&model.Finance{},
-			// 用户积分流水（users.integral 与之配套）
-			&model.IntegralLog{},
-			&model.Commission{},
-			&model.WechatMenu{},
-			&model.WechatMessage{},
-			&model.WechatReplyRule{},
-			&model.TagContent{},
-			&model.ExchangeRate{},
-			&model.ExchangeRateHistory{},
-			&model.ArchiveOption{},
-			&model.ArchiveOptionValue{},
-			&model.ArchiveSku{},
-			&model.Coupon{},
-			&model.CouponCode{},
-			&model.CouponArchive{},
-			&model.Subscriber{},
-			&model.SubscriberCategory{},
-			&model.Wishlist{},
-			&model.OrderReview{},
-			&model.OrderReviewPraise{},
-			&model.ArchiveFavorite{},
-			&model.AiChatMessage{},
-			&model.AiAgent{},
-			&model.AiAgentLog{},
-			&model.AiAgentCheckpoint{},
-			&model.AiUsageLog{},
-			&model.AiMcpAuditLog{},
-			&model.Place{},
-			&model.GeoRegion{},
-			&model.GeoAudit{},
-			&model.GeoCrawlDaily{},
-			&model.GeoBusiness{},
-			&model.PlaceGenTask{},
-			&model.PlacePublishTask{},
-			&model.Cart{},
-			&model.SearchLog{},
-			&model.WholesaleRule{},
-			&model.CommunicationOrder{},
-			&model.CommunicationMessage{},
-			&model.Activity{},
-			&model.ActivitySku{},
-			&model.OrderService{},
-			&model.OrderServiceAddon{},
-			&model.ProductSyncStatus{},
-			&model.ProductSyncLog{},
-			&model.PaymentAccount{},
-			&model.PaymentStatistic{},
-			&model.MailPlan{},
-			&model.OrderOptionStock{},
-			// 站点智能体接入飞书/钉钉：渠道、绑定、目标、入站、会话、租约、审计
-			&model.MessageChannel{},
-			&model.ChannelBindingToken{},
-			&model.ChannelBinding{},
-			&model.ChannelTarget{},
-			&model.ChannelInbox{},
-			&model.ChannelSession{},
-			&model.ChannelLease{},
-			&model.ChannelAudit{},
-			// 通知事件、规则、模板与逐目标投递
-			&model.NotificationRule{},
-			&model.NotificationTemplate{},
-			&model.NotificationEvent{},
-			&model.NotificationDelivery{},
-			// 短信验证码状态机与发送流水
-			&model.SmsCode{},
-			&model.SmsLog{},
-		}
+		models := migrationModels()
 		if err := migrateVideoTaskTimeColumns(db); err != nil {
 			return fmt.Errorf("convert video_tasks timestamps: %w", err)
 		}
@@ -423,6 +280,12 @@ func AutoMigrateDB(db *gorm.DB, force bool) error {
 		// 详见 normalizeSchemaFieldNullability 的注释。
 		if n := normalizeModelFieldNullability(db, models); n > 0 {
 			log.Printf("迁移前规范化非空标记：%d 个字段（消除空转 ALTER）", n)
+		}
+		// PostgreSQL 的索引名是 schema 级唯一，MySQL 是表级唯一；重名的
+		// `index:idx_created_time` 在 PG 上会被 CREATE INDEX IF NOT EXISTS
+		// 静默跳过。迁移前把重名索引改成带表名的名字（仅 PG，MySQL 零改动）。
+		if n := normalizePGIndexNames(db, models); n > 0 {
+			log.Printf("迁移前规范化 PG 索引名：%d 个字段", n)
 		}
 		//自动迁移数据库
 		// MySQL's TableOptions() is exactly "DEFAULT CHARSET=utf8mb4"; PostgreSQL returns "".
@@ -836,20 +699,25 @@ func (w *Website) ensureSmsLogTemplateColumn() error {
 	if w.DB == nil || !w.DB.Migrator().HasTable(&model.SmsLog{}) {
 		return nil
 	}
-	var length int64
-	if err := w.DB.Raw(
-		"SELECT COALESCE(CHARACTER_MAXIMUM_LENGTH, 0) FROM information_schema.COLUMNS " +
-			"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sms_logs' AND COLUMN_NAME = 'template_id'").
-		Row().Scan(&length); err != nil {
+	d := dialect.Of(w.DB)
+	length, err := d.ColumnLength(w.DB, "sms_logs", "template_id")
+	if err != nil {
 		log.Println("检查 sms_logs.template_id 列宽失败：", err)
 		return err
 	}
 	if length >= 2000 {
 		return nil
 	}
-	if err := w.DB.Exec(dialect.Q(w.DB, "ALTER TABLE `sms_logs` MODIFY COLUMN `template_id` varchar(2000) NOT NULL DEFAULT ''")).Error; err != nil {
-		log.Println("加宽 sms_logs.template_id 失败：", err)
-		return err
+	var alterErr error
+	if d.Kind() == dialect.Postgres {
+		alterErr = w.DB.Exec("ALTER TABLE " + d.QuoteIdent("sms_logs") + " ALTER COLUMN " +
+			d.QuoteIdent("template_id") + " TYPE varchar(2000)").Error
+	} else {
+		alterErr = w.DB.Exec(dialect.Q(w.DB, "ALTER TABLE `sms_logs` MODIFY COLUMN `template_id` varchar(2000) NOT NULL DEFAULT ''")).Error
+	}
+	if alterErr != nil {
+		log.Println("加宽 sms_logs.template_id 失败：", alterErr)
+		return alterErr
 	}
 	log.Printf("sms_logs.template_id 列宽已从 %d 加宽到 2000\n", length)
 	return nil
@@ -862,20 +730,25 @@ func (w *Website) ensureStatisticSpiderColumn() error {
 	if w.DB == nil || !w.DB.Migrator().HasTable(&model.StatisticLog{}) {
 		return nil
 	}
-	var length int64
-	if err := w.DB.Raw(
-		"SELECT COALESCE(CHARACTER_MAXIMUM_LENGTH, 0) FROM information_schema.COLUMNS " +
-			"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'statistic_logs' AND COLUMN_NAME = 'spider_count'").
-		Row().Scan(&length); err != nil {
+	d := dialect.Of(w.DB)
+	length, err := d.ColumnLength(w.DB, "statistic_logs", "spider_count")
+	if err != nil {
 		log.Println("检查 statistic_logs.spider_count 列宽失败：", err)
 		return err
 	}
 	if length >= 1000 {
 		return nil
 	}
-	if err := w.DB.Exec(dialect.Q(w.DB, "ALTER TABLE `statistic_logs` MODIFY COLUMN `spider_count` varchar(1000) default null")).Error; err != nil {
-		log.Println("加宽 statistic_logs.spider_count 失败：", err)
-		return err
+	var alterErr error
+	if d.Kind() == dialect.Postgres {
+		alterErr = w.DB.Exec("ALTER TABLE " + d.QuoteIdent("statistic_logs") + " ALTER COLUMN " +
+			d.QuoteIdent("spider_count") + " TYPE varchar(1000)").Error
+	} else {
+		alterErr = w.DB.Exec(dialect.Q(w.DB, "ALTER TABLE `statistic_logs` MODIFY COLUMN `spider_count` varchar(1000) default null")).Error
+	}
+	if alterErr != nil {
+		log.Println("加宽 statistic_logs.spider_count 失败：", alterErr)
+		return alterErr
 	}
 	log.Printf("statistic_logs.spider_count 列宽已从 %d 加宽到 1000\n", length)
 	return nil
@@ -887,15 +760,12 @@ func (w *Website) ensureCommentRatingColumn() error {
 	if w.DB == nil || !w.DB.Migrator().HasTable(&model.Comment{}) {
 		return nil
 	}
-	var count int64
-	if err := w.DB.Raw(
-		"SELECT COUNT(*) FROM information_schema.COLUMNS " +
-			"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'comments' AND COLUMN_NAME = 'rating'").
-		Row().Scan(&count); err != nil {
+	exists, err := dialect.Of(w.DB).ColumnExists(w.DB, "comments", "rating")
+	if err != nil {
 		log.Println("检查 comments.rating 列失败：", err)
 		return err
 	}
-	if count > 0 {
+	if exists {
 		return nil
 	}
 	if err := w.DB.Exec(dialect.Q(w.DB, "ALTER TABLE `comments` ADD COLUMN `rating` tinyint(3) unsigned not null default 0")).Error; err != nil {
@@ -914,15 +784,12 @@ func (w *Website) ensureUserJobTitleColumn() error {
 	if w.DB == nil || !w.DB.Migrator().HasTable(&model.User{}) {
 		return nil
 	}
-	var count int64
-	if err := w.DB.Raw(
-		"SELECT COUNT(*) FROM information_schema.COLUMNS " +
-			"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'job_title'").
-		Row().Scan(&count); err != nil {
+	exists, err := dialect.Of(w.DB).ColumnExists(w.DB, "users", "job_title")
+	if err != nil {
 		log.Println("检查 users.job_title 列失败：", err)
 		return err
 	}
-	if count > 0 {
+	if exists {
 		return nil
 	}
 	if err := w.DB.Exec(dialect.Q(w.DB, "ALTER TABLE `users` ADD COLUMN `job_title` varchar(64) not null default ''")).Error; err != nil {
@@ -950,16 +817,14 @@ func (w *Website) ensureUserAuthorColumns() error {
 		{"credentials", dialect.Q(w.DB, "ALTER TABLE `users` ADD COLUMN `credentials` varchar(500) not null default ''")},
 		{"social_profiles", dialect.Q(w.DB, "ALTER TABLE `users` ADD COLUMN `social_profiles` varchar(1000) not null default ''")},
 	}
+	d := dialect.Of(w.DB)
 	for _, col := range columns {
-		var count int64
-		if err := w.DB.Raw(
-			"SELECT COUNT(*) FROM information_schema.COLUMNS "+
-				"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = ?", col.name).
-			Row().Scan(&count); err != nil {
+		exists, err := d.ColumnExists(w.DB, "users", col.name)
+		if err != nil {
 			log.Printf("检查 users.%s 列失败：%v", col.name, err)
 			return err
 		}
-		if count > 0 {
+		if exists {
 			continue
 		}
 		if err := w.DB.Exec(col.ddl).Error; err != nil {
@@ -979,15 +844,12 @@ func (w *Website) ensureUserRemarkColumn() error {
 	if w.DB == nil || !w.DB.Migrator().HasTable(&model.User{}) {
 		return nil
 	}
-	var count int64
-	if err := w.DB.Raw(
-		"SELECT COUNT(*) FROM information_schema.COLUMNS " +
-			"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'remark'").
-		Row().Scan(&count); err != nil {
+	exists, err := dialect.Of(w.DB).ColumnExists(w.DB, "users", "remark")
+	if err != nil {
 		log.Println("检查 users.remark 列失败：", err)
 		return err
 	}
-	if count > 0 {
+	if exists {
 		return nil
 	}
 	if err := w.DB.Exec(dialect.Q(w.DB, "ALTER TABLE `users` ADD COLUMN `remark` varchar(500) not null default ''")).Error; err != nil {
@@ -1008,15 +870,12 @@ func (w *Website) ensureUserIntegralColumn() error {
 	if w.DB == nil || !w.DB.Migrator().HasTable(&model.User{}) {
 		return nil
 	}
-	var count int64
-	if err := w.DB.Raw(
-		"SELECT COUNT(*) FROM information_schema.COLUMNS " +
-			"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'integral'").
-		Row().Scan(&count); err != nil {
+	exists, err := dialect.Of(w.DB).ColumnExists(w.DB, "users", "integral")
+	if err != nil {
 		log.Println("检查 users.integral 列失败：", err)
 		return err
 	}
-	if count > 0 {
+	if exists {
 		return nil
 	}
 	if err := w.DB.Exec(dialect.Q(w.DB, "ALTER TABLE `users` ADD COLUMN `integral` int(10) NOT NULL DEFAULT 0 COMMENT '用户积分'")).Error; err != nil {
@@ -1037,15 +896,12 @@ func (w *Website) ensureUserFrozenIntegralColumn() error {
 	if w.DB == nil || !w.DB.Migrator().HasTable(&model.User{}) {
 		return nil
 	}
-	var count int64
-	if err := w.DB.Raw(
-		"SELECT COUNT(*) FROM information_schema.COLUMNS " +
-			"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'frozen_integral'").
-		Row().Scan(&count); err != nil {
+	exists, err := dialect.Of(w.DB).ColumnExists(w.DB, "users", "frozen_integral")
+	if err != nil {
 		log.Println("检查 users.frozen_integral 列失败：", err)
 		return err
 	}
-	if count > 0 {
+	if exists {
 		return nil
 	}
 	if err := w.DB.Exec(dialect.Q(w.DB, "ALTER TABLE `users` ADD COLUMN `frozen_integral` int(10) NOT NULL DEFAULT 0 COMMENT '用户冻结积分'")).Error; err != nil {
@@ -1110,17 +966,15 @@ func (w *Website) ensureIntegralLogTable() error {
 		{"frozen_integral", dialect.Q(w.DB, "ALTER TABLE `integral_logs` ADD COLUMN `frozen_integral` bigint(20) NOT NULL DEFAULT 0")},
 		{"after_frozen_integral", dialect.Q(w.DB, "ALTER TABLE `integral_logs` ADD COLUMN `after_frozen_integral` bigint(20) NOT NULL DEFAULT 0")},
 	}
+	d := dialect.Of(w.DB)
 	for _, col := range columns {
-		var count int64
-		if err := w.DB.Raw(
-			"SELECT COUNT(*) FROM information_schema.COLUMNS "+
-				"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'integral_logs' AND COLUMN_NAME = ?", col.name).
-			Row().Scan(&count); err != nil {
+		exists, err := d.ColumnExists(w.DB, "integral_logs", col.name)
+		if err != nil {
 			log.Printf("检查 integral_logs.%s 列失败：%v", col.name, err)
 			errs = append(errs, err)
 			continue
 		}
-		if count > 0 {
+		if exists {
 			continue
 		}
 		if err := w.DB.Exec(col.ddl).Error; err != nil {
@@ -1141,16 +995,13 @@ func (w *Website) ensureIntegralLogTable() error {
 		{"idx_integral_logs_order_id", dialect.Q(w.DB, "(`order_id`)")},
 	}
 	for _, idx := range indexes {
-		var count int64
-		if err := w.DB.Raw(
-			"SELECT COUNT(*) FROM information_schema.STATISTICS "+
-				"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'integral_logs' AND INDEX_NAME = ?", idx.name).
-			Row().Scan(&count); err != nil {
+		exists, err := d.IndexExists(w.DB, "integral_logs", idx.name)
+		if err != nil {
 			log.Printf("检查 integral_logs.%s 索引失败：%v", idx.name, err)
 			errs = append(errs, err)
 			continue
 		}
-		if count > 0 {
+		if exists {
 			continue
 		}
 		if err := w.DB.Exec(dialect.Q(w.DB, "ALTER TABLE `integral_logs` ADD INDEX `"+idx.name+"` "+idx.cols)).Error; err != nil {
@@ -1174,15 +1025,12 @@ func (w *Website) ensureOrderIntegralAmountColumn() error {
 	if w.DB == nil || !w.DB.Migrator().HasTable(&model.Order{}) {
 		return nil
 	}
-	var count int64
-	if err := w.DB.Raw(
-		"SELECT COUNT(*) FROM information_schema.COLUMNS " +
-			"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'orders' AND COLUMN_NAME = 'integral_amount'").
-		Row().Scan(&count); err != nil {
+	exists, err := dialect.Of(w.DB).ColumnExists(w.DB, "orders", "integral_amount")
+	if err != nil {
 		log.Println("检查 orders.integral_amount 列失败：", err)
 		return err
 	}
-	if count > 0 {
+	if exists {
 		return nil
 	}
 	if err := w.DB.Exec(dialect.Q(w.DB, "ALTER TABLE `orders` ADD COLUMN `integral_amount` bigint(20) NOT NULL DEFAULT 0 COMMENT '到账积分'")).Error; err != nil {
@@ -1202,15 +1050,12 @@ func (w *Website) ensureUserPhoneVerifiedColumn() error {
 	if w.DB == nil || !w.DB.Migrator().HasTable(&model.User{}) {
 		return nil
 	}
-	var count int64
-	if err := w.DB.Raw(
-		"SELECT COUNT(*) FROM information_schema.COLUMNS " +
-			"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'phone_verified'").
-		Row().Scan(&count); err != nil {
+	exists, err := dialect.Of(w.DB).ColumnExists(w.DB, "users", "phone_verified")
+	if err != nil {
 		log.Println("检查 users.phone_verified 列失败：", err)
 		return err
 	}
-	if count > 0 {
+	if exists {
 		return nil
 	}
 	if err := w.DB.Exec(dialect.Q(w.DB, "ALTER TABLE `users` ADD COLUMN `phone_verified` tinyint(1) not null default 0")).Error; err != nil {
@@ -1325,19 +1170,17 @@ func (w *Website) ensureJsonLdColumns() error {
 	if w.DB == nil {
 		return nil
 	}
+	d := dialect.Of(w.DB)
 	for _, table := range []string{"archives", "archive_drafts", "categories"} {
 		if !w.DB.Migrator().HasTable(table) {
 			continue
 		}
-		var count int64
-		if err := w.DB.Raw(
-			"SELECT COUNT(*) FROM information_schema.COLUMNS "+
-				"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = 'json_ld'", table).
-			Row().Scan(&count); err != nil {
+		exists, err := d.ColumnExists(w.DB, table, "json_ld")
+		if err != nil {
 			log.Printf("检查 %s.json_ld 列失败：%v", table, err)
 			return err
 		}
-		if count > 0 {
+		if exists {
 			continue
 		}
 		if err := w.DB.Exec(dialect.Q(w.DB, fmt.Sprintf("ALTER TABLE `%s` ADD COLUMN `json_ld` text default null", table))).Error; err != nil {
@@ -1425,5 +1268,134 @@ func forceChangeArchiveTitle(db *gorm.DB) {
 			}
 			break
 		}
+	}
+}
+
+// migrationModels 是 AutoMigrateDB 的唯一模型清单；PG 索引名规范化
+// 也要读同一份清单，避免两处名单漂移。
+func migrationModels() []interface{} {
+	return []interface{}{
+		&model.Admin{},
+		&model.AdminGroup{},
+		&model.AdminLoginLog{},
+		&model.AdminLog{},
+		&model.Attachment{},
+		&model.AttachmentFolder{},
+		&model.VideoTask{},
+		&model.Category{},
+		&model.Nav{},
+		&model.NavType{},
+		&model.Link{},
+		&model.Comment{},
+		&model.CommentPraise{},
+		&model.Anchor{},
+		&model.AnchorData{},
+		&model.Guestbook{},
+		&model.Keyword{},
+		&model.Material{},
+		&model.MaterialCategory{},
+		&model.MaterialData{},
+		&model.StatisticLog{},
+		&model.Tag{},
+		&model.TagData{},
+		&model.Redirect{},
+		&model.Module{},
+		&model.ArchiveData{},
+		&model.SpiderInclude{},
+		&model.Setting{},
+		&model.Website{},
+		&model.AiArticlePlan{},
+		&model.ArchiveCategory{},
+		&model.ArchiveRelation{},
+		&model.ArchiveFlag{},
+		&model.HtmlPushLog{},
+		&model.Archive{},
+		&model.ArchiveProduct{},
+		&model.ArchiveDraft{},
+		&model.TranslateLog{},
+		&model.TranslateHtmlLog{},
+		&model.TranslateTextLog{},
+
+		&model.User{},
+		&model.UserGroup{},
+		&model.UserGroupCategory{},
+		&model.LoginLog{},
+		&model.UserWechat{},
+		&model.UserWithdraw{},
+		&model.WeappQrcode{},
+		&model.SubscribedUser{},
+		&model.Order{},
+		&model.OrderDetail{},
+		&model.OrderAddress{},
+		&model.OrderRefund{},
+		&model.OrderAftersales{},
+		&model.Payment{},
+		&model.Finance{},
+		// 用户积分流水（users.integral 与之配套）
+		&model.IntegralLog{},
+		&model.Commission{},
+		&model.WechatMenu{},
+		&model.WechatMessage{},
+		&model.WechatReplyRule{},
+		&model.TagContent{},
+		&model.ExchangeRate{},
+		&model.ExchangeRateHistory{},
+		&model.ArchiveOption{},
+		&model.ArchiveOptionValue{},
+		&model.ArchiveSku{},
+		&model.Coupon{},
+		&model.CouponCode{},
+		&model.CouponArchive{},
+		&model.Subscriber{},
+		&model.SubscriberCategory{},
+		&model.Wishlist{},
+		&model.OrderReview{},
+		&model.OrderReviewPraise{},
+		&model.ArchiveFavorite{},
+		&model.AiChatMessage{},
+		&model.AiAgent{},
+		&model.AiAgentLog{},
+		&model.AiAgentCheckpoint{},
+		&model.AiUsageLog{},
+		&model.AiMcpAuditLog{},
+		&model.Place{},
+		&model.GeoRegion{},
+		&model.GeoAudit{},
+		&model.GeoCrawlDaily{},
+		&model.GeoBusiness{},
+		&model.PlaceGenTask{},
+		&model.PlacePublishTask{},
+		&model.Cart{},
+		&model.SearchLog{},
+		&model.WholesaleRule{},
+		&model.CommunicationOrder{},
+		&model.CommunicationMessage{},
+		&model.Activity{},
+		&model.ActivitySku{},
+		&model.OrderService{},
+		&model.OrderServiceAddon{},
+		&model.ProductSyncStatus{},
+		&model.ProductSyncLog{},
+		&model.PaymentAccount{},
+		&model.PaymentStatistic{},
+		&model.MailPlan{},
+		&model.OrderOptionStock{},
+		// 站点智能体接入飞书/钉钉：渠道、绑定、目标、入站、会话、租约、审计
+		&model.MessageChannel{},
+		&model.ChannelBindingToken{},
+		&model.ChannelBinding{},
+		&model.ChannelTarget{},
+		&model.ChannelInbox{},
+		&model.ChannelSession{},
+		&model.ChannelLease{},
+		&model.ChannelAudit{},
+		// 通知事件、规则、模板与逐目标投递
+		&model.NotificationRule{},
+		&model.NotificationTemplate{},
+		&model.NotificationEvent{},
+		&model.NotificationDelivery{},
+		// 短信验证码状态机与发送流水
+		&model.SmsCode{},
+		&model.SmsLog{},
 	}
 }

@@ -127,8 +127,7 @@ func CurrentTimezoneOffsetSeconds() int {
 //
 // expr 必须是已经带反引号/表别名的列表达式，mysqlLayout 必须是内部常量（%Y-%m-%d 等）。
 func TimezoneDateSQL(expr, mysqlLayout string) string {
-	offset := CurrentTimezoneOffsetSeconds()
-	return fmt.Sprintf("DATE_FORMAT(TIMESTAMPADD(SECOND, %s + (%d), '1970-01-01 00:00:00'), '%s')", expr, offset, mysqlLayout)
+	return dialect.TimezoneDateExpr(dialect.MySQL, expr, mysqlLayout, CurrentTimezoneOffsetSeconds())
 }
 
 // TimezoneDateSQLFor 是 TimezoneDateSQL 的方言感知版本：MySQL 沿用
@@ -138,12 +137,7 @@ func TimezoneDateSQL(expr, mysqlLayout string) string {
 // to_timestamp 返回的 timestamptz 按 UTC 显示，正好等于偏移后的墙上时间。
 // expr 需由调用方按方言引用好（例如 a."created_time"）。
 func TimezoneDateSQLFor(db *gorm.DB, expr, mysqlLayout string) string {
-	if dialect.Of(db).Kind() != dialect.Postgres {
-		return TimezoneDateSQL(expr, mysqlLayout)
-	}
-	offset := CurrentTimezoneOffsetSeconds()
-	layout := strings.ReplaceAll(dialect.PGDateLayout(mysqlLayout), "'", "''")
-	return fmt.Sprintf("to_char(to_timestamp((%s) + (%d)), '%s')", expr, offset, layout)
+	return dialect.TimezoneDateExpr(dialect.Of(db).Kind(), expr, mysqlLayout, CurrentTimezoneOffsetSeconds())
 }
 
 // SetTimezoneChangeHook 注册时区变更后的回调（例如重建 cron 调度器）。
