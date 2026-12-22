@@ -9,6 +9,9 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+  schedule:
+    # 性能门禁需要稳定的 runner，不与每次 push 的噪声竞争；每日 03:00 UTC。
+    - cron: '0 3 * * *'
 
 concurrency:
   group: dual-engine-${{ github.ref }}
@@ -40,9 +43,11 @@ jobs:
       - name: static guards + targeted provider tests
         run: |
           go test ./provider/ -run 'TestNoMySQLOnlySQLOutsideDialect|TestMySQLOnlySQLGuardIsNotVacuous|TestInitDBHasBothEngineBranches|TestInitDBBranchGuardIsNotVacuous|TestNoUnwrappedBacktick|TestPGQuoteString|TestPGSerialTypeDetection|TestRestoreSQLStreamBoundaries|TestApplyDefaultMysqlConfig|TestInitDBRejectsUnknownDriver|TestTimezone|TestPGDateLayout|TestPGPoolBudget' -count=1
+      - name: performance threshold guard
+        run: go test ./cmd/perfbench/ -count=1
       - name: gofmt (changed-file gate for new helpers)
         run: |
-          out=$(gofmt -l library/dialect cmd/schemadump provider/postgres_dialect_guard_test.go)
+          out=$(gofmt -l library/dialect cmd/schemadump cmd/perfbench provider/postgres_dialect_guard_test.go provider/pg_pool_stress_test.go)
           if [ -n "$out" ]; then echo "unformatted: $out"; exit 1; fi
 
   mysql-schema-diff:
@@ -125,3 +130,88 @@ jobs:
           PG_PASSWORD: anqicms_ci_pass
           PG_SSLMODE: disable
         run: bash scripts/ci_dual_engine_smoke.sh
+
+  pool-stress:
+    name: R-5 / ≥30 sites PG pool stress
+    runs-on: ubuntu-latest
+    needs: guards
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          cache: true
+      # A plain service container defaults to max_connections=100, which cannot
+      # host 30 sites at the documented lower clamp; start one with 200.
+      - name: start PG16 with 200 connections
+        run: |
+          docker run -d --name pool-pg \
+            -e POSTGRES_USER=anqicms_ci -e POSTGRES_PASSWORD=anqicms_ci_pass \
+            -e POSTGRES_DB=postgres -p 5432:5432 \
+            postgres:16-alpine -c max_connections=200 -c superuser_reserved_connections=3
+          for i in $(seq 1 30); do
+            docker exec pool-pg pg_isready -U anqicms_ci >/dev/null 2>&1 && break
+            sleep 1
+          done
+      - name: 30-site pool saturation (positive + negative control)
+        env:
+          ANQICMS_PG_TEST_HOST: 127.0.0.1
+          ANQICMS_PG_TEST_PORT: '5432'
+          ANQICMS_PG_TEST_USER: anqicms_ci
+          ANQICMS_PG_TEST_PASSWORD: anqicms_ci_pass
+          ANQICMS_PG_TEST_DATABASE: postgres
+        run: |
+          mkdir -p system && : > system/placeholder.txt
+          go test ./provider/ -run TestPGPoolBudget30SitesStress -count=1 -v
+
+  perf-baseline:
+    # Runner-to-runner noise makes a hard 20% gate unfair on every push; the
+    # enforced gate runs nightly and on demand, with both engines on one runner.
+    name: R-10 / perf baseline
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    needs: guards
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: anqicms_ci_root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -panqicms_ci_root"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: anqicms_ci
+          POSTGRES_PASSWORD: anqicms_ci_pass
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U anqicms_ci"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          cache: true
+      - name: dual-engine performance baseline
+        env:
+          PERFBENCH_MYSQL_PASSWORD: anqicms_ci_root
+          PERFBENCH_PG_USER: anqicms_ci
+          PERFBENCH_PG_PASSWORD: anqicms_ci_pass
+          PERF_SEED_ROWS: '10000'
+          PERF_ITERATIONS: '40'
+          PERF_ENFORCE: '1'
+          PERF_REPORT: perf-baseline.json
+        run: bash scripts/verify_perf_baseline.sh
+      - name: upload baseline report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: perf-baseline
+          path: perf-baseline.json
+          if-no-files-found: warn

@@ -71,7 +71,8 @@ docker run -d --name anqicms -p 8001:8001 anqicms/anqicms:latest
 - **环境变量**：`DATABASE_DRIVER=postgres`，连接可用 `DATABASE_URL=postgres://...`（优先）或 `PG_HOST/PG_PORT/PG_DATABASE/PG_USER/PG_PASSWORD`；原有 `MYSQL_*` 保持兼容。
 - **连接池**：PostgreSQL 的 `max_connections` 是实例级（默认 100），多站点共用。默认按 `floor((max_connections - superuser_reserved_connections) × 0.8 / 站点数)` 给每个站点分配连接数，单站点夹在 4–50 之间（`maxIdle = maxOpen / 2`）；可用 `server.pg_max_open_conns` 显式指定每站点上限。站点数 > 30 建议前置 PgBouncer（transaction pooling；应用不要依赖会话级 `SET` 或跨事务临时表）。
 - **Docker**：`docker compose --profile postgres up -d postgres` 启动内置 PostgreSQL，按 `.env.example` 设置 `DATABASE_DRIVER=postgres` 与 `PG_*` 后再启动 `anqicms`。
-- **备份与恢复**：两个引擎各自使用本引擎的 SQL 格式（同一个 `.zip` 内含 `database.sql` 与模板文件）。MySQL 备份不能在 PostgreSQL 上恢复，反之亦然；不提供 MySQL → PostgreSQL 的存量数据迁移工具。
+- **备份与恢复**：两个引擎各自使用本引擎的 SQL 格式（同一个 `.zip` 内含 `database.sql` 与模板文件）。MySQL 备份不能在 PostgreSQL 上恢复，反之亦然；不提供 MySQL → PostgreSQL 的存量数据迁移工具。PostgreSQL 恢复完成后会自动 `ANALYZE` 刷新统计信息，避免批量导入后规划器误选全表排序。
+- **双引擎验证**：`scripts/ci_dual_engine_smoke.sh` 做安装 + 全端点冒烟，`scripts/verify_mysql_schema_diff.sh` 校验 MySQL 结构零漂移，`scripts/verify_perf_baseline.sh` 生成性能基线（同一份 seed、6 个关键查询、扣除驱动往返开销后按 1.20x 阈值判定，报告含 `EXPLAIN` 计划）。30 站点连接池压测由 `go test ./provider/ -run TestPGPoolBudget30SitesStress`（需 `ANQICMS_PG_TEST_*`）执行，CI 工作流在 `.github/workflows/dual-engine.yml`。
 
 ### 在线体验
 

@@ -16,6 +16,7 @@ goblog
 /scripts/*
 !/scripts/ci_dual_engine_smoke.sh
 !/scripts/verify_mysql_schema_diff.sh
+!/scripts/verify_perf_baseline.sh
 collector.json
 keyword.json
 *.log

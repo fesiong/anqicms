@@ -39,3 +39,36 @@ func TestPGPoolBudget(t *testing.T) {
 		t.Fatalf("12 sites (%d) must get fewer connections than 1 site (%d)", many.MaxOpen, one.MaxOpen)
 	}
 }
+
+// TestPGPoolBudgetManySitesAllowance is the pure-arithmetic half of the
+// "≥30 站点" exit criterion: summing the per-site budgets must never exceed the
+// 80% non-reserved allowance, except for the documented [4,50] lower clamp
+// (an instance too small for that many sites needs PgBouncer or a larger
+// max_connections — see README). The provider/pg_pool_stress_test.go harness
+// proves the same thing against a live PostgreSQL.
+func TestPGPoolBudgetManySitesAllowance(t *testing.T) {
+	checked := 0
+	for _, maxConns := range []int{100, 150, 200, 300, 500, 1000} {
+		for _, reserved := range []int{0, 3, 10} {
+			for _, sites := range []int{1, 2, 4, 10, 20, 30, 50} {
+				hints := PGPoolBudget(maxConns, reserved, sites, 0)
+				allowance := maxConns - reserved
+				if hints.MaxOpen != 4 && sites*hints.MaxOpen > int(float64(allowance)*0.8) {
+					t.Fatalf("PGPoolBudget(%d,%d,%d): %d sites x %d = %d exceeds 80%% of allowance %d",
+						maxConns, reserved, sites, sites, hints.MaxOpen, sites*hints.MaxOpen, allowance)
+				}
+				checked++
+			}
+		}
+	}
+	// Reverse control: the "one budget per site" shape really does overrun the
+	// server, otherwise the division in PGPoolBudget is untested by this guard.
+	naive := PGPoolBudget(100, 3, 1, 0)
+	naiveAllowance := float64(100-3) * 0.8
+	if float64(30*naive.MaxOpen) <= naiveAllowance {
+		t.Fatal("reverse control failed: unbudgeted pools would not overrun a 100-connection server")
+	}
+	if checked < 100 {
+		t.Fatalf("guard is vacuous: only %d combinations checked", checked)
+	}
+}

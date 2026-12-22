@@ -366,7 +366,7 @@ func (d *postgresBackupDumper) Truncate(table string) error {
 func (d *postgresBackupDumper) RestoreSQL(r io.Reader, size int64) error {
 	bs := d.bs
 	tableRe := regexp.MustCompile(`"([^"]+)"`)
-	return bs.restoreSQLStream(r, size, func(stmt, firstLine string) error {
+	err := bs.restoreSQLStream(r, size, func(stmt, firstLine string) error {
 		if strings.HasPrefix(stmt, "DROP TABLE") {
 			if match := tableRe.FindStringSubmatch(firstLine); len(match) == 2 {
 				bs.Message = bs.w.Tr("RestoringData%s", match[1])
@@ -380,4 +380,17 @@ func (d *postgresBackupDumper) RestoreSQL(r io.Reader, size int64) error {
 		}
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+	// A bulk INSERT restore leaves pg_statistic empty. The P5 performance
+	// baseline measured the effect: with stale stats the planner estimated 148
+	// rows for a 5000-row table and chose a Sort over an index scan. Refreshing
+	// statistics once at the end makes the restored site's plans match a
+	// naturally grown site. MySQL (R1) is deliberately untouched: InnoDB
+	// refreshes statistics on its own and the legacy restore stays byte-identical.
+	if err := bs.w.DB.Exec("ANALYZE").Error; err != nil {
+		return fmt.Errorf("refresh PostgreSQL statistics after restore failed: %w", err)
+	}
+	return nil
 }
