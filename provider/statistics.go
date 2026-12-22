@@ -713,6 +713,8 @@ func (w *Website) SendStatisticsMail() {
 	content += "<th>" + w.Tr("360") + "</th>\n"
 	content += "<th>" + w.Tr("Bing") + "</th>\n"
 	content += "<th>" + w.Tr("Google") + "</th>\n"
+	content += "<th>" + w.Tr("Yandex") + "</th>\n"
+	content += "<th>" + w.Tr("Yahoo") + "</th>\n"
 	content += `</tr>
     </thead>
     <tbody>
@@ -721,7 +723,9 @@ func (w *Website) SendStatisticsMail() {
 		"<td>" + strconv.Itoa(engineIndex.SogouCount) + "</td>\n" +
 		"<td>" + strconv.Itoa(engineIndex.SoCount) + "</td>\n" +
 		"<td>" + strconv.Itoa(engineIndex.BingCount) + "</td>\n" +
-		"<td>" + strconv.Itoa(engineIndex.GoogleCount) + "</td>\n"
+		"<td>" + strconv.Itoa(engineIndex.GoogleCount) + "</td>\n" +
+		"<td>" + strconv.Itoa(engineIndex.YandexCount) + "</td>\n" +
+		"<td>" + strconv.Itoa(engineIndex.YahooCount) + "</td>\n"
 	content += `</tr>
     </tbody>
   </table>`

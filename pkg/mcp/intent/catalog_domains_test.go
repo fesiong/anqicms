@@ -320,7 +320,7 @@ func TestRecommendedExposedDoesNotNarrowDefaults(t *testing.T) {
 // 「改回来」范围的类别——素材池/译文批量改写、会员与订单写操作。
 var defaultOpenDomainIntents = []string{
 	"content_place", "seo", "seo_jsonld", "seo_llms", "interaction",
-	"siteops_maintain", "account", "design_manage",
+	"siteops_maintain", "account", "design_manage", "seo_geo",
 }
 
 // ── 非补齐域意图的暴露策略（2026-10-07 新增）──

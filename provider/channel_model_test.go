@@ -102,6 +102,23 @@ func scanMigratedModelsInFile(file *ast.File) (names map[string]bool, found bool
 			return true
 		})
 	}
+	if !found {
+		// AutoMigrateDB 可能把模型清单收在 migrationModels() 里；跟随该函数的返回字面量。
+		for _, decl := range file.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || fn.Name.Name != "migrationModels" || fn.Body == nil {
+				continue
+			}
+			ast.Inspect(fn.Body, func(n ast.Node) bool {
+				if ret, ok := n.(*ast.ReturnStmt); ok {
+					for _, expr := range ret.Results {
+						collect(expr)
+					}
+				}
+				return true
+			})
+		}
+	}
 	return names, found
 }
 

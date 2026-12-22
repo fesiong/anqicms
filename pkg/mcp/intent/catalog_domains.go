@@ -1138,6 +1138,13 @@ var domainIntentCatalog = append([]*IntentSpec{
 	// 门禁测试（TestDomainIntentExposureIsDeliberate 遍历本切片）因此不会漏看它们。
 }, shopIntentCatalog...)
 
+// geoIntentCatalog（catalog_geo.go）在 init 阶段并入补齐域清单：
+// append 的内置 spread 只接受单个切片实参，故不能与 shopIntentCatalog 写在同一处 append。
+func init() {
+	domainIntentCatalog = append(domainIntentCatalog, geoIntentCatalog...)
+	IntentCatalog = append(IntentCatalog, domainIntentCatalog...)
+}
+
 // gatedDomainIntents 是补齐域中仍保持 DefaultOff 的意图及其理由。
 //
 // 判断标准只有一条：误操作的后果是否超出"改回来"的范围。默认开放的是日常运营
@@ -1220,6 +1227,4 @@ func RecommendedExposed() []string {
 	}
 }
 
-func init() {
-	IntentCatalog = append(IntentCatalog, domainIntentCatalog...)
-}
+// （init 合并逻辑见上方 domainIntentCatalog 声明之后的 init()）

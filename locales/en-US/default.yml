@@ -333,6 +333,8 @@
 "Soso": "Soso"
 "Bing": "Bing"
 "Google": "Google"
+"Yandex": "Yandex"
+"Yahoo": "Yahoo"
 "ModifyAiAutomaticWritingConfiguration": "Modify AI automatic writing configuration"
 "AiGenerationTaskHasBeenTriggered": "AI generation task has been triggered, and the generation results are expected to be viewed in 1 minute"
 "TheServerCanAccessTheOpenaiInterface": "The server can reach the API address"

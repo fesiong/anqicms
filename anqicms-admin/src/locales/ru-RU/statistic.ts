@@ -18,6 +18,8 @@ export default {
   'statistic.indexing.so': 'Индексация 360',
   'statistic.indexing.bing': 'Индексация Bing',
   'statistic.indexing.google': 'Индексация Google',
+  'statistic.indexing.yandex': 'Индексация Yandex',
+  'statistic.indexing.yahoo': 'Индексация Yahoo',
   'statistic.indexing.detail': 'Подробный журнал индексации',
   'statistic.search.keyword': 'Поисковый запрос',
   'statistic.search.ip': 'IP-адрес',

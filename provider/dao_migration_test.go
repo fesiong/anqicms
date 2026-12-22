@@ -30,25 +30,51 @@ func autoMigrateModels(t *testing.T) map[string]bool {
 	}
 
 	var list *ast.CompositeLit
-	ast.Inspect(fn.Body, func(n ast.Node) bool {
-		vs, ok := n.(*ast.ValueSpec)
-		if !ok {
-			return true
+	usesHelper := false
+	inspectValue := func(v ast.Expr) {
+		if cl, ok := v.(*ast.CompositeLit); ok {
+			list = cl
 		}
-		for _, name := range vs.Names {
-			if name.Name != "models" {
-				continue
+		if call, ok := v.(*ast.CallExpr); ok {
+			if ident, ok := call.Fun.(*ast.Ident); ok && ident.Name == "migrationModels" {
+				usesHelper = true
 			}
-			for _, v := range vs.Values {
-				if cl, ok := v.(*ast.CompositeLit); ok {
-					list = cl
+		}
+	}
+	ast.Inspect(fn.Body, func(n ast.Node) bool {
+		switch node := n.(type) {
+		case *ast.ValueSpec:
+			for i, name := range node.Names {
+				if name.Name == "models" && i < len(node.Values) {
+					inspectValue(node.Values[i])
+				}
+			}
+		case *ast.AssignStmt:
+			for i, lhs := range node.Lhs {
+				if ident, ok := lhs.(*ast.Ident); ok && ident.Name == "models" && i < len(node.Rhs) {
+					inspectValue(node.Rhs[i])
 				}
 			}
 		}
 		return true
 	})
+	if list == nil && usesHelper {
+		// 清单统一收在 migrationModels() 里，AutoMigrateDB 通过它取模型列表。
+		for _, decl := range f.Decls {
+			fd, ok := decl.(*ast.FuncDecl)
+			if !ok || fd.Name.Name != "migrationModels" || fd.Body == nil {
+				continue
+			}
+			ast.Inspect(fd.Body, func(n ast.Node) bool {
+				if cl, ok := n.(*ast.CompositeLit); ok && list == nil {
+					list = cl
+				}
+				return list == nil
+			})
+		}
+	}
 	if list == nil {
-		t.Fatal("找不到 AutoMigrateDB 的 models 清单字面量（提取逻辑失效，护栏会空转）")
+		t.Fatal("找不到 AutoMigrateDB / migrationModels 的 models 清单字面量（提取逻辑失效，护栏会空转）")
 	}
 
 	models := map[string]bool{}

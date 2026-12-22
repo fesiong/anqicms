@@ -18,6 +18,8 @@ export default {
   'statistic.indexing.so': '360收录',
   'statistic.indexing.bing': '必应收录',
   'statistic.indexing.google': '谷歌收录',
+  'statistic.indexing.yandex': 'Yandex收录',
+  'statistic.indexing.yahoo': 'Yahoo收录',
   'statistic.indexing.detail': '收录详细记录',
   'statistic.search.keyword': '搜索词',
   'statistic.search.ip': 'IP地址',

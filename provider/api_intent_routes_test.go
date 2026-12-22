@@ -578,7 +578,7 @@ func TestDomainIntentDefaultExposure(t *testing.T) {
 		"content_article", "content_manage", "content_place", "media", "structure",
 		"seo", "seo_keyword", "seo_anchor", "seo_jsonld", "seo_llms", "traffic_statistics",
 		"interaction", "system_config", "siteops_maintain",
-		"account", "design_manage", "agent", "web", "skill",
+		"account", "design_manage", "agent", "web", "skill", "seo_geo",
 	}
 	for _, name := range dailyOpen {
 		s, ok := byName[name]

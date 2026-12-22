@@ -333,6 +333,8 @@
 "Soso": "搜搜"
 "Bing": "必应"
 "Google": "谷歌"
+"Yandex": "Yandex"
+"Yahoo": "Yahoo"
 "ModifyAiAutomaticWritingConfiguration": "修改AI自动写作配置"
 "AiGenerationTaskHasBeenTriggered": "AI生成任务已触发，预计1分钟后即可查看生成结果"
 "TheServerCanAccessTheOpenaiInterface": "该服务器可以正常访问接口地址"

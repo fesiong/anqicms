@@ -6,9 +6,26 @@ const path = require('node:path');
 // __dirname = anqicms-admin/src/pages/plugin/geo
 const adminRoot = path.join(__dirname, '../../../../');
 const backendRoot = path.join(adminRoot, '..');
-const page = fs.readFileSync(path.join(__dirname, 'index.tsx'), 'utf8');
 
-const langs = ['zh-CN', 'zh-TW', 'en-US'];
+// 扫描目标：页面入口 + components 下全部组件 + 纯函数工具
+const componentDir = path.join(__dirname, 'components');
+const scanFiles = [
+  'index.tsx',
+  ...fs
+    .readdirSync(componentDir)
+    .filter((f) => f.endsWith('.tsx'))
+    .map((f) => `components/${f}`),
+  'utils.ts',
+];
+
+const sources = {};
+for (const f of scanFiles) {
+  sources[f] = fs.readFileSync(path.join(__dirname, f), 'utf8');
+}
+
+const langs = ['zh-CN', 'zh-TW', 'en-US', 'ru-RU'];
+// 后端目录/维度/迁移字段的既有护栏只覆盖三语，ru-RU 不参与这几条断言。
+const backendLangs = ['zh-CN', 'zh-TW', 'en-US'];
 const localeSrc = {};
 for (const lang of langs) {
   localeSrc[lang] = fs.readFileSync(
@@ -19,27 +36,34 @@ for (const lang of langs) {
 
 const hasKey = (lang, id) => localeSrc[lang].includes(`'${id}':`);
 
+// 去掉块注释与行注释后再扫可见文案，注释里的中文不算硬编码。
+const stripComments = (src) =>
+  src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+
 // 1) 页面可见文案一律走 i18n：注释以外出现汉字即视为硬编码。
-test('geo page carries no hardcoded CJK text', () => {
-  const visible = page
-    .split('\n')
-    .filter((line) => !line.trimStart().startsWith('//'))
-    .join('\n');
-  const hits = visible.match(/[\u4e00-\u9fff]/g) || [];
-  assert.equal(
-    hits.length,
-    0,
-    `GEO 页面仍有 ${hits.length} 处硬编码中文：${hits.slice(0, 5).join('')}`,
-  );
+test('geo files carry no hardcoded CJK text', () => {
+  for (const [file, src] of Object.entries(sources)) {
+    const visible = stripComments(src);
+    const hits = visible.match(/[\u4e00-\u9fff]/g) || [];
+    assert.equal(
+      hits.length,
+      0,
+      `${file} 仍有 ${hits.length} 处硬编码中文：${hits.slice(0, 5).join('')}`,
+    );
+  }
 });
 
-// 2) 页面里静态引用的每个 plugin.geo.* 键，三语都必须存在。
-test('every static plugin.geo key exists in all three locales', () => {
-  const ids = [
-    ...new Set(page.match(/plugin\.geo\.[A-Za-z0-9.-]+/g) || []),
-  ].filter((id) => !id.endsWith('.'));
-  assert.ok(ids.length > 60, `只找到 ${ids.length} 个静态键，正则可能失效`);
-  for (const id of ids) {
+// 2) 静态字面量 t('plugin.geo.*') 引用的每个键，四语都必须存在。
+const literalKeys = new Set();
+for (const src of Object.values(sources)) {
+  for (const m of src.matchAll(/\bt\(\s*['"](plugin\.geo\.[A-Za-z0-9.-]+)['"]/g)) {
+    literalKeys.add(m[1]);
+  }
+}
+
+test('every static literal plugin.geo key exists in all four locales', () => {
+  assert.ok(literalKeys.size > 60, `只找到 ${literalKeys.size} 个静态键，正则可能失效`);
+  for (const id of literalKeys) {
     for (const lang of langs) {
       assert.ok(hasKey(lang, id), `${lang} 缺少键 ${id}`);
     }
@@ -60,7 +84,7 @@ test('every backend check id has a localized title', () => {
   );
   assert.ok(ids.length >= 30, `目录只解析出 ${ids.length} 条检查项`);
   for (const id of ids) {
-    for (const lang of langs) {
+    for (const lang of backendLangs) {
       assert.ok(hasKey(lang, `plugin.geo.check.${id}`), `${lang} 缺少 ${id} 译文`);
     }
   }
@@ -76,7 +100,7 @@ test('every backend dimension key has a localized name', () => {
   );
   assert.ok(keys.length >= 6, `只解析出 ${keys.length} 个维度`);
   for (const key of keys) {
-    for (const lang of langs) {
+    for (const lang of backendLangs) {
       assert.ok(
         hasKey(lang, `plugin.geo.dimension.${key}`),
         `${lang} 缺少维度 ${key}`,
@@ -103,7 +127,7 @@ test('every migration seed field has a localized label', () => {
   const fields = [...block.matchAll(/^\s*"([a-z_]+)",/gm)].map((m) => m[1]);
   assert.ok(fields.length >= 14, `只解析出 ${fields.length} 个迁移字段`);
   for (const field of fields) {
-    for (const lang of langs) {
+    for (const lang of backendLangs) {
       assert.ok(
         hasKey(lang, `plugin.geo.seed.field.${field}`),
         `${lang} 缺少迁移字段 ${field} 的标签`,
@@ -111,7 +135,7 @@ test('every migration seed field has a localized label', () => {
     }
   }
   for (const source of ['system', 'contact', 'json_ld']) {
-    for (const lang of langs) {
+    for (const lang of backendLangs) {
       assert.ok(
         hasKey(lang, `plugin.geo.seed.source.${source}`),
         `${lang} 缺少来源 ${source} 的标签`,

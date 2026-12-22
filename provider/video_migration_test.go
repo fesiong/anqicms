@@ -17,17 +17,11 @@ import (
 )
 
 func TestVideoTaskIsRegisteredForSchemaMigration(t *testing.T) {
-	fn := mustFindFunc(t, "dao.go", "AutoMigrateDB")
-	found := false
-	ast.Inspect(fn, func(node ast.Node) bool {
-		selector, ok := node.(*ast.SelectorExpr)
-		if ok && selector.Sel.Name == "VideoTask" {
-			found = true
-			return false
-		}
-		return true
-	})
-	if !found {
+	models := autoMigrateModels(t)
+	if !models["Admin"] {
+		t.Fatal("反向对照失败：Admin 未在解析结果中，清单提取逻辑失效")
+	}
+	if !models["VideoTask"] {
 		t.Fatal("AutoMigrateDB must register model.VideoTask")
 	}
 }

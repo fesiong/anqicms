@@ -18,6 +18,8 @@ export default {
   'statistic.indexing.so': '360 indexing',
   'statistic.indexing.bing': 'Bing indexing',
   'statistic.indexing.google': 'Google indexing',
+  'statistic.indexing.yandex': 'Yandex indexing',
+  'statistic.indexing.yahoo': 'Yahoo indexing',
   'statistic.indexing.detail': 'Indexing detail records',
   'statistic.search.keyword': 'Search keyword',
   'statistic.search.ip': 'IP address',

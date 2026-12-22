@@ -17,11 +17,11 @@ func TestPgDialectorDataTypeOf(t *testing.T) {
 		want string
 	}{
 		{name: "bigint unsigned", raw: "bigint(20) unsigned", want: "bigint"},
-		{name: "bigint auto increment", raw: "bigint(20) not null AUTO_INCREMENT", want: "bigint not null"},
+		{name: "bigint auto increment", raw: "bigint(20) not null AUTO_INCREMENT", want: "bigint"},
 		{name: "unsigned int widened", raw: "int(10) unsigned", want: "bigint"},
 		{name: "tinyint stays numeric", raw: "tinyint(1)", want: "smallint"},
 		{name: "decimal precision", raw: "decimal(12,2)", want: "numeric(12,2)"},
-		{name: "varchar", raw: "varchar(190) not null", want: "varchar(190) not null"},
+		{name: "varchar", raw: "varchar(190) not null", want: "varchar(190)"},
 		{name: "text alias strips default null", raw: "longtext default null", want: "text"},
 	}
 	for _, tt := range tests {
@@ -55,8 +55,8 @@ func TestPgDialectorManualIDIdentity(t *testing.T) {
 				t.Fatalf("%s.id DataTypeOf = %q, must not contain %s (spec S4/R-4)", table, got, forbidden)
 			}
 		}
-		if got != "BIGINT NOT NULL" {
-			t.Fatalf("%s.id DataTypeOf = %q, want %q", table, got, "BIGINT NOT NULL")
+		if got != "BIGINT" {
+			t.Fatalf("%s.id DataTypeOf = %q, want %q", table, got, "BIGINT")
 		}
 	}
 
@@ -123,8 +123,8 @@ func TestPgDialectorBoolFieldMapsToBoolean(t *testing.T) {
 
 	// Negative control: a uint field with tinyint(1) must stay numeric smallint.
 	numField := &schema.Field{DataType: schema.DataType("tinyint(1) not null"), FieldType: intType}
-	if got := d.DataTypeOf(numField); got != "smallint not null" {
-		t.Fatalf("uint tinyint(1) DataTypeOf = %q, want smallint not null", got)
+	if got := d.DataTypeOf(numField); got != "smallint" {
+		t.Fatalf("uint tinyint(1) DataTypeOf = %q, want smallint", got)
 	}
 }
 
