@@ -102,6 +102,28 @@ func Install(ctx iris.Context) {
       font-size: 15px;
     }
 
+    .layui-radio-group {
+      display: flex;
+      align-items: center;
+      min-height: 36px;
+      gap: 24px;
+    }
+
+    .layui-radio {
+      display: inline-flex;
+      align-items: center;
+      cursor: pointer;
+      font-size: 15px;
+    }
+
+    .layui-radio input[type="radio"] {
+      width: auto;
+      height: auto;
+      margin: 0 6px 0 0;
+      accent-color: #3f90f9;
+      cursor: pointer;
+    }
+
     input:focus,
     textarea:focus {
       outline: 1px solid #29d;
@@ -206,10 +228,16 @@ func Install(ctx iris.Context) {
         <div class="layui-form-item">
           <label class="layui-form-label">{% tr "DatabaseType" %}</label>
           <div class="layui-input-block">
-            <select name="driver" id="db-driver" class="layui-input" onchange="onDbDriverChange()">
-              <option value="mysql" selected>MySQL</option>
-              <option value="postgres">PostgreSQL</option>
-            </select>
+            <div class="layui-radio-group" role="radiogroup" aria-label="DatabaseType">
+              <label class="layui-radio">
+                <input type="radio" name="driver" value="mysql" checked onchange="onDbDriverChange()">
+                <span>MySQL</span>
+              </label>
+              <label class="layui-radio">
+                <input type="radio" name="driver" value="postgres" onchange="onDbDriverChange()">
+                <span>PostgreSQL</span>
+              </label>
+            </div>
             <div class="layui-form-mid layui-aux-word">{% tr "PostgreSQLVersionHint" %}</div>
           </div>
         </div>
@@ -299,7 +327,7 @@ func Install(ctx iris.Context) {
 <script>
   let installing = false;
   function onDbDriverChange() {
-    let driverEl = document.getElementById("db-driver");
+    let driverEl = document.querySelector('input[name="driver"]:checked');
     let portEl = document.getElementById("db-port");
     let sslRow = document.getElementById("db-ssl-row");
     if (!driverEl || !portEl || !sslRow) {
