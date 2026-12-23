@@ -1,9 +1,29 @@
 # 更新日志
 
-## v3.9.0 `AnQiCMS` `2026-12-22`
+## v3.9.0 `AnQiCMS` `2026-12-23`
+
+### ⚠️ 升级与使用须知
+
+- **数据库支持矩阵**：安装页与后台建站现在可选择 MySQL 或 PostgreSQL；支持 **MySQL 5.7+（默认）** 与 **PostgreSQL 12+（推荐 14+，不依赖任何扩展）**。MySQL 5.6.51 虽超出安装页声明范围，但已在真实容器完成全新安装、v3.5.6 / v3.6.7 跨版本升级与带存量数据升级复核，0 ERROR；长期仍建议 MySQL 8.0 或 PostgreSQL 14+。
+- **MySQL 零漂移，但跨引擎备份不可互恢复**：双引擎改造对 MySQL SQL / DDL 保持字节级不变（`cmd/schemadump` + `scripts/verify_mysql_schema_diff.sh` 校验零漂移）。两个引擎各自使用本引擎的 SQL 格式，MySQL 备份不能在 PostgreSQL 上恢复，反之亦然；本版本**不提供 MySQL → PostgreSQL 存量数据迁移工具**。PostgreSQL 恢复完成后自动执行全库 `ANALYZE` 刷新统计信息。
+- **表结构统一由 `AutoMigrateDB` 负责**：`InitModelData` 不再补表补列，只做数据初始化与回填；`AutoMigrateDB` 仅在 `last_run_version != 3.9.0` 时执行，老站升级无需手工 DDL。若目标库该值已是 `3.9.0` 却缺少新表或索引（如 `idx_category_id_id`、`idx_module_category_created_time`），不会被自动补建，需手工补建或触发强制迁移。
+- **低峰窗口与 MySQL 5.7 性能注意**：3.8.0 的 23 列删除为单条多列 `ALTER`，十万行以上仍会锁表，需安排在低峰并预留窗口；5.7 无反向索引扫描，需确保 `idx_category_id_id(category_id, id)` 与 `idx_module_category_created_time(module_id, category_id, created_time)` 存在，否则详情页邻居查询与列表分页可能退化。本次在 5.7.44（严格 `sql_mode`）与 5.6.51（`innodb_large_prefix=0`、COMPACT 行格式）实测：全新安装 + 全端点 / MCP 冒烟、v3.6.7 → 3.9.0（5–6s，68→125 表）、v3.5.6 → 3.9.0（8s，57→126 表）以及带草稿 / flag / 手机号验证 / 多分类存量数据的升级全部通过，升级后 `apilive -mode all` 15/15 域 0 fails、`cache/error.log` 0 ERROR。
+- **新增菜单与权限 KEY 需重新同步管理员分组**：GEO 可见度监测与整改任务、用户积分、Waffo 支付、访问明细导出等页面挂在新权限路径上；未重新同步的站点只有 `id=1` 超管可见，其他分组会 403。到「管理员 → 分组」重勾保存一次即可。
+- **系统时区与统计口径**：系统设置新增 IANA 时区（默认 `Asia/Shanghai`），保存后进程级生效并重建 cron 调度，日期统计、JSON-LD 与模板日期统一跟随站点时区；仅主站点多语言模式下每个语言站点可单独设置时区。搜索引擎收录新增 `yandex_count` / `yahoo_count` 两列并升级为 `bigint(20)`，抓取失败沿用上次成功值、不再记 0。
+- **PostgreSQL 连接池与环境变量**：PG 的 `max_connections` 是实例级共享，默认按可用连接与站点数计算每站上限（4–50），可用 `server.pg_max_open_conns` 覆盖；站点数超过约 30 个建议前置 PgBouncer（transaction pooling）。环境变量保留 `MYSQL_*`，新增 `DATABASE_DRIVER` / `DATABASE_URL` / `PG_*`；`docker-compose.yml` 提供可选 `postgres` profile 与 `.env.example`。
 
 ### ✨ 新增功能
 
+- **PostgreSQL 双引擎（P0–P5）**：同一份二进制通过 `driver` / `sslmode` 或环境变量选择 MySQL（默认）与 PostgreSQL；新增 `library/dialect` 方言层统一类型翻译、DDL 与元数据、标识符引用、`LIKE→ILIKE`、`DISTINCT ON` / `RAND()` / `IFNULL→COALESCE`、Upsert 冲突键、错误分类与连接池预算；ORM SQL 中的反引号统一走 `dialect.Q`（MySQL 原样返回）。落地双引擎 CI 矩阵（`dual-engine.yml`）、真实 install → `/__startup` → `apilive -mode all` / `-wire` 冒烟、R1 零漂移校验、`cmd/perfbench` 性能基线与 30 站点连接池压测；完整 `AutoMigrateDB(force=true)` + `InitModelData()` 在 PG16 零 ERROR 通过。
+- **跨引擎备份恢复 v2**：新增 `provider/backup_v2.go` 与双引擎备份实现（PG zip 内含 `database.sql` 与模板文件，恢复时修正序列并 `ANALYZE`），支持 MySQL / PostgreSQL 新格式备份与恢复；后台备份页补跨引擎说明。
+- **用户积分体系**：新增用户积分与流水存储、`users.frozen_integral`，后台积分操作、流水筛选 / 导出（上限 10000 行）、用户详情与财务页积分视角；打通积分充值订单、订单完成赠积分、注册赠积分、积分兑换券（`type=6`）与前台积分日志；支持积分上限、冻结 / 解冻、按最近正数流水滑动的过期清理（crond 每日任务）及积分单价两位小数；新增 `user_integral` / `user_integral_logs` 两个默认关闭的 MCP 意图。
+- **Waffo 支付渠道**：支持托管收银台下单、支付回调验签、金额币种校验与主动查单；退款发起、异步通知、状态回查统一收敛到现有退款状态机。
+- **搜索引擎收录重写**：7 家引擎（百度 / 搜狗 / 360 / 必应 / Google / Yandex / Yahoo）并发抓取，统一 UA、超时与反爬页识别；国内引擎直连，Google / Yandex / Yahoo 走 `https_proxy` 等代理环境变量；修复 360 收录卡片、必应中英文与 Google `result-stats` 解析，搜狗改移动端入口；明细表、工作台卡片、日报邮件与多语言文案同步补齐。
+- **系统时区**：系统设置支持 IANA 时区并按语言站点覆盖；时区变更清理对应翻译缓存与 HTML 缓存，非主语言内部渲染不写主站 HTML 缓存。
+- **GEO AI 字段与内置字段服务**：文章编辑页 GEO AI 结果支持落库，模型管理补齐内置 GEO 字段与系统字段保护入口；就绪度审计改为页内展示并新增历史审计列表。
+- **访问明细导出**：新增按日期与蜘蛛 / 流量类型导出访问记录，上限 10000 条并校验日志日期，避免路径穿越与大日志内存膨胀。
+- **城市分站与区域库增强**：新增长尾虚拟分站页面解析与缓存隔离，列表调用按子分站聚合内容并统一分页，服务端分页并按规模降级搜索计数；区域库支持经纬度与时区并接入分站坐标继承，批量建站区域选择支持父子级联与全选反选。
+- **后台易用性与依赖**：仪表盘返回并展示数据库类型；用户管理增加备注、VIP 过期时间展示与区号编辑 / 验证状态，行操作改为「编辑 + 更多」下拉；texts 添加值入口调整；前端升级 `@umijs/max` 4.7.22、`antd` 5.29.3，并将 `yarn.lock` 纳入版本控制。
 - **GEO 可见度监测（P0）**：新增「监测配置 / 问题库 / AI 答案样本库 / 信源库 / 可见度看板」完整闭环，后台 `/system/api/plugin/geo/*` 新增 20 个端点（监测设置读取与保存、看板总览、问题列表/保存/批量状态/导入导出、样本列表/详情/保存/自动识别/批量确认/状态/导入导出、信源列表/保存/状态/核验）。
 - **监测配置**：品牌别名、竞品、自有域名、监测平台、默认语言/地区、最小样本量（1-100）支持部分更新；自有域名归一化后与配置保存在同一事务内重算历史引用 `is_own`（精确 host 匹配，`evil-example.com` 不会被误判）；已被样本引用的平台 key 禁止删除（可停用）。
 - **问题库**：问题原文、意图类型（10 类）、采购阶段、语言/区域/分站/业务线、优先级与标签管理；唯一作用域 `(question_hash, locale, place_id, business_id)`（归档问题仍占用，编辑排除自身）；列表按页批量聚合有效/待确认样本、覆盖平台与近 30 天提及率；CSV 导入逐行报错（物理行号/字段/原因，上限 200 条）、导出带 BOM 与公式注入防护、超 50,000 行截断并标记 `X-Geo-Truncated`。
@@ -21,11 +41,24 @@
 
 - **看板时区与交互（P0 补齐）**：日期范围按站点时区解析，修复 DST 与单边日期边界；趋势图改用 `@ant-design/plots` 折线；看板下钻携带当前筛选与日期范围；问题 / 样本 / 信源筛选补齐 locale、分站、业务线等条件；监测总开关关闭时隐藏 GEO 业务页签并提示未启用。
 - **大数据量导出导入（P0 补齐）**：问题 / 样本 / 信源 CSV 导出改为分批查询流式落盘（500 行/批、超过 50,000 行截断），所有字符串单元格统一公式注入防护；样本导入改为逐行解析，语法错误行按物理行号上报并继续，`external_key` 仅在整行校验通过后登记。
+- **迁移职责收口**：`InitModelData` 移除全部 `ensure*` 幂等 DDL，表结构完全交给 `AutoMigrateDB`；`users.phone_verified` 建列后一次性回填，迁移后回填 `modules.kind`，`ArchiveProduct` / `GeoAudit` / `GeoCrawlDaily` 纳入迁移模型清单。
+- **后台界面**：仪表盘收录卡片适配七引擎排版；GEO 监测设置改为页内表单、语言字段复用预设选择，人工判读与就绪度审计改用后端真实接口；备份页补充跨引擎备份 / 恢复边界说明。
 
 ### 🐛 问题修复
 
 - **样本导入统计失真**：修正回滚批次重复计入 `created`、`errors` 为 null、数据库错误时丢失 `committed` 的问题，失败响应返回准确的 created / duplicate / invalid 统计。
 - **整改任务优先级口径**：统一为 `1=低 / 2=普通 / 3=高`，与问题库及前端展示保持一致。
+- **启动与迁移可靠性**：全部站点初始化失败不再误报就绪，修复半初始化站点空指针 panic；恢复默认模板演示数据后同步 PostgreSQL 序列；AI 写作计划唯一索引改用关键词摘要列，兼容 MyISAM / InnoDB 索引长度上限。
+- **城市分站与区域库**：修复区域库树形列表无法展开市级与区县级、城市分站设置新增字段保存丢失；后台分站选择统一改为分页远程搜索。
+- **积分与订单边界**：`SuccessPaidOrder` 对已付款 / 配送中 / 已完成订单幂等返回，未完成的积分充值单补跑 `SetOrderFinished` 愈合；积分充值订单禁用优惠券；防止用户保存覆盖积分资产。
+- **GEO 与统计**：修复 `G-01` 强制 HTTPS 检查对 HTTP 直接 200 的误报；就绪度审计采样清单按 `GetUrl` 取全归档列生成链接；修复 AI 来源日期选择与刷新、texts 自定义字段标签缺失及 GEO 任务来源类型的多语言文案。
+
+### 已知限制
+
+- 不提供 MySQL → PostgreSQL 存量数据迁移工具；MySQL 与 PostgreSQL 的备份不能跨引擎恢复。
+- PostgreSQL 站点超过约 30 个建议前置 PgBouncer（transaction pooling）；PG 备份不重建外键（当前模型未定义外键）。
+- 性能基线（`cmd/perfbench`）的权威 20% 结论需在对称专用环境复核，Docker 与宿主机混跑的绝对耗时不能直接横向比较。
+- MySQL 5.7 无反向索引扫描、5.6 大表 `ALTER` 锁表窗口与 EOL 风险仍在，长期使用建议升级到 MySQL 8.0 或 PostgreSQL 14+；GEO 报告的 `evidence` / 修复建议目前仍是中文，机器无法判定的检查项未人工确认一律 `unknown` 不进分母。
 
 ## v3.8.8 `AnQiCMS` `2026-12-18`
 
