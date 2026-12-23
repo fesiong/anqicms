@@ -1,39 +1,33 @@
 import {
+  applyGeoSeed,
   getGeoAuditReport,
   getGeoAuditReports,
   getGeoManualSuggestions,
   getGeoMonitorSetting,
   getGeoSeedData,
-  getGeoSeedResolve,
-  saveGeoSeedResolve,
+  type GeoApplySeedResult,
   type GeoAuditReport,
   type GeoManualSuggestion,
   type GeoMonitorSetting,
+  type GeoSeedCandidate,
   type GeoSeedData,
-  type GeoSeedResolve,
 } from '@/services';
 import { useIntl } from '@umijs/max';
 import {
   Alert,
   Button,
   Card,
-  Col,
   Descriptions,
   Drawer,
   Empty,
-  Form,
-  Input,
   List,
   message,
-  Radio,
   Result,
-  Row,
   Select,
   Space,
   Table,
   Tabs,
   Tag,
-  Upload,
 } from 'antd';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import ActionLedgerTab from './components/ActionLedgerTab';
@@ -43,6 +37,7 @@ import QuestionBankTab from './components/QuestionBankTab';
 import SampleBankTab from './components/SampleBankTab';
 import SourceLedgerTab from './components/SourceLedgerTab';
 import VisibilityOverviewTab from './components/VisibilityOverviewTab';
+import { formatGeoTimestamp } from './utils';
 
 const GATED_TABS = ['overview', 'questions', 'samples', 'sources', 'actions'];
 
@@ -53,6 +48,7 @@ const GeoPage: React.FC<{ deepLinkTab?: string }> = (props) => {
 
   const [settingOpen, setSettingOpen] = useState<boolean>(false);
   const [auditOpen, setAuditOpen] = useState<boolean>(false);
+  const [currentReport, setCurrentReport] = useState<GeoAuditReport | null>(null);
   const [activeTab, setActiveTab] = useState<string>('setting');
   const [sampleFilters, setSampleFilters] = useState<Record<string, any>>({});
   const [monitorSetting, setMonitorSetting] = useState<GeoMonitorSetting | undefined>(
@@ -139,13 +135,7 @@ const GeoPage: React.FC<{ deepLinkTab?: string }> = (props) => {
               {tab.key === 'seed' ? (
                 <GeoSeedTab onOpenSetting={() => setSettingOpen(true)} />
               ) : null}
-              {tab.key === 'setting' ? (
-                <MonitorSettingDrawer
-                  open
-                  onClose={() => setActiveTab('seed')}
-                  onSaved={loadSetting}
-                />
-              ) : null}
+              {tab.key === 'setting' ? <div /> : null}
               {tab.key === 'overview' ? (
                 <VisibilityOverviewTab
                   monitorSetting={monitorSetting}
@@ -176,7 +166,13 @@ const GeoPage: React.FC<{ deepLinkTab?: string }> = (props) => {
               ) : null}
               {tab.key === 'manual' ? <GeoManualTab /> : null}
               {tab.key === 'audit' ? (
-                <GeoAuditTab onOpenReport={() => setAuditOpen(true)} onAction={onNewAction} />
+                <GeoAuditTab
+                  onOpenReport={(report) => {
+                    setCurrentReport(report);
+                    setAuditOpen(true);
+                  }}
+                  onAction={onNewAction}
+                />
               ) : null}
             </div>
           ),
@@ -201,8 +197,13 @@ const GeoPage: React.FC<{ deepLinkTab?: string }> = (props) => {
       ) : null}
 
       <MonitorSettingDrawer
-        open={settingOpen}
-        onClose={() => setSettingOpen(false)}
+        open={settingOpen || activeTab === 'setting'}
+        onClose={() => {
+          setSettingOpen(false);
+          if (activeTab === 'setting') {
+            setActiveTab('seed');
+          }
+        }}
         onSaved={loadSetting}
       />
       <AuditReportDrawer
@@ -217,93 +218,202 @@ const GeoPage: React.FC<{ deepLinkTab?: string }> = (props) => {
 
 // ===== Seed 迁移向导 =====
 
-const GeoSeedTab: React.FC<{ onOpenSetting: () => void }> = (props) => {
+const GEO_SEED_FIELDS = [
+  'name',
+  'legal_name',
+  'url',
+  'logo',
+  'description',
+  'telephone',
+  'email',
+  'street_address',
+  'address_locality',
+  'address_region',
+  'postal_code',
+  'address_country',
+  'geo_latitude',
+  'geo_longitude',
+];
+
+const GEO_SEED_SOURCES = ['system', 'contact', 'json_ld'];
+
+const GeoSeedTab: React.FC<{ onOpenSetting: () => void }> = () => {
   const intl = useIntl();
   const t = (id: string, defaultMessage?: string) =>
     intl.formatMessage({ id, defaultMessage });
   const [loading, setLoading] = useState<boolean>(false);
+  const [saving, setSaving] = useState<boolean>(false);
   const [data, setData] = useState<GeoSeedData | null>(null);
-  const [resolve, setResolve] = useState<GeoSeedResolve | null>(null);
-  const [form] = Form.useForm();
+  const [choices, setChoices] = useState<Record<string, string>>({});
+
+  const fieldLabels: Record<string, string> = useMemo(() => {
+    const labels: Record<string, string> = {};
+    GEO_SEED_FIELDS.forEach((field) => {
+      labels[field] = t(`plugin.geo.seed.field.${field}`);
+    });
+    return labels;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const sourceLabel = useCallback(
+    (source: string) => {
+      if (GEO_SEED_SOURCES.includes(source)) {
+        return t(`plugin.geo.seed.source.${source}`);
+      }
+      return source;
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await getGeoSeedData();
+      const payload = (res?.data || null) as GeoSeedData | null;
+      setData(payload);
+      const init: Record<string, string> = {};
+      (payload?.fields || []).forEach((item) => {
+        init[item.field] = item.recommended_source || '';
+      });
+      setChoices(init);
+    } catch (err: any) {
+      message.error(err?.msg || t('plugin.geo.common.loadFailed'));
+    } finally {
+      setLoading(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
-    setLoading(true);
-    getGeoSeedData()
-      .then((res) => {
-        setData(res.data);
-        setResolve(res.resolve);
-        const init: Record<string, any> = {};
-        Object.entries(res.resolve || {}).forEach(([field, value]) => {
-          init[field] = value?.source || 'system';
-        });
-        form.setFieldsValue(init);
-      })
-      .catch((err: any) => message.error(err?.msg || t('plugin.geo.common.loadFailed')))
-      .finally(() => setLoading(false));
-  }, [form]);
+    load();
+  }, [load]);
 
-  const onApply = async (values: any) => {
-    const res = await saveGeoSeedResolve(values);
-    if (res.code !== 0) {
-      message.error(res.msg || t('plugin.geo.common.saveFailed'));
+  const onApply = async () => {
+    const picked: Record<string, string> = {};
+    Object.entries(choices).forEach(([field, source]) => {
+      if (source) picked[field] = source;
+    });
+    if (Object.keys(picked).length === 0) {
+      message.warning(t('plugin.geo.seed.warning'));
       return;
     }
-    message.success(res.msg || t('plugin.geo.common.saveSuccess'));
-    const refreshed = await getGeoSeedResolve();
-    setResolve(refreshed.resolve);
+    setSaving(true);
+    try {
+      const res = await applyGeoSeed({ choices: picked });
+      if (res.code !== 0) {
+        message.error(res.msg || t('plugin.geo.common.saveFailed'));
+        return;
+      }
+      const result = (res.data || {}) as GeoApplySeedResult;
+      const skipped = result.skipped || [];
+      if (skipped.length > 0) {
+        message.warning(
+          t('plugin.geo.seed.skipped', {
+            fields: skipped.map((f) => fieldLabels[f] || f).join('、'),
+          }),
+        );
+      } else {
+        message.success(res.msg || t('plugin.geo.common.saveSuccess'));
+      }
+      await load();
+    } catch (err: any) {
+      message.error(err?.msg || t('plugin.geo.common.saveFailed'));
+    } finally {
+      setSaving(false);
+    }
   };
 
-  if (!data) return <Empty description={t('plugin.geo.common.loadFailed')} />;
-
-  const fieldLabels: Record<string, string> = {
-    name: t('plugin.geo.seed.field.name'),
-    legal_name: t('plugin.geo.seed.field.legal_name'),
-    url: t('plugin.geo.seed.field.url'),
-    logo: t('plugin.geo.seed.field.logo'),
-    description: t('plugin.geo.seed.field.description'),
-    telephone: t('plugin.geo.seed.field.telephone'),
-    email: t('plugin.geo.seed.field.email'),
-    street_address: t('plugin.geo.seed.field.street_address'),
-    address_locality: t('plugin.geo.seed.field.address_locality'),
-    address_region: t('plugin.geo.seed.field.address_region'),
-    postal_code: t('plugin.geo.seed.field.postal_code'),
-    address_country: t('plugin.geo.seed.field.address_country'),
-    geo_latitude: t('plugin.geo.seed.field.geo_latitude'),
-    geo_longitude: t('plugin.geo.seed.field.geo_longitude'),
-  };
+  if (!data) {
+    return (
+      <div className="mt-normal">
+        <Card size="small" loading={loading}>
+          <Empty description={t('plugin.geo.common.loadFailed')} />
+        </Card>
+      </div>
+    );
+  }
 
   return (
     <div className="mt-normal">
       <Card size="small" loading={loading} title={t('plugin.geo.seed.intro')}>
         <p style={{ color: '#888', marginBottom: 12 }}>{t('plugin.geo.seed.hint')}</p>
-        {resolve?.resolved ? (
+        {data.resolved ? (
           <Result
             status="success"
-            title={t('plugin.geo.seed.resolved', { time: resolve.resolved_time })}
+            title={t('plugin.geo.seed.resolved', {
+              time: formatGeoTimestamp(data.resolved_at),
+            })}
           />
         ) : (
-          <Form form={form} layout="vertical" onFinish={onApply}>
-            <Row gutter={[12, 12]}>
-              {data.fields.map((field) => (
-                <Col xs={24} md={12} key={field}>
-                  <Form.Item name={field} label={fieldLabels[field] || field}>
+          <>
+            <Table
+              rowKey="field"
+              size="small"
+              pagination={false}
+              dataSource={data.fields || []}
+              columns={[
+                {
+                  title: t('plugin.geo.seed.col.field'),
+                  dataIndex: 'field',
+                  width: 120,
+                  render: (v: string) => fieldLabels[v] || v,
+                },
+                {
+                  title: t('plugin.geo.seed.col.system'),
+                  key: 'system',
+                  render: (_: any, row: GeoSeedCandidate) =>
+                    row.sources?.system || '-',
+                },
+                {
+                  title: t('plugin.geo.seed.col.contact'),
+                  key: 'contact',
+                  render: (_: any, row: GeoSeedCandidate) =>
+                    row.sources?.contact || '-',
+                },
+                {
+                  title: t('plugin.geo.seed.col.jsonld'),
+                  key: 'json_ld',
+                  render: (_: any, row: GeoSeedCandidate) =>
+                    row.sources?.json_ld || '-',
+                },
+                {
+                  title: t('plugin.geo.seed.col.current'),
+                  dataIndex: 'current',
+                  render: (v: string) => v || '-',
+                },
+                {
+                  title: t('plugin.geo.seed.col.choose'),
+                  key: 'choose',
+                  width: 160,
+                  render: (_: any, row: GeoSeedCandidate) => (
                     <Select
-                      options={[
-                        { label: t('plugin.geo.seed.source.system'), value: 'system' },
-                        { label: t('plugin.geo.seed.source.contact'), value: 'contact' },
-                        { label: t('plugin.geo.seed.source.json_ld'), value: 'json_ld' },
-                      ]}
+                      size="small"
+                      style={{ width: 140 }}
+                      value={choices[row.field] || undefined}
+                      placeholder="-"
+                      onChange={(value) =>
+                        setChoices((prev) => ({ ...prev, [row.field]: value }))
+                      }
+                      options={GEO_SEED_SOURCES.map((src) => ({
+                        label: sourceLabel(src),
+                        value: src,
+                        disabled: !(row.sources?.[src] || '').trim(),
+                      }))}
                     />
-                  </Form.Item>
-                </Col>
-              ))}
-            </Row>
-            <Form.Item>
-              <Button type="primary" htmlType="submit">
-                {t('plugin.geo.seed.apply')}
-              </Button>
-            </Form.Item>
-          </Form>
+                  ),
+                },
+              ]}
+            />
+            <div style={{ marginTop: 16 }}>
+              <Space>
+                <Button type="primary" loading={saving} onClick={onApply}>
+                  {t('plugin.geo.seed.apply')}
+                </Button>
+                <span style={{ color: '#888' }}>{t('plugin.geo.seed.warning')}</span>
+              </Space>
+            </div>
+          </>
         )}
       </Card>
     </div>
@@ -359,7 +469,7 @@ const GeoManualTab: React.FC = () => {
 // ===== 审计报告列表 =====
 
 const GeoAuditTab: React.FC<{
-  onOpenReport: () => void;
+  onOpenReport: (report: GeoAuditReport) => void;
   onAction: (preset: GeoActionPreset) => void;
 }> = (props) => {
   const intl = useIntl();
@@ -367,7 +477,6 @@ const GeoAuditTab: React.FC<{
     intl.formatMessage({ id, defaultMessage });
   const [loading, setLoading] = useState<boolean>(false);
   const [rows, setRows] = useState<GeoAuditReport[]>([]);
-  const [currentReport, setCurrentReport] = useState<GeoAuditReport | null>(null);
 
   useEffect(() => {
     setLoading(true);
@@ -409,8 +518,7 @@ const GeoAuditTab: React.FC<{
                 size="small"
                 type="link"
                 onClick={() => {
-                  setCurrentReport(row);
-                  props.onOpenReport();
+                  props.onOpenReport(row);
                 }}
               >
                 {t('plugin.geo.question.detail')}
@@ -442,15 +550,16 @@ const AuditReportDrawer: React.FC<{
   }, [props.report]);
 
   useEffect(() => {
-    if (props.open && report?.id) {
+    const current = props.report;
+    if (props.open && current?.id) {
       setLoading(true);
-      getGeoAuditReport({ id: report.id })
-        .then((res) => setReport(res.data || report))
+      getGeoAuditReport({ id: current.id })
+        .then((res) => setReport(res.data || current))
         .catch((err: any) => message.error(err?.msg || t('plugin.geo.common.loadFailed')))
         .finally(() => setLoading(false));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [props.open]);
+  }, [props.open, props.report?.id]);
 
   const statusTag = (status: string) => {
     const map: Record<string, { label: string; color: string }> = {

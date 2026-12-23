@@ -753,18 +753,24 @@ export interface GeoManualSuggestion {
   suggestion: string;
 }
 
+export interface GeoSeedCandidate {
+  field: string;
+  sources: Record<string, string>;
+  current: string;
+  recommended_source: string;
+  recommended: string;
+}
+
 export interface GeoSeedData {
-  fields: string[];
   resolved: boolean;
   resolved_at: number;
   seed_source: string;
+  fields: GeoSeedCandidate[];
 }
 
-export interface GeoSeedResolve {
+export interface GeoApplySeedResult {
+  skipped: string[];
   resolved: boolean;
-  resolved_time: number;
-  seed_source: string;
-  [field: string]: any;
 }
 
 export async function getGeoAuditReports(
@@ -809,21 +815,12 @@ export async function getGeoSeedData(
   });
 }
 
-export async function getGeoSeedResolve(
-  options?: { [key: string]: any },
-) {
-  return get({
-    url: '/plugin/geo/seed/resolve',
-    options,
-  });
-}
-
-export async function saveGeoSeedResolve(
-  body: Record<string, any>,
+export async function applyGeoSeed(
+  body: { choices: Record<string, string> },
   options?: { [key: string]: any },
 ) {
   return post({
-    url: '/plugin/geo/seed/resolve',
+    url: '/plugin/geo/seed',
     body,
     options,
   });
