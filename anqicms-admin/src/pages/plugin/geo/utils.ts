@@ -1,6 +1,21 @@
 // GEO 可见度监测前端共享纯函数。
 // 注意：本文件不得引入 antd / dayjs / @umijs 等框架依赖，便于 node:test 经 esbuild 打包为 CJS 直接调用。
 
+// 常用语言代码预设（支持自由输入，不限制为以下值）
+export const GEO_LOCALE_PRESETS = [
+  { value: 'zh-CN', label: 'zh-CN (Simplified Chinese)' },
+  { value: 'zh-TW', label: 'zh-TW (Traditional Chinese)' },
+  { value: 'en-US', label: 'en-US (English US)' },
+  { value: 'en-GB', label: 'en-GB (English UK)' },
+  { value: 'ja-JP', label: 'ja-JP (Japanese)' },
+  { value: 'ko-KR', label: 'ko-KR (Korean)' },
+  { value: 'ru-RU', label: 'ru-RU (Russian)' },
+  { value: 'de-DE', label: 'de-DE (German)' },
+  { value: 'fr-FR', label: 'fr-FR (French)' },
+  { value: 'es-ES', label: 'es-ES (Spanish)' },
+  { value: 'pt-BR', label: 'pt-BR (Portuguese)' },
+  { value: 'ar-SA', label: 'ar-SA (Arabic)' },
+];
 // 意图类型（与后端 provider/geoMonitorTypes.go 的 GeoMonitorIntentTypes 对齐）
 export const GEO_INTENT_TYPES = [
   'brand',

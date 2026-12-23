@@ -6,7 +6,6 @@ import {
 } from '@/services';
 import { useIntl } from '@umijs/max';
 import {
-  AutoComplete,
   Button,
   Card,
   Divider,
@@ -21,25 +20,12 @@ import {
   Tooltip,
 } from 'antd';
 import React, { useEffect, useState } from 'react';
+import LocaleAutoComplete from './LocaleAutoComplete';
 
 export type MonitorSettingFormProps = {
   onSaved?: () => void;
 };
 
-const LOCALE_PRESETS = [
-  { value: 'zh-CN', label: 'zh-CN（简体中文）' },
-  { value: 'zh-TW', label: 'zh-TW（繁体中文）' },
-  { value: 'en-US', label: 'en-US（English）' },
-  { value: 'en-GB', label: 'en-GB（English UK）' },
-  { value: 'ja-JP', label: 'ja-JP（日本語）' },
-  { value: 'ko-KR', label: 'ko-KR（한국어）' },
-  { value: 'ru-RU', label: 'ru-RU（Русский）' },
-  { value: 'de-DE', label: 'de-DE（Deutsch）' },
-  { value: 'fr-FR', label: 'fr-FR（Français）' },
-  { value: 'es-ES', label: 'es-ES（Español）' },
-  { value: 'pt-BR', label: 'pt-BR（Português）' },
-  { value: 'ar-SA', label: 'ar-SA（العربية）' },
-];
 
 const MonitorSettingForm: React.FC<MonitorSettingFormProps> = (props) => {
   const intl = useIntl();
@@ -240,17 +226,10 @@ const MonitorSettingForm: React.FC<MonitorSettingFormProps> = (props) => {
         <Divider orientation="left">{t('plugin.geo.monitor.section.advanced')}</Divider>
         <Space wrap size={16}>
           <Form.Item label={t('plugin.geo.monitor.default_locale')} style={{ marginBottom: 0 }}>
-            <AutoComplete
+            <LocaleAutoComplete
               value={defaultLocale}
               style={{ width: 180 }}
-              options={LOCALE_PRESETS}
-              placeholder="zh-CN"
-              filterOption={(inputValue, option) =>
-                `${option?.value || ''} ${option?.label || ''}`
-                  .toLowerCase()
-                  .includes(inputValue.toLowerCase())
-              }
-              onChange={(v) => setDefaultLocale(v)}
+              onChange={setDefaultLocale}
             />
           </Form.Item>
           <Form.Item label={t('plugin.geo.monitor.default_region')} style={{ marginBottom: 0 }}>

@@ -12,6 +12,7 @@ import {
   Space,
 } from 'antd';
 import React, { useEffect, useState } from 'react';
+import LocaleAutoComplete from './LocaleAutoComplete';
 
 export type QuestionFormDrawerProps = {
   open: boolean;
@@ -161,7 +162,7 @@ const QuestionFormDrawer: React.FC<QuestionFormDrawerProps> = (props) => {
         </Space>
         <Space wrap size={16}>
           <Form.Item name="locale" label={t('plugin.geo.common.locale')}>
-            <Input maxLength={16} />
+            <LocaleAutoComplete style={{ width: 180 }} />
           </Form.Item>
           <Form.Item name="region_code" label={t('plugin.geo.question.region_code')}>
             <Input maxLength={32} />

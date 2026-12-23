@@ -27,6 +27,7 @@ import {
 import type { UploadFile } from 'antd';
 import dayjs from 'dayjs';
 import React, { useEffect, useState } from 'react';
+import LocaleAutoComplete from './LocaleAutoComplete';
 
 export type SampleFormDrawerProps = {
   open: boolean;
@@ -399,10 +400,10 @@ const SampleFormDrawer: React.FC<SampleFormDrawerProps> = (props) => {
             />
           </Form.Item>
           <Form.Item label={t('plugin.geo.common.locale')}>
-            <Input
-              maxLength={16}
+            <LocaleAutoComplete
               value={locale}
-              onChange={(e) => setLocale(e.target.value)}
+              style={{ width: 180 }}
+              onChange={setLocale}
             />
           </Form.Item>
           <Form.Item label={t('plugin.geo.sample.region')}>
