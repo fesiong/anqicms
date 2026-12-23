@@ -432,7 +432,7 @@
 "Usually5432": "一般是5432"
 "SSLMode": "SSL模式"
 "SSLModeHint": "PostgreSQL 专用的 SSL 连接模式，本机或内网可填 disable"
-"PostgreSQLVersionHint": "需要 PostgreSQL 12 及以上版本；库不存在时会尝试自动创建（账号需有 CREATEDB 权限）"
+"PostgreSQLVersionHint": "支持 MySQL 5.7+ 与 PostgreSQL 12+；PostgreSQL 库不存在时会尝试自动创建（账号需有 CREATEDB 权限）"
 "DatabaseName": "数据库名称"
 "WhichDatabaseToInstall": "安装到哪个数据库"
 "IfTheDatabaseDoesNotExistTheProgramWillTryToCreateIt": "如果数据库不存在，程序则会尝试创建它"

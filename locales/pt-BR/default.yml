@@ -68,7 +68,7 @@
 "Usually5432": "Usually 5432"
 "SSLMode": "SSL mode"
 "SSLModeHint": "PostgreSQL only; use disable on a local/private network"
-"PostgreSQLVersionHint": "Requires PostgreSQL 12 or later; the database is created automatically when missing (role needs CREATEDB)"
+"PostgreSQLVersionHint": "Supported versions: MySQL 5.7+ and PostgreSQL 12+; a missing PostgreSQL database is created automatically when the role has CREATEDB"
 "DatabaseName": "Banco de dados de nomes"
 "WhichDatabaseToInstall": "Em qual banco de dados instalar"
 "IfTheDatabaseDoesNotExistTheProgramWillTryToCreateIt": "Se o banco de dados não existir, o programa tentará criá-lo"

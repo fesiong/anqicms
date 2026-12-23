@@ -432,7 +432,7 @@
 "Usually5432": "Usually 5432"
 "SSLMode": "SSL mode"
 "SSLModeHint": "PostgreSQL only; use disable on a local/private network"
-"PostgreSQLVersionHint": "Requires PostgreSQL 12 or later; the database is created automatically when missing (role needs CREATEDB)"
+"PostgreSQLVersionHint": "Supports MySQL 5.7+ and PostgreSQL 12+; a missing PostgreSQL database is created automatically when the role has CREATEDB"
 "DatabaseName": "Database name"
 "WhichDatabaseToInstall": "Which database to install"
 "IfTheDatabaseDoesNotExistTheProgramWillTryToCreateIt": "If the database does not exist, the program will try to create it"
