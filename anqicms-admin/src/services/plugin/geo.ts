@@ -728,11 +728,36 @@ export async function generateGeoQuestionBrief(
 export interface GeoAuditCheck {
   id: string;
   title: string;
+  dimension?: string;
   status: string;
   score: number;
   weight: number;
-  evidence: string;
+  veto?: boolean;
+  manual?: boolean;
+  evidence: string[] | string;
   suggestion: string;
+  basis?: string;
+  candidate?: string;
+}
+
+export interface GeoAuditDimension {
+  key: string;
+  name: string;
+  score: number;
+  weight: number;
+  earned: number;
+  pass: number;
+  partial: number;
+  fail: number;
+  unknown: number;
+}
+
+export interface GeoAuditSample {
+  url: string;
+  kind: string;
+  status: number;
+  title: string;
+  bytes: number;
 }
 
 export interface GeoAuditReport {
@@ -742,15 +767,24 @@ export interface GeoAuditReport {
   status: string;
   created_time: number;
   fail_reason: string;
+  veto_failed?: number;
+  duration_ms?: number;
+  check_version?: string;
+  base_url?: string;
+  dimensions?: GeoAuditDimension[];
   results: GeoAuditCheck[];
+  samples?: GeoAuditSample[];
 }
 
-export interface GeoManualSuggestion {
-  id: number;
-  question_text: string;
-  priority: number;
-  detail: string;
-  suggestion: string;
+export interface GeoManualReview {
+  verdict: string;
+  note: string;
+  updated_at?: number;
+}
+
+export interface GeoSetting {
+  manual?: Record<string, GeoManualReview>;
+  [key: string]: any;
 }
 
 export interface GeoSeedCandidate {
@@ -771,39 +805,6 @@ export interface GeoSeedData {
 export interface GeoApplySeedResult {
   skipped: string[];
   resolved: boolean;
-}
-
-export async function getGeoAuditReports(
-  params?: Record<string, any>,
-  options?: { [key: string]: any },
-) {
-  return get({
-    url: '/plugin/geo/audit/reports',
-    params,
-    options,
-  });
-}
-
-export async function getGeoAuditReport(
-  params?: Record<string, any>,
-  options?: { [key: string]: any },
-) {
-  return get({
-    url: '/plugin/geo/audit/report',
-    params,
-    options,
-  });
-}
-
-export async function getGeoManualSuggestions(
-  params?: Record<string, any>,
-  options?: { [key: string]: any },
-) {
-  return get({
-    url: '/plugin/geo/manual/suggestions',
-    params,
-    options,
-  });
 }
 
 export async function getGeoSeedData(
