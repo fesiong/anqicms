@@ -7,7 +7,7 @@
 # 再对当前工作区（含未提交改动）做同样的事，两份 JSON 必须零差异。
 #
 # 用法：
-#   MYSQL_HOST=127.0.0.1 MYSQL_PORT=3306 MYSQL_USER=root MYSQL_PASSWORD=secret \
+#   MYSQL_HOST=127.0.0.1 MYSQL_PORT=3306 MYSQL_USER=root MYSQL_PASSWORD=... \
 #     scripts/verify_mysql_schema_diff.sh [base-ref]
 #
 # 不传 base-ref 时取 HEAD 与 main 的 merge-base（只对比本分支引入的变化）；

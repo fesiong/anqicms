@@ -15,7 +15,7 @@ import (
 // Skipped unless ANQICMS_PG_TEST_HOST is set (see pg_p0_smoke_test.go):
 //
 //	ANQICMS_PG_TEST_HOST=127.0.0.1 ANQICMS_PG_TEST_PORT=55434 \
-//	ANQICMS_PG_TEST_USER=verify ANQICMS_PG_TEST_PASSWORD=verify123 \
+//	ANQICMS_PG_TEST_USER=verify ANQICMS_PG_TEST_PASSWORD=... \
 //	ANQICMS_PG_TEST_DATABASE=anqicms_full \
 //	  go test ./provider/ -run TestPGFullMigrate -v
 func TestPGFullMigrate(t *testing.T) {

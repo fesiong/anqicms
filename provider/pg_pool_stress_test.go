@@ -21,7 +21,7 @@ import (
 // Run against a throwaway PG instance (needs max_connections >= 160) with:
 //
 //	ANQICMS_PG_TEST_HOST=127.0.0.1 ANQICMS_PG_TEST_PORT=55440 \
-//	ANQICMS_PG_TEST_USER=verify ANQICMS_PG_TEST_PASSWORD=verify123 \
+//	ANQICMS_PG_TEST_USER=verify ANQICMS_PG_TEST_PASSWORD=... \
 //	ANQICMS_PG_TEST_DATABASE=postgres \
 //	go test ./provider/ -run TestPGPoolBudget30SitesStress -v -count=1
 func TestPGPoolBudget30SitesStress(t *testing.T) {

@@ -34,7 +34,8 @@ services:
     environment:
       POSTGRES_DB: ${PG_DATABASE:-anqicms}
       POSTGRES_USER: ${PG_USER:-anqicms}
-      POSTGRES_PASSWORD: ${PG_PASSWORD:-anqicms}
+      # 必须由 .env 提供真实口令；不再内置默认密码。
+      POSTGRES_PASSWORD: ${PG_PASSWORD:?set PG_PASSWORD in .env}
       TZ: Asia/Shanghai
     volumes:
       - ./data/postgres:/var/lib/postgresql/data

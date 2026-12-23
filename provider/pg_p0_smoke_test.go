@@ -42,7 +42,7 @@ func pgSmokeConfigFromEnv(t *testing.T) *config.MysqlConfig {
 // Run with:
 //
 //	ANQICMS_PG_TEST_HOST=127.0.0.1 ANQICMS_PG_TEST_PORT=55432 \
-//	ANQICMS_PG_TEST_USER=verify ANQICMS_PG_TEST_PASSWORD=verify123 \
+//	ANQICMS_PG_TEST_USER=verify ANQICMS_PG_TEST_PASSWORD=... \
 //	go test ./provider/ -run TestPGP0Smoke -v
 func TestPGP0Smoke(t *testing.T) {
 	cfg := pgSmokeConfigFromEnv(t)

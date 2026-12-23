@@ -52,7 +52,8 @@ case "$PHASE" in
   *) echo "ci_dual_engine_smoke: SMOKE_PHASE 必须是 all / wire / both（当前：${PHASE}）" >&2; exit 2 ;;
 esac
 ADMIN_USER="${SMOKE_ADMIN_USER:-admin}"
-ADMIN_PASS="${SMOKE_ADMIN_PASS:-CIAdmin123}"
+# 一次性临时管理员口令：默认运行时随机生成，不把固定密码提交进仓库。
+ADMIN_PASS="${SMOKE_ADMIN_PASS:-$(openssl rand -hex 12)}"
 DB_PREFIX="${SMOKE_DB_PREFIX:-anqicms_ci}"
 DB_NAME="${DB_PREFIX}_${engine}_$(date +%s)_$$"
 GOTOOLCHAIN="${GOTOOLCHAIN:-local}"
