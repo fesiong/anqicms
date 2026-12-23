@@ -502,67 +502,69 @@ const GeoManualTab: React.FC = () => {
         message={t('plugin.geo.manual.warning')}
         description={t('plugin.geo.manual.description')}
       />
-      <List
-        loading={loading}
-        dataSource={checks}
-        locale={{ emptyText: <Empty description={t('plugin.geo.audit.empty')} /> }}
-        renderItem={(row) => {
-          const evidence = Array.isArray(row.evidence)
-            ? row.evidence
-            : row.evidence
-              ? [String(row.evidence)]
-              : [];
-          const current = verdicts[row.id] || { verdict: '', note: '' };
-          return (
-            <List.Item>
-              <div style={{ width: '100%' }}>
-                <Space style={{ marginBottom: 8 }} wrap>
-                  <Tag>{row.id}</Tag>
-                  <strong>
-                    {t(`plugin.geo.manual.check.${row.id}`, row.title) || row.title}
-                  </strong>
-                  {renderGeoStatus(row.status, t)}
-                </Space>
-                {row.candidate ? (
-                  <div style={{ marginBottom: 6 }}>{row.candidate}</div>
-                ) : null}
-                {evidence.length > 0 ? (
-                  <div style={{ color: '#666', marginBottom: 6 }}>
-                    {evidence.join('；')}
-                  </div>
-                ) : null}
-                <Space wrap>
-                  <span>{t('plugin.geo.manual.verdict')}</span>
-                  <Radio.Group
-                    value={current.verdict}
-                    onChange={(e) =>
-                      setVerdicts((prev) => ({
-                        ...prev,
-                        [row.id]: { ...current, verdict: e.target.value },
-                      }))
-                    }
-                  >
-                    <Radio value="">{t('plugin.geo.status.unknown')}</Radio>
-                    <Radio value="pass">{t('plugin.geo.manual.verdict.pass')}</Radio>
-                    <Radio value="fail">{t('plugin.geo.manual.verdict.fail')}</Radio>
-                  </Radio.Group>
-                  <Input
-                    style={{ width: 260 }}
-                    placeholder={t('plugin.geo.manual.note')}
-                    value={current.note}
-                    onChange={(e) =>
-                      setVerdicts((prev) => ({
-                        ...prev,
-                        [row.id]: { ...current, note: e.target.value },
-                      }))
-                    }
-                  />
-                </Space>
-              </div>
-            </List.Item>
-          );
-        }}
-      />
+      <Card>
+        <List
+          loading={loading}
+          dataSource={checks}
+          locale={{ emptyText: <Empty description={t('plugin.geo.audit.empty')} /> }}
+          renderItem={(row) => {
+            const evidence = Array.isArray(row.evidence)
+              ? row.evidence
+              : row.evidence
+                ? [String(row.evidence)]
+                : [];
+            const current = verdicts[row.id] || { verdict: '', note: '' };
+            return (
+              <List.Item>
+                <div style={{ width: '100%' }}>
+                  <Space style={{ marginBottom: 8 }} wrap>
+                    <Tag>{row.id}</Tag>
+                    <strong>
+                      {t(`plugin.geo.manual.check.${row.id}`, row.title) || row.title}
+                    </strong>
+                    {renderGeoStatus(row.status, t)}
+                  </Space>
+                  {row.candidate ? (
+                    <div style={{ marginBottom: 6 }}>{row.candidate}</div>
+                  ) : null}
+                  {evidence.length > 0 ? (
+                    <div style={{ color: '#666', marginBottom: 6 }}>
+                      {evidence.join('；')}
+                    </div>
+                  ) : null}
+                  <Space wrap>
+                    <span>{t('plugin.geo.manual.verdict')}</span>
+                    <Radio.Group
+                      value={current.verdict}
+                      onChange={(e) =>
+                        setVerdicts((prev) => ({
+                          ...prev,
+                          [row.id]: { ...current, verdict: e.target.value },
+                        }))
+                      }
+                    >
+                      <Radio value="">{t('plugin.geo.status.unknown')}</Radio>
+                      <Radio value="pass">{t('plugin.geo.manual.verdict.pass')}</Radio>
+                      <Radio value="fail">{t('plugin.geo.manual.verdict.fail')}</Radio>
+                    </Radio.Group>
+                    <Input
+                      style={{ width: 260 }}
+                      placeholder={t('plugin.geo.manual.note')}
+                      value={current.note}
+                      onChange={(e) =>
+                        setVerdicts((prev) => ({
+                          ...prev,
+                          [row.id]: { ...current, note: e.target.value },
+                        }))
+                      }
+                    />
+                  </Space>
+                </div>
+              </List.Item>
+            );
+          }}
+        />
+      </Card>
       <div style={{ marginTop: 16 }}>
         <Button type="primary" loading={saving} onClick={onSave}>
           {t('plugin.geo.manual.save')}
