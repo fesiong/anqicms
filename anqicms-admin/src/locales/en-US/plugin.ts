@@ -207,6 +207,10 @@ export default {
   'plugin.backup.cleanup': 'Clear site data',
   'plugin.backup.tips':
     'Note: If the backup file is too large, download it using an FTP tool. Backup files are located in the /data/backup/ directory at the site root.',
+  'plugin.backup.notice.title': 'Backup and restore notes',
+  'plugin.backup.notice.cross-engine': 'ZIP backups created by this version use a portable format (manifest.json + NDJSON data files) and can be restored across MySQL and PostgreSQL.',
+  'plugin.backup.notice.legacy': 'Legacy backups (ZIP files containing database.sql or standalone .sql files) can only be restored on the same database engine; cross-engine restore is rejected.',
+  'plugin.backup.notice.overwrite': 'Restoring replaces the current database data and template files. Create a fresh backup before restoring.',
   'plugin.collector.setting': 'Collection and AI rewrite settings',
   'plugin.collector.auto-collect': 'Auto collect',
   'plugin.collector.auto-collect.yes': 'Auto collect on schedule',

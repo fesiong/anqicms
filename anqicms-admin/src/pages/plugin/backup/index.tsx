@@ -15,6 +15,7 @@ import { getSessionStore, getStore } from '@/utils/store';
 import { ActionType, ProColumns, ProTable } from '@ant-design/pro-components';
 import { FormattedMessage, useIntl } from '@umijs/max';
 import {
+  Alert,
   Button,
   Input,
   Modal,
@@ -394,6 +395,27 @@ const PluginBackup: React.FC = () => {
 
   return (
     <NewContainer onTabChange={(key) => onTabChange(key)}>
+      <Alert
+        type="info"
+        showIcon
+        style={{ marginBottom: 20 }}
+        message={
+          <FormattedMessage id="plugin.backup.notice.title" />
+        }
+        description={
+          <div>
+            <p>
+              <FormattedMessage id="plugin.backup.notice.cross-engine" />
+            </p>
+            <p>
+              <FormattedMessage id="plugin.backup.notice.legacy" />
+            </p>
+            <p>
+              <FormattedMessage id="plugin.backup.notice.overwrite" />
+            </p>
+          </div>
+        }
+      />
       <ProTable<any>
         key={newKey}
         actionRef={actionRef}

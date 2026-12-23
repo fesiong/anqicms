@@ -187,6 +187,10 @@ export default {
   'plugin.backup.cleanup': '清空網站資料',
   'plugin.backup.tips':
     '說明：如果備份檔案過大，需要下載備份檔案，請使用 FTP 工具等下載備份檔案，備份檔案在網站根目錄/data/backup/ 目錄下。',
+  'plugin.backup.notice.title': '備份與恢復說明',
+  'plugin.backup.notice.cross-engine': '新版本產生的 ZIP 備份採用通用格式（含 manifest.json 與 NDJSON 資料檔案），支援在 MySQL 與 PostgreSQL 之間互相恢復。',
+  'plugin.backup.notice.legacy': '舊版本備份（ZIP 內含 database.sql 或單獨的 .sql 檔案）僅支援在相同資料庫類型上恢復，跨資料庫恢復會被拒絕。',
+  'plugin.backup.notice.overwrite': '恢復操作會覆蓋目前資料庫資料與模板檔案，建議在恢復前先建立一份最新備份。',
   'plugin.collector.setting': '採集和 AI 改寫設定',
   'plugin.collector.auto-collect': '是否自動採集',
   'plugin.collector.auto-collect.yes': '自動按計畫採集',
