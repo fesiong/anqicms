@@ -14,6 +14,18 @@ const topColResponsiveProps = {
   style: { marginBottom: 24 },
 };
 
+// 7 家搜索引擎分两行排布：首行 4 个（各占 3/12），次行 3 个（各占 4/12），
+// 两行都铺满卡片宽度，避免最后一行留出空缺或数值挤在一起。
+const includeCountItems = [
+  { field: 'baidu_count', labelId: 'dashboard.component.baidu', span: 3 },
+  { field: 'sogou_count', labelId: 'dashboard.component.sogou', span: 3 },
+  { field: 'so_count', labelId: 'dashboard.component.so', span: 3 },
+  { field: 'bing_count', labelId: 'dashboard.component.bing', span: 3 },
+  { field: 'google_count', labelId: 'dashboard.component.google', span: 4 },
+  { field: 'yandex_count', labelId: 'dashboard.component.yandex', span: 4 },
+  { field: 'yahoo_count', labelId: 'dashboard.component.yahoo', span: 4 },
+];
+
 const StatisticsRow = ({
   loading,
   data,
@@ -175,52 +187,41 @@ const StatisticsRow = ({
               <InfoCircleOutlined />
             </Tooltip>
           }
-          contentHeight={120}
+          contentHeight={128}
         >
-          <Row style={{ textAlign: 'center' }}>
-            <Col flex="25%">
-              <Statistic
-                title={intl.formatMessage({ id: 'dashboard.component.baidu' })}
-                value={data.include_count?.baidu_count}
-              />
-            </Col>
-            <Col flex="25%">
-              <Statistic
-                title={intl.formatMessage({ id: 'dashboard.component.sogou' })}
-                value={data.include_count?.sogou_count}
-              />
-            </Col>
-            <Col flex="25%">
-              <Statistic
-                title={intl.formatMessage({ id: 'dashboard.component.so' })}
-                value={data.include_count?.so_count}
-              />
-            </Col>
-            <Col flex="25%">
-              <Statistic
-                title={intl.formatMessage({ id: 'dashboard.component.bing' })}
-                value={data.include_count?.bing_count}
-              />
-            </Col>
-            <Col flex="25%">
-              <Statistic
-                title={intl.formatMessage({ id: 'dashboard.component.google' })}
-                value={data.include_count?.google_count}
-              />
-            </Col>
-            <Col flex="25%">
-              <Statistic
-                title={intl.formatMessage({ id: 'dashboard.component.yandex' })}
-                value={data.include_count?.yandex_count}
-              />
-            </Col>
-            <Col flex="25%">
-              <Statistic
-                title={intl.formatMessage({ id: 'dashboard.component.yahoo' })}
-                value={data.include_count?.yahoo_count}
-              />
-            </Col>
-          </Row>
+          <div
+            style={{
+              height: 128,
+              display: 'grid',
+              gridTemplateColumns: 'repeat(12, minmax(0, 1fr))',
+              alignContent: 'center',
+              rowGap: 10,
+              textAlign: 'center',
+            }}
+          >
+            {includeCountItems.map((item) => (
+              <div
+                key={item.field}
+                style={{ gridColumn: `span ${item.span}`, minWidth: 0 }}
+              >
+                <Statistic
+                  title={
+                    <span style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
+                      {intl.formatMessage({ id: item.labelId })}
+                    </span>
+                  }
+                  value={data.include_count?.[item.field]}
+                  valueStyle={{
+                    fontSize: 16,
+                    lineHeight: '24px',
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                  }}
+                />
+              </div>
+            ))}
+          </div>
         </ChartCard>
       </Col>
     </Row>
