@@ -2977,6 +2977,7 @@ export default {
   'plugin.geo.action.source.sample': "样本",
   'plugin.geo.action.source.source': "信源",
   'plugin.geo.action.source.manual': "手动",
+  'plugin.geo.action.source_type': "来源类型",
   'plugin.geo.action.sourceInfo': "来源信息",
   'plugin.geo.action.audit_id': "审计 ID",
   'plugin.geo.action.check_id': "检查项",

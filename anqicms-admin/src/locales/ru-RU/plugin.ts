@@ -2986,6 +2986,7 @@ export default {
   'plugin.geo.action.source.sample': "Пример",
   'plugin.geo.action.source.source': "Источник",
   'plugin.geo.action.source.manual': "Вручную",
+  'plugin.geo.action.source_type': "Тип источника",
   'plugin.geo.action.sourceInfo': "Информация об источнике",
   'plugin.geo.action.audit_id': "ID аудита",
   'plugin.geo.action.check_id': "Пункт проверки",

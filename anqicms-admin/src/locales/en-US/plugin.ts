@@ -3116,6 +3116,7 @@ export default {
   'plugin.geo.action.source.sample': "Sample",
   'plugin.geo.action.source.source': "Source",
   'plugin.geo.action.source.manual': "Manual",
+  'plugin.geo.action.source_type': "Source type",
   'plugin.geo.action.sourceInfo': "Source info",
   'plugin.geo.action.audit_id': "Audit ID",
   'plugin.geo.action.check_id': "Check item",

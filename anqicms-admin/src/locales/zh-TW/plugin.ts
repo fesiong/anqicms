@@ -2948,6 +2948,7 @@ export default {
   'plugin.geo.action.source.sample': "樣本",
   'plugin.geo.action.source.source': "信源",
   'plugin.geo.action.source.manual': "手動",
+  'plugin.geo.action.source_type': "來源類型",
   'plugin.geo.action.sourceInfo': "來源資訊",
   'plugin.geo.action.audit_id': "審計 ID",
   'plugin.geo.action.check_id': "檢查項",
