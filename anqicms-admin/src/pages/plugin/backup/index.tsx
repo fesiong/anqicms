@@ -407,7 +407,7 @@ const PluginBackup: React.FC = () => {
             name="file"
             className="logo-uploader"
             showUploadList={false}
-            accept=".sql"
+            accept=".zip,.sql"
             customRequest={handleUploadFile}
           >
             <Button type="primary">

@@ -3,6 +3,7 @@ package provider
 import (
 	"archive/zip"
 	"database/sql"
+	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
@@ -10,13 +11,14 @@ import (
 	"testing"
 
 	"kandaoni.com/anqicms/config"
+	"kandaoni.com/anqicms/library/dialect"
 	"kandaoni.com/anqicms/model"
 )
 
 // TestPGBackupRestoreRoundTrip verifies the P4 backup/restore milestone on a
-// real PostgreSQL: BackupData writes a PostgreSQL SQL script (pg_catalog DDL +
-// escaped INSERTs + setval) into the same .zip format, tables can be dropped
-// and Truncate resets sequences, and RestoreData rebuilds schema, rows,
+// real PostgreSQL: BackupData writes the engine-neutral v2 format
+// (manifest.json + NDJSON data files), tables can be dropped and Truncate
+// resets sequences, and RestoreData rebuilds schema, rows,
 // booleans/numbers/text with quotes/backslashes/newlines and serial sequences.
 //
 // Skipped unless ANQICMS_PG_TEST_HOST is set (see pg_p0_smoke_test.go). The
@@ -89,20 +91,34 @@ func TestPGBackupRestoreRoundTrip(t *testing.T) {
 	if zipName == "" {
 		t.Fatal("BackupData did not produce a .zip file")
 	}
-	script := readBackupSQL(t, filepath.Join(w.DataPath, "backup", zipName))
-	for _, want := range []string{
-		`CREATE TABLE "tags" (`,
-		`CREATE TABLE "settings" (`,
-		`CREATE TABLE "archives" (`,
-		`INSERT INTO "tags"`,
-		`setval(`,
-	} {
-		if !strings.Contains(script, want) {
-			t.Errorf("database.sql missing %q", want)
+	zipPath := filepath.Join(w.DataPath, "backup", zipName)
+	manifest := readBackupManifest(t, zipPath)
+	if manifest.Format != backupFormatV2 || manifest.Version != backupFormatVersion {
+		t.Fatalf("manifest format = %q/%d, want %s/%d", manifest.Format, manifest.Version, backupFormatV2, backupFormatVersion)
+	}
+	if manifest.Engine != string(dialect.Postgres) {
+		t.Fatalf("manifest engine = %q, want %q", manifest.Engine, dialect.Postgres)
+	}
+	backupTableNames := make(map[string]bool, len(manifest.Tables))
+	for _, table := range manifest.Tables {
+		backupTableNames[table.Name] = true
+		if !backupDataFileRE.MatchString(table.File) {
+			t.Errorf("table %s has invalid data file %q", table.Name, table.File)
 		}
 	}
-	if strings.Contains(script, "`") {
-		t.Error("PostgreSQL dump must not contain MySQL backtick identifiers")
+	for _, want := range []string{"tags", "settings", "archives"} {
+		if !backupTableNames[want] {
+			t.Errorf("manifest missing table %q", want)
+		}
+	}
+	zr := mustOpenZip(t, zipPath)
+	defer zr.Close()
+	if entry := findZipEntry(zr.File, "database.sql"); entry != nil {
+		t.Error("v2 backup must not contain legacy database.sql")
+	}
+	allData := readBackupEntry(t, zipPath, "manifest.json")
+	if !strings.Contains(allData, backupFormatV2) {
+		t.Error("manifest.json missing format marker")
 	}
 
 	// Truncate must reset the serial sequence (MySQL TRUNCATE semantics).
@@ -184,29 +200,45 @@ func TestPGBackupRestoreRoundTrip(t *testing.T) {
 	}
 }
 
-func readBackupSQL(t *testing.T, zipPath string) string {
+func mustOpenZip(t *testing.T, zipPath string) *zip.ReadCloser {
 	t.Helper()
 	zr, err := zip.OpenReader(zipPath)
 	if err != nil {
 		t.Fatalf("open backup zip: %v", err)
 	}
+	return zr
+}
+
+func readBackupManifest(t *testing.T, zipPath string) backupV2Manifest {
+	t.Helper()
+	raw := readBackupEntry(t, zipPath, backupManifestEntry)
+	var m backupV2Manifest
+	if err := json.Unmarshal([]byte(raw), &m); err != nil {
+		t.Fatalf("parse manifest.json: %v", err)
+	}
+	return m
+}
+
+func readBackupEntry(t *testing.T, zipPath, name string) string {
+	t.Helper()
+	zr := mustOpenZip(t, zipPath)
 	defer zr.Close()
 	for _, f := range zr.File {
-		if f.Name != "database.sql" {
+		if f.Name != name {
 			continue
 		}
 		rc, err := f.Open()
 		if err != nil {
-			t.Fatalf("open database.sql: %v", err)
+			t.Fatalf("open %s: %v", name, err)
 		}
 		defer rc.Close()
 		data, err := io.ReadAll(rc)
 		if err != nil {
-			t.Fatalf("read database.sql: %v", err)
+			t.Fatalf("read %s: %v", name, err)
 		}
 		return string(data)
 	}
-	t.Fatal("database.sql not found in backup zip")
+	t.Fatalf("%s not found in backup zip", name)
 	return ""
 }
 

@@ -5,6 +5,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"os"
@@ -132,7 +133,7 @@ func (bs *BackupStatus) BackupData() error {
 			}
 		})
 	}()
-	// 备份格式为 .zip，其中包含 database.sql 和 template/ 目录
+	// 备份格式为 .zip：manifest.json + 每表 NDJSON 数据文件 + template/ + static/
 	backupFile := bs.w.DataPath + "backup/" + time.Now().Format("20060102150405.zip")
 	// create dir
 	_ = os.MkdirAll(bs.w.DataPath+"backup/", os.ModePerm)
@@ -140,9 +141,17 @@ func (bs *BackupStatus) BackupData() error {
 	if err != nil {
 		return err
 	}
-	defer outFile.Close()
+	completed := false
+	defer func() {
+		if !completed {
+			_ = os.Remove(backupFile)
+		}
+	}()
 	zipWriter := zip.NewWriter(outFile)
-	defer zipWriter.Close()
+	defer func() {
+		_ = zipWriter.Close()
+		_ = outFile.Close()
+	}()
 
 	t := time.Now()
 
@@ -150,31 +159,12 @@ func (bs *BackupStatus) BackupData() error {
 	if err != nil {
 		return err
 	}
+	sort.Strings(tables)
 
-	// 先把所有表结构/数据写入一个内存中的 sql 文件
-	sqlWriter, err := zipWriter.Create("database.sql")
-	if err != nil {
+	// 新格式：manifest.json + 每表一个流式 NDJSON，跨引擎恢复按目标库
+	// 当前表结构写回；旧版 database.sql 仍由 restoreFromSQL 兼容。
+	if err := bs.writeV2BackupData(zipWriter, tables); err != nil {
 		return err
-	}
-	dumper := bs.dumper()
-	for _, table := range tables {
-		if bs.Percent < 99 {
-			bs.Percent++
-		}
-		bs.Message = bs.w.Tr("BackingUp%s", table)
-		// 跳过logs表
-		if strings.Contains(table, "_logs") {
-			continue
-		}
-		// 表结构与数据都按当前方言写入 sqlWriter
-		if err = dumper.DumpSchema(table, sqlWriter); err != nil {
-			log.Println(err)
-			continue
-		}
-		if err = dumper.DumpRows(table, sqlWriter); err != nil {
-			log.Println(err)
-			continue
-		}
 	}
 
 	// 备份当前模板目录
@@ -191,6 +181,14 @@ func (bs *BackupStatus) BackupData() error {
 
 	log.Printf("dumping.all.done.cost[%s], elapsed", time.Since(t).String())
 
+	// 先显式关闭 zip 与文件再标记完成，避免留下半截备份包。
+	if err := zipWriter.Close(); err != nil {
+		return err
+	}
+	if err := outFile.Close(); err != nil {
+		return err
+	}
+	completed = true
 	return nil
 }
 
@@ -251,7 +249,7 @@ func (bs *BackupStatus) RestoreData(fileName string) error {
 		return err
 	}
 
-	// 兼容两种格式：旧的 .sql 文件 和新的 .zip 包
+	// 兼容两种格式：旧的 .sql 文件与 .zip 包（新包为 manifest.json + NDJSON，旧包为 database.sql）
 	if strings.HasSuffix(fileName, ".zip") {
 		return bs.restoreFromZip(backupFile)
 	}
@@ -267,6 +265,19 @@ func (bs *BackupStatus) restoreFromSQL(backupFile string) error {
 	}
 	defer outFile.Close()
 
+	engine, err := detectLegacySQLEngine(outFile)
+	if err != nil {
+		bs.Message = err.Error()
+		return err
+	}
+	if err := bs.checkLegacyEngineMatch(engine); err != nil {
+		return err
+	}
+	if _, err := outFile.Seek(0, io.SeekStart); err != nil {
+		bs.Message = err.Error()
+		return err
+	}
+
 	var size int64 = 0
 	if stat, statErr := outFile.Stat(); statErr == nil {
 		size = stat.Size()
@@ -278,7 +289,7 @@ func (bs *BackupStatus) restoreFromSQL(backupFile string) error {
 	return nil
 }
 
-// restoreFromZip 处理新的 .zip 备份包，包内含 database.sql 和 template/ 目录
+// restoreFromZip 兼容旧版 database.sql 备份包，并优先识别新版的 manifest.json。
 func (bs *BackupStatus) restoreFromZip(backupFile string) error {
 	zipReader, err := zip.OpenReader(backupFile)
 	if err != nil {
@@ -287,76 +298,28 @@ func (bs *BackupStatus) restoreFromZip(backupFile string) error {
 	}
 	defer zipReader.Close()
 
-	// 先还原模板文件
-	tplDir := bs.w.GetTemplateDir()
-	for _, f := range zipReader.File {
-		if !strings.HasPrefix(f.Name, "template/") {
-			continue
-		}
-		// 计算还原到磁盘的目标路径
-		relPath := strings.TrimPrefix(f.Name, "template/")
-		// 跳过目录条目
-		if strings.HasSuffix(f.Name, "/") {
-			continue
-		}
-		targetPath := filepath.Join(tplDir, relPath)
-		// 创建父目录
-		if mkErr := os.MkdirAll(filepath.Dir(targetPath), os.ModePerm); mkErr != nil {
-			log.Println(mkErr)
-			continue
-		}
-		rc, openErr := f.Open()
-		if openErr != nil {
-			log.Println(openErr)
-			continue
-		}
-		out, createErr := os.Create(targetPath)
-		if createErr != nil {
-			log.Println(createErr)
-			rc.Close()
-			continue
-		}
-		_, _ = io.Copy(out, rc)
-		_ = out.Close()
-		_ = rc.Close()
+	// 新格式：manifest.json + 流式 data/*.ndjson，可双向恢复。
+	if findZipEntry(zipReader.File, backupManifestEntry) != nil {
+		return bs.restoreV2Zip(zipReader)
 	}
 
-	// 还原模板静态文件 public/static/{模板名称}
-	staticDir := filepath.Join(bs.w.PublicPath, "static", filepath.Base(tplDir))
-	for _, f := range zipReader.File {
-		if !strings.HasPrefix(f.Name, "static/") {
-			continue
-		}
-		// 计算还原到磁盘的目标路径
-		relPath := strings.TrimPrefix(f.Name, "static/")
-		// 跳过目录条目
-		if strings.HasSuffix(f.Name, "/") {
-			continue
-		}
-		targetPath := filepath.Join(staticDir, relPath)
-		// 防止路径穿越，确保目标路径在 staticDir 内
-		if !strings.HasPrefix(filepath.Clean(targetPath), filepath.Clean(staticDir)+string(filepath.Separator)) {
-			continue
-		}
-		// 创建父目录
-		if mkErr := os.MkdirAll(filepath.Dir(targetPath), os.ModePerm); mkErr != nil {
-			log.Println(mkErr)
-			continue
-		}
-		rc, openErr := f.Open()
-		if openErr != nil {
-			log.Println(openErr)
-			continue
-		}
-		out, createErr := os.Create(targetPath)
-		if createErr != nil {
-			log.Println(createErr)
-			rc.Close()
-			continue
-		}
-		_, _ = io.Copy(out, rc)
-		_ = out.Close()
-		_ = rc.Close()
+	// 旧格式：database.sql，只能在相同数据库引擎上恢复。
+	engine, err := legacyZipEngine(zipReader)
+	if err != nil {
+		bs.Message = err.Error()
+		return err
+	}
+	if findZipEntry(zipReader.File, "database.sql") == nil {
+		err := errors.New("backup database.sql not found")
+		bs.Message = err.Error()
+		return err
+	}
+	if err := bs.checkLegacyEngineMatch(engine); err != nil {
+		return err
+	}
+	if err := bs.restoreTemplateAndStaticFromZip(zipReader); err != nil {
+		bs.Message = err.Error()
+		return err
 	}
 
 	// 再还原数据库（SQL 解析/执行按当前方言走 dumper）
@@ -376,6 +339,117 @@ func (bs *BackupStatus) restoreFromZip(backupFile string) error {
 		}
 	}
 
+	return nil
+}
+
+func (bs *BackupStatus) restoreTemplateAndStaticFromZip(zipReader *zip.ReadCloser) error {
+	// 先还原模板文件
+	tplDir := bs.w.GetTemplateDir()
+	if tplDir != "" {
+		cleanTplDir := filepath.Clean(tplDir)
+		for _, f := range zipReader.File {
+			if !strings.HasPrefix(f.Name, "template/") {
+				continue
+			}
+			// 计算还原到磁盘的目标路径
+			relPath := strings.TrimPrefix(f.Name, "template/")
+			// 跳过目录条目
+			if strings.HasSuffix(f.Name, "/") {
+				continue
+			}
+			targetPath := filepath.Join(tplDir, relPath)
+			if !strings.HasPrefix(filepath.Clean(targetPath), cleanTplDir+string(filepath.Separator)) {
+				continue
+			}
+			// 创建父目录
+			if mkErr := os.MkdirAll(filepath.Dir(targetPath), os.ModePerm); mkErr != nil {
+				log.Println(mkErr)
+				continue
+			}
+			rc, openErr := f.Open()
+			if openErr != nil {
+				log.Println(openErr)
+				continue
+			}
+			out, createErr := os.Create(targetPath)
+			if createErr != nil {
+				log.Println(createErr)
+				rc.Close()
+				continue
+			}
+			_, _ = io.Copy(out, rc)
+			_ = out.Close()
+			_ = rc.Close()
+		}
+	}
+
+	// 还原模板静态文件 public/static/{模板名称}
+	if tplDir == "" {
+		return nil
+	}
+	staticDir := filepath.Join(bs.w.PublicPath, "static", filepath.Base(tplDir))
+	cleanStaticDir := filepath.Clean(staticDir)
+	for _, f := range zipReader.File {
+		if !strings.HasPrefix(f.Name, "static/") {
+			continue
+		}
+		// 计算还原到磁盘的目标路径
+		relPath := strings.TrimPrefix(f.Name, "static/")
+		// 跳过目录条目
+		if strings.HasSuffix(f.Name, "/") {
+			continue
+		}
+		targetPath := filepath.Join(staticDir, relPath)
+		// 防止路径穿越，确保目标路径在 staticDir 内
+		if !strings.HasPrefix(filepath.Clean(targetPath), cleanStaticDir+string(filepath.Separator)) {
+			continue
+		}
+		// 创建父目录
+		if mkErr := os.MkdirAll(filepath.Dir(targetPath), os.ModePerm); mkErr != nil {
+			log.Println(mkErr)
+			continue
+		}
+		rc, openErr := f.Open()
+		if openErr != nil {
+			log.Println(openErr)
+			continue
+		}
+		out, createErr := os.Create(targetPath)
+		if createErr != nil {
+			log.Println(createErr)
+			rc.Close()
+			continue
+		}
+		_, _ = io.Copy(out, rc)
+		_ = out.Close()
+		_ = rc.Close()
+	}
+	return nil
+}
+
+func legacyZipEngine(zr *zip.ReadCloser) (dialect.Kind, error) {
+	f := findZipEntry(zr.File, "database.sql")
+	if f == nil {
+		return "", nil
+	}
+	rc, err := f.Open()
+	if err != nil {
+		return "", err
+	}
+	defer rc.Close()
+	return detectLegacySQLEngine(rc)
+}
+
+func (bs *BackupStatus) checkLegacyEngineMatch(source dialect.Kind) error {
+	if source == "" {
+		return nil
+	}
+	target := dialect.Of(bs.w.DB).Kind()
+	if source != target {
+		err := fmt.Errorf("legacy backup was created for %s and can only be restored on %s; cross-engine restore requires a new-format backup", source, target)
+		bs.Message = err.Error()
+		return err
+	}
 	return nil
 }
 
