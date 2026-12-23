@@ -4,6 +4,7 @@ import {
   getGeoSeedData,
   pluginGeoAudit,
   pluginGeoAuditLatest,
+  pluginGeoAuditReports,
   pluginGeoAuditStatus,
   pluginGeoReport,
   pluginGetGeoSetting,
@@ -11,6 +12,7 @@ import {
   type GeoApplySeedResult,
   type GeoAuditCheck,
   type GeoAuditReport,
+  type GeoAuditSummary,
   type GeoMonitorSetting,
   type GeoSeedCandidate,
   type GeoSeedData,
@@ -22,7 +24,6 @@ import {
   Button,
   Card,
   Descriptions,
-  Drawer,
   Empty,
   Input,
   List,
@@ -67,8 +68,6 @@ const GeoPage: React.FC<{ deepLinkTab?: string }> = (props) => {
   const t = (id: string, defaultMessage?: string) =>
     intl.formatMessage({ id, defaultMessage });
 
-  const [auditOpen, setAuditOpen] = useState<boolean>(false);
-  const [currentReport, setCurrentReport] = useState<GeoAuditReport | null>(null);
   const [activeTab, setActiveTab] = useState<string>('seed');
   const [sampleFilters, setSampleFilters] = useState<Record<string, any>>({});
   const [monitorSetting, setMonitorSetting] = useState<GeoMonitorSetting | undefined>(
@@ -186,15 +185,7 @@ const GeoPage: React.FC<{ deepLinkTab?: string }> = (props) => {
                 />
               ) : null}
               {tab.key === 'manual' ? <GeoManualTab /> : null}
-              {tab.key === 'audit' ? (
-                <GeoAuditTab
-                  onOpenReport={(report) => {
-                    setCurrentReport(report);
-                    setAuditOpen(true);
-                  }}
-                  onAction={onNewAction}
-                />
-              ) : null}
+              {tab.key === 'audit' ? <GeoAuditTab onAction={onNewAction} /> : null}
             </div>
           ),
         }))}
@@ -217,12 +208,6 @@ const GeoPage: React.FC<{ deepLinkTab?: string }> = (props) => {
         />
       ) : null}
 
-      <AuditReportDrawer
-        open={auditOpen}
-        report={currentReport}
-        onClose={() => setAuditOpen(false)}
-        onAction={onNewAction}
-      />
     </div>
   );
 };
@@ -590,32 +575,56 @@ const GeoManualTab: React.FC = () => {
 // ===== 就绪度审计 =====
 
 const GeoAuditTab: React.FC<{
-  onOpenReport: (report: GeoAuditReport) => void;
   onAction: (preset: GeoActionPreset) => void;
 }> = (props) => {
   const intl = useIntl();
   const t = (id: string, defaultMessage?: string) =>
     intl.formatMessage({ id, defaultMessage });
-  const [loading, setLoading] = useState<boolean>(false);
+  const [loadingHistory, setLoadingHistory] = useState<boolean>(false);
+  const [loadingReport, setLoadingReport] = useState<boolean>(false);
   const [starting, setStarting] = useState<boolean>(false);
   const [building, setBuilding] = useState<boolean>(false);
   const [progress, setProgress] = useState<any>(null);
+  const [reports, setReports] = useState<GeoAuditSummary[]>([]);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
   const [report, setReport] = useState<GeoAuditReport | null>(null);
   const buildingRef = useRef<boolean>(false);
   const timerRef = useRef<any>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const loadReport = useCallback(async (id: number) => {
+    if (!id) return;
+    setLoadingReport(true);
     try {
-      const res = await pluginGeoAuditLatest();
+      const res = await pluginGeoReport(id);
       setReport((res?.data || null) as GeoAuditReport | null);
     } catch (err: any) {
       message.error(err?.msg || t('plugin.geo.common.loadFailed'));
     } finally {
-      setLoading(false);
+      setLoadingReport(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const loadHistory = useCallback(async () => {
+    setLoadingHistory(true);
+    try {
+      const res = await pluginGeoAuditReports({ limit: 20 });
+      const list = (res?.data || []) as GeoAuditSummary[];
+      setReports(list);
+      if (list.length > 0) {
+        setSelectedId(list[0].id);
+        await loadReport(list[0].id);
+      } else {
+        setSelectedId(null);
+        setReport(null);
+      }
+    } catch (err: any) {
+      message.error(err?.msg || t('plugin.geo.common.loadFailed'));
+    } finally {
+      setLoadingHistory(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loadReport]);
 
   const poll = useCallback(async () => {
     try {
@@ -631,21 +640,21 @@ const GeoAuditTab: React.FC<{
         buildingRef.current = false;
         setBuilding(false);
         if (was) {
-          await load();
+          await loadHistory();
         }
       }
     } catch {
       timerRef.current = setTimeout(poll, 3000);
     }
-  }, [load]);
+  }, [loadHistory]);
 
   useEffect(() => {
-    load();
+    loadHistory();
     poll();
     return () => {
       if (timerRef.current) clearTimeout(timerRef.current);
     };
-  }, [load, poll]);
+  }, [loadHistory, poll]);
 
   const onStart = async () => {
     setStarting(true);
@@ -666,103 +675,54 @@ const GeoAuditTab: React.FC<{
     }
   };
 
-  return (
-    <div className="mt-normal">
-      <Space style={{ marginBottom: 12 }} wrap>
-        <Button
-          type="primary"
-          loading={starting || building}
-          onClick={onStart}
-        >
-          {building ? t('plugin.geo.audit.preparing') : t('plugin.geo.audit.start')}
-        </Button>
-        <span style={{ color: '#888' }}>{t('plugin.geo.audit.hint')}</span>
-      </Space>
-      {building ? (
-        <Alert
-          type="info"
-          showIcon
-          style={{ marginBottom: 12 }}
-          message={t('plugin.geo.audit.preparing')}
-          description={`${progress?.stage || ''} ${progress?.percent || 0}%`}
-        />
-      ) : null}
-      {!report ? (
-        <Empty description={t('plugin.geo.audit.empty')} />
-      ) : (
-        <>
-          {report.status === 'failed' || report.fail_reason ? (
-            <Alert
-              type="error"
-              showIcon
-              style={{ marginBottom: 12 }}
-              message={t('plugin.geo.audit.fail-title')}
-              description={report.fail_reason || '-'}
-            />
-          ) : null}
-          <Descriptions size="small" column={3} loading={loading}>
-            <Descriptions.Item label={t('plugin.geo.audit.time')}>
-              {formatGeoTimestamp(report.created_time)}
-            </Descriptions.Item>
-            <Descriptions.Item label={t('plugin.geo.audit.score')}>
-              {report.score}
-            </Descriptions.Item>
-            <Descriptions.Item label={t('plugin.geo.audit.grade')}>
-              {report.grade}
-            </Descriptions.Item>
-            <Descriptions.Item label={t('plugin.geo.audit.veto-failed')}>
-              {report.veto_failed ?? 0}
-            </Descriptions.Item>
-            <Descriptions.Item label={t('plugin.geo.audit.base-url')}>
-              {report.base_url || '-'}
-            </Descriptions.Item>
-            <Descriptions.Item label={t('plugin.geo.common.operation')}>
-              <Button
-                size="small"
-                type="link"
-                onClick={() => props.onOpenReport(report)}
-              >
-                {t('plugin.geo.question.detail')}
-              </Button>
-            </Descriptions.Item>
-          </Descriptions>
-        </>
-      )}
-    </div>
-  );
-};
+  const onSelectReport = (id: number) => {
+    if (id === selectedId) return;
+    setSelectedId(id);
+    loadReport(id);
+  };
 
-// ===== 审计报告详情抽屉 =====
+  const isFailed = (status: number | string, failReason?: string) =>
+    String(status) === '-1' || status === 'failed' || !!failReason;
 
-const AuditReportDrawer: React.FC<{
-  open: boolean;
-  report: GeoAuditReport | null;
-  onClose: () => void;
-  onAction: (preset: GeoActionPreset) => void;
-}> = (props) => {
-  const intl = useIntl();
-  const t = (id: string, defaultMessage?: string) =>
-    intl.formatMessage({ id, defaultMessage });
-  const [report, setReport] = useState<GeoAuditReport | null>(props.report);
-  const [loading, setLoading] = useState<boolean>(false);
-
-  useEffect(() => {
-    setReport(props.report);
-  }, [props.report]);
-
-  useEffect(() => {
-    const current = props.report;
-    if (props.open && current?.id) {
-      setLoading(true);
-      pluginGeoReport(current.id)
-        .then((res) => setReport((res?.data as GeoAuditReport) || current))
-        .catch((err: any) =>
-          message.error(err?.msg || t('plugin.geo.common.loadFailed')),
-        )
-        .finally(() => setLoading(false));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [props.open, props.report?.id]);
+  const historyColumns = [
+    {
+      title: t('plugin.geo.audit.time'),
+      dataIndex: 'created_time',
+      width: 170,
+      render: (v: number) => formatGeoTimestamp(v),
+    },
+    {
+      title: t('plugin.geo.audit.score'),
+      dataIndex: 'score',
+      width: 80,
+    },
+    {
+      title: t('plugin.geo.audit.grade'),
+      dataIndex: 'grade',
+      width: 80,
+    },
+    {
+      title: t('plugin.geo.audit.veto-failed'),
+      dataIndex: 'veto_failed',
+      width: 110,
+      render: (v: number) => v ?? 0,
+    },
+    {
+      title: t('plugin.geo.audit.base-url'),
+      dataIndex: 'base_url',
+      ellipsis: true,
+      render: (v: string) => v || '-',
+    },
+    {
+      title: t('plugin.geo.common.operation'),
+      key: 'status',
+      width: 110,
+      render: (_: any, row: GeoAuditSummary) =>
+        isFailed(row.status, row.fail_reason)
+          ? renderGeoStatus('fail', t)
+          : renderGeoStatus('pass', t),
+    },
+  ];
 
   const resultColumns = [
     { title: t('plugin.geo.col.id'), dataIndex: 'id', width: 100 },
@@ -823,42 +783,103 @@ const AuditReportDrawer: React.FC<{
   const checks: GeoAuditCheck[] = report?.results || [];
 
   return (
-    <Drawer
-      title={t('plugin.geo.audit.title')}
-      open={props.open}
-      width={960}
-      onClose={props.onClose}
-      destroyOnClose
-    >
-      <Descriptions size="small" column={3} style={{ marginBottom: 16 }}>
-        <Descriptions.Item label={t('plugin.geo.audit.score')}>
-          {report?.score}
-        </Descriptions.Item>
-        <Descriptions.Item label={t('plugin.geo.audit.grade')}>
-          {report?.grade}
-        </Descriptions.Item>
-        <Descriptions.Item label={t('plugin.geo.audit.time')}>
-          {formatGeoTimestamp(report?.created_time)}
-        </Descriptions.Item>
-        <Descriptions.Item label={t('plugin.geo.audit.veto-failed')}>
-          {report?.veto_failed ?? 0}
-        </Descriptions.Item>
-        <Descriptions.Item label={t('plugin.geo.audit.check-version')}>
-          {report?.check_version || '-'}
-        </Descriptions.Item>
-        <Descriptions.Item label={t('plugin.geo.audit.duration')}>
-          {report?.duration_ms != null ? `${report.duration_ms} ms` : '-'}
-        </Descriptions.Item>
-      </Descriptions>
-      <Table
+    <div className="mt-normal">
+      <Space style={{ marginBottom: 12 }} wrap>
+        <Button
+          type="primary"
+          loading={starting || building}
+          onClick={onStart}
+        >
+          {building
+            ? t('plugin.geo.audit.preparing')
+            : t('plugin.geo.audit.start')}
+        </Button>
+        <span style={{ color: '#888' }}>{t('plugin.geo.audit.hint')}</span>
+      </Space>
+      {building ? (
+        <Alert
+          type="info"
+          showIcon
+          style={{ marginBottom: 12 }}
+          message={t('plugin.geo.audit.preparing')}
+          description={`${progress?.stage || ''} ${progress?.percent || 0}%`}
+        />
+      ) : null}
+
+      <Card
         size="small"
-        loading={loading}
-        rowKey="id"
-        dataSource={checks}
-        columns={resultColumns as any}
-        pagination={false}
-      />
-    </Drawer>
+        title={t('plugin.geo.audit.history')}
+        style={{ marginBottom: 12 }}
+      >
+        <Table
+          size="small"
+          loading={loadingHistory}
+          rowKey="id"
+          dataSource={reports}
+          columns={historyColumns as any}
+          pagination={false}
+          scroll={{ x: 760 }}
+          locale={{
+            emptyText: <Empty description={t('plugin.geo.audit.empty')} />,
+          }}
+          rowClassName={(row: GeoAuditSummary) =>
+            row.id === selectedId ? 'ant-table-row-selected' : ''
+          }
+          onRow={(row: GeoAuditSummary) => ({
+            onClick: () => onSelectReport(row.id),
+            style: { cursor: 'pointer' },
+          })}
+        />
+      </Card>
+
+      {report ? (
+        <Card
+          size="small"
+          loading={loadingReport}
+          title={`${t('plugin.geo.audit.results')} #${report.id}`}
+        >
+          {isFailed(report.status, report.fail_reason) ? (
+            <Alert
+              type="error"
+              showIcon
+              style={{ marginBottom: 12 }}
+              message={t('plugin.geo.audit.fail-title')}
+              description={report.fail_reason || '-'}
+            />
+          ) : null}
+          <Descriptions size="small" column={3} style={{ marginBottom: 16 }}>
+            <Descriptions.Item label={t('plugin.geo.audit.score')}>
+              {report.score}
+            </Descriptions.Item>
+            <Descriptions.Item label={t('plugin.geo.audit.grade')}>
+              {report.grade}
+            </Descriptions.Item>
+            <Descriptions.Item label={t('plugin.geo.audit.time')}>
+              {formatGeoTimestamp(report.created_time)}
+            </Descriptions.Item>
+            <Descriptions.Item label={t('plugin.geo.audit.veto-failed')}>
+              {report.veto_failed ?? 0}
+            </Descriptions.Item>
+            <Descriptions.Item label={t('plugin.geo.audit.check-version')}>
+              {report.check_version || '-'}
+            </Descriptions.Item>
+            <Descriptions.Item label={t('plugin.geo.audit.duration')}>
+              {report.duration_ms != null ? `${report.duration_ms} ms` : '-'}
+            </Descriptions.Item>
+            <Descriptions.Item label={t('plugin.geo.audit.base-url')}>
+              {report.base_url || '-'}
+            </Descriptions.Item>
+          </Descriptions>
+          <Table
+            size="small"
+            rowKey="id"
+            dataSource={checks}
+            columns={resultColumns as any}
+            pagination={false}
+          />
+        </Card>
+      ) : null}
+    </div>
   );
 };
 

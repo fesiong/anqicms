@@ -264,6 +264,42 @@ func PluginGeoAuditLatest(ctx iris.Context) {
 	})
 }
 
+// PluginGeoAuditReports 返回近期审计历史摘要，详情按 id 再取 /report/:id。
+func PluginGeoAuditReports(ctx iris.Context) {
+	currentSite := provider.CurrentSubSite(ctx)
+	limit := ctx.URLParamIntDefault("limit", 20)
+	rows, err := currentSite.ListGeoAudits(limit)
+	if err != nil {
+		ctx.JSON(iris.Map{
+			"code": config.StatusOK,
+			"msg":  "",
+			"data": []iris.Map{},
+		})
+		return
+	}
+	list := make([]iris.Map, 0, len(rows))
+	for i := range rows {
+		row := rows[i]
+		list = append(list, iris.Map{
+			"id":            row.Id,
+			"created_time":  row.CreatedTime,
+			"score":         row.Score,
+			"grade":         row.Grade,
+			"veto_failed":   row.VetoFailed,
+			"check_version": row.CheckVersion,
+			"duration_ms":   row.DurationMs,
+			"base_url":      row.BaseUrl,
+			"status":        row.Status,
+			"fail_reason":   row.FailReason,
+		})
+	}
+	ctx.JSON(iris.Map{
+		"code": config.StatusOK,
+		"msg":  "",
+		"data": list,
+	})
+}
+
 // PluginGeoAuditReport 按 ID 返回历史报告。
 func PluginGeoAuditReport(ctx iris.Context) {
 	currentSite := provider.CurrentSubSite(ctx)

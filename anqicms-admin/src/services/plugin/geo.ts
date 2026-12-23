@@ -89,6 +89,17 @@ export async function pluginGeoAuditLatest(
   });
 }
 
+export async function pluginGeoAuditReports(
+  params?: any,
+  options?: { [key: string]: any },
+) {
+  return get({
+    url: '/plugin/geo/audit/reports',
+    params,
+    options,
+  });
+}
+
 export async function pluginGeoReport(
   id: number,
   params?: any,
@@ -760,17 +771,20 @@ export interface GeoAuditSample {
   bytes: number;
 }
 
-export interface GeoAuditReport {
+export interface GeoAuditSummary {
   id: number;
   score: number;
   grade: string;
-  status: string;
+  status: number | string;
   created_time: number;
   fail_reason: string;
   veto_failed?: number;
   duration_ms?: number;
   check_version?: string;
   base_url?: string;
+}
+
+export interface GeoAuditReport extends GeoAuditSummary {
   dimensions?: GeoAuditDimension[];
   results: GeoAuditCheck[];
   samples?: GeoAuditSample[];

@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-22T22:13:16+08:00",
+  "generated_at": "2026-12-23T13:02:45+08:00",
   "source": "/Users/sinclair/data/backend/anqicms/route/manage.go",
   "struct_touched": 227,
   "endpoints": [
@@ -223,6 +223,7 @@
     {"method":"POST","path":"/system/api/plugin/geo/ai","handler":"PluginGeoAiStructure","ns":"plugin","resource":"geo","domain":"seo","risk":"write","desc":"用现有 AI 引擎生成可插入正文的结构片段。","doc":"只生成、不保存：结果由用户在编辑器里核对并确认后，走正常的文档保存\n流程落库。这样「AI 生成」永远不绕过人工确认，来源也不会被自动当成已核实。","param_source":"struct","struct_type":"request.GeoAiRequest","params":[{"name":"kind","type":"string","go_type":"string","desc":"Kind 取值：answer_block | key_points | faq | sources"},{"name":"title","type":"string","go_type":"string"},{"name":"content","type":"string","go_type":"string"}]},
     {"method":"POST","path":"/system/api/plugin/geo/audit","handler":"PluginGeoAudit","ns":"plugin","resource":"geo","domain":"seo","risk":"write","desc":"触发一次 GEO 就绪度审计（异步）。","param_source":"none","params":null},
     {"method":"GET","path":"/system/api/plugin/geo/audit/latest","handler":"PluginGeoAuditLatest","ns":"plugin","resource":"geo","domain":"seo","risk":"read","desc":"返回最近一次审计报告；没有记录时返回空数据而不是错误，","doc":"前端首屏要靠它决定显示「还没跑过」还是报告详情。","param_source":"none","params":null},
+    {"method":"GET","path":"/system/api/plugin/geo/audit/reports","handler":"PluginGeoAuditReports","ns":"plugin","resource":"geo","domain":"seo","risk":"read","desc":"返回近期审计历史摘要，详情按 id 再取 /report/:id。","param_source":"urlparam","params":[{"name":"limit","type":"integer"}]},
     {"method":"GET","path":"/system/api/plugin/geo/audit/status","handler":"PluginGetGeoAuditStatus","ns":"plugin","resource":"geo","domain":"seo","risk":"read","desc":"获取审计状态。","param_source":"none","params":null},
     {"method":"GET","path":"/system/api/plugin/geo/monitor/setting","handler":"PluginGeoMonitorGetSetting","ns":"plugin","resource":"geo","domain":"seo","risk":"read","desc":"获取 GEO 可见度监测配置。","param_source":"none","params":null},
     {"method":"POST","path":"/system/api/plugin/geo/monitor/setting","handler":"PluginGeoMonitorSaveSetting","ns":"plugin","resource":"geo","domain":"seo","risk":"write","desc":"保存 GEO 可见度监测配置（部分更新语义）。","param_source":"struct","struct_type":"request.GeoMonitorSettingSave","params":[{"name":"open","type":"boolean","go_type":"bool","desc":"是否启用可见度监测"},{"name":"brand_names","type":"array","go_type":"[]string","desc":"品牌 / 产品别名列表"},{"name":"competitor_names","type":"array","go_type":"[]string","desc":"竞品名称列表"},{"name":"owned_domains","type":"array","go_type":"[]string","desc":"额外自有域名列表"},{"name":"platforms","type":"array","go_type":"[]config.GeoMonitorPlatform","desc":"平台配置列表（key/label/enabled）"},{"name":"default_locale","type":"string","go_type":"string","desc":"默认语言"},{"name":"default_region","type":"string","go_type":"string","desc":"默认地区"},{"name":"min_sample_n","type":"integer","go_type":"int","desc":"最小样本量（1-100）"}]},

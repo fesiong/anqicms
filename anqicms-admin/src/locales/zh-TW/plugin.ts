@@ -2504,6 +2504,7 @@ export default {
   'plugin.geo.setting.title': 'GEO 實體設定',
   'plugin.geo.audit.title': 'GEO 就緒度審計',
   'plugin.geo.audit.empty': '還沒有審計報告，點擊「開始審計」跑一次。',
+  'plugin.geo.audit.history': '歷史審計',
   'plugin.geo.manual.warning': '這四項機器判不了；未確認一律記為 unknown，不會預設通過。',
   'plugin.geo.status.pass': '通過',
   'plugin.geo.status.partial': '部分通過',

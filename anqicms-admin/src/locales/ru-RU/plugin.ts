@@ -2542,6 +2542,7 @@ export default {
   'plugin.geo.setting.title': 'GEO-настройки сущности',
   'plugin.geo.audit.title': 'Аудит готовности GEO',
   'plugin.geo.audit.empty': 'Отчёта аудита ещё нет — нажмите «Начать аудит».',
+  'plugin.geo.audit.history': 'История аудитов',
   'plugin.geo.manual.warning': 'Эти четыре пункта машина оценить не может; без подтверждения всегда unknown и не считается пройденными.',
   'plugin.geo.status.pass': 'Пройдено',
   'plugin.geo.status.partial': 'Частично пройдено',

@@ -702,6 +702,7 @@ func manageRoute(app *iris.Application, systemFiles embed.FS) {
 				geoPlugin.Post("/audit", manageController.PluginGeoAudit)
 				geoPlugin.Get("/audit/status", manageController.PluginGetGeoAuditStatus)
 				geoPlugin.Get("/audit/latest", manageController.PluginGeoAuditLatest)
+				geoPlugin.Get("/audit/reports", manageController.PluginGeoAuditReports)
 				geoPlugin.Get("/report/:id", manageController.PluginGeoAuditReport)
 				geoPlugin.Get("/overview", manageController.PluginGeoVisibilityOverview)
 				geoPlugin.Get("/monitor/setting", manageController.PluginGeoMonitorGetSetting)

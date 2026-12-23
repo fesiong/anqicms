@@ -2533,6 +2533,7 @@ export default {
   'plugin.geo.setting.title': 'GEO 实体配置',
   'plugin.geo.audit.title': 'GEO 就绪度审计',
   'plugin.geo.audit.empty': '还没有审计报告，点击「开始审计」跑一次。',
+  'plugin.geo.audit.history': '历史审计',
   'plugin.geo.manual.warning': '这四项机器判不了；未确认一律记为 unknown，不会默认通过。',
   'plugin.geo.status.pass': '通过',
   'plugin.geo.status.partial': '部分通过',

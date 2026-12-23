@@ -2672,6 +2672,7 @@ export default {
   'plugin.geo.setting.title': 'GEO entity',
   'plugin.geo.audit.title': 'GEO readiness audit',
   'plugin.geo.audit.empty': 'No audit report yet. Click "Start audit" to run one.',
+  'plugin.geo.audit.history': 'Audit history',
   'plugin.geo.manual.warning': 'These four items cannot be judged by machine. Unconfirmed ones stay unknown and never pass by default.',
   'plugin.geo.status.pass': 'Pass',
   'plugin.geo.status.partial': 'Partial',

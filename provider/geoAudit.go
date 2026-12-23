@@ -399,6 +399,24 @@ func (w *Website) LatestGeoAudit() (*model.GeoAudit, error) {
 	return &row, nil
 }
 
+// ListGeoAudits 按时间倒序返回近期审计记录，供后台历史列表使用。
+func (w *Website) ListGeoAudits(limit int) ([]model.GeoAudit, error) {
+	if w.DB == nil {
+		return nil, errors.New("数据库未初始化")
+	}
+	if limit <= 0 {
+		limit = 20
+	}
+	if limit > 100 {
+		limit = 100
+	}
+	var rows []model.GeoAudit
+	if err := w.DB.Order(dialect.Q(w.DB, "`id` desc")).Limit(limit).Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	return rows, nil
+}
+
 // GetGeoAuditById 按 ID 取报告。
 func (w *Website) GetGeoAuditById(id uint) (*model.GeoAudit, error) {
 	if w.DB == nil || id == 0 {
