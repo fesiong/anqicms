@@ -38,7 +38,7 @@ import {
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ActionLedgerTab from './components/ActionLedgerTab';
 import type { GeoActionPreset } from './components/ActionFormDrawer';
-import MonitorSettingDrawer from './components/MonitorSettingDrawer';
+import MonitorSettingForm from './components/MonitorSettingForm';
 import QuestionBankTab from './components/QuestionBankTab';
 import SampleBankTab from './components/SampleBankTab';
 import SourceLedgerTab from './components/SourceLedgerTab';
@@ -67,7 +67,6 @@ const GeoPage: React.FC<{ deepLinkTab?: string }> = (props) => {
   const t = (id: string, defaultMessage?: string) =>
     intl.formatMessage({ id, defaultMessage });
 
-  const [settingOpen, setSettingOpen] = useState<boolean>(false);
   const [auditOpen, setAuditOpen] = useState<boolean>(false);
   const [currentReport, setCurrentReport] = useState<GeoAuditReport | null>(null);
   const [activeTab, setActiveTab] = useState<string>('seed');
@@ -153,14 +152,15 @@ const GeoPage: React.FC<{ deepLinkTab?: string }> = (props) => {
           label: tab.label,
           children: (
             <div>
-              {tab.key === 'seed' ? (
-                <GeoSeedTab onOpenSetting={() => setSettingOpen(true)} />
+              {tab.key === 'seed' ? <GeoSeedTab /> : null}
+              {tab.key === 'setting' ? (
+                <MonitorSettingForm onSaved={loadSetting} />
               ) : null}
-              {tab.key === 'setting' ? <div /> : null}
               {tab.key === 'overview' ? (
                 <VisibilityOverviewTab
                   monitorSetting={monitorSetting}
                   onDrill={handleDrillToSamples}
+                  onOpenSetting={() => setActiveTab('setting')}
                 />
               ) : null}
               {tab.key === 'questions' ? (
@@ -209,7 +209,7 @@ const GeoPage: React.FC<{ deepLinkTab?: string }> = (props) => {
           description={
             <Space direction="vertical" size={8}>
               <span>{t('plugin.geo.overview.disabledDesc')}</span>
-              <Button type="primary" onClick={() => setSettingOpen(true)}>
+              <Button type="primary" onClick={() => setActiveTab('setting')}>
                 {t('plugin.geo.monitor.title')}
               </Button>
             </Space>
@@ -217,16 +217,6 @@ const GeoPage: React.FC<{ deepLinkTab?: string }> = (props) => {
         />
       ) : null}
 
-      <MonitorSettingDrawer
-        open={settingOpen || activeTab === 'setting'}
-        onClose={() => {
-          setSettingOpen(false);
-          if (activeTab === 'setting') {
-            setActiveTab('seed');
-          }
-        }}
-        onSaved={loadSetting}
-      />
       <AuditReportDrawer
         open={auditOpen}
         report={currentReport}
@@ -258,7 +248,7 @@ const GEO_SEED_FIELDS = [
 
 const GEO_SEED_SOURCES = ['system', 'contact', 'json_ld'];
 
-const GeoSeedTab: React.FC<{ onOpenSetting: () => void }> = () => {
+const GeoSeedTab: React.FC = () => {
   const intl = useIntl();
   const t = (id: string, defaultMessage?: string) =>
     intl.formatMessage({ id, defaultMessage });

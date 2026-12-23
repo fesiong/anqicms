@@ -36,13 +36,13 @@ import {
 } from 'antd';
 import dayjs from 'dayjs';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import MonitorSettingDrawer from './MonitorSettingDrawer';
 
 const { RangePicker } = DatePicker;
 
 const VisibilityOverviewTab: React.FC<{
   monitorSetting?: GeoMonitorSetting;
   onDrill: (filters: Record<string, any>) => void;
+  onOpenSetting?: () => void;
 }> = (props) => {
   const intl = useIntl();
   const t = (id: string, defaultMessage?: string) =>
@@ -56,7 +56,6 @@ const VisibilityOverviewTab: React.FC<{
   const [platformOptions, setPlatformOptions] = useState<
     { label: string; value: string }[]
   >([]);
-  const [settingOpen, setSettingOpen] = useState<boolean>(false);
   const [dateRange, setDateRange] = useState<[dayjs.Dayjs, dayjs.Dayjs]>(() => {
     const [from, to] = getSiteDateRange();
     return [dayjs(from), dayjs(to)];
@@ -344,7 +343,7 @@ const VisibilityOverviewTab: React.FC<{
         </Col>
         <Col style={{ marginLeft: 'auto' }}>
           <Space>
-            <Button onClick={() => setSettingOpen(true)}>
+            <Button onClick={() => props.onOpenSetting?.()}>
               {t('plugin.geo.overview.setting')}
             </Button>
           </Space>
@@ -617,12 +616,6 @@ const VisibilityOverviewTab: React.FC<{
           </Card>
         </>
       )}
-
-      <MonitorSettingDrawer
-        open={settingOpen}
-        onClose={() => setSettingOpen(false)}
-        onSaved={fetchList}
-      />
     </div>
   );
 };

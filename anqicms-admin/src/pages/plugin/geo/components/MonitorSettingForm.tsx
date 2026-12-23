@@ -7,8 +7,8 @@ import {
 import { useIntl } from '@umijs/max';
 import {
   Button,
+  Card,
   Divider,
-  Drawer,
   Form,
   Input,
   InputNumber,
@@ -21,13 +21,11 @@ import {
 } from 'antd';
 import React, { useEffect, useState } from 'react';
 
-export type MonitorSettingDrawerProps = {
-  open: boolean;
-  onClose: () => void;
+export type MonitorSettingFormProps = {
   onSaved?: () => void;
 };
 
-const MonitorSettingDrawer: React.FC<MonitorSettingDrawerProps> = (props) => {
+const MonitorSettingForm: React.FC<MonitorSettingFormProps> = (props) => {
   const intl = useIntl();
   const t = (id: string, defaultMessage?: string) =>
     intl.formatMessage({ id, defaultMessage });
@@ -68,11 +66,8 @@ const MonitorSettingDrawer: React.FC<MonitorSettingDrawerProps> = (props) => {
   };
 
   useEffect(() => {
-    if (props.open) {
-      load();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [props.open]);
+    load();
+  }, []);
 
   const updatePlatform = (index: number, patch: Partial<GeoPlatform>) => {
     setPlatforms((prev) =>
@@ -120,30 +115,14 @@ const MonitorSettingDrawer: React.FC<MonitorSettingDrawerProps> = (props) => {
       }
       message.success(res.msg || t('plugin.geo.monitor.saveSuccess'));
       props.onSaved?.();
-      props.onClose();
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <Drawer
-      title={t('plugin.geo.monitor.title')}
-      open={props.open}
-      width={640}
-      onClose={props.onClose}
-      destroyOnClose
-      footer={
-        <Space style={{ float: 'right' }}>
-          <Button onClick={props.onClose}>
-            {t('plugin.geo.common.cancel')}
-          </Button>
-          <Button type="primary" loading={saving} onClick={onSave}>
-            {t('plugin.geo.monitor.save')}
-          </Button>
-        </Space>
-      }
-    >
+    <div className="mt-normal">
+      <Card size="small" loading={loading} title={t('plugin.geo.monitor.title')}>
       <Form layout="vertical" loading={loading}>
         <Form.Item label={t('plugin.geo.monitor.open')}>
           <Switch checked={open} onChange={setOpen} />
@@ -268,8 +247,14 @@ const MonitorSettingDrawer: React.FC<MonitorSettingDrawerProps> = (props) => {
           </Form.Item>
         </Space>
       </Form>
-    </Drawer>
+      <div style={{ marginTop: 16 }}>
+        <Button type="primary" loading={saving} onClick={onSave}>
+          {t('plugin.geo.monitor.save')}
+        </Button>
+      </div>
+      </Card>
+    </div>
   );
 };
 
-export default MonitorSettingDrawer;
+export default MonitorSettingForm;
