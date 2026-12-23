@@ -330,9 +330,10 @@ const GeoSeedTab: React.FC<{ onOpenSetting: () => void }> = () => {
       const skipped = result.skipped || [];
       if (skipped.length > 0) {
         message.warning(
-          t('plugin.geo.seed.skipped', {
-            fields: skipped.map((f) => fieldLabels[f] || f).join('、'),
-          }),
+          intl.formatMessage(
+            { id: 'plugin.geo.seed.skipped' },
+            { fields: skipped.map((f) => fieldLabels[f] || f).join('、') },
+          ),
         );
       } else {
         message.success(res.msg || t('plugin.geo.common.saveSuccess'));
@@ -362,9 +363,10 @@ const GeoSeedTab: React.FC<{ onOpenSetting: () => void }> = () => {
         {data.resolved ? (
           <Result
             status="success"
-            title={t('plugin.geo.seed.resolved', {
-              time: formatGeoTimestamp(data.resolved_at),
-            })}
+            title={intl.formatMessage(
+              { id: 'plugin.geo.seed.resolved' },
+              { time: formatGeoTimestamp(data.resolved_at) },
+            )}
           />
         ) : (
           <>
