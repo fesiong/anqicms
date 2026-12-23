@@ -69,6 +69,11 @@ export default {
   'dashboard.component.spider-description': 'Посещения поисковых роботов',
   'dashboard.component.indexing': 'Индексация',
   'dashboard.component.indexing-description': 'Индексация в поисковых системах',
+  'dashboard.component.ai-observation': 'Наблюдение за ИИ',
+  'dashboard.component.ai-observation-description':
+    'Обходы ИИ за 7 дней и переходы из ИИ за сегодня',
+  'dashboard.component.ai-crawl': 'Обходы за 7 дней',
+  'dashboard.component.ai-referrer': 'Переходы сегодня',
   'dashboard.component.baidu': 'Baidu',
   'dashboard.component.sogou': 'Sogou',
   'dashboard.component.soso': 'Soso',

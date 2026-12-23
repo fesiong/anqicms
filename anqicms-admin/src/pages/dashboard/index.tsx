@@ -2,6 +2,8 @@ import { brand } from '@/oem/brand';
 import {
   checkVersion,
   getDashboardInfo,
+  getGeoCrawlDaily,
+  getGeoReferrer,
   getStatisticOrder,
   getStatisticSpider,
   getStatisticSummary,
@@ -28,7 +30,7 @@ import {
 import dayjs from 'dayjs';
 import React, { Suspense, useEffect, useState } from 'react';
 import Guide from './components/guide';
-import StatisticsRow from './components/statistics';
+import StatisticsRow, { IncludeCountCard } from './components/statistics';
 import './index.less';
 
 const { TabPane } = Tabs;
@@ -43,6 +45,10 @@ const Dashboard: React.FC = () => {
   const [newVersion, setNewVersion] = useState<any>(null);
   const [showGuide, setShowGuide] = useState<boolean>(false);
   const [exact, setExact] = useState<boolean>(true);
+  const [aiObservation, setAiObservation] = useState({
+    crawl7d: 0,
+    referrerToday: 0,
+  });
   const intl = useIntl();
 
   // 订单统计只在商城模式下有意义：普通内容模式既隐藏该选项卡，也不再请求订单数据。
@@ -99,6 +105,24 @@ const Dashboard: React.FC = () => {
     getDashboardInfo()
       .then((res) => {
         setInfoData(res.data || []);
+      })
+      .catch(() => {});
+    Promise.all([getGeoCrawlDaily({ days: 7 }), getGeoReferrer()])
+      .then(([crawlRes, referrerRes]) => {
+        const crawlRows = Array.isArray(crawlRes.data) ? crawlRes.data : [];
+        const referrerRows = Array.isArray(referrerRes.data)
+          ? referrerRes.data
+          : [];
+        setAiObservation({
+          crawl7d: crawlRows.reduce(
+            (sum: number, row: any) => sum + (Number(row.requests) || 0),
+            0,
+          ),
+          referrerToday: referrerRows.reduce(
+            (sum: number, row: any) => sum + (Number(row.requests) || 0),
+            0,
+          ),
+        });
       })
       .catch(() => {});
     checkVersion()
@@ -201,6 +225,7 @@ const Dashboard: React.FC = () => {
           getExactCount={() => {
             getSummary(true);
           }}
+          aiObservation={aiObservation}
         />
       </Suspense>
       <Row gutter={20}>
@@ -308,6 +333,7 @@ const Dashboard: React.FC = () => {
               </Col>
             </Row>
           </Card>
+          <IncludeCountCard data={data} />
           <Suspense fallback={null}>
             <Card
               style={{ marginTop: '24px' }}

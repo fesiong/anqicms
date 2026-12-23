@@ -59,6 +59,11 @@ export default {
   'dashboard.component.spider-description': 'Crawler visit records',
   'dashboard.component.indexing': 'Indexing Status',
   'dashboard.component.indexing-description': 'Search engine indexing status',
+  'dashboard.component.ai-observation': 'AI Observation',
+  'dashboard.component.ai-observation-description':
+    'AI crawler requests in the last 7 days and AI referrals today',
+  'dashboard.component.ai-crawl': '7-day Crawls',
+  'dashboard.component.ai-referrer': 'Today Referrals',
   'dashboard.component.baidu': 'Baidu',
   'dashboard.component.sogou': 'Sogou',
   'dashboard.component.soso': 'Soso',

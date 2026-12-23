@@ -1,6 +1,6 @@
 import { contentListPath } from '@/utils/contentRoutes';
 import { InfoCircleOutlined } from '@ant-design/icons';
-import { Col, Row, Space, Statistic, Tag, Tooltip } from 'antd';
+import { Card, Col, Row, Space, Statistic, Tag, Tooltip } from 'antd';
 
 import { FormattedMessage, Link, useIntl } from '@umijs/max';
 import { ChartCard, Field } from './Charts';
@@ -14,28 +14,93 @@ const topColResponsiveProps = {
   style: { marginBottom: 24 },
 };
 
-// 7 家搜索引擎分两行排布：首行 4 个（各占 3/12），次行 3 个（各占 4/12），
-// 两行都铺满卡片宽度，避免最后一行留出空缺或数值挤在一起。
+// 7 家搜索引擎在收录情况卡片内排成一行，窄屏下横向滚动，不折行。
 const includeCountItems = [
-  { field: 'baidu_count', labelId: 'dashboard.component.baidu', span: 3 },
-  { field: 'sogou_count', labelId: 'dashboard.component.sogou', span: 3 },
-  { field: 'so_count', labelId: 'dashboard.component.so', span: 3 },
-  { field: 'bing_count', labelId: 'dashboard.component.bing', span: 3 },
-  { field: 'google_count', labelId: 'dashboard.component.google', span: 4 },
-  { field: 'yandex_count', labelId: 'dashboard.component.yandex', span: 4 },
-  { field: 'yahoo_count', labelId: 'dashboard.component.yahoo', span: 4 },
+  { field: 'baidu_count', labelId: 'dashboard.component.baidu' },
+  { field: 'sogou_count', labelId: 'dashboard.component.sogou' },
+  { field: 'so_count', labelId: 'dashboard.component.so' },
+  { field: 'bing_count', labelId: 'dashboard.component.bing' },
+  { field: 'google_count', labelId: 'dashboard.component.google' },
+  { field: 'yandex_count', labelId: 'dashboard.component.yandex' },
+  { field: 'yahoo_count', labelId: 'dashboard.component.yahoo' },
 ];
+
+export type AIObservation = {
+  crawl7d: number;
+  referrerToday: number;
+};
+
+export const IncludeCountCard = ({
+  loading = false,
+  data,
+}: {
+  loading?: boolean;
+  data: any;
+}) => {
+  const intl = useIntl();
+  return (
+    <Card
+      style={{ marginTop: 24 }}
+      loading={loading}
+      title={
+        <Space size={4}>
+          {intl.formatMessage({ id: 'dashboard.component.indexing' })}
+          <Tooltip
+            title={intl.formatMessage({
+              id: 'dashboard.component.indexing-description',
+            })}
+          >
+            <InfoCircleOutlined
+              style={{ fontWeight: 'normal', color: 'rgba(0, 0, 0, 0.45)' }}
+            />
+          </Tooltip>
+        </Space>
+      }
+      bodyStyle={{ padding: '20px 24px' }}
+    >
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(7, minmax(78px, 1fr))',
+          columnGap: 12,
+          overflowX: 'auto',
+          textAlign: 'center',
+        }}
+      >
+        {includeCountItems.map((item) => (
+          <div key={item.field} style={{ minWidth: 0 }}>
+            <Statistic
+              title={
+                <span style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
+                  {intl.formatMessage({ id: item.labelId })}
+                </span>
+              }
+              value={data?.include_count?.[item.field] ?? 0}
+              valueStyle={{
+                fontSize: 22,
+                lineHeight: '30px',
+                whiteSpace: 'nowrap',
+              }}
+            />
+          </div>
+        ))}
+      </div>
+    </Card>
+  );
+};
 
 const StatisticsRow = ({
   loading,
   data,
   exact,
   getExactCount,
+  aiObservation = { crawl7d: 0, referrerToday: 0 },
 }: {
   loading: boolean;
   data: any;
   exact: boolean;
   getExactCount: () => void;
+  aiObservation?: AIObservation;
 }) => {
   const intl = useIntl();
   return (
@@ -177,50 +242,73 @@ const StatisticsRow = ({
         <ChartCard
           bordered={false}
           loading={loading}
-          title={intl.formatMessage({ id: 'dashboard.component.indexing' })}
+          title={intl.formatMessage({
+            id: 'dashboard.component.ai-observation',
+          })}
           action={
             <Tooltip
               title={intl.formatMessage({
-                id: 'dashboard.component.indexing-description',
+                id: 'dashboard.component.ai-observation-description',
               })}
             >
               <InfoCircleOutlined />
             </Tooltip>
           }
-          contentHeight={128}
+          contentHeight={68}
         >
           <div
             style={{
-              height: 128,
+              height: 68,
               display: 'grid',
-              gridTemplateColumns: 'repeat(12, minmax(0, 1fr))',
-              alignContent: 'center',
-              rowGap: 10,
-              textAlign: 'center',
+              gridTemplateColumns: '1fr 1fr',
+              alignItems: 'center',
+              columnGap: 12,
             }}
           >
-            {includeCountItems.map((item) => (
-              <div
-                key={item.field}
-                style={{ gridColumn: `span ${item.span}`, minWidth: 0 }}
-              >
-                <Statistic
-                  title={
-                    <span style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
-                      {intl.formatMessage({ id: item.labelId })}
-                    </span>
-                  }
-                  value={data.include_count?.[item.field]}
-                  valueStyle={{
-                    fontSize: 16,
-                    lineHeight: '24px',
-                    whiteSpace: 'nowrap',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                  }}
-                />
-              </div>
-            ))}
+            <div style={{ minWidth: 0 }}>
+              <Statistic
+                title={
+                  <span style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
+                    {intl.formatMessage({
+                      id: 'dashboard.component.ai-crawl',
+                    })}
+                  </span>
+                }
+                value={aiObservation.crawl7d}
+                valueStyle={{
+                  fontSize: 22,
+                  lineHeight: '28px',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+              />
+            </div>
+            <div
+              style={{
+                minWidth: 0,
+                borderLeft: '1px solid #f0f0f0',
+                paddingLeft: 12,
+              }}
+            >
+              <Statistic
+                title={
+                  <span style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
+                    {intl.formatMessage({
+                      id: 'dashboard.component.ai-referrer',
+                    })}
+                  </span>
+                }
+                value={aiObservation.referrerToday}
+                valueStyle={{
+                  fontSize: 22,
+                  lineHeight: '28px',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+              />
+            </div>
           </div>
         </ChartCard>
       </Col>

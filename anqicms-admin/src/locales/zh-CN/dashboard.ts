@@ -69,6 +69,11 @@ export default {
   'dashboard.component.spider-description': '蜘蛛访问记录',
   'dashboard.component.indexing': '收录情况',
   'dashboard.component.indexing-description': '搜索引擎收录情况',
+  'dashboard.component.ai-observation': 'AI 观测数据',
+  'dashboard.component.ai-observation-description':
+    '近 7 天 AI 抓取与今日 AI 引荐统计',
+  'dashboard.component.ai-crawl': '近 7 天抓取',
+  'dashboard.component.ai-referrer': '今日引荐',
   'dashboard.component.baidu': '百度',
   'dashboard.component.sogou': '搜狗',
   'dashboard.component.soso': '搜搜',
