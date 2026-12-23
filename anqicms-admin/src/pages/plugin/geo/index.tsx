@@ -38,7 +38,6 @@ import {
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import ActionLedgerTab from './components/ActionLedgerTab';
 import type { GeoActionPreset } from './components/ActionFormDrawer';
-import AuditReportDrawer from './components/AuditReportDrawer';
 import MonitorSettingDrawer from './components/MonitorSettingDrawer';
 import QuestionBankTab from './components/QuestionBankTab';
 import SampleBankTab from './components/SampleBankTab';
