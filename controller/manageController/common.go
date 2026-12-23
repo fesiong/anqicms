@@ -20,6 +20,7 @@ import (
 	"kandaoni.com/anqicms/config"
 	"kandaoni.com/anqicms/controller"
 	"kandaoni.com/anqicms/library"
+	"kandaoni.com/anqicms/library/dialect"
 	"kandaoni.com/anqicms/model"
 	"kandaoni.com/anqicms/provider"
 	"kandaoni.com/anqicms/request"
@@ -128,6 +129,7 @@ func GetStatisticsDashboard(ctx iris.Context) {
 	// 当前构建的品牌标识。排障时第一件事就是确认「这个包是给谁做的」，
 	// 而它只能来自编译期注入，不能在界面上改。
 	result["oem"] = config.CurrentOEMID()
+	result["database_type"] = string(dialect.Of(currentSite.DB).Kind())
 	var ms runtime.MemStats
 	runtime.ReadMemStats(&ms)
 	result["memory_usage"] = ms.Alloc

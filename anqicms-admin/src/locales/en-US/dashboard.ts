@@ -40,6 +40,7 @@ export default {
   'dashboard.soft-info.click-to-upgrade': 'Click to upgrade the system',
   'dashboard.soft-info.new-version': 'New version found:',
   'dashboard.soft-info.version': 'Software version:',
+  'dashboard.soft-info.database-type': 'Database type:',
   'dashboard.soft-info.trial-version': 'Trial Edition',
   'dashboard.soft-info.memory-usage': 'Memory usage:',
   'dashboard.soft-info.official-web': 'Official website:',

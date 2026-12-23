@@ -50,6 +50,7 @@ export default {
   'dashboard.soft-info.click-to-upgrade': 'Перейти к обновлению системы',
   'dashboard.soft-info.new-version': 'Доступна новая версия:',
   'dashboard.soft-info.version': 'Версия программы:',
+  'dashboard.soft-info.database-type': 'Тип базы данных:',
   'dashboard.soft-info.trial-version': 'Пробная версия',
   'dashboard.soft-info.memory-usage': 'Использование памяти:',
   'dashboard.soft-info.official-web': 'Официальный сайт:',

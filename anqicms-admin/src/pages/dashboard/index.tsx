@@ -205,6 +205,13 @@ const Dashboard: React.FC = () => {
     smooth: true,
   };
 
+  const databaseTypeLabel =
+    infoData.database_type === 'postgres'
+      ? 'PostgreSQL'
+      : infoData.database_type === 'mysql'
+      ? 'MySQL'
+      : infoData.database_type || '-';
+
   return (
     <PageContainer extra={<div></div>}>
       {showGuide && (
@@ -487,6 +494,10 @@ const Dashboard: React.FC = () => {
                   </Tag>
                 )}
               </Space>
+            </p>
+            <p>
+              <FormattedMessage id="dashboard.soft-info.database-type" />
+              {databaseTypeLabel}
             </p>
             <p>
               <FormattedMessage id="dashboard.soft-info.memory-usage" />

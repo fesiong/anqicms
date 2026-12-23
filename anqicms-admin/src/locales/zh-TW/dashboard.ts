@@ -40,6 +40,7 @@ export default {
   'dashboard.soft-info.new-version': '發現新版本：',
   'dashboard.soft-info.version': '軟體版本：',
   'dashboard.soft-info.trial-version': '體驗版',
+  'dashboard.soft-info.database-type': '資料庫類型：',
   'dashboard.soft-info.memory-usage': '佔用記憶體：',
   'dashboard.soft-info.official-web': '官網地址：',
   'dashboard.soft-info.description':

@@ -50,6 +50,7 @@ export default {
   'dashboard.soft-info.click-to-upgrade': '点击前往系统升级',
   'dashboard.soft-info.new-version': '发现新版：',
   'dashboard.soft-info.version': '软件版本：',
+  'dashboard.soft-info.database-type': '数据库类型：',
   'dashboard.soft-info.trial-version': '体验版',
   'dashboard.soft-info.memory-usage': '占用内存：',
   'dashboard.soft-info.official-web': '官网地址：',
