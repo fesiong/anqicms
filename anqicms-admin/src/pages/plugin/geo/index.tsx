@@ -70,7 +70,7 @@ const GeoPage: React.FC<{ deepLinkTab?: string }> = (props) => {
   const [settingOpen, setSettingOpen] = useState<boolean>(false);
   const [auditOpen, setAuditOpen] = useState<boolean>(false);
   const [currentReport, setCurrentReport] = useState<GeoAuditReport | null>(null);
-  const [activeTab, setActiveTab] = useState<string>('setting');
+  const [activeTab, setActiveTab] = useState<string>('seed');
   const [sampleFilters, setSampleFilters] = useState<Record<string, any>>({});
   const [monitorSetting, setMonitorSetting] = useState<GeoMonitorSetting | undefined>(
     undefined,
