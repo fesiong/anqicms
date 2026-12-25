@@ -152,6 +152,8 @@ var partialInvokePaths = map[string]bool{
 	// 定时备份：POST /plugin/backup/schedule 自身支持部分更新，
 	// 与 invokeRoutes 的 GET 补齐叠加反而会带入运行态只读字段。
 	normalizeEndpointPath("/plugin/backup/schedule"): true,
+	// 备份专用 OSS：POST /plugin/backup/oss 自身支持部分更新与密钥掩码回写。
+	normalizeEndpointPath("/plugin/backup/oss"): true,
 }
 
 // preserveOnInvokeRoute 在调用全量覆盖的 POST 端点前，把未传的受保护字段用旧值补齐。
@@ -972,12 +974,12 @@ var domainIntentCatalog = append([]*IntentSpec{
 	// 缓存与全文索引维护是日常运营动作，默认开放（写动作仍走逐次确认）。
 	{
 		Name: "siteops_backup", Title: "备份与恢复", Domain: DomainSiteOps, Risk: RiskSystem,
-		Desc:       "数据库备份、导入、删除、定时规则与清理。**破坏性操作，默认关闭**。action: list/dump/status/import/restore/delete/remark/export/cleanup/schedule_get/schedule_set。",
+		Desc:       "数据库备份、导入、删除、定时规则、远端 OSS 与清理。**破坏性操作，默认关闭**。action: list/dump/status/import/restore/delete/remark/export/cleanup/schedule_get/schedule_set/oss_get/oss_set/oss_test。",
 		DefaultOff: true,
 		Params: map[string]ParamSpec{
 			"action": {Type: "string", Desc: "操作", Required: true, Enum: []string{
-				"list", "dump", "status", "import", "restore", "delete", "remark", "export", "cleanup", "schedule_get", "schedule_set"}},
-			"values":    {Type: "object", Desc: "备份参数；schedule_set 传定时规则（enabled/frequency/time_of_day/weekday/month_day/cron_expr/retention_count/remark_prefix）"},
+				"list", "dump", "status", "import", "restore", "delete", "remark", "export", "cleanup", "schedule_get", "schedule_set", "oss_get", "oss_set", "oss_test"}},
+			"values":    {Type: "object", Desc: "备份参数；schedule_set 传定时规则（enabled/frequency/time_of_day/weekday/month_day/cron_expr/retention_count/remark_prefix）；oss_set 传私有远端备份配置（enabled/storage_type/keep_local/path_prefix 与各厂商凭据）"},
 			"file":      {Type: "string", Desc: "导入的备份文件：data URI 或裸 base64"},
 			"file_name": {Type: "string", Desc: "文件名（配合 file）"},
 		},
@@ -995,6 +997,9 @@ var domainIntentCatalog = append([]*IntentSpec{
 			"cleanup":      "POST /plugin/backup/cleanup",
 			"schedule_get": "GET /plugin/backup/schedule",
 			"schedule_set": "POST /plugin/backup/schedule",
+			"oss_get":      "GET /plugin/backup/oss",
+			"oss_set":      "POST /plugin/backup/oss",
+			"oss_test":     "POST /plugin/backup/oss/test",
 		}),
 	},
 	// 合并 siteops_cache + siteops_fulltext + siteops_replace 为单一 siteops_maintain 工具，

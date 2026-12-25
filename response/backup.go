@@ -3,11 +3,12 @@ package response
 import "kandaoni.com/anqicms/config"
 
 type BackupInfo struct {
-	Name    string `json:"name"`
-	Size    int64  `json:"size"`
-	LastMod int64  `json:"last_mod"`
-	Remark  string `json:"remark"`
-	Trigger string `json:"trigger"` // manual|schedule|""（旧备份为空）
+	Name     string `json:"name"`
+	Size     int64  `json:"size"`
+	LastMod  int64  `json:"last_mod"`
+	Remark   string `json:"remark"`
+	Trigger  string `json:"trigger"`  // manual|schedule|""（旧备份为空）
+	Location string `json:"location"` // local|oss|both：本地、仅远端、双份
 }
 
 type BackupScheduleStatus struct {

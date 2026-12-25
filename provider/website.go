@@ -118,6 +118,8 @@ type Website struct {
 	GeoMonitor *config.GeoMonitorConfig
 	// PluginBackupSchedule 是定时备份规则（settings key = "backup_schedule"），按站点独立配置。
 	PluginBackupSchedule *config.PluginBackupScheduleConfig
+	// PluginBackupOss 是备份专用远端存储配置（settings key = "backup_oss"），与公开资源存储完全独立。
+	PluginBackupOss *config.PluginBackupOssConfig
 
 	sensitiveAcMatcher         *library.AhoCorasick
 	sensitiveRegexes           []*regexp.Regexp

@@ -119,3 +119,36 @@ export async function pluginPreviewBackupSchedule(
     options,
   });
 }
+
+export async function pluginGetBackupOss(
+  params?: any,
+  options?: { [key: string]: any },
+) {
+  return get({
+    url: '/plugin/backup/oss',
+    params,
+    options,
+  });
+}
+
+export async function pluginSaveBackupOss(
+  body: any,
+  options?: { [key: string]: any },
+) {
+  return post({
+    url: '/plugin/backup/oss',
+    body,
+    options,
+  });
+}
+
+export async function pluginTestBackupOss(
+  body: any = {},
+  options?: { [key: string]: any },
+) {
+  return post({
+    url: '/plugin/backup/oss/test',
+    body,
+    options,
+  });
+}

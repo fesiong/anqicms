@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -270,6 +271,19 @@ func (bs *BackupStatus) BackupData() error {
 			_ = live.SaveSettingValue(BackupScheduleSettingKey, live.PluginBackupSchedule)
 		}
 	}
+
+	// 备份专用远端存储：本地 zip 完整落盘后流式上传，失败保留本地副本并报错。
+	ossCfg := bs.w.GetBackupOss()
+	if ossCfg.Configured() {
+		bs.Message = bs.w.Tr("UploadingBackupToOss")
+		if _, err := bs.w.uploadBackupToOss(backupName); err != nil {
+			bs.Message = err.Error()
+			return err
+		}
+		if !ossCfg.KeepLocal {
+			_ = os.Remove(backupFile)
+		}
+	}
 	return nil
 }
 
@@ -317,11 +331,16 @@ func (bs *BackupStatus) RestoreData(fileName string) error {
 	bs.Type = BackupTypeRestore
 	bs.Percent = 0
 	defer bs.finish()
-	backupFile, err := bs.w.sanitizeBackupPath(fileName)
+	backupFile, downloaded, err := bs.w.EnsureLocalBackupFile(fileName)
 	if err != nil {
 		bs.Message = err.Error()
 		return err
 	}
+	defer func() {
+		if downloaded && !bs.w.GetBackupOss().KeepLocal {
+			_ = os.Remove(backupFile)
+		}
+	}()
 
 	// 兼容两种格式：旧的 .sql 文件与 .zip 包（新包为 manifest.json + NDJSON，旧包为 database.sql）
 	if strings.HasSuffix(fileName, ".zip") {
@@ -529,6 +548,7 @@ func (bs *BackupStatus) checkLegacyEngineMatch(source dialect.Kind) error {
 
 func (w *Website) GetBackupList() []response.BackupInfo {
 	files, _ := os.ReadDir(w.DataPath + "backup/")
+	localNames := map[string]bool{}
 	var fileList []response.BackupInfo
 	for _, file := range files {
 		// 兼容旧的 .sql 备份和新的 .zip 备份
@@ -540,13 +560,74 @@ func (w *Website) GetBackupList() []response.BackupInfo {
 		if err != nil {
 			continue
 		}
+		name := file.Name()
+		localNames[name] = true
+		location := "local"
+		size, lastMod := info.Size(), info.ModTime().Unix()
+		if meta := w.getBackupMeta(name); meta != nil && meta["oss_key"] != "" {
+			location = "both"
+			if v, err := strconv.ParseInt(meta["oss_size"], 10, 64); err == nil && v > 0 {
+				size = v
+			}
+			if v, err := strconv.ParseInt(meta["oss_uploaded_at"], 10, 64); err == nil && v > 0 {
+				lastMod = v
+			}
+		}
 		fileList = append(fileList, response.BackupInfo{
-			Name:    file.Name(),
-			LastMod: info.ModTime().Unix(),
-			Size:    info.Size(),
-			Remark:  w.GetBackupRemark(file.Name()),
-			Trigger: w.GetBackupTrigger(file.Name()),
+			Name:     name,
+			LastMod:  lastMod,
+			Size:     size,
+			Remark:   w.GetBackupRemark(name),
+			Trigger:  w.GetBackupTrigger(name),
+			Location: location,
 		})
+	}
+	// 仅远端存储（keep_local=false 已删除本地副本）：由 sidecar 还原列表项
+	for _, file := range files {
+		if !strings.HasSuffix(file.Name(), ".remark.json") {
+			continue
+		}
+		name := strings.TrimSuffix(file.Name(), ".remark.json")
+		if localNames[name] {
+			continue
+		}
+		meta := w.getBackupMeta(name)
+		if meta == nil || meta["oss_key"] == "" {
+			continue
+		}
+		size, _ := strconv.ParseInt(meta["oss_size"], 10, 64)
+		lastMod, _ := strconv.ParseInt(meta["oss_uploaded_at"], 10, 64)
+		if lastMod == 0 {
+			if info, err := file.Info(); err == nil {
+				lastMod = info.ModTime().Unix()
+			}
+		}
+		fileList = append(fileList, response.BackupInfo{
+			Name:     name,
+			LastMod:  lastMod,
+			Size:     size,
+			Remark:   meta["remark"],
+			Trigger:  meta["trigger"],
+			Location: "oss",
+		})
+	}
+	// 远端对象存在但本地 sidecar 丢失：以远端列表兜底，保证仍可恢复/下载/删除
+	if remote, err := w.listBackupOssObjects(); err == nil {
+		known := make(map[string]bool, len(fileList))
+		for _, item := range fileList {
+			known[item.Name] = true
+		}
+		for name, obj := range remote {
+			if known[name] {
+				continue
+			}
+			fileList = append(fileList, response.BackupInfo{
+				Name:     name,
+				LastMod:  obj.ModTime.Unix(),
+				Size:     obj.Size,
+				Location: "oss",
+			})
+		}
 	}
 	sort.Slice(fileList, func(i, j int) bool {
 		first, second := fileList[i], fileList[j]
@@ -573,18 +654,34 @@ func (w *Website) DeleteBackupData(fileName string) error {
 	if err != nil {
 		return err
 	}
-
-	_, err = os.Stat(backupFile)
-	if err != nil {
-		return err
+	sidecar := backupFile + ".remark.json"
+	_, localErr := os.Stat(backupFile)
+	_, sidecarErr := os.Stat(sidecar)
+	ossEnabled := w.GetBackupOss().Configured()
+	if localErr != nil && sidecarErr != nil && !ossEnabled {
+		return localErr
 	}
 
-	err = os.Remove(backupFile)
-	if err != nil {
-		return err
+	// 先删远端对象，成功后再删本地与 sidecar，避免产生无人管理的远端孤儿备份。
+	if ossEnabled {
+		key := w.backupOssKeyForFile(fileName)
+		exists, exErr := w.backupOssExists(key)
+		if exErr != nil {
+			return fmt.Errorf("检查远端备份失败：%w", exErr)
+		}
+		if exists {
+			if err := w.deleteBackupFromOss(key); err != nil {
+				return fmt.Errorf("删除远端备份失败：%w", err)
+			}
+		}
+	}
+	if localErr == nil {
+		if err := os.Remove(backupFile); err != nil {
+			return err
+		}
 	}
 	// 同步删除备注 sidecar 文件
-	_ = os.Remove(backupFile + ".remark.json")
+	_ = os.Remove(sidecar)
 
 	return nil
 }
@@ -611,8 +708,11 @@ func (w *Website) SetBackupMeta(fileName, key, value string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := os.Stat(backupFile); err != nil {
-		return err
+	// 仅远端备份（本地 zip 已删除）仍保留 sidecar 作为元信息载体，允许改写备注。
+	if _, localErr := os.Stat(backupFile); localErr != nil {
+		if _, metaErr := os.Stat(backupFile + ".remark.json"); metaErr != nil {
+			return localErr
+		}
 	}
 	data := w.getBackupMeta(fileName)
 	if data == nil {

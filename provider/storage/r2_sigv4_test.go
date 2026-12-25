@@ -132,8 +132,10 @@ func TestNegativeControl(t *testing.T) {
 	srv := httptest.NewServer(s)
 	defer srv.Close()
 	bad, _ := NewAwsStorage(&config.PluginStorageConfig{
-		S3Endpoint: srv.URL, S3Bucket: "mybucket", S3Region: "auto",
-		S3AccessKey: "ak", S3SecretKey: "WRONG",
+		PluginStorageCredentials: config.PluginStorageCredentials{
+			S3Endpoint: srv.URL, S3Bucket: "mybucket", S3Region: "auto",
+			S3AccessKey: "ak", S3SecretKey: "WRONG",
+		},
 	})
 	if err := bad.Put(t.Context(), "uploads/x.txt", strings.NewReader("payload")); err == nil {
 		t.Fatal("反向对照失败：错误 secret 被接受")
@@ -158,8 +160,10 @@ func TestStrictPutFilenames(t *testing.T) {
 			srv := httptest.NewServer(s)
 			defer srv.Close()
 			st, _ := NewAwsStorage(&config.PluginStorageConfig{
-				S3Endpoint: srv.URL, S3Bucket: "mybucket", S3Region: "auto",
-				S3AccessKey: "ak", S3SecretKey: "secretkey",
+				PluginStorageCredentials: config.PluginStorageCredentials{
+					S3Endpoint: srv.URL, S3Bucket: "mybucket", S3Region: "auto",
+					S3AccessKey: "ak", S3SecretKey: "secretkey",
+				},
 			})
 			t.Logf("  key = %s", c.key)
 			if err := st.Put(t.Context(), c.key, strings.NewReader("payload")); err != nil {

@@ -6,6 +6,7 @@ import (
 	"io"
 	"mime"
 	"path"
+	"strings"
 
 	"github.com/upyun/go-sdk/v3/upyun"
 	"kandaoni.com/anqicms/config"
@@ -85,3 +86,39 @@ func (s *UpyunStorage) Move(ctx context.Context, src, dest string) error {
 		DestPath: dest,
 	})
 }
+
+// List 按前缀列举对象，供备份列表与保留清理使用。
+func (s *UpyunStorage) List(ctx context.Context, prefix string) ([]ObjectInfo, error) {
+	dir := "/" + strings.Trim(prefix, "/")
+	if !strings.HasSuffix(dir, "/") {
+		dir += "/"
+	}
+	var result []ObjectInfo
+	iter := ""
+	seenIters := map[string]bool{}
+	for {
+		files, nextIter, err := s.client.ListObjects(&upyun.ListObjectsConfig{
+			Path:  dir,
+			Iter:  iter,
+			Limit: 1000,
+		})
+		if err != nil {
+			return nil, err
+		}
+		for _, f := range files {
+			if f.IsDir {
+				continue
+			}
+			key := strings.TrimLeft(prefix, "/") + f.Name
+			result = append(result, ObjectInfo{Key: key, Size: f.Size, ModTime: f.Time})
+		}
+		if nextIter == "" || seenIters[nextIter] {
+			break
+		}
+		seenIters[nextIter] = true
+		iter = nextIter
+	}
+	return result, nil
+}
+
+var _ Lister = (*UpyunStorage)(nil)

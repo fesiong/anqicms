@@ -77,3 +77,66 @@ func TestSiteopsBackupScheduleMapping(t *testing.T) {
 		t.Fatalf("schedule_get 路由 = %s %s", gotMethod, gotPath)
 	}
 }
+
+// TestSiteopsBackupOssMapping 钉住备份专用 OSS 在 MCP 能力面的 action 与部分更新登记。
+func TestSiteopsBackupOssMapping(t *testing.T) {
+	var spec *IntentSpec
+	for _, s := range IntentCatalog {
+		if s.Name == "siteops_backup" {
+			spec = s
+			break
+		}
+	}
+	if spec == nil {
+		t.Fatal("siteops_backup 不存在于 IntentCatalog")
+	}
+	if !spec.DefaultOff {
+		t.Fatal("siteops_backup 必须保持 DefaultOff，OSS 备份属破坏性配置")
+	}
+	for _, action := range []string{"oss_get", "oss_set", "oss_test"} {
+		found := false
+		for _, a := range spec.Params["action"].Enum {
+			if a == action {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Fatalf("siteops_backup action enum 缺少 %s", action)
+		}
+	}
+	key := normalizeEndpointPath("/plugin/backup/oss")
+	if !partialInvokePaths[key] {
+		t.Fatal("备份 OSS 端点未登记 partialInvokePaths")
+	}
+	// 反向对照：临时移除登记后断言必须变红
+	delete(partialInvokePaths, key)
+	if partialInvokePaths[key] {
+		t.Fatal("反向对照失效：删除登记后仍为真")
+	}
+	partialInvokePaths[key] = true
+
+	routes := map[string]struct{ method, path string }{
+		"oss_get":  {"GET", "/system/api/plugin/backup/oss"},
+		"oss_set":  {"POST", "/system/api/plugin/backup/oss"},
+		"oss_test": {"POST", "/system/api/plugin/backup/oss/test"},
+	}
+	for action, want := range routes {
+		var gotMethod, gotPath string
+		inv := func(_ context.Context, name string, args map[string]any) (string, error) {
+			gotMethod, _ = args["method"].(string)
+			gotPath, _ = args["path"].(string)
+			return `{"code":0,"msg":""}`, nil
+		}
+		args := map[string]any{"action": action}
+		if action == "oss_set" {
+			args["values"] = map[string]any{"enabled": true, "storage_type": "aliyun"}
+		}
+		if _, err := spec.Compose(context.Background(), args, inv); err != nil {
+			t.Fatalf("%s Compose: %v", action, err)
+		}
+		if gotMethod != want.method || gotPath != want.path {
+			t.Fatalf("%s 路由 = %s %s, want %s %s", action, gotMethod, gotPath, want.method, want.path)
+		}
+	}
+}

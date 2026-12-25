@@ -281,13 +281,16 @@ func PluginBackupExport(ctx iris.Context) {
 		})
 		return
 	}
-	filePath, err := currentSite.GetBackupFilePath(name)
+	filePath, downloaded, err := currentSite.EnsureLocalBackupFile(name)
 	if err != nil {
 		ctx.JSON(iris.Map{
 			"code": config.StatusFailed,
 			"msg":  err.Error(),
 		})
 		return
+	}
+	if downloaded && !currentSite.GetBackupOss().KeepLocal {
+		defer os.Remove(filePath)
 	}
 
 	ctx.SendFile(filePath, currentSite.Host+"-"+filepath.Base(filePath))
@@ -475,5 +478,107 @@ func PluginBackupSchedulePreview(ctx iris.Context) {
 		"code": config.StatusOK,
 		"msg":  "",
 		"data": runs,
+	})
+}
+
+// PluginBackupOss 获取备份专用的远端存储配置（密钥以掩码返回）。
+func PluginBackupOss(ctx iris.Context) {
+	currentSite := provider.CurrentSubSite(ctx)
+	cfg := currentSite.GetBackupOss()
+
+	ctx.JSON(iris.Map{
+		"code": config.StatusOK,
+		"msg":  "",
+		"data": provider.BackupOssConfigMasked(cfg),
+	})
+}
+
+// PluginBackupOssForm 保存备份专用远端存储配置（部分更新：仅覆盖请求体中出现的字段）。
+// 掩码哨兵与空值不会覆盖数据库中的真实密钥。
+func PluginBackupOssForm(ctx iris.Context) {
+	currentSite := provider.CurrentSubSite(ctx)
+	var req config.PluginBackupOssConfig
+	if err := ctx.ReadJSON(&req); err != nil {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  err.Error(),
+		})
+		return
+	}
+	body, err := ctx.GetBody()
+	if err != nil {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  err.Error(),
+		})
+		return
+	}
+	var payload map[string]json.RawMessage
+	if err := json.Unmarshal(body, &payload); err != nil {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  err.Error(),
+		})
+		return
+	}
+
+	w := provider.GetWebsite(currentSite.Id)
+	if w == nil {
+		w = currentSite
+	}
+	// base 必须是合并前的真值基底：合并时前端回传的哨兵会把合并结果里的密钥覆盖成 ******，
+	// 再拿合并结果回写就等于把 ****** 当成真密钥落库。
+	base := *w.GetBackupOss()
+	merged := base
+	if err := library.MergeJSONPayload(payload, &merged); err != nil {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  err.Error(),
+		})
+		return
+	}
+	provider.ApplyBackupOssSecretMask(&merged, &base, &req)
+	wasEnabled := w.GetBackupOss().Configured()
+
+	if err := provider.SaveBackupOss(w, &merged); err != nil {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  err.Error(),
+		})
+		return
+	}
+	currentSite.AddAdminLog(ctx, ctx.Tr("UpdateBackupOss"))
+	// 首次启用远端备份时异步补传历史本地备份，不影响保存响应。
+	if !wasEnabled && merged.Configured() {
+		go w.UploadLocalBackupsToOss()
+	}
+
+	ctx.JSON(iris.Map{
+		"code": config.StatusOK,
+		"msg":  ctx.Tr("ConfigurationUpdated"),
+		"data": provider.BackupOssConfigMasked(w.GetBackupOss()),
+	})
+}
+
+// PluginBackupOssTest 测试备份专用远端存储的连接与读写权限。
+func PluginBackupOssTest(ctx iris.Context) {
+	currentSite := provider.CurrentSubSite(ctx)
+	w := provider.GetWebsite(currentSite.Id)
+	if w == nil {
+		w = currentSite
+	}
+	msg, err := w.TestBackupOssConnection()
+	if err != nil {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  err.Error(),
+		})
+		return
+	}
+	currentSite.AddAdminLog(ctx, ctx.Tr("TestBackupOss"))
+
+	ctx.JSON(iris.Map{
+		"code": config.StatusOK,
+		"msg":  msg,
 	})
 }

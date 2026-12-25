@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"time"
 
 	"github.com/tencentyun/cos-go-sdk-v5"
 	"kandaoni.com/anqicms/config"
@@ -81,3 +82,30 @@ func (s *TencentStorage) Move(ctx context.Context, src, dest string) error {
 
 	return s.Delete(ctx, src)
 }
+
+// List 按前缀列举对象，供备份列表与保留清理使用。
+func (s *TencentStorage) List(ctx context.Context, prefix string) ([]ObjectInfo, error) {
+	var result []ObjectInfo
+	marker := ""
+	for {
+		res, _, err := s.client.Bucket.Get(ctx, &cos.BucketGetOptions{
+			Prefix:  prefix,
+			Marker:  marker,
+			MaxKeys: 1000,
+		})
+		if err != nil {
+			return nil, err
+		}
+		for _, obj := range res.Contents {
+			modTime, _ := time.Parse(time.RFC3339, obj.LastModified)
+			result = append(result, ObjectInfo{Key: obj.Key, Size: obj.Size, ModTime: modTime})
+		}
+		if !res.IsTruncated || res.NextMarker == "" {
+			break
+		}
+		marker = res.NextMarker
+	}
+	return result, nil
+}
+
+var _ Lister = (*TencentStorage)(nil)

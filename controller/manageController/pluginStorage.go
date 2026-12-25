@@ -14,9 +14,10 @@ import (
 )
 
 // PluginStorageConfig 获取当前站点的存储插件配置。
+// 敏感凭据不回显明文：统一替换为固定哨兵，前端原样回传表示沿用库中真值。
 func PluginStorageConfig(ctx iris.Context) {
 	currentSite := provider.CurrentSubSite(ctx)
-	setting := currentSite.PluginStorage
+	setting := config.MaskStorageSecrets(currentSite.PluginStorage)
 
 	ctx.JSON(iris.Map{
 		"code": config.StatusOK,
@@ -28,8 +29,8 @@ func PluginStorageConfig(ctx iris.Context) {
 // PluginStorageConfigForm 保存存储插件配置并重新初始化存储桶。
 func PluginStorageConfigForm(ctx iris.Context) {
 	currentSite := provider.CurrentSubSite(ctx)
-	var req config.PluginStorageConfig
-	if err := ctx.ReadJSON(&req); err != nil {
+	var raw config.PluginStorageConfig
+	if err := ctx.ReadJSON(&raw); err != nil {
 		ctx.JSON(iris.Map{
 			"code": config.StatusFailed,
 			"msg":  err.Error(),
@@ -53,7 +54,17 @@ func PluginStorageConfigForm(ctx iris.Context) {
 		})
 		return
 	}
-	req = *currentSite.PluginStorage
+	w2 := provider.GetWebsite(currentSite.Id)
+	if w2 == nil {
+		w2 = currentSite
+	}
+	// base 必须是合并前的真值基底：前端回传的哨兵会在合并时覆盖合并结果里的密钥，
+	// 若拿合并结果回写，等于把 ****** 当成真密钥落库（保存成功但之后连不上）。
+	base := config.PluginStorageConfig{}
+	if w2.PluginStorage != nil {
+		base = *w2.PluginStorage
+	}
+	req := base
 	if err := library.MergeJSONPayload(payload, &req); err != nil {
 		ctx.JSON(iris.Map{
 			"code": config.StatusFailed,
@@ -61,52 +72,17 @@ func PluginStorageConfigForm(ctx iris.Context) {
 		})
 		return
 	}
-	w2 := provider.GetWebsite(currentSite.Id)
+	config.ApplyStorageSecretSentinels(&req, &base, &raw)
 
+	if w2.PluginStorage == nil {
+		w2.PluginStorage = &config.PluginStorageConfig{}
+	}
 	w2.PluginStorage.StorageUrl = strings.TrimRight(req.StorageUrl, "/")
 	w2.PluginStorage.StorageType = req.StorageType
 	w2.PluginStorage.KeepLocal = req.KeepLocal
-
-	w2.PluginStorage.AliyunEndpoint = req.AliyunEndpoint
-	w2.PluginStorage.AliyunAccessKeyId = req.AliyunAccessKeyId
-	w2.PluginStorage.AliyunAccessKeySecret = req.AliyunAccessKeySecret
-	w2.PluginStorage.AliyunBucketName = req.AliyunBucketName
-
-	w2.PluginStorage.TencentSecretId = req.TencentSecretId
-	w2.PluginStorage.TencentSecretKey = req.TencentSecretKey
-	w2.PluginStorage.TencentBucketUrl = req.TencentBucketUrl
-
-	w2.PluginStorage.QiniuAccessKey = req.QiniuAccessKey
-	w2.PluginStorage.QiniuSecretKey = req.QiniuSecretKey
-	w2.PluginStorage.QiniuBucket = req.QiniuBucket
-	w2.PluginStorage.QiniuRegion = req.QiniuRegion
-
-	w2.PluginStorage.UpyunBucket = req.UpyunBucket
-	w2.PluginStorage.UpyunOperator = req.UpyunOperator
-	w2.PluginStorage.UpyunPassword = req.UpyunPassword
-
-	w2.PluginStorage.GoogleProjectId = req.GoogleProjectId
-	w2.PluginStorage.GoogleBucketName = req.GoogleBucketName
-	w2.PluginStorage.GoogleCredentialsJson = req.GoogleCredentialsJson
-
-	w2.PluginStorage.S3Region = req.S3Region
-	w2.PluginStorage.S3AccessKey = req.S3AccessKey
-	w2.PluginStorage.S3SecretKey = req.S3SecretKey
-	w2.PluginStorage.S3Bucket = req.S3Bucket
-	w2.PluginStorage.S3Endpoint = req.S3Endpoint
-
-	w2.PluginStorage.FTPHost = req.FTPHost
-	w2.PluginStorage.FTPPort = req.FTPPort
-	w2.PluginStorage.FTPUsername = req.FTPUsername
-	w2.PluginStorage.FTPPassword = req.FTPPassword
-	w2.PluginStorage.FTPWebroot = strings.TrimRight(req.FTPWebroot, "\\/")
-
-	w2.PluginStorage.SSHHost = req.SSHHost
-	w2.PluginStorage.SSHPort = req.SSHPort
-	w2.PluginStorage.SSHUsername = req.SSHUsername
-	w2.PluginStorage.SSHPassword = req.SSHPassword
-	w2.PluginStorage.SSHPrivateKey = req.SSHPrivateKey
-	w2.PluginStorage.SSHWebroot = strings.TrimRight(req.SSHWebroot, "\\/")
+	// 凭据整体拷贝（值拷贝 + 路径归一化）：以前这里是 30 多行逐字段赋值，
+	// 每加一个厂商字段就要补一行，漏补就是「保存成功但凭据没生效」的静默失效。
+	req.PluginStorageCredentials.AssignTo(&w2.PluginStorage.PluginStorageCredentials)
 
 	err = w2.SaveSettingValue(provider.StorageSettingKey, w2.PluginStorage)
 	if err != nil {

@@ -19,22 +19,27 @@ import (
 )
 
 // PluginHtmlCacheConfig 获取静态缓存插件的配置信息。
+// 敏感凭据不回显明文：静态缓存内嵌了存储配置，统一替换为固定哨兵，
+// 前端原样回传表示沿用库中真值。
 func PluginHtmlCacheConfig(ctx iris.Context) {
 	currentSite := provider.CurrentSubSite(ctx)
-	pluginHtmlCache := currentSite.PluginHtmlCache
+	var masked config.PluginHtmlCache
+	if currentSite.PluginHtmlCache != nil {
+		masked = config.MaskStorageSecrets(*currentSite.PluginHtmlCache)
+	}
 
 	ctx.JSON(iris.Map{
 		"code": config.StatusOK,
 		"msg":  "",
-		"data": pluginHtmlCache,
+		"data": masked,
 	})
 }
 
 // PluginHtmlCacheConfigForm 保存静态缓存插件配置，包括缓存范围和各类存储引擎参数。
 func PluginHtmlCacheConfigForm(ctx iris.Context) {
 	currentSite := provider.CurrentSubSite(ctx)
-	var req config.PluginHtmlCache
-	if err := ctx.ReadJSON(&req); err != nil {
+	var raw config.PluginHtmlCache
+	if err := ctx.ReadJSON(&raw); err != nil {
 		ctx.JSON(iris.Map{
 			"code": config.StatusFailed,
 			"msg":  err.Error(),
@@ -58,7 +63,17 @@ func PluginHtmlCacheConfigForm(ctx iris.Context) {
 		})
 		return
 	}
-	req = *currentSite.PluginHtmlCache
+	w2 := provider.GetWebsite(currentSite.Id)
+	if w2 == nil {
+		w2 = currentSite
+	}
+	// base 必须是合并前的真值基底：前端回传的哨兵会在合并时覆盖合并结果里的密钥，
+	// 若拿合并结果回写，等于把 ****** 当成真密钥落库。
+	base := config.PluginHtmlCache{}
+	if w2.PluginHtmlCache != nil {
+		base = *w2.PluginHtmlCache
+	}
+	req := base
 	if err := library.MergeJSONPayload(payload, &req); err != nil {
 		ctx.JSON(iris.Map{
 			"code": config.StatusFailed,
@@ -66,8 +81,11 @@ func PluginHtmlCacheConfigForm(ctx iris.Context) {
 		})
 		return
 	}
-	w2 := provider.GetWebsite(currentSite.Id)
+	config.ApplyStorageSecretSentinels(&req, &base, &raw)
 
+	if w2.PluginHtmlCache == nil {
+		w2.PluginHtmlCache = &config.PluginHtmlCache{}
+	}
 	w2.PluginHtmlCache.Open = req.Open
 	w2.PluginHtmlCache.IndexCache = req.IndexCache
 	w2.PluginHtmlCache.ListCache = req.ListCache
@@ -76,47 +94,9 @@ func PluginHtmlCacheConfigForm(ctx iris.Context) {
 	w2.PluginHtmlCache.KeepLocal = false
 	w2.PluginHtmlCache.StorageUrl = strings.TrimRight(req.StorageUrl, "/")
 	w2.PluginHtmlCache.StorageType = req.StorageType
-
-	w2.PluginHtmlCache.AliyunEndpoint = req.AliyunEndpoint
-	w2.PluginHtmlCache.AliyunAccessKeyId = req.AliyunAccessKeyId
-	w2.PluginHtmlCache.AliyunAccessKeySecret = req.AliyunAccessKeySecret
-	w2.PluginHtmlCache.AliyunBucketName = req.AliyunBucketName
-
-	w2.PluginHtmlCache.TencentSecretId = req.TencentSecretId
-	w2.PluginHtmlCache.TencentSecretKey = req.TencentSecretKey
-	w2.PluginHtmlCache.TencentBucketUrl = req.TencentBucketUrl
-
-	w2.PluginHtmlCache.QiniuAccessKey = req.QiniuAccessKey
-	w2.PluginHtmlCache.QiniuSecretKey = req.QiniuSecretKey
-	w2.PluginHtmlCache.QiniuBucket = req.QiniuBucket
-	w2.PluginHtmlCache.QiniuRegion = req.QiniuRegion
-
-	w2.PluginHtmlCache.UpyunBucket = req.UpyunBucket
-	w2.PluginHtmlCache.UpyunOperator = req.UpyunOperator
-	w2.PluginHtmlCache.UpyunPassword = req.UpyunPassword
-
-	w2.PluginHtmlCache.GoogleProjectId = req.GoogleProjectId
-	w2.PluginHtmlCache.GoogleBucketName = req.GoogleBucketName
-	w2.PluginHtmlCache.GoogleCredentialsJson = req.GoogleCredentialsJson
-
-	w2.PluginHtmlCache.S3Region = req.S3Region
-	w2.PluginHtmlCache.S3AccessKey = req.S3AccessKey
-	w2.PluginHtmlCache.S3SecretKey = req.S3SecretKey
-	w2.PluginHtmlCache.S3Bucket = req.S3Bucket
-	w2.PluginHtmlCache.S3Endpoint = req.S3Endpoint
-
-	w2.PluginHtmlCache.FTPHost = req.FTPHost
-	w2.PluginHtmlCache.FTPPort = req.FTPPort
-	w2.PluginHtmlCache.FTPUsername = req.FTPUsername
-	w2.PluginHtmlCache.FTPPassword = req.FTPPassword
-	w2.PluginHtmlCache.FTPWebroot = strings.TrimRight(req.FTPWebroot, "\\/")
-
-	w2.PluginHtmlCache.SSHHost = req.SSHHost
-	w2.PluginHtmlCache.SSHPort = req.SSHPort
-	w2.PluginHtmlCache.SSHUsername = req.SSHUsername
-	w2.PluginHtmlCache.SSHPassword = req.SSHPassword
-	w2.PluginHtmlCache.SSHPrivateKey = req.SSHPrivateKey
-	w2.PluginHtmlCache.SSHWebroot = strings.TrimRight(req.SSHWebroot, "\\/")
+	// 凭据整体拷贝（值拷贝 + 路径归一化）：与资源存储页共用同一份实现，
+	// 不再各维护一份逐字段赋值白名单。
+	req.PluginStorageCredentials.AssignTo(&w2.PluginHtmlCache.PluginStorageCredentials)
 
 	err = w2.SaveSettingValue(provider.HtmlCacheSettingKey, w2.PluginHtmlCache)
 	if err != nil {
@@ -137,16 +117,15 @@ func PluginHtmlCacheConfigForm(ctx iris.Context) {
 }
 
 // PluginHtmlCacheBuild 手动触发全站静态缓存生成任务，异步执行。
+//
+// ⚠️ 本端点不读请求体：构建一律使用站点已保存的缓存配置。
+// 历史上这里读的是整个 config.PluginHtmlCache —— 读了却一个字段都不用，
+// 于是端点 schema 凭空多出 30 多个「可传参数」（含各厂商存储凭据），
+// 模型传了也不会生效（表现为「回执 ok 但什么都没变」）。
+// 同族的 build/index|category|archive|tag 四个端点本就不读请求体，
+// 这里对齐它们：param_source=none，schema 不再谎报参数。
 func PluginHtmlCacheBuild(ctx iris.Context) {
 	currentSite := provider.CurrentSubSite(ctx)
-	var req config.PluginHtmlCache
-	if err := ctx.ReadJSON(&req); err != nil {
-		ctx.JSON(iris.Map{
-			"code": config.StatusFailed,
-			"msg":  err.Error(),
-		})
-		return
-	}
 	w2 := provider.GetWebsite(currentSite.Id)
 	if w2 == nil {
 		slog.Error("PluginHtmlCacheBuild 站点未加载，跳过构建", "siteId", currentSite.Id)

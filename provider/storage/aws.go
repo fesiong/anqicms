@@ -6,11 +6,13 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/xml"
 	"fmt"
 	"io"
 	"mime"
 	"net/http"
 	"net/url"
+	"os"
 	"path"
 	"sort"
 	"strings"
@@ -102,6 +104,33 @@ func signingKey(secretKey, date, region string) []byte {
 	return hmacSHA256(kService, "aws4_request")
 }
 
+// canonicalQueryString 按 AWS SigV4 规范生成规范化查询串：
+// 参数名与值分别按 RFC3986 编码（空格为 %20 而非 +），先按参数名排序、再按值排序。
+func canonicalQueryString(q url.Values) string {
+	if len(q) == 0 {
+		return ""
+	}
+	keys := make([]string, 0, len(q))
+	for k := range q {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	pairs := make([]string, 0, len(q))
+	for _, k := range keys {
+		values := append([]string(nil), q[k]...)
+		sort.Strings(values)
+		ek := rfc3986Escape(k)
+		for _, v := range values {
+			pairs = append(pairs, ek+"="+rfc3986Escape(v))
+		}
+	}
+	return strings.Join(pairs, "&")
+}
+
+func rfc3986Escape(s string) string {
+	return strings.ReplaceAll(url.QueryEscape(s), "+", "%20")
+}
+
 // sign 对请求进行 SigV4 签名，设置 Authorization 等头部
 func (s *AwsS3Storage) sign(req *http.Request, bodyHash string) {
 	now := time.Now().UTC()
@@ -148,7 +177,7 @@ func (s *AwsS3Storage) sign(req *http.Request, bodyHash string) {
 	canonicalURI := escapeKey(req.URL.Path)
 	canonicalRequest := req.Method + "\n" +
 		canonicalURI + "\n" +
-		"" + "\n" + // query string（S3 简单操作无 query）
+		canonicalQueryString(req.URL.Query()) + "\n" +
 		canonicalHeaders.String() + "\n" +
 		strings.Join(signedHeaders, ";") + "\n" +
 		bodyHash
@@ -292,5 +321,109 @@ func (s *AwsS3Storage) Move(ctx context.Context, src, dest string) error {
 	return s.Delete(ctx, src)
 }
 
+// PutFile 直接从本地文件流式上传，避免大备份全量读入内存。
+func (s *AwsS3Storage) PutFile(ctx context.Context, key, filePath string) error {
+	f, err := os.Open(filePath)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	stat, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	hash := sha256.New()
+	if _, err := io.Copy(hash, f); err != nil {
+		return err
+	}
+	bodyHash := hex.EncodeToString(hash.Sum(nil))
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+
+	req, err := http.NewRequestWithContext(ctx, "PUT", s.objectURL(key), f)
+	if err != nil {
+		return err
+	}
+	req.ContentLength = stat.Size()
+	req.Host = s.host()
+	req.Header.Set("Content-Type", mime.TypeByExtension(path.Ext(key)))
+	s.sign(req, bodyHash)
+
+	resp, err := s.httpCli.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 400 {
+		respBody, _ := io.ReadAll(resp.Body)
+		return fmt.Errorf("s3 put failed (status=%d): %s", resp.StatusCode, string(respBody))
+	}
+	return nil
+}
+
+type s3ListBucketResult struct {
+	Contents []struct {
+		Key          string `xml:"Key"`
+		Size         int64  `xml:"Size"`
+		LastModified string `xml:"LastModified"`
+	} `xml:"Contents"`
+	IsTruncated           bool   `xml:"IsTruncated"`
+	NextContinuationToken string `xml:"NextContinuationToken"`
+}
+
+// List 使用 S3 ListObjectsV2 按前缀列举对象，供备份列表与保留清理使用。
+func (s *AwsS3Storage) List(ctx context.Context, prefix string) ([]ObjectInfo, error) {
+	emptyHash := sha256Hex(nil)
+	var result []ObjectInfo
+	token := ""
+	for {
+		q := url.Values{}
+		q.Set("list-type", "2")
+		if prefix != "" {
+			q.Set("prefix", prefix)
+		}
+		if token != "" {
+			q.Set("continuation-token", token)
+		}
+		rawQuery := canonicalQueryString(q)
+		req, err := http.NewRequestWithContext(ctx, "GET", fmt.Sprintf("%s://%s/%s?%s", s.scheme(), s.host(), s.bucket, rawQuery), nil)
+		if err != nil {
+			return nil, err
+		}
+		req.URL.RawQuery = rawQuery
+		req.Host = s.host()
+		s.sign(req, emptyHash)
+
+		resp, err := s.httpCli.Do(req)
+		if err != nil {
+			return nil, err
+		}
+		body, readErr := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if readErr != nil {
+			return nil, readErr
+		}
+		if resp.StatusCode >= 400 {
+			return nil, fmt.Errorf("s3 list failed (status=%d): %s", resp.StatusCode, string(body))
+		}
+		var parsed s3ListBucketResult
+		if err := xml.Unmarshal(body, &parsed); err != nil {
+			return nil, fmt.Errorf("s3 list parse failed: %w", err)
+		}
+		for _, item := range parsed.Contents {
+			modTime, _ := time.Parse(time.RFC3339, item.LastModified)
+			result = append(result, ObjectInfo{Key: item.Key, Size: item.Size, ModTime: modTime})
+		}
+		if !parsed.IsTruncated || parsed.NextContinuationToken == "" {
+			break
+		}
+		token = parsed.NextContinuationToken
+	}
+	return result, nil
+}
+
 // 校验接口实现
 var _ Storage = (*AwsS3Storage)(nil)
+var _ Lister = (*AwsS3Storage)(nil)
+var _ FilePutter = (*AwsS3Storage)(nil)

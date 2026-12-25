@@ -7,10 +7,13 @@ import {
   pluginBackupRemark,
   pluginBackupRestore,
   pluginGetBackupList,
+  pluginGetBackupOss,
   pluginGetBackupSchedule,
   pluginGetBackupStatus,
   pluginPreviewBackupSchedule,
+  pluginSaveBackupOss,
   pluginSaveBackupSchedule,
+  pluginTestBackupOss,
 } from '@/services';
 import config from '@/services/config';
 import { calculateFileMd5, sizeFormat } from '@/utils';
@@ -37,6 +40,7 @@ import {
 } from 'antd';
 import dayjs from 'dayjs';
 import React, { useEffect, useRef, useState } from 'react';
+import StorageCredentialsFields from '../components/StorageCredentialsFields';
 
 let running = false;
 let intXhr: any = null;
@@ -50,6 +54,11 @@ const PluginBackup: React.FC = () => {
   const [frequency, setFrequency] = useState<string>('daily');
   const [previewRuns, setPreviewRuns] = useState<number[]>([]);
   const [savingSchedule, setSavingSchedule] = useState<boolean>(false);
+  const [ossForm] = Form.useForm();
+  const [ossConfig, setOssConfig] = useState<any>(null);
+  const [ossType, setOssType] = useState<string>('');
+  const [savingOss, setSavingOss] = useState<boolean>(false);
+  const [testingOss, setTestingOss] = useState<boolean>(false);
 
   let cleanUploads = false;
   const intl = useIntl();
@@ -107,6 +116,59 @@ const PluginBackup: React.FC = () => {
     return payload;
   };
 
+  const loadOss = async () => {
+    const res = await pluginGetBackupOss();
+    const data = res.data || {};
+    setOssConfig(data);
+    setOssType(data.storage_type || '');
+    ossForm.setFieldsValue(data);
+  };
+
+  const buildOssPayload = (values: any) => {
+    const payload: any = { ...values };
+    delete payload.last_test_at;
+    delete payload.last_test_status;
+    delete payload.last_test_message;
+    return payload;
+  };
+
+  const handleSaveOss = async (values: any) => {
+    setSavingOss(true);
+    try {
+      const res = await pluginSaveBackupOss(buildOssPayload(values));
+      message.success(res.msg);
+      await loadOss();
+    } catch (err: any) {
+      message.info(
+        err?.msg ||
+          err?.message ||
+          intl.formatMessage({ id: 'plugin.backup.oss.invalid' }),
+      );
+    } finally {
+      setSavingOss(false);
+    }
+  };
+
+  const handleTestOss = async () => {
+    setTestingOss(true);
+    try {
+      const values = await ossForm.validateFields();
+      await pluginSaveBackupOss(buildOssPayload(values));
+      const res = await pluginTestBackupOss();
+      message.success(res.msg);
+      await loadOss();
+    } catch (err: any) {
+      message.info(
+        err?.msg ||
+          err?.message ||
+          intl.formatMessage({ id: 'plugin.backup.oss.testFailed' }),
+      );
+      await loadOss();
+    } finally {
+      setTestingOss(false);
+    }
+  };
+
   const syncTask = async () => {
     pluginGetBackupStatus().then((res) => {
       if (res.data) {
@@ -133,12 +195,14 @@ const PluginBackup: React.FC = () => {
 
     setNewKey(key);
     loadSchedule();
+    loadOss();
   };
 
   useEffect(() => {
     // 进入页面的时候查询一次task
     syncTask();
     loadSchedule();
+    loadOss();
     // 定时查询task
     intXhr = setInterval(() => {
       syncTask();
@@ -441,6 +505,16 @@ const PluginBackup: React.FC = () => {
               <FormattedMessage id="plugin.backup.schedule.autoTag" />
             </Tag>
           )}
+          {record.location === 'both' && (
+            <Tag color="blue">
+              <FormattedMessage id="plugin.backup.oss.synced" />
+            </Tag>
+          )}
+          {record.location === 'oss' && (
+            <Tag color="purple">
+              <FormattedMessage id="plugin.backup.oss.only" />
+            </Tag>
+          )}
           <span>{text || <span style={{ color: '#999' }}>-</span>}</span>
         </Space>
       ),
@@ -672,6 +746,87 @@ const PluginBackup: React.FC = () => {
                   .join(' / ')}
               </span>
             )}
+          </Space>
+        </Form>
+      </Card>
+      <Card
+        size="small"
+        title={<FormattedMessage id="plugin.backup.oss.title" />}
+        style={{ marginBottom: 20 }}
+      >
+        <Alert
+          type="info"
+          showIcon
+          style={{ marginBottom: 16 }}
+          message={<FormattedMessage id="plugin.backup.oss.privateTip" />}
+        />
+        {ossConfig?.last_test_at > 0 && (
+          <div style={{ marginBottom: 12, color: '#666' }}>
+            <FormattedMessage id="plugin.backup.oss.lastTest" />:{' '}
+            {dayjs(ossConfig.last_test_at * 1000).format('YYYY-MM-DD HH:mm')}
+            {' · '}
+            {ossConfig.last_test_status === 'success'
+              ? intl.formatMessage({ id: 'plugin.backup.oss.testSuccess' })
+              : `${intl.formatMessage({ id: 'plugin.backup.oss.testFailed' })} (${ossConfig.last_test_message || ''})`}
+          </div>
+        )}
+        <Form form={ossForm} layout="vertical" onFinish={handleSaveOss}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0 16px' }}>
+            <Form.Item
+              name="enabled"
+              label={<FormattedMessage id="plugin.backup.oss.enabled" />}
+              valuePropName="checked"
+            >
+              <Switch />
+            </Form.Item>
+            <Form.Item
+              name="storage_type"
+              label={<FormattedMessage id="plugin.backup.oss.type" />}
+            >
+              <Select
+                style={{ width: 160 }}
+                onChange={(v) => setOssType(v)}
+                options={[
+                  { value: '', label: intl.formatMessage({ id: 'plugin.backup.oss.type.none' }) },
+                  { value: 'aliyun', label: '阿里云 OSS' },
+                  { value: 'tencent', label: '腾讯云 COS' },
+                  { value: 'qiniu', label: '七牛云' },
+                  { value: 'upyun', label: '又拍云' },
+                  { value: 'google', label: 'Google Cloud Storage' },
+                  { value: 'awss3', label: 'Amazon S3' },
+                  { value: 'r2', label: 'Cloudflare R2' },
+                  { value: 'ftp', label: 'FTP' },
+                  { value: 'ssh', label: 'SFTP / SSH' },
+                ]}
+              />
+            </Form.Item>
+            <Form.Item
+              name="keep_local"
+              label={<FormattedMessage id="plugin.backup.oss.keepLocal" />}
+              valuePropName="checked"
+              tooltip={<FormattedMessage id="plugin.backup.oss.keepLocalTip" />}
+            >
+              <Switch />
+            </Form.Item>
+            <Form.Item
+              name="path_prefix"
+              label={<FormattedMessage id="plugin.backup.oss.pathPrefix" />}
+              tooltip={<FormattedMessage id="plugin.backup.oss.pathPrefixTip" />}
+            >
+              <Input style={{ width: 220 }} placeholder="anqicms-backup/" />
+            </Form.Item>
+          </div>
+          <StorageCredentialsFields storageType={ossType} showDivider={false} />
+          <Space>
+            <Button type="primary" htmlType="submit" loading={savingOss}>
+              <FormattedMessage id="plugin.backup.oss.save" />
+            </Button>
+            <Button onClick={handleTestOss} loading={testingOss}>
+              <FormattedMessage id="plugin.backup.oss.test" />
+            </Button>
+            <span style={{ color: '#999' }}>
+              <FormattedMessage id="plugin.backup.oss.secretTip" />
+            </span>
           </Space>
         </Form>
       </Card>

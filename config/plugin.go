@@ -125,46 +125,7 @@ type PluginStorageConfig struct {
 	StorageType string `json:"storage_type"` // 存储类型，默认本地：local=本地，aliyun=阿里云存储桶，tencent=腾讯云对象存储，qiniu=七牛云，upyun=又拍云，google=Google存储，awss3=Amazon S3，r2=Cloudflare R2，ftp=FTP，ssh=SFTP(SSH)通道
 	KeepLocal   bool   `json:"keep_local"`   // 非本地存储时，是否在本地保存副本
 
-	AliyunEndpoint        string `json:"aliyun_endpoint"`          // 阿里云节点
-	AliyunAccessKeyId     string `json:"aliyun_access_key_id"`     // 阿里云 AccessKeyId
-	AliyunAccessKeySecret string `json:"aliyun_access_key_secret"` // 阿里云 AccessKeySecret
-	AliyunBucketName      string `json:"aliyun_bucket_name"`       // 阿里云存储桶名称
-
-	TencentSecretId  string `json:"tencent_secret_id"`  // 腾讯云 SecretId
-	TencentSecretKey string `json:"tencent_secret_key"` // 腾讯云 SecretKey
-	TencentBucketUrl string `json:"tencent_bucket_url"` // 腾讯云存储桶地址
-
-	QiniuAccessKey string `json:"qiniu_access_key"` // 七牛云 AccessKey
-	QiniuSecretKey string `json:"qiniu_secret_key"` // 七牛云 SecretKey
-	QiniuBucket    string `json:"qiniu_bucket"`     // 七牛云存储桶名称
-	QiniuRegion    string `json:"qiniu_region"`     // 七牛云存储区域：z0=华东，z1=华北，z2=华南，na0=北美，as0=东南亚，cn-east-2=华东-浙江2，fog-cn-east-1=雾存储华东区
-
-	UpyunBucket   string `json:"upyun_bucket"`   // 又拍云存储服务名称
-	UpyunOperator string `json:"upyun_operator"` // 又拍云操作员
-	UpyunPassword string `json:"upyun_password"` // 又拍云操作员密码
-
-	FTPHost     string `json:"ftp_host"`     // FTP IP地址
-	FTPPort     int    `json:"ftp_port"`     // FTP 端口
-	FTPUsername string `json:"ftp_username"` // FTP 用户名
-	FTPPassword string `json:"ftp_password"` // FTP 密码
-	FTPWebroot  string `json:"ftp_webroot"`  // FTP 上传根目录
-
-	SSHHost       string `json:"ssh_host"`        // SSH IP地址
-	SSHPort       int    `json:"ssh_port"`        // SSH 端口
-	SSHUsername   string `json:"ssh_username"`    // SSH 用户名
-	SSHPassword   string `json:"ssh_password"`    // SSH 密码
-	SSHPrivateKey string `json:"ssh_private_key"` // SSH 私钥文件名（通过密钥上传接口上传）
-	SSHWebroot    string `json:"ssh_webroot"`     // SSH 上传根目录
-
-	GoogleProjectId       string `json:"google_project_id"`       // 谷歌云项目ID
-	GoogleCredentialsJson string `json:"google_credentials_json"` // 谷歌云密钥文件Json
-	GoogleBucketName      string `json:"google_bucket_name"`      // 谷歌云存储桶名称
-
-	S3Region    string `json:"s3_region"`     // S3区域（亚马逊/Cloudflare R2共用配置）
-	S3Bucket    string `json:"s3_bucket"`     // S3存储桶名称
-	S3AccessKey string `json:"s3_access_key"` // S3 SecretKey
-	S3SecretKey string `json:"s3_secret_key"` // S3 SecretKey
-	S3Endpoint  string `json:"s3_endpoint"`   // Cloudflare R2 Endpoint
+	PluginStorageCredentials // 各厂商的连接凭据（与备份专用远端存储共用同一份定义）
 }
 
 // PluginBackupScheduleConfig 站点级定时备份规则（settings key = "backup_schedule"）。
@@ -184,6 +145,50 @@ type PluginBackupScheduleConfig struct {
 	LastRunMessage string `json:"last_run_message" ast:"-"` // 上次执行结果说明
 	NextRunAt      int64  `json:"next_run_at" ast:"-"`      // 下次预计执行时间（Unix 秒）
 	LastBackupSize int64  `json:"last_backup_size" ast:"-"` // 最近一次成功备份的大小（空间预估基线）
+}
+
+// PluginBackupOssConfig 站点级「备份专用」远端存储配置（settings key = "backup_oss"）。
+// 与 PluginStorageConfig（公开静态资源存储）完全独立：不配置公开访问地址，
+// 不共享 w.Storage 实例，所有对象按私有桶语义读写，仅通过后台鉴权端点访问。
+// 运行态只读字段标 ast:"-"，避免 apicatalog 把它们当作请求参数。
+type PluginBackupOssConfig struct {
+	Enabled     bool   `json:"enabled"`      // 是否启用远端备份
+	StorageType string `json:"storage_type"` // ""=未启用，aliyun|tencent|qiniu|upyun|google|awss3|r2|ftp|ssh
+	KeepLocal   bool   `json:"keep_local"`   // 上传成功后是否保留本地副本，默认 true
+	PathPrefix  string `json:"path_prefix"`  // 远端对象目录前缀，默认 anqicms-backup/
+
+	PluginStorageCredentials // 各厂商的连接凭据（与公开资源存储共用同一份定义）
+
+	LastTestAt      int64  `json:"last_test_at" ast:"-"`      // 最近一次连接测试时间
+	LastTestStatus  string `json:"last_test_status" ast:"-"`  // success|failed
+	LastTestMessage string `json:"last_test_message" ast:"-"` // 最近一次测试说明
+}
+
+// Configured 判断备份专用远端存储是否已启用且配置了有效后端。
+func (c *PluginBackupOssConfig) Configured() bool {
+	if c == nil || !c.Enabled {
+		return false
+	}
+	switch c.StorageType {
+	case StorageTypeAliyun, StorageTypeTencent, StorageTypeQiniu,
+		StorageTypeUpyun, StorageTypeGoogle, StorageTypeAws,
+		StorageTypeR2, StorageTypeFTP, StorageTypeSSH:
+		return true
+	default:
+		return false
+	}
+}
+
+// ToPluginStorageConfig 仅映射连接凭据到底层传输适配器，不携带任何公开访问地址。
+// 备份业务不得使用 Website.InitBucket / Website.Storage，必须走独立的备份客户端。
+func (c *PluginBackupOssConfig) ToPluginStorageConfig() *PluginStorageConfig {
+	if c == nil {
+		return nil
+	}
+	return &PluginStorageConfig{
+		StorageType:              c.StorageType,
+		PluginStorageCredentials: c.PluginStorageCredentials,
+	}
 }
 
 type PluginFulltextConfig struct {

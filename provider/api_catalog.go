@@ -904,16 +904,34 @@ func urlParamTypeOf(method string) string {
 	}
 }
 
+// structTypeDef 一个具名结构体定义，附带解析它的源文件与 FileSet（取字段注释用）。
+type structTypeDef struct {
+	pkg  string
+	file *ast.File
+	fset *token.FileSet
+	st   *ast.StructType
+}
+
 // collectStructSchemas 解析 request / config 包中被引用结构体的字段定义。
 // 返回 "request.Archive" -> 字段表、类型名 -> 底层元素类型（具名切片，如
 // "request.SensitiveWordsRequest" -> "string"），以及成功解析到的结构体数量。
 // 只扫 request/config 会让这些端点顶着 struct 标签却给不出字段（假 schema）。
+//
+// 两遍解析：
+//  1. 先把三个目录里的全部结构体建立索引（key = "包名.类型名"）；
+//  2. 再对「被端点引用」的结构体按索引展开字段（含匿名嵌入结构体的字段提升）。
+//
+// ⚠️ 两遍是必须的：匿名嵌入字段要靠索引才能找到被嵌入类型的定义，
+// 而被嵌入的类型未必在被引用的那批里（config.PluginHtmlCache 引用了
+// config.PluginStorageConfig，后者本身也可能没被任何端点直接引用）。
 func collectStructSchemas(root string, want map[string]bool) (map[string][]ParamMeta, map[string]string, int, error) {
 	schemas := map[string][]ParamMeta{}
 	arrayTypes := map[string]string{}
 	if len(want) == 0 {
 		return schemas, arrayTypes, 0, nil
 	}
+	typeIndex := map[string]structTypeDef{}
+	parsed := []map[string]structTypeDef{}
 	for _, dir := range []string{
 		filepath.Join(root, "request"),
 		filepath.Join(root, "config"),
@@ -927,27 +945,38 @@ func collectStructSchemas(root string, want map[string]bool) (map[string][]Param
 		if _, err := os.Stat(dir); err != nil {
 			continue
 		}
-		found, arrays, err := parseStructsInDir(dir, want)
+		index, arrays, err := parseStructsInDir(dir, want)
 		if err != nil {
 			return nil, nil, 0, err
 		}
-		for k, v := range found {
-			schemas[k] = v
+		for k, v := range index {
+			typeIndex[k] = v
 		}
 		for k, v := range arrays {
 			arrayTypes[k] = v
+		}
+		parsed = append(parsed, index)
+	}
+	for _, index := range parsed {
+		for full, def := range index {
+			if !want[full] {
+				continue
+			}
+			schemas[full] = structFieldsExpanded(def.fset, def.file, def.st, typeIndex, def.pkg, 0)
 		}
 	}
 	return schemas, arrayTypes, len(schemas), nil
 }
 
-func parseStructsInDir(dir string, want map[string]bool) (map[string][]ParamMeta, map[string]string, error) {
+// parseStructsInDir 解析目录下的全部类型定义。
+// 返回结构体索引（全量，供匿名嵌入字段展开用）与「被引用的具名切片」的元素类型表。
+func parseStructsInDir(dir string, want map[string]bool) (map[string]structTypeDef, map[string]string, error) {
 	fset := token.NewFileSet()
 	files, err := parseGoFilesInDir(fset, dir, parser.ParseComments)
 	if err != nil {
 		return nil, nil, fmt.Errorf("解析 %s 失败: %w", dir, err)
 	}
-	out := map[string][]ParamMeta{}
+	out := map[string]structTypeDef{}
 	arrays := map[string]string{}
 	for _, file := range files {
 		pkgName := file.Name.Name
@@ -962,16 +991,15 @@ func parseStructsInDir(dir string, want map[string]bool) (map[string][]ParamMeta
 					continue
 				}
 				full := pkgName + "." + ts.Name.Name
-				if !want[full] {
-					continue
-				}
 				switch st := ts.Type.(type) {
 				case *ast.StructType:
-					out[full] = structFields(fset, file, st)
+					out[full] = structTypeDef{pkg: pkgName, file: file, fset: fset, st: st}
 				case *ast.ArrayType:
 					// type X []string 这类具名切片：请求体是 JSON 数组而非对象，
 					// 记下元素类型供 param_source=array 判定，不伪造字段
-					arrays[full] = exprString(st.Elt)
+					if want[full] {
+						arrays[full] = exprString(st.Elt)
+					}
 				}
 			}
 		}
@@ -979,21 +1007,64 @@ func parseStructsInDir(dir string, want map[string]bool) (map[string][]ParamMeta
 	return out, arrays, nil
 }
 
+// maxEmbeddedStructDepth 限制匿名嵌入结构体的递归展开层数。
+const maxEmbeddedStructDepth = 8
+
+// structFields 提取结构体的顶层字段（不做匿名嵌入展开）。
 func structFields(fset *token.FileSet, file *ast.File, st *ast.StructType) []ParamMeta {
+	return structFieldsExpanded(fset, file, st, nil, "", 0)
+}
+
+// structFieldsExpanded 提取结构体字段，并把匿名嵌入的结构体按 encoding/json 的
+// 字段提升语义就地展开。
+//
+// ⚠️ 为什么要展开：config.PluginHtmlCache 内嵌 config.PluginStorageConfig，
+// 旧实现只遍历顶层字段（注释写着「嵌入字段暂不展开」），于是
+// POST /plugin/htmlcache/config 的 schema 只剩 4 个缓存字段，
+// 32 个存储凭据参数全部凭空消失——接口照常工作，但模型看到的 schema 是残缺的，
+// 意图层参数门禁也会把这些参数误判成幽灵参数。
+// 展开后语义与 encoding/json 对齐：外层同名字段优先（浅层优先），
+// 带 json tag 的嵌入字段仍作为整体具名字段。
+func structFieldsExpanded(fset *token.FileSet, file *ast.File, st *ast.StructType, index map[string]structTypeDef, pkg string, depth int) []ParamMeta {
 	var out []ParamMeta
+	if depth > maxEmbeddedStructDepth {
+		return out
+	}
 	tails := nodeEndLines(fset, st) // 排除前一行字段的行尾注释被误当成上方注释
+	claimed := map[string]bool{}
+	// 第一轮：本层具名字段（含带 json tag 的嵌入字段），浅层优先占用 json 名。
 	for _, f := range st.Fields.List {
-		if len(f.Names) == 0 {
-			continue // 嵌入字段暂不展开
-		}
 		jsonName, skip, required := parseJSONTag(f.Tag)
 		if skip {
+			continue
+		}
+		if len(f.Names) == 0 {
+			// 匿名嵌入字段：带 json tag 的是整体具名字段，无 tag 的留到第二轮展开。
+			if jsonName == "" {
+				continue
+			}
+			if claimed[jsonName] {
+				continue
+			}
+			claimed[jsonName] = true
+			goType := exprString(f.Type)
+			out = append(out, ParamMeta{
+				Name:     jsonName,
+				Type:     schemaTypeOf(goType),
+				GoType:   goType,
+				Desc:     docComment(fset, file, f, tails),
+				Required: required,
+			})
+			continue
+		}
+		if claimed[jsonName] {
 			continue
 		}
 		goType := exprString(f.Type)
 		if jsonName == "" {
 			jsonName = snakeLite(f.Names[0].Name)
 		}
+		claimed[jsonName] = true
 		out = append(out, ParamMeta{
 			Name:     jsonName,
 			Type:     schemaTypeOf(goType),
@@ -1002,7 +1073,45 @@ func structFields(fset *token.FileSet, file *ast.File, st *ast.StructType) []Par
 			Required: required,
 		})
 	}
+	// 第二轮：匿名嵌入结构体，递归展开其字段。
+	for _, f := range st.Fields.List {
+		if len(f.Names) != 0 {
+			continue
+		}
+		if jsonName, skip, _ := parseJSONTag(f.Tag); skip || jsonName != "" {
+			continue
+		}
+		key := embeddedTypeKey(pkg, f.Type)
+		if key == "" {
+			continue
+		}
+		child, ok := index[key]
+		if !ok {
+			continue
+		}
+		out = append(out, structFieldsExpanded(child.fset, child.file, child.st, index, child.pkg, depth+1)...)
+	}
 	return out
+}
+
+// embeddedTypeKey 解析匿名嵌入字段的类型在结构体索引里的键（"包名.类型名"）。
+// 支持同包裸标识符（PluginStorageConfig）、跨包限定名（config.PluginStorageConfig）
+// 与指针嵌入（*PluginStorageConfig）。
+func embeddedTypeKey(pkg string, expr ast.Expr) string {
+	switch v := expr.(type) {
+	case *ast.Ident:
+		if pkg == "" {
+			return ""
+		}
+		return pkg + "." + v.Name
+	case *ast.SelectorExpr:
+		if p, ok := v.X.(*ast.Ident); ok {
+			return p.Name + "." + v.Sel.Name
+		}
+	case *ast.StarExpr:
+		return embeddedTypeKey(pkg, v.X)
+	}
+	return ""
 }
 
 // parseJSONTag 解析结构体 tag，返回 json 名 / 是否跳过 / 是否必填。

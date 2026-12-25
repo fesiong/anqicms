@@ -77,6 +77,7 @@ const (
 	AiSettingKey             = "ai_setting"
 	PlaceSettingKey          = "place"
 	BackupScheduleSettingKey = "backup_schedule"
+	BackupOssSettingKey      = "backup_oss"
 
 	CollectorSettingKey = "collector"
 	KeywordSettingKey   = "keyword"
@@ -155,6 +156,7 @@ func (w *Website) InitSetting() {
 	w.LoadLLMsSetting(settingMap[LLMsSettingKey])
 	w.LoadPlaceSetting(settingMap[PlaceSettingKey])
 	w.LoadBackupScheduleSetting(settingMap[BackupScheduleSettingKey])
+	w.LoadBackupOssSetting(settingMap[BackupOssSettingKey])
 	// 检查OpenAIAPI是否可用
 	go w.CheckOpenAIAPIValid()
 }
@@ -562,6 +564,20 @@ func (w *Website) LoadBackupScheduleSetting(value string) {
 	}
 	if w.PluginBackupSchedule.MonthDay <= 0 || w.PluginBackupSchedule.MonthDay > 31 {
 		w.PluginBackupSchedule.MonthDay = 1
+	}
+}
+
+func (w *Website) LoadBackupOssSetting(value string) {
+	w.PluginBackupOss = &config.PluginBackupOssConfig{}
+	if value != "" {
+		_ = json.Unmarshal([]byte(value), w.PluginBackupOss)
+	}
+	if w.PluginBackupOss.PathPrefix == "" {
+		w.PluginBackupOss.PathPrefix = DefaultBackupOssPathPrefix
+	}
+	// 存量站点无该配置键时默认保留本地副本，避免升级后误删本地备份。
+	if value == "" {
+		w.PluginBackupOss.KeepLocal = true
 	}
 }
 

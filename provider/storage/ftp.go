@@ -246,3 +246,48 @@ func (s *FtpStorage) Move(ctx context.Context, src, dest string) error {
 	realDest := s.cfg.FTPWebroot + "/" + strings.TrimLeft(dest, "/")
 	return s.client.Rename(realSrc, realDest)
 }
+
+// List 按前缀列举对象，供备份列表与保留清理使用。
+func (s *FtpStorage) List(ctx context.Context, prefix string) ([]ObjectInfo, error) {
+	if err := s.ensureConnection(); err != nil {
+		return nil, fmt.Errorf("connection check failed: %v", err)
+	}
+	base := strings.TrimRight(s.cfg.FTPWebroot, "/")
+	dir := base + "/" + strings.Trim(prefix, "/")
+	if _, err := s.client.List(dir); err != nil {
+		// 目录尚未创建时视为空列表
+		return nil, nil
+	}
+	var result []ObjectInfo
+	var walk func(curDir, keyPrefix string, depth int)
+	walk = func(curDir, keyPrefix string, depth int) {
+		if depth > 5 {
+			return
+		}
+		list, listErr := s.client.List(curDir)
+		if listErr != nil {
+			return
+		}
+		for _, entry := range list {
+			if entry.Name == "." || entry.Name == ".." {
+				continue
+			}
+			if entry.Type == ftp.EntryTypeFolder {
+				walk(curDir+"/"+entry.Name, keyPrefix+entry.Name+"/", depth+1)
+				continue
+			}
+			if entry.Type != ftp.EntryTypeFile {
+				continue
+			}
+			result = append(result, ObjectInfo{
+				Key:     keyPrefix + entry.Name,
+				Size:    int64(entry.Size),
+				ModTime: entry.Time,
+			})
+		}
+	}
+	walk(dir, strings.Trim(prefix, "/")+"/", 0)
+	return result, nil
+}
+
+var _ Lister = (*FtpStorage)(nil)

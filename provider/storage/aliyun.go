@@ -66,3 +66,29 @@ func (s *AliyunStorage) Move(ctx context.Context, src, dest string) error {
 
 	return s.Delete(ctx, src)
 }
+
+// List 按前缀列举对象，供备份列表与保留清理使用。
+func (s *AliyunStorage) List(ctx context.Context, prefix string) ([]ObjectInfo, error) {
+	var result []ObjectInfo
+	marker := ""
+	for {
+		opts := []oss.Option{oss.Prefix(prefix), oss.MaxKeys(1000)}
+		if marker != "" {
+			opts = append(opts, oss.Marker(marker))
+		}
+		res, err := s.client.ListObjects(opts...)
+		if err != nil {
+			return nil, err
+		}
+		for _, obj := range res.Objects {
+			result = append(result, ObjectInfo{Key: obj.Key, Size: obj.Size, ModTime: obj.LastModified})
+		}
+		if !res.IsTruncated || res.NextMarker == "" {
+			break
+		}
+		marker = res.NextMarker
+	}
+	return result, nil
+}
+
+var _ Lister = (*AliyunStorage)(nil)
