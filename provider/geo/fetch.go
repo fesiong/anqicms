@@ -26,6 +26,14 @@ const (
 	maxBodyBytes = 4 << 20
 )
 
+// ContentUA 是内容抓取（首页/样本/robots/sitemap/llms）专用的普通浏览器 UA。
+//
+// 为什么不让内容抓取轮换 AI 爬虫 UA：站点按 geo_open 等策略会主动用 HTTP 403
+// 拦训练类爬虫（GPTBot/ClaudeBot），若首页抓取首发命中它们，整次审计连 HTML 都
+// 拿不到就直接失败，既出不了报告，也看不到「被拦」这一事实本身。
+// 「爬虫是否被拦」由 ProbeUAs 单独探测，结果作为 G-02 的证据。
+const ContentUA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0 Safari/537.36"
+
 // UAPool 是抓取时轮换的 UA。用不同 UA 是因为部分站点/CDN 对未知 UA
 // 直接返回 403 或精简页；只用一个 UA 抓不到真实形态，也测不出「被拦」。
 var UAPool = []string{
@@ -33,7 +41,36 @@ var UAPool = []string{
 	"Mozilla/5.0 (compatible; ClaudeBot/1.0; +claudebot@anthropic.com)",
 	"Mozilla/5.0 (compatible; PerplexityBot/1.0; +https://perplexity.ai/perplexitybot)",
 	"Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
-	"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0 Safari/537.36",
+	ContentUA,
+}
+
+// UAProbeDef 是一次「模拟指定爬虫访问首页」的探测定义。
+type UAProbeDef struct {
+	Name string
+	Kind string // search/train/user，与 CrawlAgents 的类别口径一致
+	UA   string
+}
+
+// UAProbe 是一次爬虫 UA 探测的结果。
+type UAProbe struct {
+	Name       string
+	Kind       string
+	UA         string
+	StatusCode int
+	OK         bool
+	Err        error
+}
+
+// ProbeUAs 是首页 HTTP 层探测用的爬虫 UA 清单。
+// 类别与 library 的蜘蛛分类、CrawlAgents 的 robots 分组口径对齐：
+// 检索类必须放行，训练类/用户触发类被 403 属于站点允许的防训练策略。
+var ProbeUAs = []UAProbeDef{
+	{"GPTBot", "train", UAPool[0]},
+	{"ClaudeBot", "train", UAPool[1]},
+	{"OAI-SearchBot", "search", "Mozilla/5.0 (compatible; OAI-SearchBot/1.0; +https://openai.com/searchbot)"},
+	{"Claude-SearchBot", "search", "Mozilla/5.0 (compatible; Claude-SearchBot/1.0; +claudebot@anthropic.com)"},
+	{"PerplexityBot", "search", UAPool[2]},
+	{"Googlebot", "search", UAPool[3]},
 }
 
 // Seed 是调用方注入的候选页面（来自站点数据库的栏目/文章/页面）。
@@ -194,9 +231,14 @@ func (f *Fetcher) Resolve(raw string) string {
 	return u.String()
 }
 
-// Get 抓取单个地址。
+// Get 抓取单个地址，UA 按 UAPool 轮换。
 func (f *Fetcher) Get(ctx context.Context, rawURL string) Fetched {
-	return f.get(ctx, rawURL, f.client)
+	return f.get(ctx, rawURL, f.client, "")
+}
+
+// GetWithUA 用指定 UA 抓取单个地址；ua 为空时回落到 UA 池轮换。
+func (f *Fetcher) GetWithUA(ctx context.Context, rawURL, ua string) Fetched {
+	return f.get(ctx, rawURL, f.client, ua)
 }
 
 // GetNoRedirect 抓取单个地址但不跟随跳转，返回原始 3xx 状态码与 Location。
@@ -204,10 +246,15 @@ func (f *Fetcher) Get(ctx context.Context, rawURL string) Fetched {
 // G-01 必须用这个：同域 http→https 的 301 会被默认客户端直接跟随，
 // 最终拿到 https 的 200，从而把「已强制跳转」误判成「未跳转」。
 func (f *Fetcher) GetNoRedirect(ctx context.Context, rawURL string) Fetched {
-	return f.get(ctx, rawURL, f.noRedirectClient)
+	return f.get(ctx, rawURL, f.noRedirectClient, "")
 }
 
-func (f *Fetcher) get(ctx context.Context, rawURL string, client *http.Client) Fetched {
+// GetNoRedirectWithUA 用指定 UA 抓取但不跟随跳转。
+func (f *Fetcher) GetNoRedirectWithUA(ctx context.Context, rawURL, ua string) Fetched {
+	return f.get(ctx, rawURL, f.noRedirectClient, ua)
+}
+
+func (f *Fetcher) get(ctx context.Context, rawURL string, client *http.Client, ua string) Fetched {
 	target := f.Resolve(rawURL)
 	if target == "" {
 		return Fetched{URL: rawURL, Err: errors.New("非本站地址，已跳过")}
@@ -216,7 +263,9 @@ func (f *Fetcher) get(ctx context.Context, rawURL string, client *http.Client) F
 	if err != nil {
 		return Fetched{URL: target, Err: err}
 	}
-	ua := f.nextUA()
+	if ua == "" {
+		ua = f.nextUA()
+	}
 	req.Header.Set("User-Agent", ua)
 	req.Header.Set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
 	req.Header.Set("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
@@ -245,11 +294,16 @@ func (f *Fetcher) get(ctx context.Context, rawURL string, client *http.Client) F
 	return result
 }
 
-// GetMany 按并发上限抓取一批地址，结果以 URL 为键回传。
+// GetMany 按并发上限抓取一批内容地址，统一用 ContentUA，结果以 URL 为键回传。
 //
 // 并发固定为 Options.Concurrency（默认 2）：审计是打在真实站点上的，
 // 一口气发几十个请求既可能触发 WAF，也会让「响应时间」这项失真。
 func (f *Fetcher) GetMany(ctx context.Context, urls []string) map[string]Fetched {
+	return f.GetManyWithUA(ctx, urls, ContentUA)
+}
+
+// GetManyWithUA 用指定 UA 并发抓取一批地址；ua 为空时逐个按 UA 池轮换。
+func (f *Fetcher) GetManyWithUA(ctx context.Context, urls []string, ua string) map[string]Fetched {
 	out := make(map[string]Fetched, len(urls))
 	if len(urls) == 0 {
 		return out
@@ -267,7 +321,7 @@ func (f *Fetcher) GetMany(ctx context.Context, urls []string) map[string]Fetched
 		go func() {
 			defer wg.Done()
 			for u := range jobs {
-				results <- item{url: u, res: f.Get(ctx, u)}
+				results <- item{url: u, res: f.GetWithUA(ctx, u, ua)}
 			}
 		}()
 	}

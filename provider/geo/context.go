@@ -41,6 +41,9 @@ type auditContext struct {
 	homeLinks []string
 	warnings  []string
 
+	// uaProbes 是首页对爬虫 UA 的 HTTP 层探测结果，作为 G-02 的证据。
+	uaProbes []UAProbe
+
 	mu sync.Mutex
 }
 
@@ -332,8 +335,9 @@ func Run(ctx context.Context, opts Options) (*Report, error) {
 	}
 	progress("抓取首页", 0, 0)
 
-	// 1) 首页：拿不到首页就没有「站」可审，直接失败。
-	home := fetcher.Get(ctx, opts.BaseURL)
+	// 1) 首页：内容抓取统一用普通浏览器 UA，避免站点按策略 403 训练类爬虫时
+	//    连首页 HTML 都取不到。真正要判「某爬虫是否被拦」由下面的 uaProbes 负责。
+	home := fetcher.GetWithUA(ctx, opts.BaseURL, ContentUA)
 	c.home = home
 	c.homeLinks = extractHrefs(home.Body)
 	if !home.OK() {
@@ -344,9 +348,12 @@ func Run(ctx context.Context, opts Options) (*Report, error) {
 	c.byKind["home"] = []*PageInfo{c.homeInfo}
 	c.raw[home.URL] = home
 
+	// 1.5) 单独用爬虫 UA 探测首页：403 不致命，作为 G-02 的 HTTP 层证据。
+	c.probeCrawlerUAs(ctx)
+
 	// 2) robots：G-02/G-03 都要用，先取。
 	for _, candidate := range RobotsCandidates(opts.BaseURL) {
-		f := fetcher.Get(ctx, candidate)
+		f := fetcher.GetWithUA(ctx, candidate, ContentUA)
 		if f.StatusCode == 200 && len(f.Body) > 0 {
 			c.robotsFetched = f
 			c.robots = ParseRobots(string(f.Body))
@@ -436,10 +443,28 @@ func Run(ctx context.Context, opts Options) (*Report, error) {
 	return report, nil
 }
 
+// probeCrawlerUAs 逐个用爬虫 UA 请求首页，把「被拦」记成证据交给 G-02。
+//
+// 串行而不并发：探测数量少（6 个），且并发打同一入口更容易触发站点频控，
+// 把「限流」误判成「策略拦截」。
+func (c *auditContext) probeCrawlerUAs(ctx context.Context) {
+	for _, def := range ProbeUAs {
+		f := c.fetcher.GetWithUA(ctx, c.opts.BaseURL, def.UA)
+		c.uaProbes = append(c.uaProbes, UAProbe{
+			Name:       def.Name,
+			Kind:       def.Kind,
+			UA:         def.UA,
+			StatusCode: f.StatusCode,
+			OK:         f.OK(),
+			Err:        f.Err,
+		})
+	}
+}
+
 // loadSitemap 抓取并抽样验证 sitemap。
 func (c *auditContext) loadSitemap(ctx context.Context) {
 	for _, candidate := range SitemapCandidates(c.opts.BaseURL, c.robots) {
-		f := c.fetcher.Get(ctx, candidate)
+		f := c.fetcher.GetWithUA(ctx, candidate, ContentUA)
 		if f.StatusCode != 200 || len(f.Body) == 0 {
 			if c.sitemapFetched.URL == "" {
 				c.sitemapFetched = f
@@ -461,7 +486,7 @@ func (c *auditContext) loadSitemap(ctx context.Context) {
 
 		// 索引文件先抓第一个子 sitemap 取条目（只展开一层）。
 		if doc.IsIndex && len(doc.Children) > 0 {
-			child := c.fetcher.Get(ctx, doc.Children[0])
+			child := c.fetcher.GetWithUA(ctx, doc.Children[0], ContentUA)
 			if child.StatusCode == 200 {
 				if sub, err := ParseSitemap(child.Body); err == nil && !sub.IsIndex {
 					doc.URLs = sub.URLs
@@ -504,7 +529,7 @@ func (c *auditContext) verifySitemapURLs(ctx context.Context, urls []string) {
 // loadLlms 抓取 llms.txt 并抽出其中的链接。
 func (c *auditContext) loadLlms(ctx context.Context) {
 	base := strings.TrimRight(c.opts.BaseURL, "/")
-	f := c.fetcher.Get(ctx, base+"/llms.txt")
+	f := c.fetcher.GetWithUA(ctx, base+"/llms.txt", ContentUA)
 	c.llms = f
 	if !f.OK() {
 		return

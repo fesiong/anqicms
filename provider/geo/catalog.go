@@ -10,7 +10,7 @@ package geo
 //   - 标注「通用」的条目是通用 GEO 实践补齐，未与标准条款逐字对齐。
 //
 // 拿到标准全文后只需改这张表 + 提升 CheckVersion，实现层按 ID 分发，不会散落。
-const CheckVersion = "2026.12-r1"
+const CheckVersion = "2026.12-r2"
 
 // CheckDefs 是全部检查项。权重合计必须为 100（TestCheckCatalogIsConsistent 会校验）。
 var CheckDefs = []CheckDef{
@@ -21,7 +21,7 @@ var CheckDefs = []CheckDef{
 	},
 	{
 		ID: "G-02", Title: "robots.txt 允许检索类 AI 爬虫", Dimension: DimMachine, Weight: 5,
-		Suggestion: "在 robots.txt 显式 Allow OAI-SearchBot / Claude-SearchBot / PerplexityBot / Googlebot / bingbot / Baiduspider；训练类爬虫可单独成组。",
+		Suggestion: "在 robots.txt 显式 Allow OAI-SearchBot / Claude-SearchBot / PerplexityBot / Googlebot / bingbot / Baiduspider，并确保 HTTP 层不对这些检索类 UA 返回 403；训练类爬虫可单独成组。",
 		Basis:      "标准",
 	},
 	{

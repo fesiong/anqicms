@@ -29,7 +29,7 @@ func checkG01(c *auditContext) CheckResult {
 	httpURL := "http://" + base.Host + "/"
 	reqCtx, cancel := context.WithTimeout(context.Background(), c.opts.Timeout)
 	defer cancel()
-	f := c.fetcher.GetNoRedirect(reqCtx, httpURL)
+	f := c.fetcher.GetNoRedirectWithUA(reqCtx, httpURL, ContentUA)
 	switch {
 	case f.Err != nil:
 		evidence = append(evidence, "HTTP 版本不可达（可能已关闭 80 端口），按已强制 HTTPS 处理")
@@ -66,39 +66,76 @@ func redirectsToHTTPS(baseURL, location string) bool {
 	return strings.EqualFold(target.Scheme, "https")
 }
 
-// checkG02 robots.txt 允许检索类 AI 爬虫。
+// checkG02 robots.txt 与 HTTP 层是否允许检索类 AI 爬虫。
+//
+// robots 分组与 HTTP 403 探测共用同一套类别口径（检索类必须放行；训练类/用户触发类
+// 被拦属于站点允许的防训练策略）。任一层面的检索类被拦都判 Fail，训练/用户触发类
+// 被拦判 Partial，证据里保留具体 UA 与状态码。
 func checkG02(c *auditContext) CheckResult {
-	if c.robots == nil || c.robots.StatusCode != 200 {
+	var evidence []string
+	robotsOK := c.robots != nil && c.robots.StatusCode == 200
+	if !robotsOK {
 		status := c.robotsFetched.StatusCode
 		if status == 0 {
 			status = 404
 		}
-		return newResult("G-02", Partial,
+		evidence = append(evidence,
 			fmt.Sprintf("未取到 robots.txt（状态 %d）", status),
 			"没有 robots.txt 等于「全允许」，但没有显式声明检索类 AI 爬虫")
 	}
 
 	var blockedSearch, blockedTrain, blockedUser []string
-	for _, agent := range CrawlAgents {
-		if c.robots.Allowed(agent.Name, "/") {
-			continue
+	if robotsOK {
+		for _, agent := range CrawlAgents {
+			if c.robots.Allowed(agent.Name, "/") {
+				continue
+			}
+			switch agent.Kind {
+			case "search":
+				blockedSearch = append(blockedSearch, agent.Name)
+			case "train":
+				blockedTrain = append(blockedTrain, agent.Name)
+			case "user":
+				blockedUser = append(blockedUser, agent.Name)
+			}
 		}
-		switch agent.Kind {
-		case "search":
-			blockedSearch = append(blockedSearch, agent.Name)
-		case "train":
-			blockedTrain = append(blockedTrain, agent.Name)
-		case "user":
-			blockedUser = append(blockedUser, agent.Name)
-		}
+		evidence = append(evidence, fmt.Sprintf("robots.txt 分组 %d 个，规则 %d 条", len(c.robots.Groups), countRules(c.robots)))
 	}
 
-	evidence := []string{fmt.Sprintf("robots.txt 分组 %d 个，规则 %d 条", len(c.robots.Groups), countRules(c.robots))}
+	// HTTP 层探测结果：403 不致命，只作为「被拦」的证据。
+	var httpBlockedSearch, httpBlockedOther []string
+	httpOK := 0
+	for _, p := range c.uaProbes {
+		if p.OK {
+			httpOK++
+			continue
+		}
+		label := fmt.Sprintf("%s(网络错误)", p.Name)
+		if p.StatusCode != 0 {
+			label = fmt.Sprintf("%s(%d)", p.Name, p.StatusCode)
+		}
+		if p.Kind == "search" {
+			httpBlockedSearch = append(httpBlockedSearch, label)
+		} else {
+			httpBlockedOther = append(httpBlockedOther, label)
+		}
+	}
+	if len(c.uaProbes) > 0 {
+		evidence = append(evidence, fmt.Sprintf("HTTP 首页爬虫探测 %d 个 UA，可访问 %d 个", len(c.uaProbes), httpOK))
+	}
+	if len(httpBlockedSearch) > 0 {
+		evidence = append(evidence, "HTTP 层拦截检索类爬虫："+strings.Join(httpBlockedSearch, "、"))
+	}
+	if len(httpBlockedOther) > 0 {
+		evidence = append(evidence, "HTTP 层拦截训练/用户触发类爬虫（允许）："+strings.Join(httpBlockedOther, "、"))
+	}
 	if len(blockedSearch) > 0 {
-		evidence = append(evidence, "检索类爬虫被全站禁止："+strings.Join(blockedSearch, "、"))
+		evidence = append(evidence, "检索类爬虫被 robots.txt 全站禁止："+strings.Join(blockedSearch, "、"))
+	}
+	if len(blockedSearch) > 0 || len(httpBlockedSearch) > 0 {
 		return newResult("G-02", Fail, evidence...)
 	}
-	if len(blockedTrain) > 0 || len(blockedUser) > 0 {
+	if !robotsOK || len(blockedTrain) > 0 || len(blockedUser) > 0 || len(httpBlockedOther) > 0 {
 		if len(blockedTrain) > 0 {
 			evidence = append(evidence, "训练类被禁止（允许）："+strings.Join(blockedTrain, "、"))
 		}
@@ -364,7 +401,7 @@ func checkG11(c *auditContext) CheckResult {
 	}
 	bad := 0
 	for _, u := range pick {
-		if f := c.fetcher.Get(context.Background(), u); !f.OK() {
+		if f := c.fetcher.GetWithUA(context.Background(), u, ContentUA); !f.OK() {
 			bad++
 		}
 	}
