@@ -115,8 +115,23 @@ func minutelyTask() {
 	UpdateTimeFactor()
 	// 每分钟检查一次 AI文章计划
 	AiArticlePlan()
+	// 每分钟按站点规则检查定时备份
+	AutoBackup()
 	// 优惠券过期
 	CouponExpire()
+}
+
+// AutoBackup 按各站点配置的定时备份规则触发备份（每分钟扫描一次）。
+func AutoBackup() {
+	now := time.Now()
+	for _, w := range provider.GetWebsites() {
+		if w == nil || !w.Initialed || w.DB == nil || w.System == nil {
+			continue
+		}
+		if err := w.RunScheduledBackup(now); err != nil {
+			log.Printf("站点 %d 定时备份调度出错：%v", w.Id, err)
+		}
+	}
 }
 
 func startDigKeywords() {

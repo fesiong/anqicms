@@ -116,6 +116,8 @@ type Website struct {
 	// GeoMonitor 是 GEO 可见度监测配置（settings key = "geo_monitor"）。
 	// 独立于 PluginGeo：别名 / 竞品 / 平台口径 / 最小样本量与实体事实源分开保存。
 	GeoMonitor *config.GeoMonitorConfig
+	// PluginBackupSchedule 是定时备份规则（settings key = "backup_schedule"），按站点独立配置。
+	PluginBackupSchedule *config.PluginBackupScheduleConfig
 
 	sensitiveAcMatcher         *library.AhoCorasick
 	sensitiveRegexes           []*regexp.Regexp

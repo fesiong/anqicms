@@ -121,6 +121,7 @@
 "RestoreIsStarted": "恢復任務已開始"
 "ThereAreNoActiveTask": "當前沒有進行中的任務"
 "TaskIsRunningPleaseWait": "當前有備份/恢復任務進行中，請稍後再試"
+"UpdateBackupSchedule": "更新定時備份規則"
 "OneClickClearingOfWebsiteData": "一鍵清空網站資料"
 "InitializeTemplateDataLog": "初始化模板資料：%s"
 "DataInitializationSuccessful": "資料初始化成功"

@@ -76,6 +76,7 @@ const (
 	LLMsSettingKey           = "llms"
 	AiSettingKey             = "ai_setting"
 	PlaceSettingKey          = "place"
+	BackupScheduleSettingKey = "backup_schedule"
 
 	CollectorSettingKey = "collector"
 	KeywordSettingKey   = "keyword"
@@ -153,6 +154,7 @@ func (w *Website) InitSetting() {
 	w.LoadCurrencySetting(settingMap[CurrencySettingKey])
 	w.LoadLLMsSetting(settingMap[LLMsSettingKey])
 	w.LoadPlaceSetting(settingMap[PlaceSettingKey])
+	w.LoadBackupScheduleSetting(settingMap[BackupScheduleSettingKey])
 	// 检查OpenAIAPI是否可用
 	go w.CheckOpenAIAPIValid()
 }
@@ -541,6 +543,25 @@ func (w *Website) LoadFulltextSetting(value string) {
 	w.PluginFulltext = &config.PluginFulltextConfig{}
 	if value != "" {
 		_ = json.Unmarshal([]byte(value), w.PluginFulltext)
+	}
+}
+
+func (w *Website) LoadBackupScheduleSetting(value string) {
+	w.PluginBackupSchedule = &config.PluginBackupScheduleConfig{}
+	if value != "" {
+		_ = json.Unmarshal([]byte(value), w.PluginBackupSchedule)
+	}
+	if w.PluginBackupSchedule.Frequency == "" {
+		w.PluginBackupSchedule.Frequency = BackupFrequencyDaily
+	}
+	if w.PluginBackupSchedule.TimeOfDay == "" {
+		w.PluginBackupSchedule.TimeOfDay = DefaultBackupTimeOfDay
+	}
+	if w.PluginBackupSchedule.Weekday <= 0 || w.PluginBackupSchedule.Weekday > 7 {
+		w.PluginBackupSchedule.Weekday = 1
+	}
+	if w.PluginBackupSchedule.MonthDay <= 0 || w.PluginBackupSchedule.MonthDay > 31 {
+		w.PluginBackupSchedule.MonthDay = 1
 	}
 }
 

@@ -167,6 +167,25 @@ type PluginStorageConfig struct {
 	S3Endpoint  string `json:"s3_endpoint"`   // Cloudflare R2 Endpoint
 }
 
+// PluginBackupScheduleConfig 站点级定时备份规则（settings key = "backup_schedule"）。
+// 运行态只读字段标 ast:"-"，避免 apicatalog 把它们当作请求参数。
+type PluginBackupScheduleConfig struct {
+	Enabled        bool   `json:"enabled"`         // 是否启用定时备份
+	Frequency      string `json:"frequency"`       // daily|weekly|monthly|cron
+	TimeOfDay      string `json:"time_of_day"`     // 备份时刻 "HH:MM"（24 小时制，按系统时区）
+	Weekday        int    `json:"weekday"`         // 每周几：1-7（Monday=1），frequency=weekly 时生效
+	MonthDay       int    `json:"month_day"`       // 每月几号：1-31，frequency=monthly 时生效
+	CronExpr       string `json:"cron_expr"`       // 自定义 cron 表达式，frequency=cron 时生效
+	RetentionCount int    `json:"retention_count"` // 仅保留最近 N 份自动备份，0 表示不自动清理
+	RemarkPrefix   string `json:"remark_prefix"`   // 自动备份备注前缀
+
+	LastRunAt      int64  `json:"last_run_at" ast:"-"`      // 上次触发时间（Unix 秒）
+	LastRunStatus  string `json:"last_run_status" ast:"-"`  // success|failed|running
+	LastRunMessage string `json:"last_run_message" ast:"-"` // 上次执行结果说明
+	NextRunAt      int64  `json:"next_run_at" ast:"-"`      // 下次预计执行时间（Unix 秒）
+	LastBackupSize int64  `json:"last_backup_size" ast:"-"` // 最近一次成功备份的大小（空间预估基线）
+}
+
 type PluginFulltextConfig struct {
 	Open        bool   `json:"open"`              // 是否开启全文索引
 	UseContent  bool   `json:"use_content"`       // 是否索引内容

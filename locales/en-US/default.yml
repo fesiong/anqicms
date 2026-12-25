@@ -121,6 +121,7 @@
 "RestoreIsStarted": "Restore task has started"
 "ThereAreNoActiveTask": "There is no active task currently in progress"
 "TaskIsRunningPleaseWait": "There is a backup/restore task currently in progress, please try again later"
+"UpdateBackupSchedule": "Update scheduled backup rules"
 "OneClickClearingOfWebsiteData": "Clear website data with one click"
 "InitializeTemplateDataLog": "Initialize template data: %s"
 "DataInitializationSuccessful": "Data initialization successful"

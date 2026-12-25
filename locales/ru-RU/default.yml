@@ -121,6 +121,7 @@
 "RestoreIsStarted": "Задача восстановления запущена"
 "ThereAreNoActiveTask": "Активных задач нет"
 "TaskIsRunningPleaseWait": "В данный момент выполняется задача резервного копирования или восстановления, попробуйте позже"
+"UpdateBackupSchedule": "Обновить правила резервного копирования по расписанию"
 "OneClickClearingOfWebsiteData": "Очистка данных сайта одним нажатием"
 "InitializeTemplateDataLog": "Инициализация данных шаблона: %s"
 "DataInitializationSuccessful": "Инициализация данных выполнена успешно"

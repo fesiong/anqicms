@@ -7,7 +7,10 @@ import {
   pluginBackupRemark,
   pluginBackupRestore,
   pluginGetBackupList,
+  pluginGetBackupSchedule,
   pluginGetBackupStatus,
+  pluginPreviewBackupSchedule,
+  pluginSaveBackupSchedule,
 } from '@/services';
 import config from '@/services/config';
 import { calculateFileMd5, sizeFormat } from '@/utils';
@@ -17,12 +20,18 @@ import { FormattedMessage, useIntl } from '@umijs/max';
 import {
   Alert,
   Button,
+  Card,
+  Form,
   Input,
+  InputNumber,
   Modal,
   Progress,
   Radio,
+  Select,
   Space,
+  Switch,
   Tag,
+  TimePicker,
   Upload,
   message,
 } from 'antd';
@@ -34,11 +43,69 @@ let intXhr: any = null;
 
 const PluginBackup: React.FC = () => {
   const actionRef = useRef<ActionType>();
+  const [form] = Form.useForm();
   const [task, setTask] = useState<any>(null);
   const [newKey, setNewKey] = useState<string>('');
+  const [schedule, setSchedule] = useState<any>(null);
+  const [frequency, setFrequency] = useState<string>('daily');
+  const [previewRuns, setPreviewRuns] = useState<number[]>([]);
+  const [savingSchedule, setSavingSchedule] = useState<boolean>(false);
 
   let cleanUploads = false;
   const intl = useIntl();
+
+  const parseBackupTime = (value?: string) => {
+    const [h, m] = (value || '02:00').split(':').map(Number);
+    return dayjs()
+      .hour(h || 0)
+      .minute(m || 0)
+      .second(0)
+      .millisecond(0);
+  };
+
+  const loadSchedule = async () => {
+    const res = await pluginGetBackupSchedule();
+    const data = res.data;
+    if (!data) return;
+    setSchedule(data);
+    const cfg = data.config || {};
+    const freq = cfg.frequency || 'daily';
+    setFrequency(freq);
+    setPreviewRuns([]);
+    form.setFieldsValue({
+      enabled: !!cfg.enabled,
+      frequency: freq,
+      time_of_day: parseBackupTime(cfg.time_of_day),
+      weekday: cfg.weekday || 1,
+      month_day: cfg.month_day || 1,
+      cron_expr: cfg.cron_expr || '',
+      retention_count: cfg.retention_count ?? 0,
+      remark_prefix: cfg.remark_prefix || '',
+    });
+  };
+
+  const buildSchedulePayload = (values: any) => {
+    const payload: any = {
+      enabled: !!values.enabled,
+      frequency: values.frequency || 'daily',
+      retention_count: values.retention_count ?? 0,
+      remark_prefix: values.remark_prefix || '',
+    };
+    if (payload.frequency === 'cron') {
+      payload.cron_expr = values.cron_expr || '';
+    } else {
+      payload.time_of_day = values.time_of_day
+        ? values.time_of_day.format('HH:mm')
+        : '02:00';
+      if (payload.frequency === 'weekly') {
+        payload.weekday = values.weekday || 1;
+      }
+      if (payload.frequency === 'monthly') {
+        payload.month_day = values.month_day || 1;
+      }
+    }
+    return payload;
+  };
 
   const syncTask = async () => {
     pluginGetBackupStatus().then((res) => {
@@ -65,11 +132,13 @@ const PluginBackup: React.FC = () => {
     }, 1000);
 
     setNewKey(key);
+    loadSchedule();
   };
 
   useEffect(() => {
     // 进入页面的时候查询一次task
     syncTask();
+    loadSchedule();
     // 定时查询task
     intXhr = setInterval(() => {
       syncTask();
@@ -79,6 +148,32 @@ const PluginBackup: React.FC = () => {
       clearInterval(intXhr);
     };
   }, []);
+
+  const handleSaveSchedule = async (values: any) => {
+    setSavingSchedule(true);
+    try {
+      const res = await pluginSaveBackupSchedule(buildSchedulePayload(values));
+      message.success(res.msg);
+      await loadSchedule();
+    } catch (err: any) {
+      message.info(err?.msg || err?.message || intl.formatMessage({ id: 'plugin.backup.schedule.invalid' }));
+    } finally {
+      setSavingSchedule(false);
+    }
+  };
+
+  const handlePreviewSchedule = async () => {
+    try {
+      const values = await form.validateFields();
+      const res = await pluginPreviewBackupSchedule({
+        ...buildSchedulePayload(values),
+        count: 3,
+      });
+      setPreviewRuns(res.data || []);
+    } catch (err: any) {
+      message.info(err?.msg || err?.message || intl.formatMessage({ id: 'plugin.backup.schedule.invalid' }));
+    }
+  };
 
   const handleBackupData = async () => {
     if (running) {
@@ -96,6 +191,7 @@ const PluginBackup: React.FC = () => {
         pluginBackupData({})
           .then((res) => {
             message.info(res.msg);
+            loadSchedule();
             // 马上执行一遍
             intXhr = setInterval(() => {
               syncTask();
@@ -338,12 +434,16 @@ const PluginBackup: React.FC = () => {
       dataIndex: 'remark',
       width: 180,
       ellipsis: true,
-      render: (text) => {
-        if (!text) {
-          return <span style={{ color: '#999' }}>-</span>;
-        }
-        return text;
-      },
+      render: (text, record) => (
+        <Space size={4}>
+          {record.trigger === 'schedule' && (
+            <Tag color="green">
+              <FormattedMessage id="plugin.backup.schedule.autoTag" />
+            </Tag>
+          )}
+          <span>{text || <span style={{ color: '#999' }}>-</span>}</span>
+        </Space>
+      ),
     },
     {
       title: intl.formatMessage({ id: 'plugin.backup.size' }),
@@ -416,6 +516,165 @@ const PluginBackup: React.FC = () => {
           </div>
         }
       />
+      <Card
+        size="small"
+        title={<FormattedMessage id="plugin.backup.schedule.title" />}
+        style={{ marginBottom: 20 }}
+        extra={
+          schedule && (
+            <Space size={12}>
+              <span>
+                <FormattedMessage id="plugin.backup.schedule.freeSpace" />:{' '}
+                {sizeFormat(schedule.free_space)}
+              </span>
+              <span>
+                <FormattedMessage id="plugin.backup.schedule.estimated" />:{' '}
+                {sizeFormat(schedule.estimated_size)}
+              </span>
+              <span>
+                <FormattedMessage id="plugin.backup.schedule.minFree" />:{' '}
+                {sizeFormat(schedule.min_free_bytes)}
+              </span>
+            </Space>
+          )
+        }
+      >
+        {schedule && !schedule.can_backup && (
+          <Alert
+            type="warning"
+            showIcon
+            style={{ marginBottom: 16 }}
+            message={schedule.space_message}
+          />
+        )}
+        {schedule?.config?.last_run_at > 0 && (
+          <div style={{ marginBottom: 12, color: '#666' }}>
+            <FormattedMessage id="plugin.backup.schedule.lastRun" />:{' '}
+            {dayjs(schedule.config.last_run_at * 1000).format('YYYY-MM-DD HH:mm')}
+            {' · '}
+            {schedule.config.last_run_status === 'success'
+              ? intl.formatMessage({ id: 'plugin.backup.schedule.success' })
+              : schedule.config.last_run_status === 'failed'
+                ? intl.formatMessage({ id: 'plugin.backup.schedule.failed' })
+                : intl.formatMessage({ id: 'plugin.backup.schedule.running' })}
+            {schedule.config.last_run_message
+              ? ` (${schedule.config.last_run_message})`
+              : ''}
+          </div>
+        )}
+        <Form form={form} layout="vertical" onFinish={handleSaveSchedule}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0 16px' }}>
+            <Form.Item
+              name="enabled"
+              label={<FormattedMessage id="plugin.backup.schedule.enabled" />}
+              valuePropName="checked"
+            >
+              <Switch />
+            </Form.Item>
+            <Form.Item
+              name="frequency"
+              label={<FormattedMessage id="plugin.backup.schedule.frequency" />}
+            >
+              <Select
+                style={{ width: 140 }}
+                onChange={(v) => setFrequency(v)}
+                options={[
+                  {
+                    value: 'daily',
+                    label: intl.formatMessage({ id: 'plugin.backup.schedule.daily' }),
+                  },
+                  {
+                    value: 'weekly',
+                    label: intl.formatMessage({ id: 'plugin.backup.schedule.weekly' }),
+                  },
+                  {
+                    value: 'monthly',
+                    label: intl.formatMessage({ id: 'plugin.backup.schedule.monthly' }),
+                  },
+                  {
+                    value: 'cron',
+                    label: intl.formatMessage({ id: 'plugin.backup.schedule.cron' }),
+                  },
+                ]}
+              />
+            </Form.Item>
+            {frequency !== 'cron' && (
+              <Form.Item
+                name="time_of_day"
+                label={<FormattedMessage id="plugin.backup.schedule.time" />}
+              >
+                <TimePicker format="HH:mm" allowClear={false} />
+              </Form.Item>
+            )}
+            {frequency === 'weekly' && (
+              <Form.Item
+                name="weekday"
+                label={<FormattedMessage id="plugin.backup.schedule.weekday" />}
+              >
+                <Select
+                  style={{ width: 110 }}
+                  options={[1, 2, 3, 4, 5, 6, 7].map((d) => ({
+                    value: d,
+                    label: intl.formatMessage({
+                      id: `plugin.backup.schedule.weekday.${d}`,
+                    }),
+                  }))}
+                />
+              </Form.Item>
+            )}
+            {frequency === 'monthly' && (
+              <Form.Item
+                name="month_day"
+                label={<FormattedMessage id="plugin.backup.schedule.monthDay" />}
+              >
+                <InputNumber min={1} max={31} />
+              </Form.Item>
+            )}
+            {frequency === 'cron' && (
+              <Form.Item
+                name="cron_expr"
+                label={<FormattedMessage id="plugin.backup.schedule.cronExpr" />}
+                tooltip={<FormattedMessage id="plugin.backup.schedule.cronTip" />}
+              >
+                <Input style={{ width: 200 }} placeholder="0 2 * * *" />
+              </Form.Item>
+            )}
+            <Form.Item
+              name="retention_count"
+              label={<FormattedMessage id="plugin.backup.schedule.retention" />}
+              tooltip={<FormattedMessage id="plugin.backup.schedule.retentionTip" />}
+            >
+              <InputNumber
+                min={0}
+                max={365}
+                addonAfter={<FormattedMessage id="plugin.backup.schedule.copies" />}
+              />
+            </Form.Item>
+            <Form.Item
+              name="remark_prefix"
+              label={<FormattedMessage id="plugin.backup.schedule.remarkPrefix" />}
+            >
+              <Input style={{ width: 180 }} placeholder="自动备份" />
+            </Form.Item>
+          </div>
+          <Space>
+            <Button type="primary" htmlType="submit" loading={savingSchedule}>
+              <FormattedMessage id="plugin.backup.schedule.save" />
+            </Button>
+            <Button onClick={handlePreviewSchedule}>
+              <FormattedMessage id="plugin.backup.schedule.preview" />
+            </Button>
+            {previewRuns.length > 0 && (
+              <span style={{ color: '#666' }}>
+                <FormattedMessage id="plugin.backup.schedule.nextRuns" />:{' '}
+                {previewRuns
+                  .map((ts) => dayjs(ts * 1000).format('YYYY-MM-DD HH:mm'))
+                  .join(' / ')}
+              </span>
+            )}
+          </Space>
+        </Form>
+      </Card>
       <ProTable<any>
         key={newKey}
         actionRef={actionRef}

@@ -585,6 +585,9 @@ func manageRoute(app *iris.Application, systemFiles embed.FS) {
 				backup.Post("/import", manageController.PluginBackupImport)
 				backup.Post("/cleanup", manageController.PluginBackupCleanup)
 				backup.Post("/remark", manageController.PluginBackupRemark)
+				backup.Get("/schedule", manageController.PluginBackupSchedule)
+				backup.Post("/schedule", manageController.PluginBackupScheduleForm)
+				backup.Post("/schedule/preview", manageController.PluginBackupSchedulePreview)
 			}
 
 			replace := plugin.Party("/replace")

@@ -149,6 +149,9 @@ var partialInvokePaths = map[string]bool{
 	// url_token 改成三态（nil=不动 / 空串=按标题重生成 / 非空=用它），
 	// 不再出现「改个状态把 URL 改掉、旧链接 404」。
 	normalizeEndpointPath("/plugin/place/detail"): true,
+	// 定时备份：POST /plugin/backup/schedule 自身支持部分更新，
+	// 与 invokeRoutes 的 GET 补齐叠加反而会带入运行态只读字段。
+	normalizeEndpointPath("/plugin/backup/schedule"): true,
 }
 
 // preserveOnInvokeRoute 在调用全量覆盖的 POST 端点前，把未传的受保护字段用旧值补齐。
@@ -969,27 +972,29 @@ var domainIntentCatalog = append([]*IntentSpec{
 	// 缓存与全文索引维护是日常运营动作，默认开放（写动作仍走逐次确认）。
 	{
 		Name: "siteops_backup", Title: "备份与恢复", Domain: DomainSiteOps, Risk: RiskSystem,
-		Desc:       "数据库备份、导入、删除与清理。**破坏性操作，默认关闭**。action: list/dump/status/import/restore/delete/remark/export/cleanup。",
+		Desc:       "数据库备份、导入、删除、定时规则与清理。**破坏性操作，默认关闭**。action: list/dump/status/import/restore/delete/remark/export/cleanup/schedule_get/schedule_set。",
 		DefaultOff: true,
 		Params: map[string]ParamSpec{
 			"action": {Type: "string", Desc: "操作", Required: true, Enum: []string{
-				"list", "dump", "status", "import", "restore", "delete", "remark", "export", "cleanup"}},
-			"values":    {Type: "object", Desc: "备份参数"},
+				"list", "dump", "status", "import", "restore", "delete", "remark", "export", "cleanup", "schedule_get", "schedule_set"}},
+			"values":    {Type: "object", Desc: "备份参数；schedule_set 传定时规则（enabled/frequency/time_of_day/weekday/month_day/cron_expr/retention_count/remark_prefix）"},
 			"file":      {Type: "string", Desc: "导入的备份文件：data URI 或裸 base64"},
 			"file_name": {Type: "string", Desc: "文件名（配合 file）"},
 		},
 		Required: []string{"action"},
 		Caps:     []string{"api_invoke"},
 		Compose: invokeRoutes("siteops_backup", map[string]string{
-			"list":    "GET /plugin/backup/list",
-			"dump":    "POST /plugin/backup/dump",
-			"status":  "GET /plugin/backup/status",
-			"import":  "POST /plugin/backup/import",
-			"restore": "POST /plugin/backup/restore",
-			"delete":  "POST /plugin/backup/delete",
-			"remark":  "POST /plugin/backup/remark",
-			"export":  "GET /plugin/backup/export",
-			"cleanup": "POST /plugin/backup/cleanup",
+			"list":         "GET /plugin/backup/list",
+			"dump":         "POST /plugin/backup/dump",
+			"status":       "GET /plugin/backup/status",
+			"import":       "POST /plugin/backup/import",
+			"restore":      "POST /plugin/backup/restore",
+			"delete":       "POST /plugin/backup/delete",
+			"remark":       "POST /plugin/backup/remark",
+			"export":       "GET /plugin/backup/export",
+			"cleanup":      "POST /plugin/backup/cleanup",
+			"schedule_get": "GET /plugin/backup/schedule",
+			"schedule_set": "POST /plugin/backup/schedule",
 		}),
 	},
 	// 合并 siteops_cache + siteops_fulltext + siteops_replace 为单一 siteops_maintain 工具，

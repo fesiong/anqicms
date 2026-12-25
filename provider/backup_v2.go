@@ -276,11 +276,17 @@ func (bs *BackupStatus) writeV2BackupData(zipWriter *zip.Writer, tables []string
 		writer := io.MultiWriter(bw, hash)
 		enc := json.NewEncoder(writer)
 		enc.SetEscapeHTML(false)
-		rows, err := bs.dumpV2TableRows(table, cols, enc)
+		onProgress := func() error {
+			if err := bw.Flush(); err != nil {
+				return err
+			}
+			return bs.checkDiskSpace()
+		}
+		rows, err := bs.dumpV2TableRows(table, cols, enc, onProgress)
 		if err != nil {
 			return err
 		}
-		if err := bw.Flush(); err != nil {
+		if err := onProgress(); err != nil {
 			return err
 		}
 		manifest.Tables = append(manifest.Tables, backupV2Table{
@@ -304,7 +310,7 @@ func (bs *BackupStatus) writeV2BackupData(zipWriter *zip.Writer, tables []string
 	return err
 }
 
-func (bs *BackupStatus) dumpV2TableRows(table string, cols []backupV2Column, enc *json.Encoder) (int64, error) {
+func (bs *BackupStatus) dumpV2TableRows(table string, cols []backupV2Column, enc *json.Encoder, onProgress func() error) (int64, error) {
 	db := bs.w.DB
 	d := dialect.Of(db)
 	quotedCols := make([]string, len(cols))
@@ -340,6 +346,11 @@ func (bs *BackupStatus) dumpV2TableRows(table string, cols []backupV2Column, enc
 			return 0, fmt.Errorf("write %s: %w", table, err)
 		}
 		count++
+		if onProgress != nil && count%2000 == 0 {
+			if err := onProgress(); err != nil {
+				return 0, err
+			}
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return 0, fmt.Errorf("iterate %s: %w", table, err)

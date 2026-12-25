@@ -86,3 +86,36 @@ export async function pluginBackupRemark(
     options,
   });
 }
+
+export async function pluginGetBackupSchedule(
+  params?: any,
+  options?: { [key: string]: any },
+) {
+  return get({
+    url: '/plugin/backup/schedule',
+    params,
+    options,
+  });
+}
+
+export async function pluginSaveBackupSchedule(
+  body: any,
+  options?: { [key: string]: any },
+) {
+  return post({
+    url: '/plugin/backup/schedule',
+    body,
+    options,
+  });
+}
+
+export async function pluginPreviewBackupSchedule(
+  body: any,
+  options?: { [key: string]: any },
+) {
+  return post({
+    url: '/plugin/backup/schedule/preview',
+    body,
+    options,
+  });
+}

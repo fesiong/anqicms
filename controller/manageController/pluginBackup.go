@@ -1,6 +1,7 @@
 package manageController
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/kataras/iris/v12"
 	"kandaoni.com/anqicms/config"
+	"kandaoni.com/anqicms/library"
 	"kandaoni.com/anqicms/provider"
 	"kandaoni.com/anqicms/request"
 )
@@ -27,6 +29,13 @@ func PluginBackupList(ctx iris.Context) {
 // PluginBackupDump 创建网站数据备份，异步执行备份任务。
 func PluginBackupDump(ctx iris.Context) {
 	currentSite := provider.CurrentSubSite(ctx)
+	if _, _, ok, msg := provider.CheckBackupSpace(currentSite); !ok {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  msg,
+		})
+		return
+	}
 	status, err := currentSite.NewBackup()
 	if err != nil {
 		ctx.JSON(iris.Map{
@@ -336,5 +345,135 @@ func PluginBackupRemark(ctx iris.Context) {
 	ctx.JSON(iris.Map{
 		"code": config.StatusOK,
 		"msg":  ctx.Tr("Processed"),
+	})
+}
+
+// PluginBackupSchedule 获取定时备份规则、空间预判结果与下次执行时间。
+func PluginBackupSchedule(ctx iris.Context) {
+	currentSite := provider.CurrentSubSite(ctx)
+	status := currentSite.BackupScheduleStatus()
+
+	ctx.JSON(iris.Map{
+		"code": config.StatusOK,
+		"msg":  "",
+		"data": status,
+	})
+}
+
+// PluginBackupScheduleForm 保存定时备份规则（部分更新：仅覆盖请求体中出现的字段）。
+func PluginBackupScheduleForm(ctx iris.Context) {
+	currentSite := provider.CurrentSubSite(ctx)
+	var req config.PluginBackupScheduleConfig
+	if err := ctx.ReadJSON(&req); err != nil {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  err.Error(),
+		})
+		return
+	}
+	body, err := ctx.GetBody()
+	if err != nil {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  err.Error(),
+		})
+		return
+	}
+	var payload map[string]json.RawMessage
+	if err := json.Unmarshal(body, &payload); err != nil {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  err.Error(),
+		})
+		return
+	}
+
+	w := provider.GetWebsite(currentSite.Id)
+	if w == nil {
+		w = currentSite
+	}
+	runtimeState := *w.GetBackupSchedule()
+	merged := runtimeState
+	if err := library.MergeJSONPayload(payload, &merged); err != nil {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  err.Error(),
+		})
+		return
+	}
+	// 运行态字段只读，禁止客户端覆盖。
+	merged.LastRunAt = runtimeState.LastRunAt
+	merged.LastRunStatus = runtimeState.LastRunStatus
+	merged.LastRunMessage = runtimeState.LastRunMessage
+	merged.NextRunAt = runtimeState.NextRunAt
+	merged.LastBackupSize = runtimeState.LastBackupSize
+
+	if err := provider.SaveBackupSchedule(w, &merged); err != nil {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  err.Error(),
+		})
+		return
+	}
+	currentSite.AddAdminLog(ctx, ctx.Tr("UpdateBackupSchedule"))
+
+	ctx.JSON(iris.Map{
+		"code": config.StatusOK,
+		"msg":  ctx.Tr("ConfigurationUpdated"),
+		"data": w.BackupScheduleStatus(),
+	})
+}
+
+// PluginBackupSchedulePreview 预览未来若干次备份执行时间（基于请求体临时合并的规则，不落库）。
+func PluginBackupSchedulePreview(ctx iris.Context) {
+	currentSite := provider.CurrentSubSite(ctx)
+	var req request.PluginBackupSchedulePreviewRequest
+	if err := ctx.ReadJSON(&req); err != nil {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  err.Error(),
+		})
+		return
+	}
+	w := provider.GetWebsite(currentSite.Id)
+	if w == nil {
+		w = currentSite
+	}
+	cfg := *w.GetBackupSchedule()
+	if req.Frequency != "" {
+		cfg.Frequency = req.Frequency
+	}
+	if req.TimeOfDay != "" {
+		cfg.TimeOfDay = req.TimeOfDay
+	}
+	if req.Weekday > 0 {
+		cfg.Weekday = req.Weekday
+	}
+	if req.MonthDay > 0 {
+		cfg.MonthDay = req.MonthDay
+	}
+	if req.CronExpr != "" {
+		cfg.CronExpr = req.CronExpr
+	}
+	if err := provider.ValidateBackupSchedule(&cfg); err != nil {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  err.Error(),
+		})
+		return
+	}
+	runs, err := provider.PreviewBackupRuns(&cfg, time.Now(), provider.CurrentLocation(), req.Count)
+	if err != nil {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  err.Error(),
+		})
+		return
+	}
+
+	ctx.JSON(iris.Map{
+		"code": config.StatusOK,
+		"msg":  "",
+		"data": runs,
 	})
 }

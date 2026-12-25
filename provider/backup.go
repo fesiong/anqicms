@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"kandaoni.com/anqicms/library/dialect"
@@ -24,35 +25,92 @@ const MaxStmtSize = 1000000
 const (
 	BackupTypeBackup  = "backup"
 	BackupTypeRestore = "restore"
+
+	BackupTriggerManual   = "manual"
+	BackupTriggerSchedule = "schedule"
 )
 
 type BackupStatus struct {
-	w        *Website
-	Finished bool   `json:"finished"` // true | false
-	Type     string `json:"type"`     // type = backup|restore
-	Percent  int    `json:"percent"`  // 0-100
-	Message  string `json:"message"`  // current message
+	w            *Website
+	spaceCounter *countedWriter // 写盘字节计数，用于运行时磁盘空间闸门
+	Finished     bool           `json:"finished"` // true | false
+	Type         string         `json:"type"`     // type = backup|restore
+	Trigger      string         `json:"trigger"`  // trigger = manual|schedule
+	Percent      int            `json:"percent"`  // 0-100
+	Message      string         `json:"message"`  // current message
 }
 
-var backupStatus *BackupStatus
+// 备份/恢复状态按站点隔离：定时备份与手动备份、多站点并发时不得互相覆盖。
+var (
+	backupStatusMu sync.Mutex
+	backupStatuses sync.Map // siteId -> *BackupStatus
+)
 
+func backupSiteKey(w *Website) uint {
+	if w == nil {
+		return 0
+	}
+	return w.Id
+}
+
+// GetBackupStatus 返回当前站点的任务状态快照（只读），避免并发序列化内部可变对象。
 func (w *Website) GetBackupStatus() *BackupStatus {
-	return backupStatus
+	backupStatusMu.Lock()
+	defer backupStatusMu.Unlock()
+	v, ok := backupStatuses.Load(backupSiteKey(w))
+	if !ok {
+		return nil
+	}
+	bs := v.(*BackupStatus)
+	if bs == nil {
+		return nil
+	}
+	return &BackupStatus{
+		Finished: bs.Finished,
+		Type:     bs.Type,
+		Trigger:  bs.Trigger,
+		Percent:  bs.Percent,
+		Message:  bs.Message,
+	}
 }
 
 func (w *Website) NewBackup() (*BackupStatus, error) {
-	if backupStatus != nil && backupStatus.Finished == false {
-		return nil, errors.New(w.Tr("TaskIsRunningPleaseWait"))
+	return w.newBackupWithTrigger(BackupTriggerManual)
+}
+
+func (w *Website) newBackupWithTrigger(trigger string) (*BackupStatus, error) {
+	backupStatusMu.Lock()
+	defer backupStatusMu.Unlock()
+	key := backupSiteKey(w)
+	if v, ok := backupStatuses.Load(key); ok {
+		if s := v.(*BackupStatus); s != nil && !s.Finished {
+			return nil, errors.New(w.Tr("TaskIsRunningPleaseWait"))
+		}
 	}
 
-	backupStatus = &BackupStatus{
+	status := &BackupStatus{
 		w:        w,
 		Finished: false,
+		Trigger:  trigger,
 		Percent:  0,
 		Message:  "",
 	}
+	backupStatuses.Store(key, status)
+	return status, nil
+}
 
-	return backupStatus, nil
+// finish 标记任务结束，并在 3 秒宽限期后清理状态（供前端轮询看到结束态）。
+func (bs *BackupStatus) finish() {
+	backupStatusMu.Lock()
+	bs.Finished = true
+	backupStatusMu.Unlock()
+	time.AfterFunc(3*time.Second, func() {
+		backupStatusMu.Lock()
+		defer backupStatusMu.Unlock()
+		if v, ok := backupStatuses.Load(backupSiteKey(bs.w)); ok && v == bs && bs.Finished {
+			backupStatuses.Delete(backupSiteKey(bs.w))
+		}
+	})
 }
 
 // backupDumper isolates the engine-specific parts of backup/restore (spec
@@ -125,20 +183,22 @@ func (bs *BackupStatus) restoreSQLStream(r io.Reader, size int64, handle func(st
 func (bs *BackupStatus) BackupData() error {
 	bs.Type = BackupTypeBackup
 	bs.Percent = 0
-	defer func() {
-		bs.Finished = true
-		time.AfterFunc(3*time.Second, func() {
-			if bs.Finished {
-				backupStatus = nil
-			}
-		})
-	}()
+	defer bs.finish()
+	// 执行前磁盘空间闸门：不足则直接拒绝，不创建任何备份文件。
+	if _, _, ok, msg := CheckBackupSpace(bs.w); !ok {
+		bs.Message = msg
+		return errors.New(msg)
+	}
 	// 备份格式为 .zip：manifest.json + 每表 NDJSON 数据文件 + template/ + static/
-	backupFile := bs.w.DataPath + "backup/" + time.Now().Format("20060102150405.zip")
-	// create dir
-	_ = os.MkdirAll(bs.w.DataPath+"backup/", os.ModePerm)
+	dir, err := ensureBackupDir(bs.w)
+	if err != nil {
+		bs.Message = err.Error()
+		return err
+	}
+	backupFile := filepath.Join(dir, time.Now().Format("20060102150405")+".zip")
 	outFile, err := os.Create(backupFile)
 	if err != nil {
+		bs.Message = err.Error()
 		return err
 	}
 	completed := false
@@ -147,7 +207,9 @@ func (bs *BackupStatus) BackupData() error {
 			_ = os.Remove(backupFile)
 		}
 	}()
-	zipWriter := zip.NewWriter(outFile)
+	counter := &countedWriter{w: outFile}
+	bs.spaceCounter = counter
+	zipWriter := zip.NewWriter(counter)
 	defer func() {
 		_ = zipWriter.Close()
 		_ = outFile.Close()
@@ -183,12 +245,31 @@ func (bs *BackupStatus) BackupData() error {
 
 	// 先显式关闭 zip 与文件再标记完成，避免留下半截备份包。
 	if err := zipWriter.Close(); err != nil {
+		bs.Message = err.Error()
 		return err
 	}
 	if err := outFile.Close(); err != nil {
+		bs.Message = err.Error()
 		return err
 	}
 	completed = true
+
+	backupName := filepath.Base(backupFile)
+	if bs.Trigger == BackupTriggerSchedule {
+		cfg := bs.w.GetBackupSchedule()
+		remark := cfg.RemarkPrefix
+		if remark == "" {
+			remark = "自动备份"
+		}
+		_ = bs.w.SetBackupMeta(backupName, "trigger", BackupTriggerSchedule)
+		_ = bs.w.SetBackupMeta(backupName, "remark", remark+" "+time.Now().Format("2006-01-02 15:04"))
+	}
+	if stat, statErr := outFile.Stat(); statErr == nil {
+		if live := GetWebsite(bs.w.Id); live != nil && live.PluginBackupSchedule != nil {
+			live.PluginBackupSchedule.LastBackupSize = stat.Size()
+			_ = live.SaveSettingValue(BackupScheduleSettingKey, live.PluginBackupSchedule)
+		}
+	}
 	return nil
 }
 
@@ -235,14 +316,7 @@ func zipDirToZip(zipWriter *zip.Writer, srcDir, zipPrefix string) {
 func (bs *BackupStatus) RestoreData(fileName string) error {
 	bs.Type = BackupTypeRestore
 	bs.Percent = 0
-	defer func() {
-		bs.Finished = true
-		time.AfterFunc(3*time.Second, func() {
-			if bs.Finished {
-				backupStatus = nil
-			}
-		})
-	}()
+	defer bs.finish()
 	backupFile, err := bs.w.sanitizeBackupPath(fileName)
 	if err != nil {
 		bs.Message = err.Error()
@@ -471,6 +545,7 @@ func (w *Website) GetBackupList() []response.BackupInfo {
 			LastMod: info.ModTime().Unix(),
 			Size:    info.Size(),
 			Remark:  w.GetBackupRemark(file.Name()),
+			Trigger: w.GetBackupTrigger(file.Name()),
 		})
 	}
 	sort.Slice(fileList, func(i, j int) bool {
@@ -514,40 +589,56 @@ func (w *Website) DeleteBackupData(fileName string) error {
 	return nil
 }
 
-// GetBackupRemark 读取备份文件对应的备注（sidecar JSON 文件）。
-// 文件不存在或解析失败时返回空字符串。
-func (w *Website) GetBackupRemark(fileName string) string {
+func (w *Website) getBackupMeta(fileName string) map[string]string {
 	backupFile, err := w.sanitizeBackupPath(fileName)
 	if err != nil {
-		return ""
+		return nil
 	}
 	buf, err := os.ReadFile(backupFile + ".remark.json")
 	if err != nil {
-		return ""
+		return nil
 	}
 	var data map[string]string
 	if err := json.Unmarshal(buf, &data); err != nil {
-		return ""
+		return nil
 	}
-	return data["remark"]
+	return data
 }
 
-// SetBackupRemark 为备份文件写入备注（sidecar JSON 文件）。
-func (w *Website) SetBackupRemark(fileName, remark string) error {
+// SetBackupMeta 写入备份 sidecar 的单个元信息键，保留已有键（remark / trigger）。
+func (w *Website) SetBackupMeta(fileName, key, value string) error {
 	backupFile, err := w.sanitizeBackupPath(fileName)
 	if err != nil {
 		return err
 	}
-	_, err = os.Stat(backupFile)
-	if err != nil {
+	if _, err := os.Stat(backupFile); err != nil {
 		return err
 	}
-	data := map[string]string{"remark": remark}
+	data := w.getBackupMeta(fileName)
+	if data == nil {
+		data = map[string]string{}
+	}
+	data[key] = value
 	buf, err := json.Marshal(data)
 	if err != nil {
 		return err
 	}
 	return os.WriteFile(backupFile+".remark.json", buf, os.ModePerm)
+}
+
+// GetBackupRemark 读取备份文件对应的备注（sidecar JSON 文件）。
+func (w *Website) GetBackupRemark(fileName string) string {
+	return w.getBackupMeta(fileName)["remark"]
+}
+
+// GetBackupTrigger 读取备份来源：schedule=定时生成，空值/其它=手动或旧备份。
+func (w *Website) GetBackupTrigger(fileName string) string {
+	return w.getBackupMeta(fileName)["trigger"]
+}
+
+// SetBackupRemark 为备份文件写入备注，同时保留 trigger 等既有元信息。
+func (w *Website) SetBackupRemark(fileName, remark string) error {
+	return w.SetBackupMeta(fileName, "remark", remark)
 }
 
 func (w *Website) ImportBackupFile(file io.Reader, fileName string) error {

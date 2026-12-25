@@ -199,6 +199,15 @@ type PluginBackupRequest struct {
 	Remark string `json:"remark"` // 备份文件备注
 }
 
+type PluginBackupSchedulePreviewRequest struct {
+	Frequency string `json:"frequency"`   // daily|weekly|monthly|cron，留空沿用当前配置
+	TimeOfDay string `json:"time_of_day"` // 备份时刻 HH:MM
+	Weekday   int    `json:"weekday"`     // 每周几 1-7
+	MonthDay  int    `json:"month_day"`   // 每月几号 1-31
+	CronExpr  string `json:"cron_expr"`   // 自定义 cron 表达式
+	Count     int    `json:"count"`       // 预览次数，默认 5，最大 20
+}
+
 type PluginCleanupRequest struct {
 	CleanUploads bool `json:"clean_uploads"` // 是否清理上传文件
 }
