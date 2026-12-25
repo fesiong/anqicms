@@ -58,10 +58,11 @@ const CategoryTypePage = 3
 
 var capEndpoints = map[string]capEndpoint{
 	// ── 内容：文档 ──
-	"archive_list":    {Method: "GET", Path: "/archive/list", Rename: map[string]string{"page": "current", "page_size": "pageSize", "keyword": "title", "order_by": "sort", "order_dir": "order"}},
-	"archive_get":     {Method: "GET", Path: "/archive/detail"},
-	"archive_create":  {Method: "POST", Path: "/archive/detail", Rename: map[string]string{"logo": "images"}, Arrays: []string{"images"}},
-	"archive_update":  {Method: "POST", Path: "/archive/detail", Rename: map[string]string{"logo": "images"}, Arrays: []string{"images"}},
+	"archive_list": {Method: "GET", Path: "/archive/list", Rename: map[string]string{"page": "current", "page_size": "pageSize", "keyword": "title", "order_by": "sort", "order_dir": "order", "product_type": "productType", "archive_ids": "id"}},
+	"archive_get":  {Method: "GET", Path: "/archive/detail"},
+	// archive_sort 映射到端点 sort（文档排序值），避免与 list 的 order_by→sort（排序列）重名撞类型。
+	"archive_create":  {Method: "POST", Path: "/archive/detail", Rename: map[string]string{"logo": "images", "archive_sort": "sort"}, Arrays: []string{"images"}},
+	"archive_update":  {Method: "POST", Path: "/archive/detail", Rename: map[string]string{"logo": "images", "archive_sort": "sort"}, Arrays: []string{"images"}},
 	"archive_publish": {Method: "POST", Path: "/archive/status", Rename: map[string]string{"id": "ids"}, Arrays: []string{"ids"}},
 	"archive_delete":  {Method: "POST", Path: "/archive/delete"},
 

@@ -1056,7 +1056,10 @@ var domainIntentCatalog = append([]*IntentSpec{
 		Desc:       "检查新版本并执行升级。**破坏性操作，默认关闭**。action: check/info/upgrade。",
 		DefaultOff: true,
 		Params: map[string]ParamSpec{
-			"action": {Type: "string", Desc: "操作", Required: true, Enum: []string{"check", "info", "upgrade"}},
+			"action":        {Type: "string", Desc: "操作", Required: true, Enum: []string{"check", "info", "upgrade"}},
+			"version":       {Type: "string", Desc: "目标版本号（upgrade 必填）"},
+			"trial":         {Type: "boolean", Desc: "true=升级为试用版，版本取 trial_version"},
+			"trial_version": {Type: "string", Desc: "试用版本号（trial=true 时用）"},
 		},
 		Required: []string{"action"},
 		Caps:     []string{"api_invoke"},

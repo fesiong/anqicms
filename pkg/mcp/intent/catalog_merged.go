@@ -22,27 +22,90 @@ var mergedIntentCatalog = []*IntentSpec{
 	// ───────────────────────── 内容域：文档 ─────────────────────────
 	{
 		Name: "content_article", Title: "文档全生命周期", Domain: DomainContent, Risk: RiskWrite,
-		Desc: "文档的列出/获取/保存(创建或更新)/发布下架/删除。action: list/get/save/publish/delete。save 时 id 为空则新建，否则按 id 更新（只覆盖传入字段，未传的正文/封面/模型/分类/标签/标记/相关文档自动沿用原值，不会被清空）。save 传 draft=false 即直接发布（无需再调 publish），返回 id、link 与 status，草稿的 link 末尾带 ?preview=true。publish/delete 对不存在的 id 会直接报错，不会假成功。delete 正式文档是移入回收站（回执 moved_to_trash=true，可恢复）而非物理删除，只有删草稿才是真删。list 的 data 为 {list,total,page,page_size,count}，total 是命中总数，可据此翻页。",
+		Desc: "文档的列出/获取/保存(创建或更新)/发布下架/删除。action: list/get/save/publish/delete。save 时 id 为空则新建，否则按 id 更新（只覆盖传入字段，未传的正文/封面/模型/分类/标签/标记/相关文档自动沿用原值，不会被清空；传空串/空数组一般表示清空。SEO 与模型自定义字段用 seo_title/keywords/description/extra，商品属性见 save 参数；save 用 draft 控制草稿/发布，不接受 status）。save 传 draft=false 即直接发布（无需再调 publish），返回 id、link 与 status，草稿的 link 末尾带 ?preview=true。publish 必须传 status（ok=上架、draft=下架）。publish/delete 对不存在的 id 会直接报错，不会假成功。delete 正式文档是移入回收站（回执 moved_to_trash=true，可恢复）而非物理删除，只有删草稿才是真删。list 的 data 为 {list,total,page,page_size,count}，total 是命中总数，可据此翻页。",
 		Params: map[string]ParamSpec{
-			"action":       {Type: "string", Desc: "操作", Required: true, Enum: []string{"list", "get", "save", "publish", "delete"}},
-			"page":         {Type: "integer", Desc: "页码，从 1 开始", Default: 1},
-			"page_size":    {Type: "integer", Desc: "每页条数", Default: 20},
-			"category_id":  {Type: "integer", Desc: "分类 ID 过滤"},
-			"module_id":    {Type: "integer", Desc: "模型 ID 过滤"},
-			"parent_id":    {Type: "integer", Desc: "父级 ID 过滤"},
-			"flag":         {Type: "string", Desc: "文档标记，逗号分隔（h=头条，c=推荐，f=幻灯，a=特荐，s=滚动，b=加粗，p=图片，j=跳转）。list 时作为过滤条件；save 时写入该标记"},
-			"relation_ids": {Type: "array", Items: "integer", Desc: "相关文档 ID 列表（save 写入）"},
-			"keyword":      {Type: "string", Desc: "标题/关键词模糊搜索"},
-			"status":       {Type: "string", Desc: "状态。list 时为过滤条件：ok=正式文档、draft=草稿、plan=待发布、delete=回收站（已删除可恢复）；publish 时为变更动作：ok=上架、draft=下架（意图层自动转成端点的 1/0）。传其它值会直接报错，不会静默返回错数据", Enum: []string{"ok", "draft", "plan", "delete"}},
-			"order_by":     {Type: "string", Desc: "排序字段，推荐用 id/created_time/updated_time/views/sort。也可填 archives 表的其他真实列名（如 title、comment_count）；填不存在的列会直接报错，不会静默返回空列表", Enum: archiveOrderColumnList()},
-			"order_dir":    {Type: "string", Desc: "排序方向 asc/desc。非法值会报错", Enum: []string{"asc", "desc"}},
-			"id":           {Type: "integer", Desc: "文档 ID（get/save 更新/publish/delete 必填）"},
-			"title":        {Type: "string", Desc: "标题（save 必填）"},
-			"content":      {Type: "string", Desc: "正文（Markdown）。新建时必填"},
-			"logo":         {Type: "string", Desc: "封面图 URL"},
-			"draft":        {Type: "boolean", Desc: "true=草稿，false=发布。草稿的 link 带 ?preview=true"},
-			"tags":         {Type: "array", Items: "string", Desc: "标签列表。不传则沿用原标签，传空数组则清空"},
-			"created_time": {Type: "integer", Desc: "创建时间 Unix 时间戳"},
+			"action": {Type: "string", Desc: "操作", Required: true, Enum: []string{"list", "get", "save", "publish", "delete"}},
+			// ── 公共与 list 筛选（仅 list 生效的由 Compose 在非 list 动作剔除）──
+			"page":         {Type: "integer", Desc: "页码（list）", Default: 1},
+			"page_size":    {Type: "integer", Desc: "每页条数（list）", Default: 20},
+			"category_id":  {Type: "integer", Desc: "分类 ID（list 过滤 / save 写入）"},
+			"module_id":    {Type: "integer", Desc: "模型 ID，0=按分类推导"},
+			"parent_id":    {Type: "integer", Desc: "父级 ID，0=根级"},
+			"place_id":     {Type: "integer", Desc: "城市站 ID，0=解绑"},
+			"product_type": {Type: "integer", Desc: "商品类型 1普通 2批发 3定制 4虚拟 5服务 6订阅"},
+			"flag":         {Type: "string", Desc: "标记，逗号分隔：h=头条 c=推荐 f=幻灯 a=特荐 s=滚动 b=加粗 p=图片 j=跳转"},
+			"relation_ids": {Type: "array", Items: "integer", Desc: "相关文档 ID；空数组清空"},
+			"keyword":      {Type: "string", Desc: "标题/关键词模糊搜（list，与 title 同传时以 keyword 为准，区别于 keywords）"},
+			"status":       {Type: "string", Desc: "list 过滤 ok/draft/plan/delete；publish 变更动作必传 status：ok=上架、draft=下架（转端点 1/0）", Enum: []string{"ok", "draft", "plan", "delete"}},
+			"order_by":     {Type: "string", Desc: "排序列，推荐 id/created_time/updated_time/views/sort；非法列不会静默返回空列表", Enum: archiveOrderColumnList()},
+			"order_dir":    {Type: "string", Desc: "排序方向 asc/desc", Enum: []string{"asc", "desc"}},
+			"exact":        {Type: "boolean", Desc: "精确统计 total"},
+			"recycle":      {Type: "boolean", Desc: "查回收站（同 status=delete）"},
+			"collect":      {Type: "boolean", Desc: "只看采集文档"},
+			"archive_ids":  {Type: "string", Desc: "多个文档 ID 逗号分隔（list，优先于 id）"},
+			// ── save：基础 / SEO / 发布字段 ──
+			"id":            {Type: "integer", Desc: "文档 ID（get/更新/publish/delete 必填；list 按单 ID 过滤）"},
+			"title":         {Type: "string", Desc: "标题（save 必填；list 模糊过滤，同传 keyword 时以 keyword 为准）"},
+			"content":       {Type: "string", Desc: "正文 Markdown（新建必填）"},
+			"seo_title":     {Type: "string", Desc: "SEO 标题；空串清空"},
+			"keywords":      {Type: "string", Desc: "关键词，逗号分隔；空串清空"},
+			"description":   {Type: "string", Desc: "SEO 描述；新建缺省取正文前 250 字，空串清空"},
+			"logo":          {Type: "string", Desc: "封面 URL（同端点 images；同时传时 images 优先）"},
+			"images":        {Type: "array", Items: "string", Desc: "图片集 URL；空数组清空"},
+			"extra":         {Type: "object", Desc: "自定义字段 {\"名\":{\"value\":值}}，按 key 生效"},
+			"draft":         {Type: "boolean", Desc: "true=草稿，false=发布（草稿 link 带 preview=true）"},
+			"tags":          {Type: "array", Items: "string", Desc: "标签；不传沿用原值，空数组清空"},
+			"created_time":  {Type: "integer", Desc: "创建时间戳，0=现在"},
+			"template":      {Type: "string", Desc: "模板；空串=默认模板"},
+			"url_token":     {Type: "string", Desc: "URL 别名，空=自动生成"},
+			"canonical_url": {Type: "string", Desc: "canonical URL；空串清空"},
+			"json_ld":       {Type: "string", Desc: "自定义 JSON-LD；空串恢复自动生成"},
+			"fixed_link":    {Type: "string", Desc: "固定链接；空串清空"},
+			"flags":         {Type: "array", Items: "string", Desc: "标记数组（优先于 flag）；空数组清空"},
+			"category_ids":  {Type: "array", Items: "integer", Desc: "多分类 ID；空数组只留 category_id"},
+			"user_id":       {Type: "integer", Desc: "作者 ID，0=匿名"},
+			"archive_sort":  {Type: "integer", Desc: "排序值，大在前，0=复位"},
+			"views":         {Type: "integer", Desc: "浏览量，0=清零"},
+			"password":      {Type: "string", Desc: "访问密码；空串取消"},
+			"read_level":    {Type: "integer", Desc: "阅读用户组 level，0=不限"},
+			"force_save":    {Type: "boolean", Desc: "标题冲突仍保存"},
+			"quick_save":    {Type: "boolean", Desc: "快速保存：只改常用字段，其余不动"},
+			// ── save：商品属性 ──
+			"price":            {Type: "integer", Desc: "售价/付费阅读价，分，0=免费"},
+			"origin_price":     {Type: "integer", Desc: "原价（划线价），分"},
+			"cost_price":       {Type: "integer", Desc: "成本价，分"},
+			"stock":            {Type: "integer", Desc: "库存，0=售罄"},
+			"brand":            {Type: "string", Desc: "品牌；空串清空"},
+			"video_url":        {Type: "string", Desc: "视频地址；空串清空"},
+			"need_logistics":   {Type: "boolean", Desc: "需物流配送"},
+			"is_free_shipping": {Type: "boolean", Desc: "包邮"},
+			"sold_count":       {Type: "integer", Desc: "已售数（仅显式传才写）"},
+			"review_count":     {Type: "integer", Desc: "评价数（仅显式传才写）"},
+			"option_type":      {Type: "integer", Desc: "SKU 模式 0无 1组合 2加价"},
+			"weight":           {Type: "number", Desc: "重量，填长宽高时按体积重自动算"},
+			"weight_unit":      {Type: "string", Desc: "重量单位 kg/g/lb，空串清空"},
+			"length":           {Type: "number", Desc: "长"},
+			"width":            {Type: "number", Desc: "宽"},
+			"height":           {Type: "number", Desc: "高"},
+			"volume":           {Type: "number", Desc: "体积（m³）"},
+			"length_unit":      {Type: "string", Desc: "长度单位 m/cm/inch，空串清空"},
+			"skus":             {Type: "array", Items: "object", Desc: "SKU 列表；整体替换保存"},
+			"options":          {Type: "array", Items: "object", Desc: "SKU 规格定义；不传不改"},
+			"allow_oversold":   {Type: "boolean", Desc: "允许超售（库存 0 可下单）"},
+			"wholesale_rules":  {Type: "array", Items: "object", Desc: "批发价规则；非空才保存"},
+			"order_fields":     {Type: "array", Items: "object", Desc: "下单自定义字段（仅定制商品）"},
+			"min_quantity":     {Type: "integer", Desc: "最小购买量"},
+			"max_quantity":     {Type: "integer", Desc: "最大购买量"},
+			"step_quantity":    {Type: "integer", Desc: "购买步长"},
+			// ── save：采集 / 统计标记 ──
+			"keyword_id":     {Type: "integer", Desc: "采集关键词 ID"},
+			"origin_url":     {Type: "string", Desc: "来源 URL"},
+			"origin_title":   {Type: "string", Desc: "来源标题"},
+			"comment_count":  {Type: "integer", Desc: "评论数（仅显式传才写）"},
+			"favorite_count": {Type: "integer", Desc: "收藏数（仅显式传才写）"},
+			"average_score":  {Type: "number", Desc: "平均评分（仅显式传才写）"},
+			"has_pseudo":     {Type: "integer", Desc: "AI 伪原创 0否 1是"},
+			"origin_id":      {Type: "integer", Desc: "来源 0默认 1采集 2AI，0 清除"},
 		},
 		Required: []string{"action"},
 		Caps:     []string{"archive_list", "archive_get", "archive_create", "archive_update", "archive_publish", "archive_delete"},
@@ -56,14 +119,36 @@ var mergedIntentCatalog = []*IntentSpec{
 			"action":      {Type: "string", Desc: "操作", Required: true, Enum: []string{"category_list", "category_get", "category_create", "category_update", "category_delete", "tag_list", "tag_get", "tag_create", "tag_update", "tag_delete", "page_list", "page_get", "page_create", "page_update", "page_delete", "module_list", "module_get", "module_create", "module_update", "module_delete"}},
 			"id":          {Type: "integer", Desc: "对象 ID（get/update/delete 必填）"},
 			"title":       {Type: "string", Desc: "名称（create/update）"},
-			"parent_id":   {Type: "integer", Desc: "父级 ID"},
+			"parent_id":   {Type: "integer", Desc: "父级 ID，0=顶级"},
 			"module_id":   {Type: "integer", Desc: "模型 ID，默认 1"},
-			"description": {Type: "string", Desc: "描述"},
-			"keywords":    {Type: "string", Desc: "关键词"},
-			"content":     {Type: "string", Desc: "单页正文"},
-			"status":      {Type: "integer", Desc: "单页状态 1/0"},
+			"description": {Type: "string", Desc: "描述；空串清空"},
+			"keywords":    {Type: "string", Desc: "关键词；空串清空"},
+			"content":     {Type: "string", Desc: "正文（单页内容/标签内容）"},
+			"status":      {Type: "integer", Desc: "状态 1 正常 / 0 隐藏"},
 			"page":        {Type: "integer", Desc: "页码，从 1 开始（tag_list）", Default: 1},
 			"page_size":   {Type: "integer", Desc: "每页条数（tag_list）", Default: 20},
+			// ── 分类（category_* / page_*）──
+			"seo_title":       {Type: "string", Desc: "SEO 标题（分类/标签）；空串清空"},
+			"template":        {Type: "string", Desc: "列表页模板（分类/标签）；空串=默认"},
+			"detail_template": {Type: "string", Desc: "详情页模板（分类）；空串=默认"},
+			"url_token":       {Type: "string", Desc: "URL 别名（分类/标签/模型），空=自动生成"},
+			"json_ld":         {Type: "string", Desc: "自定义 JSON-LD（分类）；空串恢复自动生成"},
+			"images":          {Type: "array", Items: "string", Desc: "图片组（分类）；空数组清空"},
+			"logo":            {Type: "string", Desc: "图标 URL（分类/标签）；空串清空"},
+			"extra":           {Type: "object", Desc: "自定义字段 {\"名\":{\"value\":值}}（分类/标签）"},
+			"sort":            {Type: "integer", Desc: "排序，小的在前，0=复位（分类）"},
+			"type":            {Type: "integer", Desc: "分类类型 1文档分类 3单页（page_* 固定为 3）"},
+			"force":           {Type: "boolean", Desc: "URL 别名重复时强制更新（分类/单页）"},
+			// ── 标签（tag_*）──
+			"category_id":  {Type: "integer", Desc: "标签分类 ID，0=不分类"},
+			"first_letter": {Type: "string", Desc: "索引字母 A-Z；空串清空（标签）"},
+			// ── 模型（module_*）──
+			"table_name":      {Type: "string", Desc: "扩展表名（模型，必填，空非法）"},
+			"name":            {Type: "string", Desc: "模型标识"},
+			"kind":            {Type: "string", Desc: "模型类型 article（缺省）/product（模型）"},
+			"fields":          {Type: "array", Items: "object", Desc: "文档扩展字段定义；[]=清空（模型）"},
+			"category_fields": {Type: "array", Items: "object", Desc: "分类扩展字段定义；[]=清空（模型）"},
+			"is_system":       {Type: "integer", Desc: "是否内置模型 0/1（模型）"},
 		},
 		Required: []string{"action"},
 		Caps: []string{
@@ -72,12 +157,12 @@ var mergedIntentCatalog = []*IntentSpec{
 			"page_list", "page_get", "page_create", "page_update", "page_delete",
 			"module_list", "module_get", "module_create", "module_update", "module_delete",
 		},
-		Compose: withExistsCheck(requireArgs(switchCompose(map[string]string{
+		Compose: withExistsCheck(requireArgs(switchComposeScoped(map[string]string{
 			"category_list": "category_list", "category_get": "category_get", "category_create": "category_create", "category_update": "category_update", "category_delete": "category_delete",
 			"tag_list": "tag_list", "tag_get": "tag_get", "tag_create": "tag_create", "tag_update": "tag_update", "tag_delete": "tag_delete",
 			"page_list": "page_list", "page_get": "page_get", "page_create": "page_create", "page_update": "page_update", "page_delete": "page_delete",
 			"module_list": "module_list", "module_get": "module_get", "module_create": "module_create", "module_update": "module_update", "module_delete": "module_delete",
-		}), map[string][]string{
+		}, contentManageActionParams), map[string][]string{
 			// 2026-10-27 实测：category_create 不传 title 能建出一条无名分类，
 			// 端点回 ok + 对象体。分类是全站结构，无名分类会出现在前台导航里。
 			"category_create": {"title"},
@@ -123,20 +208,35 @@ var mergedIntentCatalog = []*IntentSpec{
 			"title":     {Type: "string", Desc: "标题/站点名"},
 			"link":      {Type: "string", Desc: "链接。nav_update 时**必须显式传入**（外链型导航全靠它），不传会被清空——系统无法从库安全地补出这个值"},
 			"logo":      {Type: "string", Desc: "Logo URL"},
-			"parent_id": {Type: "integer", Desc: "父级 ID"},
+			"parent_id": {Type: "integer", Desc: "父级 ID，0=顶级"},
 			"from":      {Type: "string", Desc: "重定向源路径（访问地址 URI）。redirect_create/redirect_update 用"},
 			"to":        {Type: "string", Desc: "重定向目标路径。redirect_create/redirect_update 用"},
 			"page":      {Type: "integer", Desc: "页码，从 1 开始（redirect_list）", Default: 1},
 			"page_size": {Type: "integer", Desc: "每页条数（redirect_list）", Default: 20},
+			// ── 导航（nav_*）──
+			"sub_title":   {Type: "string", Desc: "子标题（导航）；空串清空"},
+			"description": {Type: "string", Desc: "描述（导航）；空串清空"},
+			"nav_type":    {Type: "integer", Desc: "导航类型 0系统 1分类 2外链 3文档 4城市站（导航）"},
+			"page_id":     {Type: "integer", Desc: "关联对象 ID；0=解除关联（导航）"},
+			"type_id":     {Type: "integer", Desc: "导航分组 ID；0=未分组（导航）"},
+			"sort":        {Type: "integer", Desc: "排序，小的在前，0=复位（导航/友链）"},
+			"style":       {Type: "string", Desc: "样式 class；空串清空（导航）"},
+			// ── 友链（friendlink_*）──
+			"back_link": {Type: "string", Desc: "对方放置本站链接的 URL（友链）"},
+			"my_title":  {Type: "string", Desc: "我的关键词（友链）"},
+			"my_link":   {Type: "string", Desc: "我的链接（友链）"},
+			"contact":   {Type: "string", Desc: "对方联系方式（友链）"},
+			"remark":    {Type: "string", Desc: "备注（友链）"},
+			"nofollow":  {Type: "integer", Desc: "是否加 nofollow 0否 1是（友链）"},
 		},
 		Required: []string{"action"},
 		Caps:     []string{"nav_list", "nav_create", "nav_update", "nav_delete", "friendlink_list", "friendlink_create", "friendlink_delete", "redirect_list", "redirect_create", "redirect_update", "redirect_delete"},
-		Compose: switchCompose(map[string]string{
+		Compose: switchComposeScoped(map[string]string{
 			"nav_list": "nav_list", "nav_create": "nav_create", "nav_update": "nav_update", "nav_delete": "nav_delete",
 			"friendlink_list": "friendlink_list", "friendlink_create": "friendlink_create", "friendlink_delete": "friendlink_delete",
 			"redirect_list": "redirect_list", "redirect_create": "redirect_create",
 			"redirect_update": "redirect_update", "redirect_delete": "redirect_delete",
-		}),
+		}, structureActionParams),
 	},
 	// ───────────────────────── 智能体域：技能（本地）─────────────────────────
 	//
@@ -163,8 +263,9 @@ var mergedIntentCatalog = []*IntentSpec{
 			"category":    {Type: "string", Desc: "分类，如 SEO、写作、运维"},
 			// tags 必须是数组：端点 SkillEditRequest.Tags 是 []string，
 			// 传逗号分隔字符串会让 ReadJSON 直接失败（invalid request）。
-			"tags":   {Type: "array", Items: "string", Desc: "标签数组，如 [\"seo\",\"analysis\"]（save 可选）"},
-			"author": {Type: "string", Desc: "作者（save 可选）"},
+			"tags":    {Type: "array", Items: "string", Desc: "标签数组，如 [\"seo\",\"analysis\"]（save 可选）"},
+			"author":  {Type: "string", Desc: "作者（save 可选）"},
+			"version": {Type: "string", Desc: "技能版本（save 可选）"},
 		},
 		Required: []string{"action"},
 		Caps:     []string{"skill_list", "skill_get", "skill_reload", "skill_save", "skill_delete"},
@@ -262,6 +363,18 @@ func contentArticleCompose(ctx context.Context, args map[string]any, cap CapInvo
 			if err := normalizeListOrder(sub); err != nil {
 				return nil, err
 			}
+			// archive_ids 与 id 都落到端点 id（逗号分隔字符串），显式传 archive_ids 时优先，
+			// 避免整数 id 与之一同透传造成不确定性。
+			if _, hasIDs := sub["archive_ids"]; hasIDs {
+				delete(sub, "id")
+			}
+			// keyword 与 title 都会落到端点 title（capEndpoints["archive_list"].Rename），
+			// 同时传时谁生效取决于 invokeCapEndpoint 的 map 遍历顺序（实测 300 次
+			// 223:77 的随机结果）。显式传 keyword 时以 keyword 为准并剔掉 title。
+			if _, hasKeyword := sub["keyword"]; hasKeyword {
+				delete(sub, "title")
+			}
+			keepOnlyParams(sub, articleListParams)
 		} else {
 			// get/delete 靠 id 定位，缺 id 时端点会回一句含义不明的
 			// 「record not found」（实测），调用方会误以为是文档不存在。
@@ -275,12 +388,10 @@ func contentArticleCompose(ctx context.Context, args map[string]any, cap CapInvo
 					return nil, err
 				}
 			}
-			// 列表筛选参数只对 list 有意义。get/save/publish/delete 的端点
-			// （/archive/detail、/archive/status、/archive/delete）**不认**
-			// page/page_size/category_id/order_by/order_dir/keyword 等，
-			// 透传过去会被 ReadJSON 静默忽略——工具「看得见却调不动」，
-			// 调用方却以为筛选生效了。这里显式剔除，不依赖端点宽容。
-			stripListOnlyParams(sub)
+			// 列表筛选与 save 专用参数只对各自 action 有意义。get/delete 的端点
+			// （/archive/detail、/archive/delete）**只认 id**，透传其余字段会被
+			// ReadJSON 静默忽略——工具「看得见却调不动」，调用方却以为生效了。
+			keepOnlyParams(sub, articleIdOnlyParams)
 		}
 		out, err := callCap(ctx, cap, capName, sub)
 		if err != nil {
@@ -319,7 +430,7 @@ func contentArticleCompose(ctx context.Context, args map[string]any, cap CapInvo
 					"action": "delete",
 					"id":     toInt64(sub["id"]),
 				}
-				if !isDraftRequest(args) && !isTrashStatus(sub["status"]) {
+				if !isDraftRequest(args) && !isTrashStatus(args["status"]) {
 					data["moved_to_trash"] = true
 				}
 				res.Data = data
@@ -340,6 +451,13 @@ func contentArticleCompose(ctx context.Context, args map[string]any, cap CapInvo
 		}
 		// /archive/status 只认 {ids, status}，其余一律剔除（理由同 stripListOnlyParams）。
 		stripListOnlyParams(sub)
+		// status 必须显式提供：端点 ArchiveStatusRequest.Status 是 uint，缺省为 0，
+		// provider.UpdateArchiveStatus 对非 1 值走「转草稿」分支——不传 status 会把
+		// 已发布文档静默下架（2026-12-25 复审发现）。此前只在回执里写 unchanged，
+		// 实际文档状态已经变了。这里在发出前就挡住。
+		if isBlankValue(sub["status"]) {
+			return nil, fmt.Errorf("%w: action=publish 需要提供 status（ok=上架、draft=下架；不传会被端点转成草稿）", ErrMissingParam)
+		}
 		if v, ok := sub["status"]; ok {
 			code, err := articleStatusCode(v)
 			if err != nil {
@@ -347,6 +465,7 @@ func contentArticleCompose(ctx context.Context, args map[string]any, cap CapInvo
 			}
 			sub["status"] = code
 		}
+		keepOnlyParams(sub, articlePublishParams)
 		// 端点对不存在的 id 也会回成功，必须先确认目标存在。
 		// 见 requireArchivesExist 的注释。
 		if err := requireArchivesExist(ctx, cap, sub["id"]); err != nil {
@@ -363,20 +482,16 @@ func contentArticleCompose(ctx context.Context, args map[string]any, cap CapInvo
 			"action": "publish",
 			"id":     toInt64(sub["id"]),
 		}
-		if v, ok := sub["status"]; ok {
-			// sub["status"] 已被 articleStatusCode 换成端点要的 uint（1=上架 0=下架），
-			// 直接回传会让 AI 看到裸数字 1/0 —— 这里的契约是对外语义（ok/draft），
-			// 与 save 的 data["status"] 保持一致。数值另存 status_code 便于排查。
-			code := toInt64(v)
-			data["status_code"] = code
-			if code == 1 {
-				data["status"] = "ok"
-			} else {
-				data["status"] = "draft"
-			}
+		// sub["status"] 已被 articleStatusCode 换成端点要的 uint（1=上架 0=下架），
+		// 直接回传会让 AI 看到裸数字 1/0 —— 这里的契约是对外语义（ok/draft），
+		// 与 save 的 data["status"] 保持一致。数值另存 status_code 便于排查。
+		// （status 缺失在上面的必填校验已经挡住了。）
+		code := toInt64(sub["status"])
+		data["status_code"] = code
+		if code == 1 {
+			data["status"] = "ok"
 		} else {
-			// 不传 status 时端点保持原状态，回执不能编一个。
-			data["status"] = "unchanged"
+			data["status"] = "draft"
 		}
 		return &Result{Text: out, Data: data}, nil
 	case "save":
@@ -387,12 +502,18 @@ func contentArticleCompose(ctx context.Context, args map[string]any, cap CapInvo
 			capName = "archive_create"
 		}
 		sub := withoutAction(args)
-		// /archive/detail 认 category_id/module_id/parent_id/keyword/status 等，
-		// 但**不认**分页与排序（page/page_size/order_by/order_dir）——
+		// /archive/detail 认 category_id/module_id/parent_id/place_id/product_type/flag 等，
+		// 但**不认**分页与排序（page/page_size/order_by/order_dir）以及 exact/recycle/collect ——
 		// 透传过去会被静默忽略，调用方却以为分页或排序生效了。
-		// 只剔真正无交集的那几个，别把 category_id 这类共用的误删。
-		for _, k := range []string{"page", "page_size", "order_by", "order_dir"} {
-			delete(sub, k)
+		stripListOnlyParamsExcept(sub, saveSharedListParams)
+		// status 是 list/publish 的字段，/archive/detail 完全没有这个键（草稿/发布由
+		// draft 控制）。若透传，端点 ReadJSON 静默忽略却回保存成功——实测
+		// save+status=draft 仍按已发布写入（2026-12-25 复审发现）。这里显式剔除。
+		delete(sub, "status")
+		// logo 与 images 都改名/落到端点 images，invokeCapEndpoint 按 map 遍历顺序
+		// 写入会产生不确定性；显式 images 优先，与参数描述一致。
+		if _, hasImages := sub["images"]; hasImages {
+			delete(sub, "logo")
 		}
 		if id != 0 {
 			// 无需补齐未传字段：archive_update 已注入 partial=true，
@@ -575,24 +696,151 @@ func normalizeListStatus(sub map[string]any) error {
 	return nil
 }
 
+// keepOnlyParams 就地只保留 allowed 里的键。
+// 用于把「只属于当前 action」的参数面收紧到端点真实读得到的字段：
+// 多动作合并后 schema 是所有 action 的并集，不剔除就会把 save 专用字段
+// （如 archive_sort）透传给 /archive/list、/archive/status 这类不认它们的端点。
+func keepOnlyParams(sub map[string]any, allowed map[string]bool) {
+	for k := range sub {
+		if !allowed[k] {
+			delete(sub, k)
+		}
+	}
+}
+
+// articleListParams 是 GET /archive/list 真实读得到的意图参数名。
+// 与 provider/api_catalog.json 的该端点字段一一对应（含改名来源：page→current、
+// page_size→pageSize、keyword→title、order_by→sort、order_dir→order、
+// product_type→productType、archive_ids→id）。
+var articleListParams = map[string]bool{
+	"page": true, "page_size": true, "category_id": true, "module_id": true,
+	"parent_id": true, "place_id": true, "product_type": true, "flag": true,
+	"status": true, "order_by": true, "order_dir": true, "exact": true,
+	"recycle": true, "collect": true, "archive_ids": true, "id": true,
+	"title": true, "keyword": true,
+}
+
+// articleIdOnlyParams 是 get/delete 端点读得到的全部参数。
+var articleIdOnlyParams = map[string]bool{"id": true}
+
+// articlePublishParams 是 POST /archive/status 读得到的意图参数。
+var articlePublishParams = map[string]bool{"id": true, "status": true}
+
+// categoryWriteParams 是 POST /category/detail 读得到的字段（分类与单页共用；
+// page_* 另由 capEndpoints 注入 Fixed type=3）。
+var categoryWriteParams = map[string]bool{
+	"id": true, "title": true, "seo_title": true, "keywords": true, "description": true,
+	"content": true, "module_id": true, "parent_id": true, "sort": true, "status": true,
+	"type": true, "template": true, "detail_template": true, "url_token": true, "force": true,
+	"images": true, "logo": true, "extra": true, "json_ld": true,
+}
+
+// contentManageActionParams 按 action 收窄 content_manage 的参数面，
+// 字段逐一取自 provider/api_catalog.json 的各落点端点（见注释）。
+var contentManageActionParams = map[string]map[string]bool{
+	// GET /category/list 读 module_id/type/show_type/title；show_type 意图未声明
+	"category_list":   {"module_id": true, "type": true, "title": true},
+	"page_list":       {"module_id": true, "type": true, "title": true},
+	"category_get":    {"id": true},
+	"page_get":        {"id": true},
+	"category_create": categoryWriteParams,
+	"category_update": categoryWriteParams,
+	"page_create":     categoryWriteParams,
+	"page_update":     categoryWriteParams,
+	"category_delete": {"id": true},
+	"page_delete":     {"id": true},
+	// GET /plugin/tag/list 读 title/current/pageSize/category_id（page→current、page_size→pageSize 由 paginationRenames 换算）
+	"tag_list": {"title": true, "page": true, "page_size": true, "category_id": true},
+	"tag_get":  {"id": true},
+	// POST /plugin/tag/detail 读 id/title/category_id/url_token/seo_title/keywords/description/first_letter/content/logo/template/extra
+	"tag_create": {"id": true, "title": true, "category_id": true, "url_token": true, "seo_title": true,
+		"keywords": true, "description": true, "first_letter": true, "content": true, "logo": true,
+		"template": true, "extra": true},
+	"tag_update": {"id": true, "title": true, "category_id": true, "url_token": true, "seo_title": true,
+		"keywords": true, "description": true, "first_letter": true, "content": true, "logo": true,
+		"template": true, "extra": true},
+	"tag_delete": {"id": true},
+	// GET /module/list 只读 exclude_id（意图未声明），没有可透传的参数
+	"module_list": {},
+	"module_get":  {"id": true},
+	// POST /module/detail 读 id/table_name/url_token/title/name/keywords/description/fields/category_fields/is_system/status/kind
+	"module_create": {"id": true, "table_name": true, "url_token": true, "title": true, "name": true,
+		"keywords": true, "description": true, "fields": true, "category_fields": true,
+		"is_system": true, "status": true, "kind": true},
+	"module_update": {"id": true, "table_name": true, "url_token": true, "title": true, "name": true,
+		"keywords": true, "description": true, "fields": true, "category_fields": true,
+		"is_system": true, "status": true, "kind": true},
+	"module_delete": {"id": true},
+}
+
+// navWriteParams 是 POST /setting/nav 读得到的字段（导航 create/update 共用）。
+var navWriteParams = map[string]bool{
+	"id": true, "title": true, "sub_title": true, "description": true, "parent_id": true,
+	"nav_type": true, "page_id": true, "type_id": true, "link": true, "sort": true, "style": true, "logo": true,
+}
+
+// friendlinkWriteParams 是 POST /plugin/link/detail 读得到的字段。
+var friendlinkWriteParams = map[string]bool{
+	"id": true, "title": true, "link": true, "back_link": true, "my_title": true, "my_link": true,
+	"contact": true, "remark": true, "nofollow": true, "sort": true, "logo": true,
+}
+
+// redirectWriteParams 是 POST /plugin/redirect/detail 读得到的字段。
+// 同时保留端点原名 from_url/to_url：switchCompose 直接调用（测试/内部）可能用端点名，
+// 而 capEndpoints 的 Rename 会把 from/to 改成它们；两者都放行才不会被白名单误删。
+var redirectWriteParams = map[string]bool{
+	"id": true, "from": true, "to": true, "from_url": true, "to_url": true,
+}
+
+// structureActionParams 按 action 收窄 structure 的参数面，字段取自 api_catalog。
+var structureActionParams = map[string]map[string]bool{
+	// GET /setting/nav 读 type_id
+	"nav_list":   {"type_id": true},
+	"nav_create": navWriteParams,
+	"nav_update": navWriteParams,
+	"nav_delete": {"id": true},
+	// GET /plugin/link/list 无参数
+	"friendlink_list":   {},
+	"friendlink_create": friendlinkWriteParams,
+	"friendlink_delete": {"id": true},
+	// GET /plugin/redirect/list 读 current/pageSize/from_url（page/page_size/from 经改名落到它们）
+	"redirect_list":   {"page": true, "page_size": true, "from": true, "from_url": true},
+	"redirect_create": redirectWriteParams,
+	"redirect_update": redirectWriteParams,
+	"redirect_delete": {"id": true},
+}
+
 // listOnlyParams 是只在 action=list 时有意义的参数。
 //
 // 它们的落点端点（/archive/detail、/archive/status、/archive/delete）
 // 根本不认这些字段：ReadJSON 会静默丢弃，调用方却以为筛选/分页生效了。
 // 意图层显式剔除，不依赖端点宽容——「看得见却调不动」比报错更难排查。
 //
-// 注意 status 不在其中：list 用它过滤、publish 用它做状态变更、save 也会读它
-// （草稿标记），三个 action 都有意义。
+// 注意 status 不在其中：list 用它过滤、publish 用它做状态变更（save 的草稿标记用 draft）。
 var listOnlyParams = []string{
 	"page", "page_size",
-	"category_id", "module_id", "parent_id",
-	"keyword", "flag",
-	"order_by", "order_dir",
+	"category_id", "module_id", "parent_id", "place_id", "product_type",
+	"keyword", "flag", "archive_ids",
+	"order_by", "order_dir", "exact", "recycle", "collect",
+}
+
+// saveSharedListParams 是 list 与 save 共用的字段：list 作过滤条件，save 作写入字段。
+// 除了这些，其余 listOnlyParams 在 save 时必须剔除，否则会被 /archive/detail 静默忽略。
+var saveSharedListParams = map[string]bool{
+	"category_id": true, "module_id": true, "parent_id": true,
+	"place_id": true, "product_type": true, "flag": true,
 }
 
 // stripListOnlyParams 就地删除列表专用参数。
 func stripListOnlyParams(sub map[string]any) {
+	stripListOnlyParamsExcept(sub, nil)
+}
+
+func stripListOnlyParamsExcept(sub map[string]any, keep map[string]bool) {
 	for _, k := range listOnlyParams {
+		if keep[k] {
+			continue
+		}
 		delete(sub, k)
 	}
 }

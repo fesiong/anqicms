@@ -274,10 +274,14 @@ func isolatedStringArgs(s *intent.IntentSpec, action, focus string) map[string]a
 			out[name] = 1
 		case p.Type == "boolean":
 			out[name] = false
-		case p.Type == "array":
-			out[name] = []any{"https://example.com"}
 		case p.Type == "object":
 			out[name] = map[string]any{}
+		case p.Type == "array":
+			// 隔离 string 参数时不带数组参数：有的意图里数组会「遮蔽」同落点的
+			// string 别名（如 content_article 的 logo 与 images 都映射到端点
+			// images，同时传时以 images 为准），带上数组就永远测不到 logo 单独使用
+			// 时的改名去向，会被误判成幽灵参数。
+			// 枚举/数值/布尔/对象仍照给，保证 compose 的分派逻辑不变。
 		}
 	}
 	return out

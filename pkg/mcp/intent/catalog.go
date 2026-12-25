@@ -40,11 +40,12 @@ var IntentCatalog = []*IntentSpec{
 		Name: "seo_keyword", Title: "管理关键词", Domain: DomainSeo, Risk: RiskWrite,
 		Desc: "SEO 关键词的增删查。action: list/create/delete。",
 		Params: map[string]ParamSpec{
-			"action":    {Type: "string", Desc: "操作", Required: true, Enum: []string{"list", "create", "delete"}},
-			"id":        {Type: "integer", Desc: "关键词 ID"},
-			"title":     {Type: "string", Desc: "关键词"},
-			"page":      {Type: "integer", Desc: "页码，从 1 开始（list）", Default: 1},
-			"page_size": {Type: "integer", Desc: "每页条数（list）", Default: 20},
+			"action":      {Type: "string", Desc: "操作", Required: true, Enum: []string{"list", "create", "delete"}},
+			"id":          {Type: "integer", Desc: "关键词 ID"},
+			"title":       {Type: "string", Desc: "关键词"},
+			"category_id": {Type: "integer", Desc: "关键词分类 ID（create）"},
+			"page":        {Type: "integer", Desc: "页码，从 1 开始（list）", Default: 1},
+			"page_size":   {Type: "integer", Desc: "每页条数（list）", Default: 20},
 		},
 		Required: []string{"action"},
 		Caps:     []string{"keyword_list", "keyword_create", "keyword_delete"},
@@ -61,6 +62,7 @@ var IntentCatalog = []*IntentSpec{
 			"id":        {Type: "integer", Desc: "锚文本 ID"},
 			"title":     {Type: "string", Desc: "锚文本"},
 			"link":      {Type: "string", Desc: "链接"},
+			"weight":    {Type: "integer", Desc: "锚文本权重（create）"},
 			"page":      {Type: "integer", Desc: "页码，从 1 开始（list）", Default: 1},
 			"page_size": {Type: "integer", Desc: "每页条数（list）", Default: 20},
 		},
@@ -367,6 +369,27 @@ func withExistsCheck(inner Compose, allow map[string]bool) Compose {
 
 // switchCompose 构造一个"按 action 字段路由到不同底层能力"的组合工具。
 func switchCompose(routes map[string]string) Compose {
+	return switchComposeFiltered(routes, nil)
+}
+
+// switchComposeScoped 是 switchCompose 的收紧版：allow 按 action 列出该动作的
+// 落点端点真正读得到的参数名（与 provider/api_catalog.json 对齐）。
+//
+// 多动作合并后 schema 是所有 action 的并集，不剔除就会把 A 动作的字段透传给
+// B 动作的端点——ReadJSON 静默丢弃，调用方却以为写入生效了（2026-12-25 复审实测：
+// category_create 会把 first_letter/table_name 原样发给 /category/detail）。
+//
+// allow 中出现的 action 即使对应空 map 也会被收紧成「不带任何参数」（用于无参端点
+// 如 friendlink_list）；未在 allow 中出现的 action 保持 switchCompose 原行为。
+func switchComposeScoped(routes map[string]string, allow map[string]map[string]bool) Compose {
+	return switchComposeFiltered(routes, func(action string, sub map[string]any) {
+		if set, ok := allow[action]; ok {
+			keepOnlyParams(sub, set)
+		}
+	})
+}
+
+func switchComposeFiltered(routes map[string]string, shape func(action string, sub map[string]any)) Compose {
 	return func(ctx context.Context, args map[string]any, cap CapInvoker) (*Result, error) {
 		action, _ := args["action"].(string)
 		capName, ok := routes[action]
@@ -380,6 +403,9 @@ func switchCompose(routes map[string]string) Compose {
 				continue
 			}
 			sub[k] = v
+		}
+		if shape != nil {
+			shape(action, sub)
 		}
 		// 更新类动作无需在此补齐字段：capEndpoints 给所有 update 类 cap 注入了
 		// partial=true（见 partialUpdate），端点据此走 PATCH 语义——

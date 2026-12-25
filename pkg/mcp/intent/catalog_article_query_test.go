@@ -3,6 +3,7 @@ package intent
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -264,18 +265,24 @@ func TestPublishPassesThroughWhenExistenceCheckFails(t *testing.T) {
 // /archive/delete）根本不认识它们——ReadJSON 静默丢弃，调用方却以为
 // 分页/排序生效了。这正是该门禁要防的「看得见却调不动」。
 func TestListOnlyParamsStrippedOnNonListActions(t *testing.T) {
-	listOnly := []string{"page", "page_size", "category_id", "module_id",
-		"parent_id", "keyword", "flag", "order_by", "order_dir"}
-	// save 走 /archive/detail，该端点认 category_id/module_id/parent_id/keyword/flag
+	// 直接从生产表取，避免新增 list 专用参数时本测试与实现漂移而空转。
+	// 反向对照：若生产表缺失关键条目，下面立即失败。
+	for _, must := range []string{"page", "page_size", "order_by", "order_dir", "exact", "recycle", "collect"} {
+		if !slices.Contains(listOnlyParams, must) {
+			t.Fatalf("listOnlyParams 缺少 %q，剔除护栏可能已失效", must)
+		}
+	}
+	// save 走 /archive/detail，该端点认 category_id/module_id/parent_id/place_id/product_type/flag
 	// —— 它们在 save 上是**有意义的写入字段**，不能一刀切剔除，故 save 单独豁免。
-	saveKeeps := map[string]bool{
-		"category_id": true, "module_id": true, "parent_id": true,
-		"keyword": true, "flag": true,
+	for _, must := range []string{"category_id", "module_id", "parent_id", "place_id", "product_type", "flag"} {
+		if !saveSharedListParams[must] {
+			t.Fatalf("saveSharedListParams 缺少 %q，save 会误删共用写入字段", must)
+		}
 	}
 
 	for _, action := range []string{"get", "publish", "delete", "save"} {
-		for _, k := range listOnly {
-			if action == "save" && saveKeeps[k] {
+		for _, k := range listOnlyParams {
+			if action == "save" && saveSharedListParams[k] {
 				continue
 			}
 			var sent map[string]any
