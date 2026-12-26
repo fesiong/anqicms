@@ -22,7 +22,7 @@ var mergedIntentCatalog = []*IntentSpec{
 	// ───────────────────────── 内容域：文档 ─────────────────────────
 	{
 		Name: "content_article", Title: "文档全生命周期", Domain: DomainContent, Risk: RiskWrite,
-		Desc: "文档的列出/获取/保存(创建或更新)/发布下架/删除。action: list/get/save/publish/delete。save 时 id 为空则新建，否则按 id 更新（只覆盖传入字段，未传的正文/封面/模型/分类/标签/标记/相关文档自动沿用原值，不会被清空；传空串/空数组一般表示清空。SEO 与模型自定义字段用 seo_title/keywords/description/extra，商品属性见 save 参数；save 用 draft 控制草稿/发布，不接受 status）。save 传 draft=false 即直接发布（无需再调 publish），返回 id、link 与 status，草稿的 link 末尾带 ?preview=true。publish 必须传 status（ok=上架、draft=下架）。publish/delete 对不存在的 id 会直接报错，不会假成功。delete 正式文档是移入回收站（回执 moved_to_trash=true，可恢复）而非物理删除，只有删草稿才是真删。list 的 data 为 {list,total,page,page_size,count}，total 是命中总数，可据此翻页。",
+		Desc: "文档的列出/获取/保存(创建或更新)/发布下架/删除。action: list/get/save/publish/delete。save 时 id 为空则新建，否则按 id 更新（只覆盖传入字段，未传的正文/封面/模型/分类/标签/标记/相关文档自动沿用原值，不会被清空；传空串/空数组一般表示清空。SEO 与模型自定义字段用 seo_title/keywords/description/extra，商品属性见 save 参数；save 用 draft 控制草稿/发布，不接受 status）。save 传 draft=false 即直接发布（无需再调 publish），返回 id、link 与 status，草稿的 link 末尾带 ?preview=true。publish 必须传 status（ok=上架、draft=下架；plan/delete 只用于 list 过滤）。publish/delete 对不存在的 id 会直接报错，不会假成功。delete 正式文档是移入回收站（回执 moved_to_trash=true，可恢复）而非物理删除，只有删草稿才是真删。list 的 data 为 {list,total,page,page_size,count}，total 是命中总数，可据此翻页。",
 		Params: map[string]ParamSpec{
 			"action": {Type: "string", Desc: "操作", Required: true, Enum: []string{"list", "get", "save", "publish", "delete"}},
 			// ── 公共与 list 筛选（仅 list 生效的由 Compose 在非 list 动作剔除）──
@@ -36,7 +36,7 @@ var mergedIntentCatalog = []*IntentSpec{
 			"flag":         {Type: "string", Desc: "标记，逗号分隔：h=头条 c=推荐 f=幻灯 a=特荐 s=滚动 b=加粗 p=图片 j=跳转"},
 			"relation_ids": {Type: "array", Items: "integer", Desc: "相关文档 ID；空数组清空"},
 			"keyword":      {Type: "string", Desc: "标题/关键词模糊搜（list，与 title 同传时以 keyword 为准，区别于 keywords）"},
-			"status":       {Type: "string", Desc: "list 过滤 ok/draft/plan/delete；publish 变更动作必传 status：ok=上架、draft=下架（转端点 1/0）", Enum: []string{"ok", "draft", "plan", "delete"}},
+			"status":       {Type: "string", Desc: "list 过滤 ok/draft/plan/delete；publish 变更动作必传 status 且只接受 ok=上架、draft=下架（转端点 1/0；plan/delete 仅 list 用，传给 publish 会报错）", Enum: []string{"ok", "draft", "plan", "delete"}},
 			"order_by":     {Type: "string", Desc: "排序列，推荐 id/created_time/updated_time/views/sort；非法列不会静默返回空列表", Enum: archiveOrderColumnList()},
 			"order_dir":    {Type: "string", Desc: "排序方向 asc/desc", Enum: []string{"asc", "desc"}},
 			"exact":        {Type: "boolean", Desc: "精确统计 total"},
@@ -157,12 +157,7 @@ var mergedIntentCatalog = []*IntentSpec{
 			"page_list", "page_get", "page_create", "page_update", "page_delete",
 			"module_list", "module_get", "module_create", "module_update", "module_delete",
 		},
-		Compose: withExistsCheck(requireArgs(switchComposeScoped(map[string]string{
-			"category_list": "category_list", "category_get": "category_get", "category_create": "category_create", "category_update": "category_update", "category_delete": "category_delete",
-			"tag_list": "tag_list", "tag_get": "tag_get", "tag_create": "tag_create", "tag_update": "tag_update", "tag_delete": "tag_delete",
-			"page_list": "page_list", "page_get": "page_get", "page_create": "page_create", "page_update": "page_update", "page_delete": "page_delete",
-			"module_list": "module_list", "module_get": "module_get", "module_create": "module_create", "module_update": "module_update", "module_delete": "module_delete",
-		}, contentManageActionParams), map[string][]string{
+		Compose: withExistsCheck(requireArgs(switchComposeScoped(contentManageRoutes, contentManageActionParams), map[string][]string{
 			// 2026-10-27 实测：category_create 不传 title 能建出一条无名分类，
 			// 端点回 ok + 对象体。分类是全站结构，无名分类会出现在前台导航里。
 			"category_create": {"title"},
@@ -231,12 +226,7 @@ var mergedIntentCatalog = []*IntentSpec{
 		},
 		Required: []string{"action"},
 		Caps:     []string{"nav_list", "nav_create", "nav_update", "nav_delete", "friendlink_list", "friendlink_create", "friendlink_delete", "redirect_list", "redirect_create", "redirect_update", "redirect_delete"},
-		Compose: switchComposeScoped(map[string]string{
-			"nav_list": "nav_list", "nav_create": "nav_create", "nav_update": "nav_update", "nav_delete": "nav_delete",
-			"friendlink_list": "friendlink_list", "friendlink_create": "friendlink_create", "friendlink_delete": "friendlink_delete",
-			"redirect_list": "redirect_list", "redirect_create": "redirect_create",
-			"redirect_update": "redirect_update", "redirect_delete": "redirect_delete",
-		}, structureActionParams),
+		Compose:  switchComposeScoped(structureRoutes, structureActionParams),
 	},
 	// ───────────────────────── 智能体域：技能（本地）─────────────────────────
 	//
@@ -363,16 +353,28 @@ func contentArticleCompose(ctx context.Context, args map[string]any, cap CapInvo
 			if err := normalizeListOrder(sub); err != nil {
 				return nil, err
 			}
-			// archive_ids 与 id 都落到端点 id（逗号分隔字符串），显式传 archive_ids 时优先，
-			// 避免整数 id 与之一同透传造成不确定性。
-			if _, hasIDs := sub["archive_ids"]; hasIDs {
-				delete(sub, "id")
+			// archive_ids 与 id 都落到端点 id（逗号分隔字符串），非空 archive_ids 优先，
+			// 避免整数 id 与之一同透传造成不确定性。空串按「未传」处理并删掉键本身：
+			// 若只按键存在性判断，archive_ids="" 会把 id 过滤也一并删掉变成查全表
+			// （2026-12-26 复审发现）。
+			if v, hasIDs := sub["archive_ids"]; hasIDs {
+				if isBlankValue(v) {
+					delete(sub, "archive_ids")
+				} else {
+					delete(sub, "id")
+				}
 			}
 			// keyword 与 title 都会落到端点 title（capEndpoints["archive_list"].Rename），
 			// 同时传时谁生效取决于 invokeCapEndpoint 的 map 遍历顺序（实测 300 次
-			// 223:77 的随机结果）。显式传 keyword 时以 keyword 为准并剔掉 title。
-			if _, hasKeyword := sub["keyword"]; hasKeyword {
-				delete(sub, "title")
+			// 223:77 的随机结果）。非空 keyword 时以 keyword 为准并剔掉 title；
+			// keyword 为空串时视作未传，删掉空键本身、保留 title（否则空 keyword
+			// 改名后会把真实 title 过滤覆盖掉，同时残留的 title 让结果随迭代随机）。
+			if v, hasKeyword := sub["keyword"]; hasKeyword {
+				if isBlankValue(v) {
+					delete(sub, "keyword")
+				} else {
+					delete(sub, "title")
+				}
 			}
 			keepOnlyParams(sub, articleListParams)
 		} else {
@@ -508,7 +510,12 @@ func contentArticleCompose(ctx context.Context, args map[string]any, cap CapInvo
 		stripListOnlyParamsExcept(sub, saveSharedListParams)
 		// status 是 list/publish 的字段，/archive/detail 完全没有这个键（草稿/发布由
 		// draft 控制）。若透传，端点 ReadJSON 静默忽略却回保存成功——实测
-		// save+status=draft 仍按已发布写入（2026-12-25 复审发现）。这里显式剔除。
+		// save+status=draft 仍按已发布写入（2026-12-25 复审发现）。
+		// 过去这里直接 delete 静默剔除；按「不静默忽略」原则改为非空即报错并指明
+		// 改用 draft，空串/未传仍按未提供处理（2026-12-26）。
+		if v, has := sub["status"]; has && !isBlankValue(v) {
+			return nil, fmt.Errorf("action=save 不接受 status（当前值 %v）；草稿/发布请改用 draft：true=草稿，false=发布", v)
+		}
 		delete(sub, "status")
 		// logo 与 images 都改名/落到端点 images，invokeCapEndpoint 按 map 遍历顺序
 		// 写入会产生不确定性；显式 images 优先，与参数描述一致。
@@ -733,6 +740,24 @@ var categoryWriteParams = map[string]bool{
 	"content": true, "module_id": true, "parent_id": true, "sort": true, "status": true,
 	"type": true, "template": true, "detail_template": true, "url_token": true, "force": true,
 	"images": true, "logo": true, "extra": true, "json_ld": true,
+}
+
+// contentManageRoutes 是 content_manage 的 action → cap 路由表。
+// 独立成包级变量：守卫测试要按「action → capEndpoints → api_catalog」自动推导
+// 每个 action 的参数白名单，并校验白名单键集与路由键集完全一致。
+var contentManageRoutes = map[string]string{
+	"category_list": "category_list", "category_get": "category_get", "category_create": "category_create", "category_update": "category_update", "category_delete": "category_delete",
+	"tag_list": "tag_list", "tag_get": "tag_get", "tag_create": "tag_create", "tag_update": "tag_update", "tag_delete": "tag_delete",
+	"page_list": "page_list", "page_get": "page_get", "page_create": "page_create", "page_update": "page_update", "page_delete": "page_delete",
+	"module_list": "module_list", "module_get": "module_get", "module_create": "module_create", "module_update": "module_update", "module_delete": "module_delete",
+}
+
+// structureRoutes 是 structure 的 action → cap 路由表。
+var structureRoutes = map[string]string{
+	"nav_list": "nav_list", "nav_create": "nav_create", "nav_update": "nav_update", "nav_delete": "nav_delete",
+	"friendlink_list": "friendlink_list", "friendlink_create": "friendlink_create", "friendlink_delete": "friendlink_delete",
+	"redirect_list": "redirect_list", "redirect_create": "redirect_create",
+	"redirect_update": "redirect_update", "redirect_delete": "redirect_delete",
 }
 
 // contentManageActionParams 按 action 收窄 content_manage 的参数面，

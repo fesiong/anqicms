@@ -101,12 +101,21 @@ func TestDomainIntentRoutesExistInCatalog(t *testing.T) {
 	t.Logf("已校验 %d 条端点路由（另有 %d 条走专属 cap，不在此范围）", checked, skipped)
 }
 
+// actionSkipParam 报告某声明参数在该 action 上是否不属于该动作、通用采样时
+// 不应硬塞。content_article 的 status 枚举只服务 list/publish，save 明确拒收
+// 非空 status（2026-12-26 起直接报错而非静默丢弃），采样枚举首值会让 save
+// 每条都失败。其它「声明给 A 动作的字段在 B 动作被剔除」由 compose 静默忽略，
+// 不影响采样。
+func actionSkipParam(intentName, action, param string) bool {
+	return intentName == "content_article" && action == "save" && param == "status"
+}
+
 // sampleIntentArgs 为一个 action 造出可通过 Compose 的示例参数：
 // 声明过的字段全部按类型给值，枚举取首个合法值（section=setting 类必填字段才不会空）。
 func sampleIntentArgs(s *intent.IntentSpec, action string) map[string]any {
 	out := map[string]any{"action": action}
 	for name, p := range s.Params {
-		if name == "action" {
+		if name == "action" || actionSkipParam(s.Name, action, name) {
 			continue
 		}
 		switch {
@@ -236,7 +245,7 @@ func captureInvocations(t *testing.T, s *intent.IntentSpec, buildArgs func(actio
 			// 要 title+link）。补上其余未填参数再跑一次，保证仍能采到路由；
 			// 补的是无关值 "x"，不影响 focus 哨兵的追踪。
 			for name := range s.Params {
-				if name == "action" {
+				if name == "action" || actionSkipParam(s.Name, action, name) {
 					continue
 				}
 				if _, exists := args[name]; !exists {
@@ -258,12 +267,15 @@ func captureInvocations(t *testing.T, s *intent.IntentSpec, buildArgs func(actio
 // isolatedStringArgs 只把被测的 string 参数（focus）填成哨兵，省略其余非枚举
 // string 参数。这样能避免"两个声明参数改名后撞到同一端点字段"（keyword 与 title
 // 都落到 archive/list 的 title）时，谁的哨兵存活取决于 map 迭代顺序的不确定性。
-// 枚举/数值/布尔/数组/对象参数照给，保证 compose 的分派逻辑与真实调用一致。
+// 枚举/数值/布尔/对象参数照给，保证 compose 的分派逻辑与真实调用一致；数组参数
+// 省略（见下方 array 分支说明）。
 func isolatedStringArgs(s *intent.IntentSpec, action, focus string) map[string]any {
 	out := map[string]any{"action": action}
 	for name, p := range s.Params {
+		if name == "action" || actionSkipParam(s.Name, action, name) {
+			continue
+		}
 		switch {
-		case name == "action":
 		case name == focus:
 			out[name] = marker(focus)
 		case len(p.Enum) > 0:
@@ -316,7 +328,7 @@ func containsMarker(v any, m string) bool {
 func sentinelArgs(s *intent.IntentSpec, action string) map[string]any {
 	out := map[string]any{"action": action}
 	for name, p := range s.Params {
-		if name == "action" {
+		if name == "action" || actionSkipParam(s.Name, action, name) {
 			continue
 		}
 		switch {

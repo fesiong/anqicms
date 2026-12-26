@@ -380,16 +380,24 @@ func switchCompose(routes map[string]string) Compose {
 // category_create 会把 first_letter/table_name 原样发给 /category/detail）。
 //
 // allow 中出现的 action 即使对应空 map 也会被收紧成「不带任何参数」（用于无参端点
-// 如 friendlink_list）；未在 allow 中出现的 action 保持 switchCompose 原行为。
+// 如 friendlink_list）。
+//
+// ⚠️ allow 缺失的 action 必须报错（fail closed）。此前缺键会保持 switchCompose
+// 的全量透传行为：以后新增 action 忘了登记白名单，跨动作参数透传会静默复活
+// （端点 ReadJSON 丢弃字段，调用方却以为生效）。守卫测试
+// TestScopedActionWhitelistsMatchEndpoints 另外校验 allow 键集与 routes 完全一致。
 func switchComposeScoped(routes map[string]string, allow map[string]map[string]bool) Compose {
-	return switchComposeFiltered(routes, func(action string, sub map[string]any) {
-		if set, ok := allow[action]; ok {
-			keepOnlyParams(sub, set)
+	return switchComposeFiltered(routes, func(action string, sub map[string]any) error {
+		set, ok := allow[action]
+		if !ok {
+			return fmt.Errorf("action=%s 未登记参数白名单（内部配置缺失），已拒绝执行", action)
 		}
+		keepOnlyParams(sub, set)
+		return nil
 	})
 }
 
-func switchComposeFiltered(routes map[string]string, shape func(action string, sub map[string]any)) Compose {
+func switchComposeFiltered(routes map[string]string, shape func(action string, sub map[string]any) error) Compose {
 	return func(ctx context.Context, args map[string]any, cap CapInvoker) (*Result, error) {
 		action, _ := args["action"].(string)
 		capName, ok := routes[action]
@@ -405,7 +413,9 @@ func switchComposeFiltered(routes map[string]string, shape func(action string, s
 			sub[k] = v
 		}
 		if shape != nil {
-			shape(action, sub)
+			if err := shape(action, sub); err != nil {
+				return nil, err
+			}
 		}
 		// 更新类动作无需在此补齐字段：capEndpoints 给所有 update 类 cap 注入了
 		// partial=true（见 partialUpdate），端点据此走 PATCH 语义——
@@ -768,46 +778,52 @@ func responseMsg(m map[string]any) string {
 	return "端点返回失败但未给出原因"
 }
 
-// articleStatusCode 把文档状态的各种写法归一成端点要的 uint。
+// articleStatusCode 把 publish 的 status 归一成端点要的 uint（1=上架，0=下架）。
 //
 // 端点是 ArchiveStatusRequest.Status uint（0=草稿，1=正式文档），而意图层对外
-// 声明 status 是枚举字符串（ok/draft/plan）—— 直接透传会让 ReadJSON 报
+// 声明 status 是枚举字符串（ok/draft）—— 直接透传会让 ReadJSON 报
 // 「cannot unmarshal string into ... of type uint」，publish 动作完全不可用。
 // 列表过滤用的 status 字符串不受影响（那只在 archive_list 里用，不经这里）。
 //
-// ⚠️ 未知值必须报错，不能落到草稿。
+// ⚠️ 只接受明确的上架/下架：字符串 ok/draft（及数字串 "1"/"0"）与数字 1/0。
 //
-// 2026-10-27 实测：这里曾把 default 分支写成 `return 0`（= 草稿），于是
-// `publish status="__bad__"` 把**已发布的文章静默下架**、回执还是 ok。
-// 而工具参数 desc 明说「传其它值会直接报错」——文档与实现相反，
-// 且后果是不可逆的状态变更。publish 是状态机动作，只有明确写出的
-// 目标状态才允许执行。
+//   - 2026-10-27：default 分支曾写成 `return 0`（= 草稿），`publish status="__bad__"`
+//     把已发布文章静默下架、回执还是 ok。
+//   - 2026-12-26 复审：仍偏松——`plan`/`unpublish`/`offline` 被当成 0、任意数字
+//     原样透传（端点按「非 1 即转草稿」处理）。而 status 参数 enum 是 list 与
+//     publish 共用的 ["ok","draft","plan","delete"]，模型照 schema 填 plan 就是
+//     一次静默下架。publish 是状态机动作，只有明确写出的目标状态才允许执行，
+//     所以别名与 plan/delete/布尔/其它数字一律报错。
 func articleStatusCode(v any) (any, error) {
+	isZero := func(n int64) bool { return n == 0 }
 	switch s := v.(type) {
 	case nil:
 		return v, nil
-	case bool:
-		// 顺手兼容 draft=true/false 的写法。统一返回 int64：
-		// 断言与下游 JSON 序列化都按 int64 处理，混用 int 会让测试看不出类型漂移。
-		if s {
-			return int64(0), nil
-		}
-		return int64(1), nil
 	case float64:
-		return int64(s), nil
+		n := int64(s)
+		if float64(n) == s && (n == 0 || n == 1) {
+			return n, nil
+		}
+		return nil, fmt.Errorf("status 取值非法: %v（publish 只支持 ok=上架 / draft=下架，不接受其它数字）", s)
 	case int:
-		return int64(s), nil
+		if s == 0 || s == 1 {
+			return int64(s), nil
+		}
+		return nil, fmt.Errorf("status 取值非法: %v（publish 只支持 ok=上架 / draft=下架，不接受其它数字）", s)
 	case int64:
-		return s, nil
+		if isZero(s) || s == 1 {
+			return s, nil
+		}
+		return nil, fmt.Errorf("status 取值非法: %v（publish 只支持 ok=上架 / draft=下架，不接受其它数字）", s)
 	case string:
 		switch strings.ToLower(strings.TrimSpace(s)) {
-		case "ok", "1", "publish", "published", "release":
+		case "ok", "1":
 			return int64(1), nil
-		case "draft", "0", "plan", "unpublish", "offline":
+		case "draft", "0":
 			return int64(0), nil
 		default:
-			return nil, fmt.Errorf("status 取值非法: %q（仅支持 ok=上架 / draft=下架，传其它值不会静默降级）", s)
+			return nil, fmt.Errorf("status 取值非法: %q（publish 只支持 ok=上架 / draft=下架；plan/delete 仅用于 list 过滤）", s)
 		}
 	}
-	return nil, fmt.Errorf("status 类型非法: %T（仅支持字符串 ok/draft 或布尔 draft）", v)
+	return nil, fmt.Errorf("status 取值非法: %#v（publish 只支持字符串 ok/draft 或数字 1/0）", v)
 }

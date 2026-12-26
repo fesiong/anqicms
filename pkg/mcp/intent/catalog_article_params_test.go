@@ -157,7 +157,8 @@ func TestContentArticleSavePassesAllFields(t *testing.T) {
 		"url_token": "my-slug", "template": "detail.html", "archive_sort": 9,
 		"images": []any{"https://a.com/1.png"}, "logo": "https://a.com/old.png",
 		"price": 1999, "stock": 10, "product_type": 1, "place_id": 3,
-		"status":    "draft", // /archive/detail 不认 status，必须是 draft 控制草稿
+		// status 不再放在这里：save 传非空 status 会直接报错（TestContentArticleSaveRejectsStatus），
+		// 草稿/发布只用 draft。
 		"page_size": 50, "exact": true, "recycle": true, "collect": true,
 	}
 	if _, err := spec.Compose(context.Background(), args, inv); err != nil {
@@ -327,5 +328,105 @@ func TestContentArticleDescKeepsCompactedSemantics(t *testing.T) {
 		if !slices.Contains(missing, want) {
 			t.Errorf("反向对照失败：清空工具 Desc 后未报缺失 %s（missing=%v）", want, missing)
 		}
+	}
+}
+
+// TestContentArticleSaveRejectsStatus 回归：save 显式带非空 status 必须报错。
+//
+// /archive/detail 完全不认 status 键（草稿/发布只能由 draft 控制）：过去这里
+// 静默 delete 掉、端点照已发布写入，调用方以为 save+status=draft 存成了草稿
+// （2026-12-25 复审发现）。按「不静默忽略」原则改为报错并指明改用 draft；
+// 空串/未传仍视为未提供（不破坏只带可选字段的调用），且绝不能透传到端点。
+func TestContentArticleSaveRejectsStatus(t *testing.T) {
+	spec := mustSpec(t, "content_article")
+	for _, v := range []any{"draft", "ok", "1", "0", "plan", 2, true} {
+		called := false
+		inv := func(_ context.Context, _ string, _ map[string]any) (string, error) {
+			called = true
+			return `{"ok":true,"data":{"code":0,"msg":"","data":{"id":1882,"title":"T"}}}`, nil
+		}
+		_, err := spec.Compose(context.Background(),
+			map[string]any{"action": "save", "id": 1882, "title": "T", "status": v}, inv)
+		if err == nil {
+			t.Errorf("save status=%#v 应报错（不能静默忽略后按已发布写入）", v)
+			continue
+		}
+		if !strings.Contains(err.Error(), "draft") {
+			t.Errorf("save status=%#v 的错误应指明改用 draft，实际：%v", v, err)
+		}
+		if called {
+			t.Errorf("save status=%#v 报错前不应发出任何端点请求", v)
+		}
+	}
+	// 空串/空白/缺省视为未提供：正常保存，且不能把 status 透传出去。
+	for _, args := range []map[string]any{
+		{"action": "save", "id": 1882, "title": "T"},
+		{"action": "save", "id": 1882, "title": "T", "status": "  "},
+	} {
+		var posted map[string]any
+		inv := func(_ context.Context, _ string, m map[string]any) (string, error) {
+			posted, _ = m["params"].(map[string]any)
+			return `{"ok":true,"data":{"code":0,"msg":"","data":{"id":1882,"title":"T"}}}`, nil
+		}
+		if _, err := spec.Compose(context.Background(), args, inv); err != nil {
+			t.Errorf("args=%v 不应报错：%v", args, err)
+			continue
+		}
+		if posted == nil {
+			t.Fatalf("args=%v 未捕获到写请求", args)
+		}
+		if _, ok := posted["status"]; ok {
+			t.Errorf("args=%v save 不应把 status 透传给 /archive/detail，实际=%v", args, posted)
+		}
+	}
+}
+
+// TestContentArticleListBlankFilterDoesNotDropAlias 空串过滤参数不得连带删掉真实过滤。
+//
+// compose 原先按「键存在」判断优先级：archive_ids="" 会 delete(id)，keyword="" 会
+// delete(title)——传了空串反而把唯一生效的过滤删掉，变成不带过滤查全表
+// （2026-12-26 复审发现）。空串应视为未传：删掉空键本身、保留另一个过滤；
+// 非空时优先级不变（archive_ids > id、keyword > title）。
+func TestContentArticleListBlankFilterDoesNotDropAlias(t *testing.T) {
+	spec := mustSpec(t, "content_article")
+	sentFor := func(args map[string]any) map[string]any {
+		t.Helper()
+		var sent map[string]any
+		inv := func(_ context.Context, _ string, m map[string]any) (string, error) {
+			sent, _ = m["params"].(map[string]any)
+			return `{"ok":true,"data":{"total":0,"data":[]}}`, nil
+		}
+		if _, err := spec.Compose(context.Background(), args, inv); err != nil {
+			t.Fatalf("list 不应报错：%v", err)
+		}
+		if sent == nil {
+			t.Fatal("未捕获到 /archive/list 参数")
+		}
+		return sent
+	}
+	// 空 archive_ids + 真实 id：id 必须留下
+	got := sentFor(map[string]any{"action": "list", "archive_ids": "", "id": 7})
+	if fmt.Sprint(got["id"]) != "7" {
+		t.Errorf("archive_ids=\"\" 不应剔除 id 过滤，实际 id=%#v（params=%v）", got["id"], got)
+	}
+	if _, leaked := got["archive_ids"]; leaked {
+		t.Errorf("空 archive_ids 不应透传，实际=%v", got)
+	}
+	// 空 keyword + 真实 title：title 必须留下（不能被改成空 title 覆盖）
+	got = sentFor(map[string]any{"action": "list", "keyword": "", "title": "标题"})
+	if fmt.Sprint(got["title"]) != "标题" {
+		t.Errorf("keyword=\"\" 不应剔除 title 过滤，实际 title=%#v（params=%v）", got["title"], got)
+	}
+	if _, leaked := got["keyword"]; leaked {
+		t.Errorf("空 keyword 不应透传，实际=%v", got)
+	}
+	// 反向：非空时仍保持原优先级
+	got = sentFor(map[string]any{"action": "list", "archive_ids": "3,4", "id": 7})
+	if fmt.Sprint(got["id"]) != "3,4" {
+		t.Errorf("非空 archive_ids 应优先于 id，实际 id=%#v", got["id"])
+	}
+	got = sentFor(map[string]any{"action": "list", "keyword": "关键词", "title": "标题"})
+	if fmt.Sprint(got["title"]) != "关键词" {
+		t.Errorf("非空 keyword 应优先于 title，实际 title=%#v", got["title"])
 	}
 }

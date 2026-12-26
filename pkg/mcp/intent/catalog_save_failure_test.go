@@ -98,18 +98,19 @@ func TestContentArticleSaveSucceeds(t *testing.T) {
 // 端点是 ArchiveStatusRequest.Status uint（0=草稿 1=正式），意图层对外是枚举字符串，
 // 实测直接透传会报「cannot unmarshal string into ... of type uint」，publish 完全不可用。
 //
-// 2026-10-27：未知值从"落到草稿(0)"改成报错。落草稿意味着
-// `publish status="__bad__"` 会把已发布文章**静默下架**且回执 ok，
-// 与参数 desc「传其它值会直接报错」相反。
+// 2026-10-27：未知值从"落到草稿(0)"改成报错。
+// 2026-12-26 复审：仍然偏松——plan/unpublish/offline 被当 0、任意数字原样透传，
+// 而端点对「非 1」一律转草稿；status enum 是 list/publish 共用的（含 plan/delete），
+// 模型照 schema 填 plan 就静默下架。现在只接受明确目标状态 ok/draft（及 1/0），
+// 其余（含别名、布尔、其它数字）全部报错。
 func TestArticleStatusCodeNormalize(t *testing.T) {
 	cases := []struct {
 		in   any
 		want int64
 	}{
-		{"ok", 1}, {"OK", 1}, {"1", 1}, {"publish", 1},
-		{"draft", 0}, {"plan", 0}, {"0", 0},
-		{float64(1), 1}, {float64(0), 0}, {1, 1},
-		{true, 0}, {false, 1},
+		{"ok", 1}, {"OK", 1}, {"1", 1},
+		{"draft", 0}, {"0", 0},
+		{float64(1), 1}, {float64(0), 0}, {1, 1}, {0, 0}, {int64(1), 1},
 	}
 	for _, c := range cases {
 		got, err := articleStatusCode(c.in)
@@ -121,14 +122,75 @@ func TestArticleStatusCodeNormalize(t *testing.T) {
 			t.Errorf("articleStatusCode(%#v) = %#v，期望 int64(%d)", c.in, got, c.want)
 		}
 	}
-	// 未知值 / 空串必须报错，不能静默降级成草稿。
-	for _, bad := range []any{"未知", "", "__bad__", "offline2", struct{}{}} {
+	// 宽松接受过的值必须全部报错，不能静默降级成草稿（下架）。
+	for _, bad := range []any{
+		"未知", "", "__bad__", "offline2",
+		// list 枚举值 / 旧别名：
+		"plan", "delete", "unpublish", "offline", "publish", "published", "release", "online",
+		// 越界数字（端点对非 1 一律转草稿）与非整数：
+		"2", 2, int64(2), float64(2), float64(1.5),
+		// 布尔：draft=true/false 是 save 的写法，不是 publish 的
+		true, false,
+		struct{}{},
+	} {
 		if got, err := articleStatusCode(bad); err == nil {
 			t.Errorf("articleStatusCode(%#v) 应报错，实际返回 %#v（会把文章静默下架）", bad, got)
 		}
 	}
 	if got, err := articleStatusCode(nil); err != nil || got != nil {
 		t.Errorf("nil 应原样返回且不报错，实际 %#v / %v", got, err)
+	}
+}
+
+// TestPublishRejectsNonTargetStatuses 是上面严格校验在 Compose 层的回归：
+// 非法/歧义 status 必须在发出任何请求前报错，且合法目标仍正常执行。
+//
+// 反向对照：把 publish 改回旧的宽松 articleStatusCode（plan/unpublish→0、数字透传）
+// 或去掉必填校验，本用例的 Reject 分支就会「成功发出 status=0/2」而变红。
+func TestPublishRejectsNonTargetStatuses(t *testing.T) {
+	spec := mustSpec(t, "content_article")
+	existResp := `{"ok":true,"data":{"code":0,"msg":"","data":{"id":7,"title":"t"}}}`
+	updateResp := `{"ok":true,"data":{"code":0,"msg":"文章已更新","data":null}}`
+
+	for _, bad := range []any{"plan", "delete", "unpublish", 2, "2", true} {
+		calls := 0
+		inv := func(_ context.Context, _ string, _ map[string]any) (string, error) {
+			calls++
+			return existResp, nil
+		}
+		_, err := spec.Compose(context.Background(),
+			map[string]any{"action": "publish", "id": 7, "status": bad}, inv)
+		if err == nil {
+			t.Errorf("publish status=%#v 应报错（端点会按非 1 转草稿，等于静默下架），实际成功", bad)
+		}
+		if calls != 0 {
+			t.Errorf("publish status=%#v 非法时不应发出任何端点请求，实际调用 %d 次", bad, calls)
+		}
+	}
+
+	okCases := []struct {
+		status any
+		want   int64
+	}{
+		{"ok", 1}, {"draft", 0}, {"1", 1}, {"0", 0}, {1, 1}, {0, 0},
+	}
+	for _, c := range okCases {
+		var posted map[string]any
+		inv := func(_ context.Context, _ string, m map[string]any) (string, error) {
+			if m["method"] == "POST" {
+				posted, _ = m["params"].(map[string]any)
+				return updateResp, nil
+			}
+			return existResp, nil
+		}
+		if _, err := spec.Compose(context.Background(),
+			map[string]any{"action": "publish", "id": 7, "status": c.status}, inv); err != nil {
+			t.Errorf("publish status=%#v 应成功，实际报错：%v", c.status, err)
+			continue
+		}
+		if got := fmt.Sprint(posted["status"]); got != fmt.Sprint(c.want) {
+			t.Errorf("publish status=%#v 应发送端点 status=%d，实际=%v", c.status, c.want, posted["status"])
+		}
 	}
 }
 

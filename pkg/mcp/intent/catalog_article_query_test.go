@@ -281,34 +281,51 @@ func TestListOnlyParamsStrippedOnNonListActions(t *testing.T) {
 	}
 
 	for _, action := range []string{"get", "publish", "delete", "save"} {
+		exercised := 0
 		for _, k := range listOnlyParams {
 			if action == "save" && saveSharedListParams[k] {
 				continue
 			}
 			var sent map[string]any
 			inv := func(_ context.Context, _ string, m map[string]any) (string, error) {
-				if fmt.Sprint(m["method"]) == "POST" {
-					sent, _ = m["params"].(map[string]any)
+				// 不按 method 过滤：get 走 GET 端点、publish/delete 先 GET 探测存在性再
+				// POST 写；每次调用都记录（最后一次即真正的动作请求）。此前只在 POST 时
+				// 记录，get 的 sent 恒为 nil，publish 又因为缺必传 status 一直被 error
+				// 跳过，两条分支实际是空转的（2026-12-26 复审发现）。
+				if p, ok := m["params"].(map[string]any); ok {
+					sent = p
+				}
+				if m["method"] == "POST" {
 					return `{"ok":true,"data":{"code":0,"msg":"","data":{"id":1882}}}`, nil
 				}
-				// GET 是存在性探测
+				// GET 是存在性探测（或 get 动作本身）
 				return `{"ok":true,"data":{"code":0,"msg":"","data":{"id":1882,"module_id":1,"category_id":13}}}`, nil
 			}
 			args := map[string]any{"action": action, "id": 1882, k: sampleValFor(k)}
 			if action == "save" {
 				args["title"] = "新标题"
 			}
+			if action == "publish" {
+				// publish 必传 status（2026-12-25 起），缺了会在 Compose 里直接报错，
+				// 使下面的断言全部被 continue 跳过——用例空转而非失败。
+				args["status"] = "ok"
+			}
 			spec := mustSpec(t, "content_article")
 			if _, err := spec.Compose(context.Background(), args, inv); err != nil {
-				// 排序白名单在非 list 场景报错也算合理（没传到端点就行）
+				t.Errorf("action=%s %s=%v 不应报错（否则本用例空转）：%v", action, k, sampleValFor(k), err)
 				continue
 			}
 			if sent == nil {
-				continue // 该 action 没走到写请求
+				t.Errorf("action=%s %s: 未捕获到端点参数，用例空转", action, k)
+				continue
 			}
+			exercised++
 			if _, ok := sent[k]; ok {
-				t.Errorf("action=%s 不应把 %q 透传给端点（端点不认，会被静默忽略）", action, k)
+				t.Errorf("action=%s 不应把 %q 透传给端点（端点不认，会被静默忽略），实际=%v", action, k, sent)
 			}
+		}
+		if exercised == 0 {
+			t.Errorf("action=%s 一个参数都没实际校验（用例空转）", action)
 		}
 	}
 }

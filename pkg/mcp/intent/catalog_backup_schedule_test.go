@@ -6,6 +6,39 @@ import (
 	"testing"
 )
 
+// partialInvokeRegisteredIn 报告端点是否登记为「走 PATCH 语义、跳过 GET 补齐」。
+// 把表作为参数传入是为了能在副本上验证检查本身，而不必改写全局 partialInvokePaths。
+func partialInvokeRegisteredIn(table map[string]bool, rawPath string) bool {
+	return table[normalizeEndpointPath(rawPath)]
+}
+
+// requirePartialInvokeRegistered 断言端点已在全局表登记，并用**表副本**做反向对照。
+//
+// 原先测试直接 delete(partialInvokePaths, key) 再查一次恒为 false：
+//   - 删除后再查当然是 false，是恒真断言，证明不了检查有效；
+//   - 中途 t.Fatal 会把登记留在缺失态，污染后续用例；
+//   - 与并行测试 / 随机顺序执行冲突。
+//
+// 现在只读全局表，反向对照在副本删键：副本判定必须变成未登记，且全局表仍为真。
+func requirePartialInvokeRegistered(t *testing.T, rawPath, why string) {
+	t.Helper()
+	if !partialInvokeRegisteredIn(partialInvokePaths, rawPath) {
+		t.Fatalf("%s 未登记 partialInvokePaths：%s", rawPath, why)
+	}
+	cp := make(map[string]bool, len(partialInvokePaths))
+	for k, v := range partialInvokePaths {
+		cp[k] = v
+	}
+	key := normalizeEndpointPath(rawPath)
+	delete(cp, key)
+	if partialInvokeRegisteredIn(cp, rawPath) {
+		t.Fatalf("反向对照失效：副本删掉 %s 后仍判定为已登记", key)
+	}
+	if !partialInvokeRegisteredIn(partialInvokePaths, rawPath) {
+		t.Fatalf("全局表被意外修改：partialInvokePaths 已不含 %s", key)
+	}
+}
+
 // TestSiteopsBackupScheduleMapping 钉住定时备份在 MCP 能力面的两条 action 与部分更新登记。
 func TestSiteopsBackupScheduleMapping(t *testing.T) {
 	var spec *IntentSpec
@@ -34,16 +67,8 @@ func TestSiteopsBackupScheduleMapping(t *testing.T) {
 		}
 	}
 
-	key := normalizeEndpointPath("/plugin/backup/schedule")
-	if !partialInvokePaths[key] {
-		t.Fatal("定时备份端点未登记 partialInvokePaths，invokeRoutes 的 GET 补齐会与部分更新叠加")
-	}
-	// 反向对照：临时移除 partial 登记后断言必须变红
-	delete(partialInvokePaths, key)
-	if partialInvokePaths[key] {
-		t.Fatal("反向对照失效：删除登记后仍为真")
-	}
-	partialInvokePaths[key] = true
+	requirePartialInvokeRegistered(t, "/plugin/backup/schedule",
+		"invokeRoutes 的 GET 补齐会与部分更新叠加")
 
 	var gotMethod, gotPath string
 	var gotParams map[string]any
@@ -105,16 +130,8 @@ func TestSiteopsBackupOssMapping(t *testing.T) {
 			t.Fatalf("siteops_backup action enum 缺少 %s", action)
 		}
 	}
-	key := normalizeEndpointPath("/plugin/backup/oss")
-	if !partialInvokePaths[key] {
-		t.Fatal("备份 OSS 端点未登记 partialInvokePaths")
-	}
-	// 反向对照：临时移除登记后断言必须变红
-	delete(partialInvokePaths, key)
-	if partialInvokePaths[key] {
-		t.Fatal("反向对照失效：删除登记后仍为真")
-	}
-	partialInvokePaths[key] = true
+	requirePartialInvokeRegistered(t, "/plugin/backup/oss",
+		"备份 OSS 配置端点需按 partial 语义更新")
 
 	routes := map[string]struct{ method, path string }{
 		"oss_get":  {"GET", "/system/api/plugin/backup/oss"},
