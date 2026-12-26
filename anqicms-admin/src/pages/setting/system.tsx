@@ -1,5 +1,6 @@
 import AttachmentSelect from '@/components/attachment';
 import NewContainer from '@/components/NewContainer';
+import PageHelp from '@/components/PageHelp';
 import {
   deleteSystemFavicon,
   getSettingSystem,
@@ -191,6 +192,11 @@ const SettingSystemFrom: React.FC<any> = () => {
   const tabContnet: Record<string, React.ReactNode> = {
     base: (
       <div>
+        <div
+          style={{ color: 'rgba(0, 0, 0, 0.55)', marginBottom: 16 }}
+        >
+          <FormattedMessage id="setting.system.tab.base.help" />
+        </div>
         <ProFormText
           name="site_name"
           label={intl.formatMessage({
@@ -341,6 +347,11 @@ const SettingSystemFrom: React.FC<any> = () => {
     ),
     address: (
       <div>
+        <div
+          style={{ color: 'rgba(0, 0, 0, 0.55)', marginBottom: 16 }}
+        >
+          <FormattedMessage id="setting.system.tab.address.help" />
+        </div>
         <ProFormText
           name="base_url"
           label={intl.formatMessage({
@@ -410,6 +421,11 @@ const SettingSystemFrom: React.FC<any> = () => {
     ),
     runtime: (
       <div>
+        <div
+          style={{ color: 'rgba(0, 0, 0, 0.55)', marginBottom: 16 }}
+        >
+          <FormattedMessage id="setting.system.tab.runtime.help" />
+        </div>
         <ProFormRadio.Group
           name="site_close"
           label={intl.formatMessage({
@@ -542,6 +558,11 @@ const SettingSystemFrom: React.FC<any> = () => {
     ),
     diy: (
       <div>
+        <div
+          style={{ color: 'rgba(0, 0, 0, 0.55)', marginBottom: 16 }}
+        >
+          <FormattedMessage id="setting.system.tab.diy.help" />
+        </div>
         <div className="mb-normal">
           <Button
             size="small"
@@ -631,6 +652,12 @@ const SettingSystemFrom: React.FC<any> = () => {
 
   return (
     <NewContainer onTabChange={(key) => onTabChange(key)}>
+      <PageHelp
+        title={intl.formatMessage({ id: 'setting.help.system.title' })}
+        description={intl.formatMessage({
+          id: 'setting.help.system.description',
+        })}
+      />
       <ProForm
         formRef={formRef}
         initialValues={setting.system}

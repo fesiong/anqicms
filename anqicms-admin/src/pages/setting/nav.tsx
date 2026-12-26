@@ -1,4 +1,5 @@
 import NewContainer from '@/components/NewContainer';
+import PageHelp from '@/components/PageHelp';
 import AttachmentSelect from '@/components/attachment';
 import {
   deleteSettingNav,
@@ -356,6 +357,12 @@ const SettingNavFrom: React.FC<any> = () => {
 
   return (
     <NewContainer onTabChange={(key) => onTabChange(key)}>
+      <PageHelp
+        title={intl.formatMessage({ id: 'setting.help.nav.title' })}
+        description={intl.formatMessage({
+          id: 'setting.help.nav.description',
+        })}
+      />
       <Card
         key={newKey}
         activeTabKey={typeId + ''}

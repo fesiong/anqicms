@@ -7,7 +7,7 @@ import type {
   MenuDataItem,
 } from '@ant-design/pro-components';
 import type { RunTimeLayoutConfig, RuntimeConfig } from '@umijs/max';
-import { FormattedMessage, getLocale, history } from '@umijs/max';
+import { FormattedMessage, getIntl, getLocale, history } from '@umijs/max';
 import { message } from 'antd';
 import defaultSettings from '../config/defaultSettings';
 import HeaderContent from './components/headerContent';
@@ -26,13 +26,28 @@ import {
   applyMenuPermission,
   type PermissionMenuNode,
 } from './utils/menuPermission';
+import { recordRecentVisit } from './utils/recentVisits';
 import {
-  isShopMenuPath,
+  hideShopMenuNodes,
   isShopMode,
   setRuntimeShopMode,
 } from './utils/shopMode';
+import { collectSearchItems } from './components/HeaderSearch/menuSearch';
+import { TASK_ENTRIES } from './components/HeaderSearch/searchIndex';
+import routes from '../config/routes';
 
 const loginPath = '/login';
+
+/**
+ * 最近访问只记录「属于搜索索引的条目」：菜单叶子 + 隐藏任务入口。
+ * 使用固定标题解析器，仅取路径集合，不依赖语言。
+ */
+const recentTrackablePaths = new Set<string>([
+  ...collectSearchItems(routes as any[], () => 'x').map(
+    (item) => item.path,
+  ),
+  ...TASK_ENTRIES.map((entry) => entry.path),
+]);
 
 /**
  * 站点模式外观标记：global.less 用 body[data-shop-mode='1'] 区分后台配色。
@@ -141,6 +156,12 @@ export const layout: RunTimeLayoutConfig = ({ initialState }) => {
     ],
     headerContentRender: () => <HeaderContent />,
     menuHeaderRender: undefined,
+    onPageChange: (location: any) => {
+      const pathname = location?.pathname || '';
+      if (pathname && recentTrackablePaths.has(pathname)) {
+        recordRecentVisit(pathname);
+      }
+    },
     menuDataRender: (menuData: MenuDataItem[]) => {
       let permissions =
         initialState?.currentUser?.group?.setting?.permissions || [];
@@ -185,21 +206,7 @@ export const layout: RunTimeLayoutConfig = ({ initialState }) => {
       // 商城组隐藏后其子菜单随之隐藏；共享组内的商城子页按路径隐藏。
       // 清单在 src/utils/shopMode.ts，顶部导航 headerContent 共用同一份。
       if (!isShopMode(initialState?.system)) {
-        for (let i in menuData) {
-          const item = menuData[i];
-          if (isShopMenuPath(item.path, true)) {
-            item.unaccessible = true;
-            continue;
-          }
-          if (item.children) {
-            for (let j in item.children) {
-              const child = item.children[Number(j)];
-              if (isShopMenuPath(child.path)) {
-                child.unaccessible = true;
-              }
-            }
-          }
-        }
+        hideShopMenuNodes(menuData);
       }
 
       return menuData;
@@ -282,10 +289,22 @@ export const request: RuntimeConfig['request'] = {
           });
           history.push('/login');
           return Promise.reject(data);
-        } else if (data.codee === 1002) {
-          removeStore('adminToken');
+        } else if (data.code === 1002) {
+          // 无权限：保持登录态，只给一次明确提示（不跳登录页、不清 token）
+          let noPermissionText = '';
+          try {
+            noPermissionText = getIntl().formatMessage({
+              id: 'route.unavailable.no-permission',
+            });
+          } catch (e) {
+            noPermissionText = '';
+          }
+          const messageText =
+            noPermissionText && noPermissionText !== 'route.unavailable.no-permission'
+              ? noPermissionText
+              : data.msg || '当前账号没有该功能的操作权限，请联系管理员开通';
           message.warning({
-            content: data.msg,
+            content: messageText,
             key: 'error',
             style: { marginTop: '50px' },
           });

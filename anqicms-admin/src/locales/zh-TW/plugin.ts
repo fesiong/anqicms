@@ -3096,4 +3096,5 @@ export default {
   'plugin.shipping.status.enabled': '啟用',
   'plugin.coupon.edit': '編輯優惠券',
   'plugin.order.communication.status.rejected': '已拒絕',
+  'plugin.directory.empty': '目前帳號尚未分配功能權限，請聯繫管理員',
 };

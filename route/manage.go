@@ -248,6 +248,8 @@ func manageRoute(app *iris.Application, systemFiles embed.FS) {
 			statistic.Get("/geo/crawl", manageController.GeoCrawlDaily)
 			statistic.Get("/geo/crawl/detail", manageController.GeoCrawlDetail)
 			statistic.Get("/geo/referrer", manageController.GeoReferrer)
+			statistic.Get("/onboarding", manageController.GetOnboarding)
+			statistic.Post("/onboarding/dismiss", manageController.SetOnboardingDismissed)
 		}
 
 		design := manage.Party("/design", middleware.ParseAdminToken, middleware.AdminPermission)

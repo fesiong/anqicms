@@ -10,6 +10,7 @@ import pages from './ru-RU/pages';
 import plugin from './ru-RU/plugin';
 import pwa from './ru-RU/pwa';
 import setting from './ru-RU/setting';
+import search from './ru-RU/search';
 import statistic from './ru-RU/statistic';
 import tool from './ru-RU/tool';
 import website from './ru-RU/website';
@@ -34,4 +35,5 @@ export default brandizeMessages({
   ...content,
   ...plugin,
   ...common,
+  ...search,
 });

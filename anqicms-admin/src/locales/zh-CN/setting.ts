@@ -422,4 +422,27 @@ export default {
     '切换后商城相关菜单与前台商城接口将整体启用或关闭，已有数据不受影响。确定要切换吗？',
   'setting.system.shop-mode.confirm-ok': '确认切换',
   'setting.system.shop-mode.confirm-cancel': '取消',
+  'setting.help.system.title': '站点设置',
+  'setting.help.system.description':
+    '设置站点名称、Logo、访问地址、时区语言以及运行模式等基础信息。',
+  'setting.help.tdk.title': '首页 TDK',
+  'setting.help.tdk.description':
+    '设置首页的标题、关键词和描述，直接影响搜索引擎与 AI 收录效果。',
+  'setting.help.content.title': '内容设置',
+  'setting.help.content.description':
+    '设置文档发布、图片处理、评论与内容展示相关的默认规则。',
+  'setting.help.safe.title': '安全设置',
+  'setting.help.safe.description':
+    '设置验证码、登录保护、接口限流等站点安全策略。',
+  'setting.help.nav.title': '导航设置',
+  'setting.help.nav.description': '配置网站顶部、底部等位置的导航链接。',
+  'setting.help.banner.title': '轮播图',
+  'setting.help.banner.description': '管理首页或指定位置的幻灯片/轮播图。',
+  'setting.system.tab.base.help':
+    '基础信息：站点名称、Logo 等会展示在前台与生成的页面中。',
+  'setting.system.tab.address.help':
+    '访问地址：站点对外访问的网址，请确保与正式域名一致。',
+  'setting.system.tab.runtime.help':
+    '运行与 SEO 状态：站点开关、蜘蛛访问控制与站点模式。',
+  'setting.system.tab.diy.help': '自定义参数：可在模板中通过标签调用的键值对。',
 };

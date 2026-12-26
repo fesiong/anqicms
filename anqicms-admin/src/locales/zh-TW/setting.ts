@@ -421,4 +421,27 @@ export default {
   'setting.shop.delivery-latitude': '出貨地址緯度',
   'setting.shop.delivery-longitude': '出貨地址經度',
   'setting.shop.delivery-longitude-description': '經緯度可透過 Google 地圖或 https://lbs.qq.com/getPoint/ 取得',
+  'setting.help.system.title': '站點設定',
+  'setting.help.system.description':
+    '設定站點名稱、Logo、存取位址、時區語言以及運作模式等基礎資訊。',
+  'setting.help.tdk.title': '首頁 TDK',
+  'setting.help.tdk.description':
+    '設定首頁的標題、關鍵詞和描述，直接影響搜尋引擎與 AI 收錄效果。',
+  'setting.help.content.title': '內容設定',
+  'setting.help.content.description':
+    '設定文檔發布、圖片處理、評論與內容展示相關的預設規則。',
+  'setting.help.safe.title': '安全設定',
+  'setting.help.safe.description':
+    '設定驗證碼、登入保護、介面限流等站點安全策略。',
+  'setting.help.nav.title': '導覽設定',
+  'setting.help.nav.description': '設定網站頂部、底部等位置的導覽連結。',
+  'setting.help.banner.title': '輪播圖',
+  'setting.help.banner.description': '管理首頁或指定位置的輪播圖。',
+  'setting.system.tab.base.help':
+    '基礎資訊：站點名稱、Logo 等會顯示在前台與產生的頁面中。',
+  'setting.system.tab.address.help':
+    '存取位址：站點對外存取的網址，請確保與正式網域一致。',
+  'setting.system.tab.runtime.help':
+    '運作與 SEO 狀態：站點開關、蜘蛛存取控制與站點模式。',
+  'setting.system.tab.diy.help': '自訂參數：可在樣板中透過標籤呼叫的鍵值對。',
 };

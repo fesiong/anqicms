@@ -3089,4 +3089,5 @@ export default {
   'plugin.geo.audit.check_name': "检查项名称",
   'plugin.geo.audit.weight': "权重",
   'plugin.geo.audit.evidence': "证据",
+  'plugin.directory.empty': '当前账号暂未分配功能权限，请联系管理员',
 };

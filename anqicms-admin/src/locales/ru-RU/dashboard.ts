@@ -83,4 +83,47 @@ export default {
   'dashboard.component.so': '360',
   'dashboard.component.yandex': 'Yandex',
   'dashboard.component.yahoo': 'Yahoo',
+  'dashboard.onboarding.title': 'Начните создавать свой сайт',
+  'dashboard.onboarding.progress': 'Выполнено {done}/{total} шагов',
+  'dashboard.onboarding.continue': 'Продолжить: {step}',
+  'dashboard.onboarding.no-permission':
+    'Для оставшихся шагов нужны права администратора. Переключитесь на аккаунт с правами или обратитесь к администратору.',
+  'dashboard.onboarding.action.go': 'Перейти к настройкам',
+  'dashboard.onboarding.action.backup': 'Перейти к резервному копированию',
+  'dashboard.onboarding.no-permission.tag': 'Нет прав',
+  'dashboard.onboarding.no-permission.tip':
+    'Попросите администратора выдать это право',
+  'dashboard.onboarding.missing': 'Не хватает',
+  'dashboard.onboarding.missing.site_name': 'Название сайта',
+  'dashboard.onboarding.missing.site_logo': 'Логотип',
+  'dashboard.onboarding.missing.seo_title': 'Заголовок главной',
+  'dashboard.onboarding.missing.seo_description': 'Описание главной',
+  'dashboard.onboarding.optional.prefix': 'Необязательно',
+  'dashboard.onboarding.geo.title': 'Дополнительно: пять шагов базовой GEO-оптимизации',
+  'dashboard.onboarding.preview': 'Открыть сайт',
+  'dashboard.onboarding.dismiss': 'Скрыть',
+  'dashboard.onboarding.collapsed': 'Мастер настройки скрыт',
+  'dashboard.onboarding.continue-entry': 'Продолжить настройку',
+  'dashboard.onboarding.step.site_basic.title': 'Укажите название и логотип сайта',
+  'dashboard.onboarding.step.site_basic.desc':
+    'Название и логотип сайта отображаются в шапке и заголовках страниц.',
+  'dashboard.onboarding.step.homepage_tdk.title': 'Настройте TDK главной страницы',
+  'dashboard.onboarding.step.homepage_tdk.desc':
+    'Задайте заголовок, ключевые слова и описание главной страницы для поисковиков и ИИ.',
+  'dashboard.onboarding.step.first_category.title': 'Создайте первую категорию',
+  'dashboard.onboarding.step.first_category.desc':
+    'Создайте категорию для документов: она нужна при публикации.',
+  'dashboard.onboarding.step.first_archive.title': 'Опубликуйте первый документ',
+  'dashboard.onboarding.step.first_archive.desc':
+    'Напишите и опубликуйте документ. Черновики и отложенные не учитываются.',
+  'dashboard.onboarding.step.navigation.title': 'Настройте навигацию сайта',
+  'dashboard.onboarding.step.navigation.desc':
+    'Добавьте хотя бы одну ссылку навигации, чтобы меню было видно посетителям.',
+  'dashboard.onboarding.step.backup.title': 'Сделайте первую резервную копию',
+  'dashboard.onboarding.step.backup.desc':
+    'Скачайте или сохраните локальную копию либо включите резервное копирование по расписанию.',
+  'dashboard.onboarding.dismiss.failed':
+    'Не удалось скрыть. Попробуйте позже.',
+  'dashboard.onboarding.continue.failed':
+    'Не удалось выполнить действие. Попробуйте позже.',
 };

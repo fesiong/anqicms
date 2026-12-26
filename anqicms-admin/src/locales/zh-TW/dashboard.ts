@@ -81,4 +81,44 @@ export default {
   'dashboard.guide.set-payment': '設定您的付款方式',
   'dashboard.guide.shipping': '設定您的物流配送',
   'dashboard.guide.category': '產品分類',
+  'dashboard.onboarding.title': '開始搭建你的網站',
+  'dashboard.onboarding.progress': '已完成 {done}/{total} 步',
+  'dashboard.onboarding.continue': '繼續：{step}',
+  'dashboard.onboarding.no-permission':
+    '剩餘步驟需要管理員權限，請切換有權限的帳號或聯繫管理員',
+  'dashboard.onboarding.action.go': '去設定',
+  'dashboard.onboarding.action.backup': '去備份',
+  'dashboard.onboarding.no-permission.tag': '無權限',
+  'dashboard.onboarding.no-permission.tip': '請聯繫管理員開通該功能權限',
+  'dashboard.onboarding.missing': '還差',
+  'dashboard.onboarding.missing.site_name': '站點名稱',
+  'dashboard.onboarding.missing.site_logo': 'Logo',
+  'dashboard.onboarding.missing.seo_title': '首頁標題',
+  'dashboard.onboarding.missing.seo_description': '首頁描述',
+  'dashboard.onboarding.optional.prefix': '可選',
+  'dashboard.onboarding.geo.title': '進階設定：GEO 基線五步',
+  'dashboard.onboarding.preview': '檢視站點',
+  'dashboard.onboarding.dismiss': '收起',
+  'dashboard.onboarding.collapsed': '建站引導已收起',
+  'dashboard.onboarding.continue-entry': '繼續建站',
+  'dashboard.onboarding.step.site_basic.title': '設定站點名稱與 Logo',
+  'dashboard.onboarding.step.site_basic.desc':
+    '站點名稱和 Logo 會顯示在前台頁首與頁面標題中。',
+  'dashboard.onboarding.step.homepage_tdk.title': '設定首頁 TDK',
+  'dashboard.onboarding.step.homepage_tdk.desc':
+    '為首頁設定標題、關鍵詞與描述，有助於搜尋引擎和 AI 收錄。',
+  'dashboard.onboarding.step.first_category.title': '建立第一個分類',
+  'dashboard.onboarding.step.first_category.desc':
+    '為文檔建立一個分類，發布文檔時需要選擇分類。',
+  'dashboard.onboarding.step.first_archive.title': '發布第一篇文檔',
+  'dashboard.onboarding.step.first_archive.desc':
+    '寫一篇文檔並發布，草稿與待發布不計入完成。',
+  'dashboard.onboarding.step.navigation.title': '設定網站導覽',
+  'dashboard.onboarding.step.navigation.desc':
+    '新增至少一條導覽連結，前台選單才能顯示給訪客。',
+  'dashboard.onboarding.step.backup.title': '完成第一次備份',
+  'dashboard.onboarding.step.backup.desc':
+    '下載或保留一份本地備份，或開啟定時備份。',
+  'dashboard.onboarding.dismiss.failed': '收起失敗，請稍後重試',
+  'dashboard.onboarding.continue.failed': '操作失敗，請稍後重試',
 };

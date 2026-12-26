@@ -4,12 +4,19 @@ import {
   getDashboardInfo,
   getGeoCrawlDaily,
   getGeoReferrer,
+  getOnboarding,
   getStatisticOrder,
   getStatisticSpider,
   getStatisticSummary,
   getStatisticTraffic,
+  setOnboardingDismissed,
 } from '@/services';
 import { contentEditPath, moduleListPath } from '@/utils/contentRoutes';
+import {
+  resolveOnboardingStage,
+  shouldShowContinueOnboarding,
+  type OnboardingStatus,
+} from '@/utils/onboarding';
 import { isShopMode } from '@/utils/shopMode';
 import { getStore, setStore } from '@/utils/store';
 import { Line } from '@ant-design/plots';
@@ -30,6 +37,7 @@ import {
 import dayjs from 'dayjs';
 import React, { Suspense, useEffect, useState } from 'react';
 import Guide from './components/guide';
+import OnboardingChecklist from './components/onboardingChecklist';
 import StatisticsRow, { IncludeCountCard } from './components/statistics';
 import './index.less';
 
@@ -45,6 +53,11 @@ const Dashboard: React.FC = () => {
   const [newVersion, setNewVersion] = useState<any>(null);
   const [showGuide, setShowGuide] = useState<boolean>(false);
   const [exact, setExact] = useState<boolean>(true);
+  const [stage, setStage] = useState<'loading' | 'setup' | 'operating'>(
+    'loading',
+  );
+  const [onboarding, setOnboarding] = useState<OnboardingStatus | null>(null);
+  const [dismissing, setDismissing] = useState<boolean>(false);
   const [aiObservation, setAiObservation] = useState({
     crawl7d: 0,
     referrerToday: 0,
@@ -69,11 +82,16 @@ const Dashboard: React.FC = () => {
       .then((res) => {
         setData(res.data || {});
         setExact(res.data?.exact || false);
-        let needShow = res.data?.show_guide || false;
-        // 读取localStorage
-        let hasClose = getStore('close_guide') || false;
-        if (hasClose) {
-          needShow = false;
+        // 商城引导继续使用 show_guide + localStorage close_guide；
+        // 内容模式不再消费 show_guide（由服务端建站清单取代）。
+        let needShow = shopMode
+          ? res.data?.show_guide || false
+          : false;
+        if (needShow) {
+          const hasClose = getStore('close_guide') || false;
+          if (hasClose) {
+            needShow = false;
+          }
         }
         setShowGuide(needShow);
       })
@@ -133,8 +151,82 @@ const Dashboard: React.FC = () => {
   };
 
   useEffect(() => {
-    getSetting();
+    // 首屏先判定生命周期：建站期（setup）只展示任务清单，不请求统计/图表/信息接口；
+    // 运营期（operating）恢复原有仪表盘；接口失败按运营期处理，首页不空白。
+    getOnboarding()
+      .then((res) => {
+        const status = (res?.data || null) as OnboardingStatus | null;
+        setOnboarding(status);
+        const next = resolveOnboardingStage(status, false);
+        setStage(next);
+        if (next === 'operating') {
+          getSetting();
+        }
+      })
+      .catch(() => {
+        setOnboarding(null);
+        setStage('operating');
+        getSetting();
+      });
   }, []);
+
+  const handleDismissOnboarding = async () => {
+    setDismissing(true);
+    try {
+      const res = await setOnboardingDismissed({ dismissed: true });
+      if (res && res.code !== undefined && res.code !== 0) {
+        message.error(
+          res.msg ||
+            intl.formatMessage({ id: 'dashboard.onboarding.dismiss.failed' }),
+        );
+        return;
+      }
+      setOnboarding((prev) =>
+        prev ? { ...prev, dismissed: true, stage: 'operating' } : prev,
+      );
+      setStage('operating');
+      getSetting();
+    } catch (e: any) {
+      message.error(
+        e?.msg ||
+          intl.formatMessage({ id: 'dashboard.onboarding.dismiss.failed' }),
+      );
+    } finally {
+      setDismissing(false);
+    }
+  };
+
+  const handleContinueOnboarding = async () => {
+    try {
+      const res = await setOnboardingDismissed({ dismissed: false });
+      if (res && res.code !== undefined && res.code !== 0) {
+        message.error(
+          res.msg ||
+            intl.formatMessage({ id: 'dashboard.onboarding.continue.failed' }),
+        );
+        return;
+      }
+      const statusRes = await getOnboarding();
+      const status = (statusRes?.data || null) as OnboardingStatus | null;
+      setOnboarding(status);
+      const next = resolveOnboardingStage(status, false);
+      setStage(next);
+    } catch (e: any) {
+      message.error(
+        e?.msg ||
+          intl.formatMessage({ id: 'dashboard.onboarding.continue.failed' }),
+      );
+    }
+  };
+
+  const handleSetupPreview = () => {
+    const baseUrl =
+      (onboarding?.preview_url || '').trim() ||
+      (initialState?.system?.base_url || '').trim();
+    if (baseUrl) {
+      window.open(baseUrl, '_blank');
+    }
+  };
 
   const handleJump = (str: string) => {
     history.push(str);
@@ -212,9 +304,49 @@ const Dashboard: React.FC = () => {
       ? 'MySQL'
       : infoData.database_type || '-';
 
+  const showContinueEntry =
+    stage === 'operating' && shouldShowContinueOnboarding(onboarding);
+
+  if (stage === 'loading') {
+    return (
+      <PageContainer extra={<div></div>}>
+        <Card bordered={false} loading />
+      </PageContainer>
+    );
+  }
+
+  if (stage === 'setup' && onboarding) {
+    return (
+      <PageContainer extra={<div></div>}>
+        <OnboardingChecklist
+          status={onboarding}
+          dismissing={dismissing}
+          onJump={handleJump}
+          onDismiss={handleDismissOnboarding}
+          onPreview={handleSetupPreview}
+        />
+      </PageContainer>
+    );
+  }
+
   return (
-    <PageContainer extra={<div></div>}>
-      {showGuide && (
+    <PageContainer
+      extra={
+        showContinueEntry ? (
+          <Space>
+            <span style={{ color: 'rgba(0, 0, 0, 0.45)' }}>
+              <FormattedMessage id="dashboard.onboarding.collapsed" />
+            </span>
+            <Button type="link" onClick={handleContinueOnboarding}>
+              <FormattedMessage id="dashboard.onboarding.continue-entry" />
+            </Button>
+          </Space>
+        ) : (
+          <div></div>
+        )
+      }
+    >
+      {shopMode && showGuide && (
         <Suspense fallback={null}>
           <Guide
             shopMode={shopMode}

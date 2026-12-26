@@ -1,8 +1,10 @@
 import { PageContainer } from '@ant-design/pro-components';
-import { FormattedMessage, history, useModel } from '@umijs/max';
-import { Card, Col, Row } from 'antd';
-import React, { useState } from 'react';
+import { FormattedMessage, history, useIntl, useModel } from '@umijs/max';
+import { Card, Col, Empty, Row } from 'antd';
+import React, { useMemo, useState } from 'react';
 import routes from '../../../config/routes';
+import { isShopMode } from '@/utils/shopMode';
+import { buildPluginDirectory } from './directory';
 import './index.less';
 
 import icon_ai from '@/images/icon_ai.png';
@@ -49,43 +51,34 @@ import icon_wechat from '@/images/icon_wechat.png';
 
 const PluginIndex: React.FC = () => {
   const { initialState } = useModel('@@initialState');
+  const intl = useIntl();
   const [type, setType] = useState<string>('');
-  const jumpToPlugin = (item: any) => {
+  const jumpToPlugin = (item: { path: string }) => {
     history.push(item.path);
   };
 
-  const onChangeType = (val: string) => {
-    setType(val);
-  };
+  const currentUser = initialState?.currentUser;
+  const shopMode = isShopMode(initialState?.system);
 
-  let permissions =
-    initialState?.currentUser?.group?.setting?.permissions || [];
-  if (
-    initialState?.currentUser?.id !== 1 &&
-    initialState?.currentUser?.group_id !== 1
-  ) {
-    for (let i in routes) {
-      if (routes[i].path === '/plugin') {
-        // 需要处理
-        if (!routes[i].routes) {
-          continue;
-        }
-        for (let j = 0; j < routes[i].routes.length; j++) {
-          let item = routes[i].routes[j] as any;
-          if (!item.routes) {
-            continue;
-          }
-          for (let k in item.routes) {
-            if (permissions.indexOf(item.routes[k].path) === -1) {
-              item.routes[k].unaccessible = true;
-            }
-          }
-        }
-      }
-    }
-  }
+  const directory = useMemo(
+    () =>
+      buildPluginDirectory(routes as any[], {
+        superAdmin:
+          currentUser?.id === 1 || currentUser?.group_id === 1,
+        permissions: currentUser
+          ? currentUser?.group?.setting?.permissions || []
+          : null,
+        shopMode,
+      }),
+    [currentUser, shopMode],
+  );
 
-  const getIcon = (icon: string) => {
+  const categories = directory.categories;
+  const visibleCategories = categories.filter(
+    (category) => !type || category.name === type,
+  );
+
+  const getIcon = (icon?: string) => {
     switch (icon) {
       case 'anchor':
         return icon_anchor;
@@ -184,95 +177,54 @@ const PluginIndex: React.FC = () => {
             <div
               className={'module-tag ' + (!type ? 'active' : '')}
               onClick={() => {
-                onChangeType('');
+                setType('');
               }}
             >
               <FormattedMessage id="plugin.type.all" />
             </div>
-            {routes.map((item: any) => {
-              if (item.path === '/plugin') {
-                return item.routes.map((inner: any) => {
-                  if (!inner.hideInMenu && inner.name && !inner.unaccessible) {
-                    return (
-                      <div
-                        key={inner.name}
-                        className={
-                          'module-tag ' + (type === inner.name ? 'active' : '')
-                        }
-                        onClick={() => {
-                          onChangeType(inner.name);
-                        }}
-                      >
-                        <FormattedMessage id={'menu.plugin.' + inner.name} />
-                      </div>
-                    );
-                  } else {
-                    return null;
-                  }
-                });
-              } else {
-                return null;
-              }
-            })}
+            {categories.map((category) => (
+              <div
+                key={category.name}
+                className={
+                  'module-tag ' + (type === category.name ? 'active' : '')
+                }
+                onClick={() => {
+                  setType(category.name);
+                }}
+              >
+                <FormattedMessage id={category.labelKey} />
+              </div>
+            ))}
           </div>
         }
       >
-        <Row gutter={[20, 20]}>
-          {routes.map((item: any) => {
-            if (item.path === '/plugin') {
-              return item.routes.map((inner: any) => {
-                if (
-                  !inner.hideInMenu &&
-                  inner.name &&
-                  !inner.unaccessible &&
-                  (!type || type === inner.type)
-                ) {
-                  return inner.routes.map((inner2: any, i: number) => {
-                    if (
-                      inner2.name &&
-                      !inner2.hideInMenu &&
-                      !inner2.unaccessible
-                    ) {
-                      return (
-                        <Col key={i} sm={6} xs={12}>
-                          <div
-                            className="plugin-item"
-                            onClick={() => {
-                              jumpToPlugin(inner2);
-                            }}
-                          >
-                            <img
-                              className="avatar"
-                              src={getIcon(inner2.icon)}
-                            />
-                            <div className="info">
-                              <div className="title">
-                                <FormattedMessage
-                                  id={
-                                    'menu.plugin.' +
-                                    inner.name +
-                                    '.' +
-                                    inner2.name
-                                  }
-                                />
-                              </div>
-                            </div>
-                          </div>
-                        </Col>
-                      );
-                    } else {
-                      return null;
-                    }
-                  });
-                } else {
-                  return null;
-                }
-              });
-            } else {
-              return null;
-            }
-          })}
-        </Row>
+        {directory.cards.length === 0 ? (
+          <Empty
+            description={intl.formatMessage({ id: 'plugin.directory.empty' })}
+          />
+        ) : (
+          <Row gutter={[20, 20]}>
+            {visibleCategories.flatMap((category) =>
+              category.cards.map((card) => (
+                <Col key={card.path} sm={6} xs={12}>
+                  <div
+                    className="plugin-item"
+                    onClick={() => {
+                      jumpToPlugin(card);
+                    }}
+                  >
+                    <img className="avatar" src={getIcon(card.icon)} />
+                    <div className="info">
+                      <div className="title">
+                        <FormattedMessage id={card.labelKey} />
+                      </div>
+                    </div>
+                  </div>
+                </Col>
+              )),
+            )}
+          </Row>
+        )}
       </Card>
     </PageContainer>
   );

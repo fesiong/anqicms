@@ -10,4 +10,6 @@ export default {
   'utils.download.progress': 'Downloading… {percent}%',
   'utils.download.complete': 'Download complete',
   'utils.download.file-failed': 'File download failed',
+  'route.unavailable.no-permission':
+    'This account does not have permission to perform this action. Contact your administrator to grant access.',
 };

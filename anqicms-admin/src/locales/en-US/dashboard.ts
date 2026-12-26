@@ -82,4 +82,49 @@ export default {
   'dashboard.guide.set-payment': 'Set up your payment methods',
   'dashboard.guide.shipping': 'Set up shipping and delivery',
   'dashboard.guide.category': 'Product categories',
+  'dashboard.onboarding.title': 'Start building your website',
+  'dashboard.onboarding.progress': '{done}/{total} steps completed',
+  'dashboard.onboarding.continue': 'Continue: {step}',
+  'dashboard.onboarding.no-permission':
+    'The remaining steps require administrator permissions. Switch to an authorized account or contact your administrator.',
+  'dashboard.onboarding.action.go': 'Go to settings',
+  'dashboard.onboarding.action.backup': 'Go to backup',
+  'dashboard.onboarding.no-permission.tag': 'No permission',
+  'dashboard.onboarding.no-permission.tip':
+    'Ask your administrator to grant this permission',
+  'dashboard.onboarding.missing': 'Still missing',
+  'dashboard.onboarding.missing.site_name': 'Site name',
+  'dashboard.onboarding.missing.site_logo': 'Logo',
+  'dashboard.onboarding.missing.seo_title': 'Homepage title',
+  'dashboard.onboarding.missing.seo_description': 'Homepage description',
+  'dashboard.onboarding.optional.prefix': 'Optional',
+  'dashboard.onboarding.geo.title': 'Advanced: five GEO baseline steps',
+  'dashboard.onboarding.preview': 'View site',
+  'dashboard.onboarding.dismiss': 'Dismiss',
+  'dashboard.onboarding.collapsed': 'Setup guide dismissed',
+  'dashboard.onboarding.continue-entry': 'Continue setup',
+  'dashboard.onboarding.step.site_basic.title': 'Set site name and logo',
+  'dashboard.onboarding.step.site_basic.desc':
+    'The site name and logo appear in the frontend header and page titles.',
+  'dashboard.onboarding.step.homepage_tdk.title': 'Set homepage TDK',
+  'dashboard.onboarding.step.homepage_tdk.desc':
+    'Set the homepage title, keywords and description for better search engine and AI indexing.',
+  'dashboard.onboarding.step.first_category.title':
+    'Create your first category',
+  'dashboard.onboarding.step.first_category.desc':
+    'Create a category for documents; a category is required when publishing.',
+  'dashboard.onboarding.step.first_archive.title':
+    'Publish your first document',
+  'dashboard.onboarding.step.first_archive.desc':
+    'Write and publish a document. Drafts and pending items do not count.',
+  'dashboard.onboarding.step.navigation.title': 'Configure site navigation',
+  'dashboard.onboarding.step.navigation.desc':
+    'Add at least one navigation link so visitors can see the frontend menu.',
+  'dashboard.onboarding.step.backup.title': 'Complete your first backup',
+  'dashboard.onboarding.step.backup.desc':
+    'Download or keep a local backup, or enable scheduled backups.',
+  'dashboard.onboarding.dismiss.failed':
+    'Failed to dismiss. Please try again later.',
+  'dashboard.onboarding.continue.failed':
+    'Operation failed. Please try again later.',
 };

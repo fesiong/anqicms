@@ -1,4 +1,5 @@
 import NewContainer from '@/components/NewContainer';
+import PageHelp from '@/components/PageHelp';
 import { getSettingIndex, saveSettingIndex } from '@/services/setting';
 import { QuestionCircleOutlined } from '@ant-design/icons';
 import {
@@ -53,6 +54,12 @@ const SettingIndexFrom: React.FC<any> = () => {
 
   return (
     <NewContainer onTabChange={(key) => onTabChange(key)}>
+      <PageHelp
+        title={intl.formatMessage({ id: 'setting.help.tdk.title' })}
+        description={intl.formatMessage({
+          id: 'setting.help.tdk.description',
+        })}
+      />
       <Card key={newKey}>
         <ProForm
           formRef={formRef}

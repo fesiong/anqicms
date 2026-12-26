@@ -446,4 +446,30 @@ export default {
   'setting.shop.delivery-latitude': 'Shipping address latitude',
   'setting.shop.delivery-longitude': 'Shipping address longitude',
   'setting.shop.delivery-longitude-description': 'Longitude and latitude can be obtained from Google Maps or https://lbs.qq.com/getPoint/',
+  'setting.help.system.title': 'Site settings',
+  'setting.help.system.description':
+    'Configure basic site information such as site name, logo, site address, timezone, language and operating mode.',
+  'setting.help.tdk.title': 'Homepage TDK',
+  'setting.help.tdk.description':
+    'Set the homepage title, keywords and description to improve search engine and AI indexing.',
+  'setting.help.content.title': 'Content settings',
+  'setting.help.content.description':
+    'Configure default rules for publishing, image processing, comments and content display.',
+  'setting.help.safe.title': 'Security settings',
+  'setting.help.safe.description':
+    'Configure captcha, login protection, API rate limits and other security policies.',
+  'setting.help.nav.title': 'Navigation',
+  'setting.help.nav.description':
+    'Configure navigation links for the header, footer and other positions.',
+  'setting.help.banner.title': 'Banners',
+  'setting.help.banner.description':
+    'Manage banners and slideshows on the homepage or specified positions.',
+  'setting.system.tab.base.help':
+    'Basic information: the site name, logo and other details shown on the frontend and generated pages.',
+  'setting.system.tab.address.help':
+    'Site address: the public URL of the site. Make sure it matches your production domain.',
+  'setting.system.tab.runtime.help':
+    'Runtime and SEO status: site switch, spider access control and site mode.',
+  'setting.system.tab.diy.help':
+    'Custom parameters: key-value pairs callable from templates.',
 };

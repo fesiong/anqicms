@@ -10,4 +10,5 @@ export default {
   'utils.download.progress': '正在下载中 {percent}%',
   'utils.download.complete': '下载完成',
   'utils.download.file-failed': '文件下载失败',
+  'route.unavailable.no-permission': '当前账号没有该功能的操作权限，请联系管理员开通',
 };

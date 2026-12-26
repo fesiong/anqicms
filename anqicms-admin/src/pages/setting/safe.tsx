@@ -1,4 +1,5 @@
 import NewContainer from '@/components/NewContainer';
+import PageHelp from '@/components/PageHelp';
 import { getSettingSafe, saveSettingSafe } from '@/services';
 import {
   ProForm,
@@ -216,6 +217,12 @@ const SettingSafeFrom: React.FC<any> = () => {
 
   return (
     <NewContainer onTabChange={(key) => onTabChange(key)}>
+      <PageHelp
+        title={intl.formatMessage({ id: 'setting.help.safe.title' })}
+        description={intl.formatMessage({
+          id: 'setting.help.safe.description',
+        })}
+      />
       <ProForm
         formRef={formRef}
         initialValues={setting}

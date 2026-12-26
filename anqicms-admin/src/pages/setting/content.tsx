@@ -1,5 +1,6 @@
 import AttachmentSelect from '@/components/attachment';
 import NewContainer from '@/components/NewContainer';
+import PageHelp from '@/components/PageHelp';
 import { getCategories } from '@/services';
 import {
   convertImagetoWebp,
@@ -629,6 +630,12 @@ const SettingContentFrom: React.FC<any> = () => {
 
   return (
     <NewContainer onTabChange={(key) => onTabChange(key)}>
+      <PageHelp
+        title={intl.formatMessage({ id: 'setting.help.content.title' })}
+        description={intl.formatMessage({
+          id: 'setting.help.content.description',
+        })}
+      />
       <ProForm
         formRef={formRef}
         initialValues={setting}

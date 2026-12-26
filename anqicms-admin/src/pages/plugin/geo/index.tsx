@@ -18,7 +18,7 @@ import {
   type GeoSeedData,
   type GeoSetting,
 } from '@/services';
-import { useIntl } from '@umijs/max';
+import { useIntl, useSearchParams } from '@umijs/max';
 import {
   Alert,
   Button,
@@ -67,6 +67,9 @@ const GeoPage: React.FC<{ deepLinkTab?: string }> = (props) => {
   const intl = useIntl();
   const t = (id: string, defaultMessage?: string) =>
     intl.formatMessage({ id, defaultMessage });
+  const [searchParams] = useSearchParams();
+  const deepLinkTab =
+    props.deepLinkTab || searchParams.get('tab') || undefined;
 
   const [activeTab, setActiveTab] = useState<string>('seed');
   const [sampleFilters, setSampleFilters] = useState<Record<string, any>>({});
@@ -94,16 +97,31 @@ const GeoPage: React.FC<{ deepLinkTab?: string }> = (props) => {
 
   const open = monitorSetting?.open === true;
 
+  // 支持 /plugin/seo/geo?tab=setting / ?tab=audit 深链（向导与建站清单会用到）
+  useEffect(() => {
+    if (!deepLinkTab) return;
+    const knownTabs = [
+      'seed',
+      'setting',
+      'manual',
+      'audit',
+      ...(open ? GATED_TABS : []),
+    ];
+    if (knownTabs.includes(deepLinkTab)) {
+      setActiveTab(deepLinkTab);
+    }
+  }, [deepLinkTab, open]);
+
   // 深链指向被隐藏页签时回落到可用页签。
   useEffect(() => {
     if (
-      props.deepLinkTab &&
-      GATED_TABS.includes(props.deepLinkTab) &&
+      deepLinkTab &&
+      GATED_TABS.includes(deepLinkTab) &&
       !open
     ) {
       setActiveTab('seed');
     }
-  }, [props.deepLinkTab, open]);
+  }, [deepLinkTab, open]);
 
   useEffect(() => {
     if (GATED_TABS.includes(activeTab) && !open) {

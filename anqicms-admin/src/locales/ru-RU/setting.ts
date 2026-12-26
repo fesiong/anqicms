@@ -422,4 +422,30 @@ export default {
     'После переключения меню магазина и API магазина на сайте будут полностью включены или отключены; существующие данные не пострадают. Продолжить?',
   'setting.system.shop-mode.confirm-ok': 'Переключить',
   'setting.system.shop-mode.confirm-cancel': 'Отмена',
+  'setting.help.system.title': 'Настройки сайта',
+  'setting.help.system.description':
+    'Настройте название сайта, логотип, адрес, часовой пояс, язык и режим работы.',
+  'setting.help.tdk.title': 'TDK главной страницы',
+  'setting.help.tdk.description':
+    'Задайте заголовок, ключевые слова и описание главной для поисковиков и ИИ.',
+  'setting.help.content.title': 'Настройки контента',
+  'setting.help.content.description':
+    'Настройте правила публикации, обработки изображений, комментариев и показа контента.',
+  'setting.help.safe.title': 'Настройки безопасности',
+  'setting.help.safe.description':
+    'Настройте капчу, защиту входа, ограничение запросов и другие меры безопасности.',
+  'setting.help.nav.title': 'Навигация',
+  'setting.help.nav.description':
+    'Настройте ссылки навигации для шапки, подвала и других мест.',
+  'setting.help.banner.title': 'Баннеры',
+  'setting.help.banner.description':
+    'Управляйте баннерами и слайдшоу на главной странице или в указанных местах.',
+  'setting.system.tab.base.help':
+    'Основная информация: название сайта, логотип и другие данные, отображаемые на сайте.',
+  'setting.system.tab.address.help':
+    'Адрес сайта: публичный URL сайта. Убедитесь, что он совпадает с рабочим доменом.',
+  'setting.system.tab.runtime.help':
+    'Режим работы и SEO: включение сайта, доступ пауков и режим сайта.',
+  'setting.system.tab.diy.help':
+    'Пользовательские параметры: пары ключ-значение для вызова в шаблонах.',
 };

@@ -207,4 +207,5 @@ export default {
   'component.placeCascader.placeholder': 'Выберите регион / город / район',
   'component.placeCascader.required': 'Выберите регион',
   'component.attachment.video-unsupport': 'Ваш браузер не поддерживает тег video.',
+  'component.page-help.link': 'Открыть справку',
 };

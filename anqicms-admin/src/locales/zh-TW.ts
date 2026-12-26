@@ -10,6 +10,7 @@ import pages from './zh-TW/pages';
 import plugin from './zh-TW/plugin';
 import pwa from './zh-TW/pwa';
 import setting from './zh-TW/setting';
+import search from './zh-TW/search';
 import statistic from './zh-TW/statistic';
 import tool from './zh-TW/tool';
 import website from './zh-TW/website';
@@ -34,4 +35,5 @@ export default brandizeMessages({
   ...content,
   ...plugin,
   ...common,
+  ...search,
 });

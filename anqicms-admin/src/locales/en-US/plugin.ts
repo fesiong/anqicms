@@ -3264,4 +3264,6 @@ export default {
   'plugin.shipping.status.enabled': 'Enabled',
   'plugin.coupon.edit': 'Edit coupon',
   'plugin.order.communication.status.rejected': 'Rejected',
+  'plugin.directory.empty':
+    'No feature permissions have been assigned to this account. Contact your administrator.',
 };

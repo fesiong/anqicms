@@ -10,4 +10,6 @@ export default {
   'utils.download.progress': 'Скачивание {percent}%',
   'utils.download.complete': 'Скачивание завершено',
   'utils.download.file-failed': 'Не удалось скачать файл',
+  'route.unavailable.no-permission':
+    'У этой учётной записи нет прав на данное действие. Обратитесь к администратору.',
 };

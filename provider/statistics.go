@@ -299,6 +299,8 @@ func (w *Website) GetStatisticsSummary(exact bool) *response.Statistics {
 		// 这里的 ArchiveCount/CategoryCount 现在是全模型口径：旧实现只数产品模型，
 		// 纯文章站永远满足「没有发布文章」，接口每次都返回 show_guide=true
 		// （前端虽有 close_guide 本地标记能暂时压住，换浏览器/清缓存就又冒出来）。
+		// show_guide 仅商城引导继续使用；内容模式新手引导已改由 GetOnboardingStatus 提供。
+		// 保留现有逻辑与字段，避免影响商城引导与既有测试。
 		result.ShowGuide = (installTime+86400*7) > time.Now().Unix() || result.CategoryCount == 0 || result.ArchiveCount.Total == 0 || len(w.System.SiteName) == 0
 		result.Exact = exact
 		// 写入缓存，并缓存60秒

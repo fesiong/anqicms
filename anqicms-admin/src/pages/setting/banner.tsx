@@ -1,5 +1,6 @@
 import AttachmentSelect from '@/components/attachment';
 import NewContainer from '@/components/NewContainer';
+import PageHelp from '@/components/PageHelp';
 import {
   deleteSettingBanner,
   getSettingBanners,
@@ -263,6 +264,12 @@ const SettingBannerFrom: React.FC<any> = () => {
 
   return (
     <NewContainer onTabChange={(key) => onTabChange(key)}>
+      <PageHelp
+        title={intl.formatMessage({ id: 'setting.help.banner.title' })}
+        description={intl.formatMessage({
+          id: 'setting.help.banner.description',
+        })}
+      />
       <Card
         key={newKey}
         activeTabKey={currentType}

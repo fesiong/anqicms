@@ -230,3 +230,25 @@ export async function getGeoReferrer(
     options,
   });
 }
+
+export async function getOnboarding(
+  params?: any,
+  options?: { [key: string]: any },
+) {
+  return get({
+    url: '/statistic/onboarding',
+    params,
+    options,
+  });
+}
+
+export async function setOnboardingDismissed(
+  body: { dismissed: boolean },
+  options?: { [key: string]: any },
+) {
+  return post({
+    url: '/statistic/onboarding/dismiss',
+    body,
+    options,
+  });
+}

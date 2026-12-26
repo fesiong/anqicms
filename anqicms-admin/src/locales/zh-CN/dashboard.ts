@@ -83,4 +83,44 @@ export default {
   'dashboard.component.so': '360',
   'dashboard.component.yandex': 'Yandex',
   'dashboard.component.yahoo': 'Yahoo',
+  'dashboard.onboarding.title': '开始搭建你的网站',
+  'dashboard.onboarding.progress': '已完成 {done}/{total} 步',
+  'dashboard.onboarding.continue': '继续：{step}',
+  'dashboard.onboarding.no-permission':
+    '剩余步骤需要管理员权限，请切换有权限的账号或联系管理员',
+  'dashboard.onboarding.action.go': '去设置',
+  'dashboard.onboarding.action.backup': '去备份',
+  'dashboard.onboarding.no-permission.tag': '无权限',
+  'dashboard.onboarding.no-permission.tip': '请联系管理员开通该功能权限',
+  'dashboard.onboarding.missing': '还差',
+  'dashboard.onboarding.missing.site_name': '站点名称',
+  'dashboard.onboarding.missing.site_logo': 'Logo',
+  'dashboard.onboarding.missing.seo_title': '首页标题',
+  'dashboard.onboarding.missing.seo_description': '首页描述',
+  'dashboard.onboarding.optional.prefix': '可选',
+  'dashboard.onboarding.geo.title': '进阶设置：GEO 基线五步',
+  'dashboard.onboarding.preview': '查看站点',
+  'dashboard.onboarding.dismiss': '收起',
+  'dashboard.onboarding.collapsed': '建站引导已收起',
+  'dashboard.onboarding.continue-entry': '继续建站',
+  'dashboard.onboarding.step.site_basic.title': '设置站点名称与 Logo',
+  'dashboard.onboarding.step.site_basic.desc':
+    '站点名称和 Logo 会展示在前台页头与页面标题中。',
+  'dashboard.onboarding.step.homepage_tdk.title': '设置首页 TDK',
+  'dashboard.onboarding.step.homepage_tdk.desc':
+    '为首页设置标题、关键词与描述，有助于搜索引擎和 AI 收录。',
+  'dashboard.onboarding.step.first_category.title': '创建第一个分类',
+  'dashboard.onboarding.step.first_category.desc':
+    '为文档建立一个分类，发布文档时需要选择分类。',
+  'dashboard.onboarding.step.first_archive.title': '发布第一篇文档',
+  'dashboard.onboarding.step.first_archive.desc':
+    '写一篇文档并发布，草稿与待发布不计入完成。',
+  'dashboard.onboarding.step.navigation.title': '配置网站导航',
+  'dashboard.onboarding.step.navigation.desc':
+    '添加至少一条导航链接，前台菜单才能展示给访客。',
+  'dashboard.onboarding.step.backup.title': '完成第一次备份',
+  'dashboard.onboarding.step.backup.desc':
+    '下载或保留一份本地备份，或开启定时备份。',
+  'dashboard.onboarding.dismiss.failed': '收起失败，请稍后重试',
+  'dashboard.onboarding.continue.failed': '操作失败，请稍后重试',
 };

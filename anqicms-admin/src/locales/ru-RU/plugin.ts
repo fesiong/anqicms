@@ -3100,4 +3100,6 @@ export default {
   'plugin.geo.audit.evidence': "Доказательства",
   'plugin.coupon.edit': 'Редактировать купон',
   'plugin.order.communication.status.rejected': 'Отклонено',
+  'plugin.directory.empty':
+    'Этому аккаунту ещё не назначены права на функции. Обратитесь к администратору.',
 };
