@@ -130,6 +130,7 @@ func (w *Website) InitSetting() {
 	w.LoadUploadFilesSetting(settingMap[UploadFilesSettingKey])
 	w.LoadSendmailSetting(settingMap[SendmailSettingKey])
 	w.LoadSmsSetting(settingMap[SmsSettingKey])
+	w.migrateSmsTrustedProxies(settingMap[SmsSettingKey])
 	w.LoadImportApiSetting(settingMap[ImportApiSettingKey])
 	w.LoadStorageSetting(settingMap[StorageSettingKey])
 	w.LoadWeappSetting(settingMap[WeappSettingKey])
@@ -454,6 +455,50 @@ func (w *Website) LoadSmsSetting(value string) {
 		_ = json.Unmarshal([]byte(value), w.PluginSms)
 	}
 	sms.ApplyDefaults(w.PluginSms)
+}
+
+// migrateSmsTrustedProxies 把旧版存在短信配置里的 trusted_proxies 一次性迁到
+// 「内容安全设置」（safe）。可信代理现在同时决定访问日志 IP 与短信 IP 限额，
+// 放在短信插件里会让未开通短信的 CDN 站点无从配置。
+// 只在新配置为空且旧 sms JSON 有值时迁移，并从 sms JSON 删除旧键；重跑幂等。
+// 直接操作原始 JSON 的 map，避免重写时误碰短信凭据字段。
+func (w *Website) migrateSmsTrustedProxies(legacySms string) {
+	if legacySms == "" || w.Safe == nil || len(w.Safe.TrustedProxies) > 0 {
+		return
+	}
+	proxies, stripped := extractLegacySmsTrustedProxies(legacySms)
+	if len(proxies) == 0 {
+		return
+	}
+	w.Safe.TrustedProxies = proxies
+	if err := w.SaveSettingValue(SafeSettingKey, w.Safe); err != nil {
+		return
+	}
+	_ = w.SaveSettingValueRaw(SmsSettingKey, stripped)
+}
+
+// extractLegacySmsTrustedProxies 从旧版 sms 配置 JSON 中取出 trusted_proxies 并返回
+// 删除该键后的 JSON（其余字段按原 RawMessage 保留，不触碰短信凭据）。无该键时返回空。
+func extractLegacySmsTrustedProxies(legacySms string) ([]string, string) {
+	if legacySms == "" {
+		return nil, ""
+	}
+	var legacy struct {
+		TrustedProxies []string `json:"trusted_proxies"`
+	}
+	if err := json.Unmarshal([]byte(legacySms), &legacy); err != nil || len(legacy.TrustedProxies) == 0 {
+		return nil, ""
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(legacySms), &raw); err != nil {
+		return nil, ""
+	}
+	delete(raw, "trusted_proxies")
+	buf, err := json.Marshal(raw)
+	if err != nil {
+		return nil, ""
+	}
+	return legacy.TrustedProxies, string(buf)
 }
 
 func (w *Website) LoadImportApiSetting(value string) {

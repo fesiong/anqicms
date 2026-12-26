@@ -1,9 +1,14 @@
 package provider
 
 import (
+	"bytes"
+	"encoding/json"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"os"
+	"strings"
 	"testing"
 
 	"github.com/kataras/iris/v12"
@@ -15,12 +20,13 @@ func smsTestPrefixes(t *testing.T, items ...string) []netip.Prefix {
 	return smsParseTrustedProxies(items)
 }
 
-// TestSmsResolveClientIP 覆盖 IP 限额取值的三类部署形态。
+// TestSmsResolveClientIP 覆盖「已配置 trusted_proxies」时的严格内核（ClientIP 只在
+// 非空 trusted_proxies 下调用它；留空走兼容分支，见 TestSmsClientIPEndToEnd）。
 //
 // ①「直连公网」—— 对端公网且不在 trusted：必须忽略一切转发头（否则换个头就能无限发付费短信）。
 // ②「本机/内网反代」—— 对端私有或环回：采信转发头，且从 XFF 最右往左剥离。
-// ③「CDN」—— 对端是 CDN 回源节点，但必须先在 trusted_proxies 里登记才会被采信；
-// 不登记就只能按回源节点算（warn 码用于提示站长）。
+// ③「CDN」—— 对端是 CDN 回源节点，必须先在 trusted_proxies 里登记才会被采信；
+// 配了但漏掉当前回源节点时按 TCP 对端算（warn 码用于提示站长补登记）。
 // ⑤「CDN → 本机 nginx → 源站」—— 对端是 127.0.0.1（天然可信），但 nginx append 的是
 // CDN 节点而不是真实客户端；只有配了 CDN 回源段、或 nginx 用 realip 模块归一化后才对。
 //
@@ -98,9 +104,9 @@ func TestSmsResolveClientIP(t *testing.T) {
 			want: "2001:4860:4860::8888",
 		},
 		{
-			// 关键回归：对端是公网但不在 trusted（= 站长忘了登记 CDN 网段）→
-			// 仍然取对端，并置 warn 让上层告警。绝不能因为「像 CDN」就采信头。
-			name: "③ CDN未登记仍取对端并告警", peer: "203.0.113.9:12345",
+			// 关键回归：已配 trusted_proxies 但对端公网且不在其中（= 漏登记该 CDN 回源段
+			// 或客户端绕过 CDN 直连）→ 取对端并置 warn。绝不能因为「像 CDN」就采信头。
+			name: "③ 已配可信网段但未含该CDN回源节点仍取对端并告警", peer: "203.0.113.9:12345",
 			xff: "198.51.100.7", trusted: []string{"192.0.2.0/24"},
 			want: "203.0.113.9", warn: smsIPWarnUntrustedPeer,
 		},
@@ -172,24 +178,28 @@ func TestSmsParseTrustedProxies(t *testing.T) {
 }
 
 // TestSmsClientIPEndToEnd 走真实 iris 上下文，验证：
-//   - 站点未配置 trusted_proxies 时，公网对端的伪造头一律不采信；
-//   - 站点配置了 trusted_proxies 时，才按 XFF 最右取值；
-//   - 并确认反向对照的前提成立：iris 的 ctx.RemoteAddr() 确实会采信该头。
+//   - 未配置 trusted_proxies 时保持原有行为：沿用 iris.WithRemoteAddrHeader 解析出的
+//     真实客户端 IP（确保 CDN 下 IP 封禁/统计/限额不落到回源节点），并区别于严格内核；
+//   - 配置了 trusted_proxies 时启用严格校验：可信回源取 XFF 最右，未登记公网对端忽略转发头；
+//   - SmsClientIP 与 ClientIP 始终同口径。
 //
-// 反向对照（人工）：删掉 smsResolveClientIP 的 `!peerTrusted` 分支后，
-// 第一条断言会拿到 1.2.3.4，本用例必红。
+// 反向对照（人工）：把 ClientIP 的 `if len(trusted) == 0` 兼容分支删掉后，
+// 第一条断言会拿到 203.0.113.9（回源节点）而不是 1.2.3.4，本用例必红。
 func TestSmsClientIPEndToEnd(t *testing.T) {
 	newApp := func() *iris.Application {
-		app := iris.New().Configure(iris.WithRemoteAddrHeader("X-Real-IP"))
-		return app
+		return iris.New().Configure(iris.WithRemoteAddrHeader("X-Real-IP"))
 	}
 
-	t.Run("未配置 trusted_proxies 时取对端", func(t *testing.T) {
-		var got, proxyOnly string
+	t.Run("未配置 trusted_proxies 时沿用转发头取真实客户端", func(t *testing.T) {
+		var got, general, proxyOnly, strict string
 		app := newApp()
 		app.Get("/x", func(ctx iris.Context) {
 			got = SmsClientIP(ctx, &Website{})
+			general = ClientIP(ctx, &Website{})
 			proxyOnly = ctx.RemoteAddr()
+			strict, _ = smsResolveClientIP(ctx.Request().RemoteAddr,
+				ctx.GetHeader("X-Forwarded-For"), ctx.GetHeader("X-Real-IP"),
+				ctx.GetHeader("CF-Connecting-IP"), nil)
 		})
 		if err := app.Build(); err != nil {
 			t.Fatalf("构建测试应用失败：%v", err)
@@ -199,19 +209,37 @@ func TestSmsClientIPEndToEnd(t *testing.T) {
 		req.Header.Set("X-Real-IP", "1.2.3.4")
 		app.ServeHTTP(httptest.NewRecorder(), req)
 
-		if got != "203.0.113.9" {
-			t.Fatalf("SmsClientIP = %q，期望对端 203.0.113.9（未登记代理时不得采信 X-Real-IP）", got)
+		if got != "1.2.3.4" || general != got || proxyOnly != got {
+			t.Fatalf("SmsClientIP=%q ClientIP=%q ctx.RemoteAddr()=%q，期望全部为转发头 1.2.3.4（保持原行为）", got, general, proxyOnly)
 		}
-		if proxyOnly != "1.2.3.4" {
-			t.Fatalf("反向对照失效：ctx.RemoteAddr() = %q，期望伪造头 1.2.3.4（否则本用例无法区分两种实现）", proxyOnly)
+		if strict != "203.0.113.9" {
+			t.Fatalf("反向对照失效：严格内核 = %q，期望回源节点 203.0.113.9（否则本用例无法区分兼容与严格两支）", strict)
+		}
+	})
+
+	t.Run("未配置 trusted_proxies 且无转发头时取 TCP 对端", func(t *testing.T) {
+		var got string
+		app := newApp()
+		app.Get("/x", func(ctx iris.Context) { got = ClientIP(ctx, &Website{}) })
+		if err := app.Build(); err != nil {
+			t.Fatalf("构建测试应用失败：%v", err)
+		}
+		req := httptest.NewRequest(http.MethodGet, "/x", nil)
+		req.RemoteAddr = "203.0.113.9:12345"
+		app.ServeHTTP(httptest.NewRecorder(), req)
+		if got != "203.0.113.9" {
+			t.Fatalf("ClientIP = %q，期望 TCP 对端 203.0.113.9", got)
 		}
 	})
 
 	t.Run("配置了 CDN 网段时取 XFF 最右", func(t *testing.T) {
-		var got string
+		var got, general string
 		app := newApp()
 		app.Get("/x", func(ctx iris.Context) {
-			got = SmsClientIP(ctx, &Website{PluginSms: &config.PluginSmsConfig{
+			got = SmsClientIP(ctx, &Website{Safe: &config.SafeConfig{
+				TrustedProxies: []string{"203.0.113.0/24"},
+			}})
+			general = ClientIP(ctx, &Website{Safe: &config.SafeConfig{
 				TrustedProxies: []string{"203.0.113.0/24"},
 			}})
 		})
@@ -228,5 +256,140 @@ func TestSmsClientIPEndToEnd(t *testing.T) {
 		if got != "198.51.100.7" {
 			t.Fatalf("SmsClientIP = %q，期望 198.51.100.7（XFF 最右的真实客户端）", got)
 		}
+		if general != got {
+			t.Fatalf("ClientIP = %q，SmsClientIP = %q（两者必须同口径）", general, got)
+		}
 	})
+
+	t.Run("已配可信网段但公网对端未登记时忽略伪造头", func(t *testing.T) {
+		var got string
+		app := newApp()
+		app.Get("/x", func(ctx iris.Context) {
+			got = ClientIP(ctx, &Website{Safe: &config.SafeConfig{
+				TrustedProxies: []string{"192.0.2.0/24"},
+			}})
+		})
+		if err := app.Build(); err != nil {
+			t.Fatalf("构建测试应用失败：%v", err)
+		}
+		req := httptest.NewRequest(http.MethodGet, "/x", nil)
+		req.RemoteAddr = "203.0.113.9:12345"
+		req.Header.Set("X-Real-IP", "1.2.3.4")
+		app.ServeHTTP(httptest.NewRecorder(), req)
+		if got != "203.0.113.9" {
+			t.Fatalf("ClientIP = %q，期望对端 203.0.113.9（已配可信网段后未登记对端不得采信转发头）", got)
+		}
+	})
+}
+
+// TestClientIPWarnsWhenNoTrustedProxies 验证留空 trusted_proxies 采信转发头时会打警告日志，
+// 且按站点每小时限频；纯 TCP 对端请求不产生多余告警。
+func TestClientIPWarnsWhenNoTrustedProxies(t *testing.T) {
+	const siteId uint = 4242
+	resetWarn := func() {
+		smsProxyWarnMu.Lock()
+		delete(smsProxyWarnLast, siteId)
+		smsProxyWarnMu.Unlock()
+	}
+	resetWarn()
+	defer resetWarn()
+
+	var buf bytes.Buffer
+	orig := log.Writer()
+	log.SetOutput(&buf)
+	defer log.SetOutput(orig)
+
+	var got string
+	app := iris.New().Configure(iris.WithRemoteAddrHeader("X-Real-IP"))
+	app.Get("/x", func(ctx iris.Context) {
+		got = ClientIP(ctx, &Website{Id: siteId})
+	})
+	if err := app.Build(); err != nil {
+		t.Fatalf("构建测试应用失败：%v", err)
+	}
+	call := func(realIP string) {
+		buf.Reset()
+		req := httptest.NewRequest(http.MethodGet, "/x", nil)
+		req.RemoteAddr = "203.0.113.9:12345"
+		if realIP != "" {
+			req.Header.Set("X-Real-IP", realIP)
+		}
+		app.ServeHTTP(httptest.NewRecorder(), req)
+	}
+
+	call("1.2.3.4")
+	if got != "1.2.3.4" {
+		t.Fatalf("ClientIP = %q，期望 1.2.3.4", got)
+	}
+	logged := buf.String()
+	for _, want := range []string{"客户端 IP 取值", "未配置可信代理网段", "1.2.3.4"} {
+		if !strings.Contains(logged, want) {
+			t.Fatalf("警告日志缺少 %q：%q", want, logged)
+		}
+	}
+	// 同一站点一小时内只打一条。
+	call("5.6.7.8")
+	if buf.Len() != 0 {
+		t.Fatalf("警告日志未按站点限频，重复输出：%q", buf.String())
+	}
+
+	// 纯 TCP 对端、没有转发头时不该告警。
+	resetWarn()
+	call("")
+	if buf.Len() != 0 {
+		t.Fatalf("无转发头时不应告警，实际输出：%q", buf.String())
+	}
+}
+
+// TestExtractLegacySmsTrustedProxies 验证旧的短信 trusted_proxies 迁到内容安全设置时，
+// 只删旧键、其余字段（含短信凭据）按原始字节保留；无该键时不做任何迁移。
+func TestExtractLegacySmsTrustedProxies(t *testing.T) {
+	legacy := `{"provider":"aliyun","trusted_proxies":["203.0.113.0/24"],"aliyun":{"domestic":{"access_key_secret":"real-secret"}}}`
+	proxies, stripped := extractLegacySmsTrustedProxies(legacy)
+	if len(proxies) != 1 || proxies[0] != "203.0.113.0/24" {
+		t.Fatalf("迁出的可信代理 = %v，期望 [203.0.113.0/24]", proxies)
+	}
+	if strings.Contains(stripped, "trusted_proxies") {
+		t.Fatalf("旧键未从 sms 配置中移除：%s", stripped)
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(stripped), &raw); err != nil {
+		t.Fatalf("剥离后的 sms 配置不是合法 JSON：%v", err)
+	}
+	if string(raw["provider"]) != `"aliyun"` || !strings.Contains(stripped, `"real-secret"`) {
+		t.Fatalf("剥离旧键时破坏了其它字段：%s", stripped)
+	}
+	for _, s := range []string{`{"provider":"aliyun"}`, `{"trusted_proxies":[]}`, `not json`, ""} {
+		p, st := extractLegacySmsTrustedProxies(s)
+		if len(p) != 0 || st != "" {
+			t.Errorf("输入 %q 不应触发迁移，得到 %v / %q", s, p, st)
+		}
+	}
+}
+
+// TestInitSettingMigratesTrustedProxies 护栏：InitSetting 必须调用迁移，
+// 否则存量 CDN 站点升级到「内容安全设置」后可信代理会静默丢失。
+func TestInitSettingMigratesTrustedProxies(t *testing.T) {
+	b, err := os.ReadFile("setting.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(b)
+	start := strings.Index(src, "func (w *Website) InitSetting() {")
+	if start < 0 {
+		t.Fatal("找不到 InitSetting")
+	}
+	body := src[start:]
+	if end := strings.Index(body[1:], "\nfunc "); end > 0 {
+		body = body[:end+1]
+	}
+	const anchor = "w.migrateSmsTrustedProxies(settingMap[SmsSettingKey])"
+	check := func(s string) bool { return strings.Contains(s, anchor) }
+	if !check(body) {
+		t.Fatal("InitSetting 未调用 migrateSmsTrustedProxies，存量站点的可信代理配置会丢失")
+	}
+	// 反向对照：删掉调用后护栏必须变红。
+	if check(strings.Replace(body, anchor, "", 1)) {
+		t.Fatal("反向对照失败：删掉迁移调用后护栏仍判绿")
+	}
 }

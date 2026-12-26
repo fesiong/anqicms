@@ -96,8 +96,8 @@ func ApiSmsSend(ctx iris.Context) {
 			return
 		}
 	}
-	// 发码：Ip 取 SmsClientIP（对端在 trusted_proxies 内或为私有/环回才采信转发头，
-	// 否则一律用 TCP 对端——详见 provider.SmsClientIP 的注释）。
+	// 发码：Ip 取 SmsClientIP（与访问统计、IP 封禁同口径：未配 trusted_proxies 时
+	// 沿用原转发头解析并打告警；配了则只对可信对端采信——详见 provider.ClientIP）。
 	result, err := currentSite.SendSmsCode(provider.SmsSendInput{
 		PhoneCountry: req.PhoneCountry,
 		Phone:        req.Phone,

@@ -1,5 +1,9 @@
 # 更新日志
 
+## 未发布
+
+- **可信代理网段（`trusted_proxies`）迁至「内容安全设置」**：原先只在「插件 → 短信」里配置，但访问日志 `/api/log` 的客户端 IP 与短信 IP 限额共用这份网段，未开通短信的 CDN 站点无处配置。现在统一在后台 **「安全设置 → 内容安全设置 → 可信代理网段」**（`POST /system/api/setting/safe` 的 `trusted_proxies`）设置，四语文案与前端校验同步迁移；`/api/log` 的 `LogAccess` 与短信限额均改走 `provider.ClientIP`。**未填写 `trusted_proxies` 时保持原有行为**：沿用 `iris.WithRemoteAddrHeader` 解析出的转发头取真实客户端 IP（与 IP 封禁同口径，避免 CDN 下封禁误伤回源节点），并在确实采信转发头时每小时每站点打一条警告日志提示伪造头风险；填写回源网段后改为严格校验，只采信可信对端的转发头。启动时 `InitSetting` 会把旧 `sms` 配置里的 `trusted_proxies` 一次性迁到 `safe` 并从 `sms` JSON 删除旧键，存量 CDN 站点无需手工搬配置；MCP `channel_sms.setting_save` 不再接受该字段，请改用 `system_config` 的 `setting_safe_form`。
+
 ## v3.9.0 `AnQiCMS` `2026-12-23`
 
 ### ⚠️ 升级与使用须知
@@ -195,7 +199,7 @@
 - **升级期间站点初始化改为后台异步，启动初期会短暂返回 503**：服务先监听端口，站点迁移在后台执行，未就绪的请求统一返回 `503 + Retry-After`，`GET /__startup` 是唯一放行的探活端点（四态 idle / running / ready / failed）。部署脚本的健康检查需识别 `Retry-After`，不要因启动初期的 503 判定失败重启。
 - **多站点升级按并发闸门执行，可通过环境变量调节**：统一迁移入口 `MigrateSiteSchema`（默认并发 2，`ANQI_MIGRATE_CONCURRENCY` 可调，空转 ALTER 兜底），站点 1 先串行、父子站点等待父站完成。新增离线迁移参数 `-migrate-only` / `-dry-run` / `-sites` / `-from` / `-limit` / `-concurrency`，便于大批量站点预检。数据库连接 DSN 必须带 `timeout=10s`。
 - **分词词典改为全进程共享**：此前每个站点各自加载官方词典（约 5.3MB / 350700 词，单次加载 0.7s、约 +124MB 内存），多站点部署会线性放大内存；现在全站唯一 `segmenter.Shared()`（`sync.Once`，可能返回 nil，调用方需判空）。运行时不再调用 `sego.Close()`。
-- **站点挂了 CDN / 反向代理的，必须配置 `trusted_proxies`（否则 IP 限额形同全站共享）**：短信设置新增 `trusted_proxies`（可信回源网段数组，IP 或 CIDR）。CDN 回源时源站看到的 TCP 对端只能是 CDN 节点，真实客户端地址只能靠 `X-Forwarded-For` 传递；不登记回源网段时系统一律按 TCP 对端计限额，于是**全站用户共用一个 IP 桶**——每小时 10 次 / 每天 30 次的额度被少数人用完后，全站都发不出验证码。请填入 CDN 的官方回源段（Cloudflare 用其公布的 IPv4/IPv6 回源列表，阿里云/腾讯云 CDN 用控制台给出的回源 IP 段），直连公网的站点留空即可（留空 = 不信任任何代理，这是默认也是最安全的一档）。配置方式：后台 **「插件 → 短信 → 基础设置 → 反向代理 / CDN」** 的「可信代理网段」输入框（输入 IP 或 CIDR 后回车，支持整段粘贴），也可通过 MCP `channel_sms` 的 `setting_save` 传 `values.trusted_proxies`，或直接写 `settings` 表里 `sms` 键的 JSON。保存后立即生效，无需重启。
+- **站点挂了 CDN / 反向代理的，必须配置 `trusted_proxies`（否则 IP 限额形同全站共享）**：短信设置新增 `trusted_proxies`（可信回源网段数组，IP 或 CIDR）。CDN 回源时源站看到的 TCP 对端只能是 CDN 节点，真实客户端地址只能靠 `X-Forwarded-For` 传递；不登记回源网段时系统一律按 TCP 对端计限额，于是**全站用户共用一个 IP 桶**——每小时 10 次 / 每天 30 次的额度被少数人用完后，全站都发不出验证码。请填入 CDN 的官方回源段（Cloudflare 用其公布的 IPv4/IPv6 回源列表，阿里云/腾讯云 CDN 用控制台给出的回源 IP 段），直连公网的站点留空即可（留空 = 不信任任何代理，这是默认也是最安全的一档）。配置方式：后台 **「插件 → 短信 → 基础设置 → 反向代理 / CDN」** 的「可信代理网段」输入框（输入 IP 或 CIDR 后回车，支持整段粘贴），也可通过 MCP `channel_sms` 的 `setting_save` 传 `values.trusted_proxies`，或直接写 `settings` 表里 `sms` 键的 JSON。保存后立即生效，无需重启。（**后续版本已迁至「内容安全设置 → 可信代理网段」**，旧位置的配置会自动迁移；且留空不再忽略转发头，而是保持原有行为并打警告日志，详见文首「未发布」说明。）
 - **`CDN → 本机 nginx → 源站` 这种两层架构要额外处理（否则仍会按 CDN 节点计限额）**：此时应用看到的 TCP 对端是 `127.0.0.1`（天然可信），但 nginx 默认的 `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for` 追加的是它自己看到的 `$remote_addr`——也就是 **CDN 回源节点**，于是系统取到的仍是 CDN 节点。两条修正路径，任选一条：
   1. **（推荐）让 nginx 先归一化**：用 `ngx_http_realip_module` 把 `$remote_addr` 改写成真实客户端，之后 `$proxy_add_x_forwarded_for` 的最右一项就是真实地址，应用层不需要配 `trusted_proxies`：
      ```nginx

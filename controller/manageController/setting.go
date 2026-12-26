@@ -683,6 +683,7 @@ func SettingSafeForm(ctx iris.Context) {
 	currentSite.Safe.APIOpen = req.APIOpen
 	currentSite.Safe.APIPublish = req.APIPublish
 	currentSite.Safe.AdminCaptchaOff = req.AdminCaptchaOff
+	currentSite.Safe.TrustedProxies = req.TrustedProxies
 
 	err = currentSite.SaveSettingValue(provider.SafeSettingKey, currentSite.Safe)
 	if err != nil {

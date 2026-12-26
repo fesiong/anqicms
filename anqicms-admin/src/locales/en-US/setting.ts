@@ -199,6 +199,15 @@ export default {
   'setting.safe.ip-forbidden': 'Blocked IP addresses',
   'setting.safe.ip-forbidden.description':
     'One per line. Requests from these IPs will be rejected. Supported formats: single IP: 192.168.0.1, IP range: 192.168.0.0/16',
+  'setting.safe.trusted_proxies': 'Trusted Proxy Ranges',
+  'setting.safe.trusted_proxies.placeholder':
+    'Type an IP or CIDR and press Enter; multi-line paste works',
+  'setting.safe.trusted_proxies.hint':
+    'When the site sits behind a CDN or reverse proxy, enter the CDN origin ranges (IP or CIDR, e.g. 203.0.113.0/24, 2408:4001::/32). Shared by traffic statistics, IP bans and SMS IP limits. Leave empty (default) to keep the original behavior: forwarded headers are used to obtain the real client IP so bans never hit the CDN node, and the server logs a rate-limited warning to prompt configuration. Once set, headers are only trusted from these ranges — forged headers on direct public connections are ignored. Also restrict origin access to CDN ranges via firewall/security group.',
+  'setting.safe.trusted_proxies.invalid':
+    'Invalid format: must be an IP (e.g. 203.0.113.9) or a CIDR (e.g. 203.0.113.0/24)',
+  'setting.safe.trusted_proxies.too_broad':
+    '/0 trusts every source and makes client IPs spoofable — enter the actual origin ranges',
   'setting.safe.api-open': 'Enable API',
   'setting.safe.api-open.description':
     'Once enabled, API endpoints can be requested. The content import API is not restricted',

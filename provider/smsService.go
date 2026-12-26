@@ -116,79 +116,103 @@ func SmsBusinessMessage(site *Website, err error) (string, bool) {
 	return translated, true
 }
 
-// SmsClientIP 取短信 IP 限额使用的客户端地址。
+// ClientIP 取站点请求的客户端地址，供短信 IP 限额、访问日志统计等使用（与 IP 封禁同口径）。
 //
-// ⚠️ 这里有一条容易写错的边界：**站点挂 CDN 后，TCP 对端只能是 CDN 回源节点**。
-// HTTP 是 CDN 与源站之间的第二条连接，真实客户端地址不可能从 TCP 层拿到，
-// 只能靠 CDN 附加的 X-Forwarded-For 传递。所以「用对端地址」在 CDN 下不是
-// 「更安全」，而是「把全站用户算成同一个 IP」——限额会被少数人吃光，全站发不出码。
+// ⚠️ 站点挂 CDN 后，TCP 对端只能是 CDN 回源节点；真实客户端地址只能靠 CDN 附加的
+// X-Forwarded-For / X-Real-IP / CF-Connecting-IP 传递。所以「只用 TCP 对端」在 CDN 下
+// 会把全站访客算成同一个 IP：IP 封禁会直接封掉 CDN 节点，限额与统计也全部失真。
 //
-// 反过来「无条件信头」也不行：本项目默认直连公网，客户端自带一个 X-Real-IP
-// 就能每发一次换一个「IP」，IP 双窗口限额直接失效，而短信是付费的。
-//
-// 这两个诉求无法从报文本身区分，所以判据只能来自配置：
-//   - 对端落在 trusted_proxies 里（或对端是环回/私有地址 = 本机反代）→ 可信转发，
-//     从 X-Forwarded-For **最右往左**剥离，取第一个既不在 trusted 也不是私有的地址
-//     （最右是最后加的一跳，客户端往左边追加的伪造值影响不到它）；
-//   - 对端是公网且不在 trusted → 直连，忽略一切代理头，直接用对端地址。
-//
-// 第二支在 CDN 未配置时会退化成「全站共用一个桶」，所以额外返回一个 suspicious
-// 标记，由调用方打一条限频告警，让站长能发现「忘了配 trusted_proxies」。
+// 按站点「内容安全设置」里的 Safe.TrustedProxies 分两支：
+//   - **未配置（默认）**：保持原有行为，沿用 iris.WithRemoteAddrHeader 解析出的地址
+//     （按 X-Real-IP → X-Forwarded-For → CF-Connecting-IP 顺序取最右公网地址，
+//     都没有才用 TCP 对端）。这样没有配置可信网段的 CDN 站点依然能拿到真实访客 IP，
+//     IP 封禁与统计不会误伤回源节点。代价是直连公网时无法从报文区分「CDN 在转发」
+//     与「客户端自带伪造头」，因此在确实采信了转发头时打一条限频告警，提示补配
+//     可信代理网段并限制源站只接受回源访问。
+//   - **已配置**：启用严格可信代理校验（见 smsResolveClientIP）——对端落在 trusted_proxies
+//     里（或为环回/私有地址 = 本机反代）才采信转发头，并从 XFF 最右往左剥离；
+//     对端是公网且不在 trusted 则忽略一切转发头，直接用 TCP 对端。
 //
 // 站点由调用方传入而不是这里自己取：CurrentSite 在站点注册表为空时会走
-// createDefaultWebsite → ctx.GetLocale()，i18n 未就绪就 panic。取个限额用的 IP
-// 不该把发码链路绑到站点/i18n 的初始化顺序上。
+// createDefaultWebsite → ctx.GetLocale()，i18n 未就绪就 panic。取个 IP
+// 不该把短信/统计链路绑到站点/i18n 的初始化顺序上。
 //
 // 不支持 PROXY protocol：iris 的 listener 不解析它，要用它得在前面再套一层。
-func SmsClientIP(ctx iris.Context, site *Website) string {
+func ClientIP(ctx iris.Context, site *Website) string {
 	if ctx == nil || ctx.Request() == nil {
 		return ""
 	}
+	var siteId uint
+	if site != nil {
+		siteId = site.Id
+	}
 	var trusted []netip.Prefix
-	if site != nil && site.PluginSms != nil {
-		trusted = smsParseTrustedProxies(site.PluginSms.TrustedProxies)
+	if site != nil && site.Safe != nil {
+		trusted = smsParseTrustedProxies(site.Safe.TrustedProxies)
+	}
+	peerRaw := ctx.Request().RemoteAddr
+	if len(trusted) == 0 {
+		// 未填写 trusted_proxies：沿用原行为（iris 的 WithRemoteAddrHeader），
+		// 保证 CDN/反代后的 IP 封禁、访问统计与短信限额仍按真实客户端 IP 计。
+		ip := ctx.RemoteAddr()
+		if ip != "" && ip != smsHostOnly(peerRaw) {
+			smsWarnProxyMisconfig(siteId, fmt.Sprintf(
+				"站点未配置可信代理网段，当前按转发头取客户端 IP %s（保持原有行为，"+
+					"确保 CDN/反代下 IP 封禁、访问统计与短信限额仍是真实访客而非回源节点）。"+
+					"但直连公网时客户端也能伪造这些头绕过限额，建议在「内容安全设置 → 可信代理网段」"+
+					"填入回源网段，并通过安全组限制源站只接受回源访问。", ip))
+		}
+		return ip
 	}
 	ip, warn := smsResolveClientIP(
-		ctx.Request().RemoteAddr,
+		peerRaw,
 		ctx.GetHeader("X-Forwarded-For"),
 		ctx.GetHeader("X-Real-IP"),
 		ctx.GetHeader("CF-Connecting-IP"),
 		trusted,
 	)
 	if warn != smsIPWarnNone {
-		var siteId uint
-		if site != nil {
-			siteId = site.Id
-		}
 		switch warn {
 		case smsIPWarnUntrustedPeer:
 			smsWarnProxyMisconfig(siteId, fmt.Sprintf(
-				"连接来自公网地址 %s，但请求带了转发头。若该地址是 CDN/反代回源节点，"+
-					"IP 限额会把全站用户算成同一个 IP（额度被少数人吃光后全站发不出码）；"+
-					"请在短信设置 trusted_proxies 中填入回源网段。", ip))
+				"连接来自公网地址 %s，但不在可信代理网段内且请求带了转发头，"+
+					"当前按 TCP 对端计 IP（未采信转发头）。若该地址是 CDN/反代回源节点，"+
+					"请在「内容安全设置 → 可信代理网段」补登记回源网段；"+
+					"若不是，请通过安全组阻断绕过 CDN 的直连。", ip))
 		case smsIPWarnMultiHop:
 			smsWarnProxyMisconfig(siteId, fmt.Sprintf(
-				"X-Forwarded-For 里有多跳未登记的代理，当前按最右一跳 %s 计限额。"+
+				"X-Forwarded-For 里有多跳未登记的代理，当前按最右一跳 %s 计 IP。"+
 					"若最右一跳是 CDN 节点（典型：CDN → 本机 nginx → 源站，而 nginx 未做 realip 归一化），"+
 					"请在 nginx 配 set_real_ip_from + real_ip_header 后重写 X-Forwarded-For，"+
-					"或把 CDN 回源段填进短信设置 trusted_proxies。", ip))
+					"或把 CDN 回源段填进「内容安全设置 → 可信代理网段」。", ip))
 		}
 	}
 	return ip
 }
 
+// SmsClientIP 是 ClientIP 的旧名别名，保留给短信调用方与既有测试。
+func SmsClientIP(ctx iris.Context, site *Website) string {
+	return ClientIP(ctx, site)
+}
+
 // smsIPWarn* 是 smsResolveClientIP 的诊断码：非空表示取值可能不准，调用方据此打日志。
+//
+// untrusted-peer 只在**已配置 trusted_proxies** 时出现（未配置时 ClientIP 走兼容分支）：
+// 对端公网地址不在可信网段内，却带了指向别处的转发头——可能是未登记的回源节点，
+// 也可能是绕过 CDN 直连并伪造头的客户端。
 //
 // multi-hop 有两种成因，报文层面无法区分：① 链条里有未登记的代理（典型是
 // 「CDN → 本机 nginx → 源站」而 nginx 没做 realip 归一化，最右那跳其实是 CDN 节点）；
 // ② 客户端自己往 X-Forwarded-For 里塞了假地址。两者都值得让站长看一眼，故共用一条告警。
 const (
 	smsIPWarnNone          = ""
-	smsIPWarnUntrustedPeer = "untrusted-peer" // 对端公网且未登记，却带了指向别处的转发头
+	smsIPWarnUntrustedPeer = "untrusted-peer" // 已配可信网段但对端不在其中，却带了指向别处的转发头
 	smsIPWarnMultiHop      = "multi-hop"      // XFF 里被取到的那跳左边还有公网地址
 )
 
-// smsResolveClientIP 是 SmsClientIP 的纯函数内核：不读全局、不打日志，便于表驱动测试。
+// smsResolveClientIP 是「已配置 trusted_proxies」时的严格纯函数内核：
+// 不读全局、不打日志，便于表驱动测试。未配置 trusted_proxies 时 ClientIP
+// 走兼容分支，不调用本函数。
 func smsResolveClientIP(peerRaw, xff, xRealIP, cfIP string, trusted []netip.Prefix) (string, string) {
 	peer := smsHostOnly(peerRaw)
 	peerAddr, peerErr := netip.ParseAddr(peer)
@@ -328,10 +352,11 @@ var (
 )
 
 // smsWarnProxyMisconfig 每小时每站点最多一条。
-// 两种形态都会走到这里：① 对端是公网但没登记 trusted_proxies（直连还是 CDN 分不清，
-// 一律按直连处理）；② 对端可信但 XFF 里还有未登记的中间代理（典型是
-// 「CDN → 本机 nginx → 源站」而 nginx 没做 realip 归一化）。两者都会让 IP 限额
-// 算错桶，但站长只会在「莫名被限流」时才发现，所以必须主动提示。
+// 三种形态都会走到这里：① 未配置 trusted_proxies 但确实采信了转发头（兼容原行为，
+// 提示伪造头风险）；② 已配置可信网段但对端公网且不在其中却带了转发头（疑似未登记
+// 回源节点或绕过 CDN 直连）；③ 对端可信但 XFF 里还有未登记的中间代理（典型是
+// 「CDN → 本机 nginx → 源站」而 nginx 没做 realip 归一化）。这些风险站长往往
+// 只会在「莫名被限流」时才发现，所以必须主动提示。
 func smsWarnProxyMisconfig(siteId uint, msg string) {
 	smsProxyWarnMu.Lock()
 	if last, ok := smsProxyWarnLast[siteId]; ok && time.Since(last) < time.Hour {
@@ -340,7 +365,7 @@ func smsWarnProxyMisconfig(siteId uint, msg string) {
 	}
 	smsProxyWarnLast[siteId] = time.Now()
 	smsProxyWarnMu.Unlock()
-	log.Printf("短信 IP 限额：站点 %d %s", siteId, msg)
+	log.Printf("客户端 IP 取值：站点 %d %s", siteId, msg)
 }
 
 // smsHostOnly 去掉地址里的端口并统一 IPv6 表示。

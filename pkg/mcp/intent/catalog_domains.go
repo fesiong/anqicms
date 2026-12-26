@@ -843,10 +843,10 @@ var domainIntentCatalog = append([]*IntentSpec{
 			"`null` 会清空对应的 map。因此改一个叶子字段只需传该叶子，不必回传整棵子树。" +
 			"⚠️ setting_get 返回的凭据是掩码 ********，表示「未改动」；原样写回即可保持不变。" +
 			"⚠️ 同一时刻只有一家厂商生效；Twilio 只支持国际号码，+86 会被拒发。" +
-			"⚠️ `values.trusted_proxies` 是可信反代/CDN 回源网段数组（IP 或 CIDR，如 [\"203.0.113.0/24\"]，" +
-			"Cloudflare 可填官方回源段）。对端不在其中时，IP 限额一律按 TCP 对端计、忽略 X-Forwarded-For——" +
-			"站点挂 CDN 时必须填，否则全站用户会被算成同一个 IP（限额被少数人吃光后全站发不出码）；" +
-			"直连公网则留空（默认），填了反而会采信可伪造的请求头。保存后立即生效。",
+			"⚠️ 可信反代/CDN 回源网段现在放在「内容安全设置」的 `trusted_proxies`（见 `system_config` 的 " +
+			"`setting_safe_form`，IP 或 CIDR 数组，如 [\"203.0.113.0/24\"]），与访问日志统计共用；" +
+			"本端点的 `values.trusted_proxies` 已不再生效。留空（默认）时保持原有行为：采信 CDN/反代附加的转发头取真实客户端 IP，" +
+			"并在日志里打限频告警提醒补配回源网段；填了回源网段后启用严格校验，只有对端在可信网段内才采信转发头，否则按 TCP 对端计。保存后立即生效。",
 		DefaultOff: true,
 		Params: map[string]ParamSpec{
 			"action": {Type: "string", Required: true, Enum: []string{

@@ -1132,6 +1132,8 @@ func LogAccess(ctx iris.Context, req *request.LogStatisticRequest, writtenBytes 
 	if tmp, _, err := net.SplitHostPort(host); err == nil {
 		host = tmp
 	}
+	// 与短信限额、IP 封禁共用同一份客户端 IP 口径（provider.ClientIP：
+	// 未配 Safe.TrustedProxies 时沿用原转发头解析，配了则按可信代理网段严格校验）。
 	statistic := &provider.Statistic{
 		Spider:        spider,
 		SpiderKind:    spiderKind,
@@ -1140,7 +1142,7 @@ func LogAccess(ctx iris.Context, req *request.LogStatisticRequest, writtenBytes 
 		Referer:       referer,
 		RefererSource: library.GetAIReferrer(referer),
 		Path:          path,
-		Ip:            ctx.RemoteAddr(),
+		Ip:            provider.ClientIP(ctx, currentSite),
 		Device:        device,
 		HttpCode:      req.Code,
 		Bytes:         bytesWritten,

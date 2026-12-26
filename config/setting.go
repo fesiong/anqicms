@@ -106,6 +106,12 @@ type SafeConfig struct {
 	APIOpen          int    `json:"api_open"`          // 是否启用API：0=否，1=是
 	APIPublish       int    `json:"api_publish"`       // 是否启用API发布：0=否，1=是
 	AdminCaptchaOff  int    `json:"admin_captcha_off"` // 是否关闭管理员验证码：0=否，1=是
+	// TrustedProxies 是可信反向代理 / CDN 回源网段（IP 或 CIDR，如 "1.2.3.4"、
+	// "2408:4001::/32"）。站点前面挂 CDN/反代时填回源网段，访问日志统计、IP 封禁与
+	// 短信 IP 限额才会严格按可信对端校验转发头；空（默认）= 保持原有行为，沿用
+	// iris.WithRemoteAddrHeader 解析出的转发头（确保未配置时 CDN 下仍能取到真实
+	// 客户端 IP），并在采信转发头时打一条限频告警提示伪造头风险。详见 provider.ClientIP。
+	TrustedProxies []string `json:"trusted_proxies"`
 }
 
 type BannerItem struct {

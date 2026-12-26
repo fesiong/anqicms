@@ -190,6 +190,14 @@ export default {
   'setting.safe.ip-forbidden': '限制 IP 位址',
   'setting.safe.ip-forbidden.description':
     '一行一個，使用這些 IP 存取的連結將會被拒絕。ip 支援的格式：單一 IP: 192.168.0.1，某個 IP 段: 192.168.0.0/16',
+  'setting.safe.trusted_proxies': '可信代理網段',
+  'setting.safe.trusted_proxies.placeholder': '輸入 IP 或 CIDR 後按 Enter，可貼上多行',
+  'setting.safe.trusted_proxies.hint':
+    '站點前面掛了 CDN 或反向代理時填寫 CDN 的回源網段（IP 或 CIDR，如 203.0.113.0/24、2408:4001::/32），存取統計、IP 封鎖與簡訊 IP 限額共用此設定。留空（預設）保持原有行為：採信轉發頭取真實用戶端 IP，確保封鎖不會誤傷 CDN 回源節點，但服務端會打警告日誌提醒補配回源網段；填寫後改為嚴格校驗，只信任回源網段的轉發頭，直連公網時偽造頭會被忽略。建議同時用安全群組限制源站只接受回源存取。',
+  'setting.safe.trusted_proxies.invalid':
+    '格式不正確，必須是合法 IP（如 203.0.113.9）或 CIDR（如 203.0.113.0/24）',
+  'setting.safe.trusted_proxies.too_broad':
+    '/0 等於信任所有來源，會讓用戶端 IP 可偽造，請填具體的回源網段',
   'setting.safe.api-open': '啟用 API 介面',
   'setting.safe.api-open.description':
     '啟用後，才能請求 API 網址。文件匯入介面不受限制',

@@ -2,9 +2,15 @@ import NewContainer from '@/components/NewContainer';
 import PageHelp from '@/components/PageHelp';
 import { getSettingSafe, saveSettingSafe } from '@/services';
 import {
+  findInvalidProxyEntry,
+  findOverBroadProxyEntry,
+  normalizeTrustedProxies,
+} from '@/utils/trustedProxies';
+import {
   ProForm,
   ProFormInstance,
   ProFormRadio,
+  ProFormSelect,
   ProFormText,
   ProFormTextArea,
 } from '@ant-design/pro-components';
@@ -36,12 +42,35 @@ const SettingSafeFrom: React.FC<any> = () => {
     getSetting();
   }, []);
 
+  // 可信代理网段的校验必须在前端做：后端 smsResolveClientIP 对非法项是静默跳过，
+  // 写错一项只会表现为「统计 IP 全落到回源节点」或「限额失效」，排查成本极高。
+  const validateTrustedProxies = async (_rule: any, value: any) => {
+    const invalid = findInvalidProxyEntry(value);
+    if (invalid !== null) {
+      throw new Error(
+        `${intl.formatMessage({ id: 'setting.safe.trusted_proxies.invalid' })}: ${invalid}`,
+      );
+    }
+    const broad = findOverBroadProxyEntry(value);
+    if (broad !== null) {
+      throw new Error(
+        `${intl.formatMessage({ id: 'setting.safe.trusted_proxies.too_broad' })}: ${broad}`,
+      );
+    }
+  };
+
   const onSubmit = async (values: any) => {
     // 页面按 tab 条件渲染，onFinish 的 values 只含当前 tab 字段，
     // 后端整包覆盖保存会清空其它 tab 的配置，必须取全量表单值
     const allValues: any = {
       ...(formRef.current?.getFieldsValue(true) || values),
     };
+    const proxies = normalizeTrustedProxies(allValues.trusted_proxies);
+    if (proxies === undefined) {
+      delete allValues.trusted_proxies;
+    } else {
+      allValues.trusted_proxies = proxies;
+    }
     allValues.captcha = Number(allValues.captcha);
     allValues.admin_captcha_off = Number(allValues.admin_captcha_off);
     allValues.daily_limit = Number(allValues.daily_limit);
@@ -101,6 +130,24 @@ const SettingSafeFrom: React.FC<any> = () => {
           extra={intl.formatMessage({
             id: 'setting.safe.ip-forbidden.description',
           })}
+        />
+        <ProFormSelect
+          name="trusted_proxies"
+          label={intl.formatMessage({ id: 'setting.safe.trusted_proxies' })}
+          placeholder={intl.formatMessage({
+            id: 'setting.safe.trusted_proxies.placeholder',
+          })}
+          extra={intl.formatMessage({
+            id: 'setting.safe.trusted_proxies.hint',
+          })}
+          // tags 模式的值天然是 string[]，与后端的 []string 同型；
+          // tokenSeparators 让「粘贴多行 CDN 回源段」能一次拆成多个标签。
+          fieldProps={{
+            mode: 'tags',
+            tokenSeparators: [',', '，', ' ', '\n', '\r', '\t'],
+            notFoundContent: null,
+          }}
+          rules={[{ validator: validateTrustedProxies }]}
         />
         <ProFormRadio.Group
           name="api_open"

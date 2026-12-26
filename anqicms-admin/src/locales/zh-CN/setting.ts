@@ -190,6 +190,14 @@ export default {
   'setting.safe.ip-forbidden': '限制IP地址',
   'setting.safe.ip-forbidden.description':
     '一行一个，使用这些IP访问的链接将会被拒绝。ip支持的格式：单个IP: 192.168.0.1，某个IP段: 192.168.0.0/16',
+  'setting.safe.trusted_proxies': '可信代理网段',
+  'setting.safe.trusted_proxies.placeholder': '输入 IP 或 CIDR 后回车，可粘贴多行',
+  'setting.safe.trusted_proxies.hint':
+    '站点前面挂了 CDN 或反向代理时填写 CDN 的回源网段（IP 或 CIDR，如 203.0.113.0/24、2408:4001::/32），访问统计、IP 封禁与短信 IP 限额共用此设置。留空（默认）保持原有行为：采信转发头取真实客户端 IP，确保封禁不会误伤 CDN 回源节点，但服务端会打警告日志提醒补配回源网段；填写后改为严格校验，只信任回源网段的转发头，直连公网时伪造头会被忽略。建议同时用安全组限制源站只接受回源访问。',
+  'setting.safe.trusted_proxies.invalid':
+    '格式不正确，必须是合法 IP（如 203.0.113.9）或 CIDR（如 203.0.113.0/24）',
+  'setting.safe.trusted_proxies.too_broad':
+    '/0 等于信任所有来源，会让客户端 IP 可伪造，请填具体的回源网段',
   'setting.safe.api-open': '启用API接口',
   'setting.safe.api-open.description':
     '启用后，才能请求API地址。文档导入接口不受限制',
