@@ -1,0 +1,181 @@
+package manageController
+
+import (
+	"encoding/json"
+
+	"github.com/kataras/iris/v12"
+	"kandaoni.com/anqicms/config"
+	"kandaoni.com/anqicms/library"
+	"kandaoni.com/anqicms/provider"
+)
+
+// GetStatisticSetting 获取站点访问统计配置。
+func GetStatisticSetting(ctx iris.Context) {
+	currentSite := provider.CurrentSubSite(ctx)
+	ctx.JSON(iris.Map{
+		"code": config.StatusOK,
+		"msg":  "",
+		"data": currentSite.GetStatisticSetting(),
+	})
+}
+
+// SaveStatisticSetting 保存站点访问统计配置（部分更新）。
+func SaveStatisticSetting(ctx iris.Context) {
+	currentSite := provider.CurrentSubSite(ctx)
+	var req config.PluginStatisticConfig
+	if err := ctx.ReadJSON(&req); err != nil {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  err.Error(),
+		})
+		return
+	}
+	body, err := ctx.GetBody()
+	if err != nil {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  err.Error(),
+		})
+		return
+	}
+	var payload map[string]json.RawMessage
+	if err := json.Unmarshal(body, &payload); err != nil {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  err.Error(),
+		})
+		return
+	}
+	base := *currentSite.GetStatisticSetting()
+	req = base
+	if err := library.MergeJSONPayload(payload, &req); err != nil {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  err.Error(),
+		})
+		return
+	}
+	req.Normalize()
+	if w2 := provider.GetWebsite(currentSite.Id); w2 != nil {
+		w2.PluginStatistics = &req
+	}
+	if err := currentSite.SaveSettingValue(provider.StatisticSettingKey, req); err != nil {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  err.Error(),
+		})
+		return
+	}
+	currentSite.AddAdminLog(ctx, "更新访问统计配置")
+	ctx.JSON(iris.Map{
+		"code": config.StatusOK,
+		"msg":  ctx.Tr("ConfigurationUpdated"),
+		"data": req,
+	})
+}
+
+func statisticRangeFromContext(ctx iris.Context, currentSite *provider.Website) (uint, uint) {
+	startRaw := ctx.URLParam("start_date")
+	if startRaw == "" {
+		startRaw = ctx.URLParam("start_time")
+	}
+	if startRaw == "" {
+		startRaw = ctx.URLParam("start")
+	}
+	endRaw := ctx.URLParam("end_date")
+	if endRaw == "" {
+		endRaw = ctx.URLParam("end_time")
+	}
+	if endRaw == "" {
+		endRaw = ctx.URLParam("end")
+	}
+	startDay, endDay, _, _ := currentSite.StatReportRange(startRaw, endRaw, 7)
+	return startDay, endDay
+}
+
+// GetStatisticOverview 返回新事件统计口径的访问概览（按天列表 + 区间汇总）。
+//
+// 参数说明：
+//   - 查询参数 start_date/start_time: 起始日期（YYYY-MM-DD 或 YYYYMMDD），默认 7 天前
+//   - 查询参数 end_date/end_time: 结束日期，默认今天
+func GetStatisticOverview(ctx iris.Context) {
+	currentSite := provider.CurrentSubSite(ctx)
+	startDay, endDay := statisticRangeFromContext(ctx, currentSite)
+	ctx.JSON(iris.Map{
+		"code": config.StatusOK,
+		"msg":  "",
+		"data": currentSite.GetStatOverview(startDay, endDay),
+	})
+}
+
+// GetStatisticPageReport 返回页面级报表（按归一化路径聚合）。
+//
+// 参数说明：
+//   - 查询参数 start_date/end_date: 日期范围
+//   - 查询参数 current: 页码，默认 1
+//   - 查询参数 pageSize: 每页条数，默认 20
+//   - 查询参数 keyword: 路径关键词
+//   - 查询参数 order_by: pv|visitors|entries|exits|bounces|duration_sum
+//   - 查询参数 order: asc|desc
+func GetStatisticPageReport(ctx iris.Context) {
+	currentSite := provider.CurrentSubSite(ctx)
+	startDay, endDay := statisticRangeFromContext(ctx, currentSite)
+	current := ctx.URLParamIntDefault("current", 1)
+	pageSize := ctx.URLParamIntDefault("pageSize", 20)
+	rows, total := currentSite.GetStatPageReport(
+		startDay, endDay,
+		ctx.URLParam("keyword"),
+		ctx.URLParam("order_by"), ctx.URLParam("order"),
+		current, pageSize,
+	)
+	ctx.JSON(iris.Map{
+		"code":  config.StatusOK,
+		"msg":   "",
+		"data":  rows,
+		"total": total,
+	})
+}
+
+// GetStatisticSourceReport 返回来源渠道与来源域名归因报表。
+//
+// 参数说明：
+//   - 查询参数 start_date/end_date: 日期范围
+func GetStatisticSourceReport(ctx iris.Context) {
+	currentSite := provider.CurrentSubSite(ctx)
+	startDay, endDay := statisticRangeFromContext(ctx, currentSite)
+	ctx.JSON(iris.Map{
+		"code": config.StatusOK,
+		"msg":  "",
+		"data": currentSite.GetStatSourceReport(startDay, endDay),
+	})
+}
+
+// GetStatisticCampaignReport 返回 UTM / 广告平台活动报表。
+//
+// 参数说明：
+//   - 查询参数 start_date/end_date: 日期范围
+func GetStatisticCampaignReport(ctx iris.Context) {
+	currentSite := provider.CurrentSubSite(ctx)
+	startDay, endDay := statisticRangeFromContext(ctx, currentSite)
+	ctx.JSON(iris.Map{
+		"code": config.StatusOK,
+		"msg":  "",
+		"data": currentSite.GetStatCampaignReport(startDay, endDay),
+	})
+}
+
+// GetStatisticRealtimeReport 返回近 N 分钟在线会话数与最近事件流水。
+//
+// 参数说明：
+//   - 查询参数 minutes: 时间窗口（分钟），默认 5，最大 60
+//   - 查询参数 limit: 返回条数，默认 20，最大 200
+func GetStatisticRealtimeReport(ctx iris.Context) {
+	currentSite := provider.CurrentSubSite(ctx)
+	minutes := ctx.URLParamIntDefault("minutes", 5)
+	limit := ctx.URLParamIntDefault("limit", 20)
+	ctx.JSON(iris.Map{
+		"code": config.StatusOK,
+		"msg":  "",
+		"data": currentSite.GetStatRealtimeReport(minutes, limit),
+	})
+}

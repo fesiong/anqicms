@@ -190,6 +190,9 @@ func (w *Website) CleanStatistics() {
 	// 删除 searchLog
 	w.DB.Where("created_time < ?", now.BeginningOfDay().Add(-30*24*time.Hour).Unix()).Delete(&model.SearchLog{})
 
+	// 按配置保留期清理原始事件（聚合表永久保留）。
+	_ = w.CleanupStatEvents()
+
 	//清理一个月前的记录
 	if w.StatisticLog == nil {
 		return

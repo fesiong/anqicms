@@ -97,8 +97,10 @@ func TestApplyRobotsPreset(t *testing.T) {
 	if !robotsHasRule(groups, "*", "Disallow: /system") || !robotsHasRule(groups, "*", "Disallow: /static") {
 		t.Errorf("geo_open 的 * 兜底应保留 /system、/static：%v", groups["*"])
 	}
-	if !robotsHasRule(groups, "*", "Disallow: /api/log") {
-		t.Errorf("兜底组缺少 pv 追踪端点 Disallow（R-1004）：%v", groups["*"])
+	for _, path := range []string{"/api/log", "/api/stats/collect", "/api/stats/pixel.gif"} {
+		if !robotsHasRule(groups, "*", "Disallow: "+path) {
+			t.Errorf("兜底组缺少 pv 追踪端点 Disallow %s（R-1004）：%v", path, groups["*"])
+		}
 	}
 	if robotsHasRule(groups, "*", "Disallow: /") {
 		t.Errorf("geo_open 不应把 * 组整站 Disallow（会破坏 R-1002 等价配置）：%v", groups["*"])

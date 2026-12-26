@@ -52,7 +52,9 @@ var (
 
 // robotsTrackPaths 是前台 PV 追踪类端点（R-1004）：自动生成中恒为 Disallow，
 // 它们只消耗配额、没有可索引内容。补在兜底组与放行组里，避免具体分组覆盖 * 后失效。
-var robotsTrackPaths = []string{"/api/log"}
+// 事件上报端点（/api/stats/*）与旧 /api/log 同属纯打点；tracker.js 不列入，
+// 避免爬虫渲染页面时取不到脚本而误判页面可用性（其自身也无索引价值）。
+var robotsTrackPaths = []string{"/api/log", "/api/stats/collect", "/api/stats/pixel.gif"}
 
 // RobotsPreset 是 robots 预设档位（R-1001）。预设只写既有开关，不新增 mode 配置。
 const (

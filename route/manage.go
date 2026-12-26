@@ -250,6 +250,14 @@ func manageRoute(app *iris.Application, systemFiles embed.FS) {
 			statistic.Get("/geo/referrer", manageController.GeoReferrer)
 			statistic.Get("/onboarding", manageController.GetOnboarding)
 			statistic.Post("/onboarding/dismiss", manageController.SetOnboardingDismissed)
+			// 运行时事件统计：设置与归因/页面报表。
+			statistic.Get("/setting", manageController.GetStatisticSetting)
+			statistic.Post("/setting", manageController.SaveStatisticSetting)
+			statistic.Get("/overview", manageController.GetStatisticOverview)
+			statistic.Get("/page", manageController.GetStatisticPageReport)
+			statistic.Get("/source", manageController.GetStatisticSourceReport)
+			statistic.Get("/campaign", manageController.GetStatisticCampaignReport)
+			statistic.Get("/realtime", manageController.GetStatisticRealtimeReport)
 		}
 
 		design := manage.Party("/design", middleware.ParseAdminToken, middleware.AdminPermission)

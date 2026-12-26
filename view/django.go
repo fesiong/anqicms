@@ -7,7 +7,6 @@ import (
 	"io"
 	"io/fs"
 	"log"
-	"net/url"
 	"os"
 	stdPath "path"
 	"regexp"
@@ -25,7 +24,6 @@ import (
 	"kandaoni.com/anqicms/middleware"
 	"kandaoni.com/anqicms/model"
 	"kandaoni.com/anqicms/provider"
-	"kandaoni.com/anqicms/request"
 	"kandaoni.com/anqicms/response"
 
 	"github.com/fatih/structs"
@@ -646,36 +644,51 @@ func (s *DjangoEngine) ExecuteWriter(w io.Writer, filename string, _ string, bin
 				}
 			}
 		}
-		// 自动添加统计数据
-		spider := library.GetSpider(ctx.GetHeader("User-Agent"))
-		if spider == "" {
-			query := make(url.Values)
-			query.Set("action", request.LogActionViews)
-			query.Set("path", ctx.FullRequestURI())
-			query.Set("code", strconv.FormatInt(int64(ctx.GetStatusCode()), 10))
-			dataMap, ok := bindingData.(map[string]interface{})
-			if ok {
-				webInfo, ok := dataMap["webInfo"].(*response.WebInfo)
-				if ok {
-					if webInfo.PageName == "order" {
-						route, ok := dataMap["route"].(string)
-						if ok && route == "checkout" || route == "confirm" {
-							query.Set("type", route)
+		// 运行时事件统计脚本：注入内容对同一页面的所有访客完全一致，
+		// 页面 URL / 来源 / UTM 均由 tracker.js 在浏览器运行时读取。
+		// 不能把请求 URI 或访客相关值烘进 HTML：CDN 缓存命中时
+		// 不同访客会共用首次回源的 URL（归因与页面报表全串）。
+		statisticSetting := currentSite.GetStatisticSetting()
+		if statisticSetting != nil && statisticSetting.Open {
+			pageType := ""
+			var pageId int64
+			if dataMap, ok := bindingData.(map[string]interface{}); ok {
+				if webInfo, ok := dataMap["webInfo"].(*response.WebInfo); ok && webInfo != nil {
+					switch webInfo.PageName {
+					case "order":
+						if route, ok := dataMap["route"].(string); ok && (route == "checkout" || route == "confirm") {
+							pageType = route
 						}
-					} else if webInfo.PageName == "archiveDetail" {
-						query.Set("type", request.LogTypeArchive)
-						archive, ok := dataMap["archive"].(*model.Archive)
-						if ok {
-							query.Set("id", strconv.FormatInt(int64(archive.Id), 10))
+					case "archiveDetail":
+						pageType = "archive"
+						if archive, ok := dataMap["archive"].(*model.Archive); ok && archive != nil {
+							pageId = archive.Id
 						}
 					}
 				}
 			}
-			queryEncode := query.Encode()
-			logBuf := []byte("\n<script>\n(function() {\n  var al = document.createElement(\"script\");\n  al.src = \"/api/log?" + queryEncode + "&nonce=\"+Date.now();\n  document.body.appendChild(al);\n})();\n</script>\n")
+			attrs := ""
+			if pageType != "" {
+				attrs += " data-type=\"" + pageType + "\""
+			}
+			if pageId > 0 {
+				attrs += " data-id=\"" + strconv.FormatInt(pageId, 10) + "\""
+			}
+			if statisticSetting.RequireConsent {
+				attrs += " data-require-consent=\"1\""
+			}
+			if statisticSetting.RequireCookieConsent {
+				attrs += " data-require-cookie-consent=\"1\""
+			}
+			if statisticSetting.RespectGPC {
+				attrs += " data-respect-gpc=\"1\""
+			}
+			// 不对蜘蛛做渲染期分支：否则 CDN 缓存被蜘蛛回源填充的 HTML 会缺少脚本，
+			// 之后命中该缓存的真人 PV 全部丢失。蜘蛛由服务端 ReRouteContext 单独记录，
+			// 已知蜘蛛 UA 也会在 /api/stats/collect 被过滤。
+			logBuf := []byte("\n<script defer src=\"/api/stats/tracker.js?v=1\"" + attrs + "></script>\n")
 			data = insertAtTag(data, []byte("</body>"), logBuf, true, false)
 		}
-		// end log
 
 		exData := &RenderData{
 			Data: data,

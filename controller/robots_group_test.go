@@ -45,6 +45,18 @@ func parseRobotsGroups(body string) map[string][]string {
 	return groups
 }
 
+// 放行分组固定规则：Allow + 两处禁区 + 追踪端点（R-1004，与 provider.robotsTrackPaths 同步）。
+var robotsAllowedRules = []string{
+	"Allow: /", "Disallow: /system", "Disallow: /static",
+	"Disallow: /api/log", "Disallow: /api/stats/collect", "Disallow: /api/stats/pixel.gif",
+}
+
+// * 兜底分组（无 Allow）固定规则。
+var robotsFallbackRules = []string{
+	"Disallow: /system", "Disallow: /static",
+	"Disallow: /api/log", "Disallow: /api/stats/collect", "Disallow: /api/stats/pixel.gif",
+}
+
 func wantRules(t *testing.T, groups map[string][]string, ua string, want ...string) {
 	t.Helper()
 	got := groups[ua]
@@ -65,14 +77,14 @@ func TestBuildAutoRobotsExplicitSearchBots(t *testing.T) {
 	groups := parseRobotsGroups(body)
 
 	for _, ua := range []string{"Googlebot", "bingbot", "Baiduspider", "OAI-SearchBot", "Claude-SearchBot", "PerplexityBot"} {
-		wantRules(t, groups, ua, "Allow: /", "Disallow: /system", "Disallow: /static", "Disallow: /api/log")
+		wantRules(t, groups, ua, robotsAllowedRules...)
 	}
 	for _, ua := range []string{"GPTBot", "ClaudeBot", "CCBot", "Google-Extended", "ChatGPT-User", "Claude-User"} {
 		if _, ok := groups[ua]; ok {
 			t.Fatalf("默认配置不应出现 %s 独立分组（会改变默认抓取策略）: %q", ua, body)
 		}
 	}
-	wantRules(t, groups, "*", "Disallow: /system", "Disallow: /static", "Disallow: /api/log")
+	wantRules(t, groups, "*", robotsFallbackRules...)
 
 	if err := checkSitemapDirective(body); err != nil {
 		t.Fatalf("自动生成的 robots.txt 仍不可用: %v", err)
@@ -89,7 +101,7 @@ func TestBuildAutoRobotsBansTrainingOnly(t *testing.T) {
 		wantRules(t, groups, ua, "Disallow: /")
 	}
 	for _, ua := range []string{"Googlebot", "bingbot", "Baiduspider", "OAI-SearchBot", "Claude-SearchBot", "PerplexityBot"} {
-		wantRules(t, groups, ua, "Allow: /", "Disallow: /system", "Disallow: /static", "Disallow: /api/log")
+		wantRules(t, groups, ua, robotsAllowedRules...)
 	}
 	if err := checkSitemapDirective(body); err != nil {
 		t.Fatalf("拦训练类后 Sitemap 指令丢失: %v", err)
@@ -103,12 +115,12 @@ func TestBuildAutoRobotsBansUserFetch(t *testing.T) {
 	for _, ua := range []string{"ChatGPT-User", "Claude-User", "Perplexity-User", "MistralAI-User", "DuckAssistBot"} {
 		wantRules(t, groups, ua, "Disallow: /")
 	}
-	wantRules(t, groups, "Googlebot", "Allow: /", "Disallow: /system", "Disallow: /static", "Disallow: /api/log")
+	wantRules(t, groups, "Googlebot", robotsAllowedRules...)
 
 	// 拦未识别：* 组整体 Disallow，已显式登记的检索组不受影响。
 	groups = parseRobotsGroups(provider.BuildAutoRobots(testRobotsSite(0, library.SpiderKindOther)))
 	wantRules(t, groups, "*", "Disallow: /")
-	wantRules(t, groups, "Googlebot", "Allow: /", "Disallow: /system", "Disallow: /static", "Disallow: /api/log")
+	wantRules(t, groups, "Googlebot", robotsAllowedRules...)
 
 	// 兼容旧配置：只有一条 Disallow: /，不再输出任何分组。
 	body := provider.BuildAutoRobots(testRobotsSite(1))

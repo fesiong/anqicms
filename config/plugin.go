@@ -528,6 +528,44 @@ type PluginLLMsConfig struct {
 	LLMSEndDescription   string `json:"llms_end_description"`   // 附加在LLMs.txt文件底部的结尾文本（例如页脚、联系方式或免责声明信息）。
 }
 
+// PluginStatisticConfig 是站点级访问统计（运行时事件采集）配置（settings key = "statistic"）。
+//
+// 与旧的 StatisticLog / /api/log 链路并存：旧链路保留用于蜘蛛统计与历史报表，
+// 新链路采集带 URL、来源、UTM/click ID、访客/会话 ID 的事件，支撑归因与页面报表。
+type PluginStatisticConfig struct {
+	Open                 bool   `json:"open"`                   // 是否启用前端事件统计（默认开启）
+	RequireConsent       bool   `json:"require_consent"`        // 是否要求先取得同意才采集（EEA/UK 口径）
+	RequireCookieConsent bool   `json:"require_cookie_consent"` // 是否允许未同意时使用无 Cookie 统计口径
+	RespectGPC           bool   `json:"respect_gpc"`            // 是否遵守 navigator.globalPrivacyControl
+	IpMode               string `json:"ip_mode"`                // IP 存储策略：full|mask|hash_only，默认 full
+	RetentionDays        int    `json:"retention_days"`         // 原始事件保留天数，默认 90
+	BotFilter            bool   `json:"bot_filter"`             // 是否过滤已知蜘蛛/机器人（默认开启）
+}
+
+const (
+	StatisticIpModeFull     = "full"
+	StatisticIpModeMask     = "mask"
+	StatisticIpModeHashOnly = "hash_only"
+)
+
+// Normalize 归一化统计配置，空值/非法值回落到安全默认值。
+func (c *PluginStatisticConfig) Normalize() {
+	if c == nil {
+		return
+	}
+	switch c.IpMode {
+	case StatisticIpModeFull, StatisticIpModeMask, StatisticIpModeHashOnly:
+	default:
+		c.IpMode = StatisticIpModeFull
+	}
+	if c.RetentionDays < 1 {
+		c.RetentionDays = 90
+	}
+	if c.RetentionDays > 365 {
+		c.RetentionDays = 365
+	}
+}
+
 type PluginPlaceConfig struct {
 	Open        bool          `json:"open"`         // 是否启用城市分站
 	UrlType     string        `json:"url_type"`     // URL形式，subdomain|directory,默认：directory

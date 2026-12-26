@@ -180,6 +180,9 @@ func calcStatistics() {
 			continue
 		}
 		w.StatisticLog.Calc(w.DB)
+		if err := w.RefreshStatRollupsRecent(time.Now()); err != nil {
+			log.Printf("站点 %d 事件统计汇总出错：%v", w.Id, err)
+		}
 	}
 }
 

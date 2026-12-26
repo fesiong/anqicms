@@ -109,7 +109,9 @@ type Website struct {
 	PluginJsonLd       *config.PluginJsonLdConfig
 	Currency           *config.CurrencyConfig
 	PluginLLMs         *config.PluginLLMsConfig
-	PluginPlace        *config.PluginPlaceConfig
+	// PluginStatistics 是站点级前端事件统计配置（settings key = "statistic"）。
+	PluginStatistics *config.PluginStatisticConfig
+	PluginPlace      *config.PluginPlaceConfig
 	// PluginGeo 是 GEO 实体单一事实源（企业名称/地址/资质/sameAs/表述约束）。
 	// JSON-LD、页脚、联系页、llms.txt 与审计都读它；旧三处配置只作迁移种子。
 	PluginGeo *config.PluginGeoConfig

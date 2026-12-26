@@ -74,6 +74,7 @@ const (
 	CommunicationSettingKey  = "communication"
 	GoogleMerchantSettingKey = "google_merchant"
 	LLMsSettingKey           = "llms"
+	StatisticSettingKey      = "statistic"
 	AiSettingKey             = "ai_setting"
 	PlaceSettingKey          = "place"
 	BackupScheduleSettingKey = "backup_schedule"
@@ -155,6 +156,7 @@ func (w *Website) InitSetting() {
 	w.LoadGeoMonitorSetting(settingMap[GeoMonitorSettingKey])
 	w.LoadCurrencySetting(settingMap[CurrencySettingKey])
 	w.LoadLLMsSetting(settingMap[LLMsSettingKey])
+	w.LoadStatisticSetting(settingMap[StatisticSettingKey])
 	w.LoadPlaceSetting(settingMap[PlaceSettingKey])
 	w.LoadBackupScheduleSetting(settingMap[BackupScheduleSettingKey])
 	w.LoadBackupOssSetting(settingMap[BackupOssSettingKey])
@@ -1007,6 +1009,41 @@ func (w *Website) LoadCurrencySetting(value string) {
 			Symbol:   "$",
 		}
 	}
+}
+
+// LoadStatisticSetting 加载站点访问统计配置。
+//
+// 存量站点没有该设置键时必须保持「启用」：旧 HTML 里不再注入渲染期 /api/log 信标，
+// 若这里默认关闭，升级后所有站点的真人 PV 会静默归零。
+func (w *Website) LoadStatisticSetting(value string) {
+	cfg := &config.PluginStatisticConfig{
+		Open:          true,
+		IpMode:        config.StatisticIpModeFull,
+		RetentionDays: 90,
+		BotFilter:     true,
+	}
+	if value != "" {
+		_ = json.Unmarshal([]byte(value), cfg)
+	}
+	cfg.Normalize()
+	w.PluginStatistics = cfg
+}
+
+// GetStatisticSetting 返回当前站点统计配置（nil 时回落到默认值，不返回 nil）。
+func (w *Website) GetStatisticSetting() *config.PluginStatisticConfig {
+	if w != nil && w.PluginStatistics != nil {
+		return w.PluginStatistics
+	}
+	return &config.PluginStatisticConfig{
+		Open:          true,
+		IpMode:        config.StatisticIpModeFull,
+		RetentionDays: 90,
+		BotFilter:     true,
+	}
+}
+
+func (w *Website) statsSettingEnabled() bool {
+	return w.GetStatisticSetting().Open
 }
 
 func (w *Website) LoadAiSetting(value string) *eino.Configs {

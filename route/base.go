@@ -74,6 +74,11 @@ func Register(app *iris.Application, systemFiles embed.FS) {
 		// google
 		api.Get("/google/url", controller.GoogleAuthUrl)
 		api.Get("/log", controller.ApiLogStatistic)
+		// 运行时事件统计：脚本从 location/document 读取页面 URL 与来源，
+		// 不受 CDN 缓存命中页共享首访 URL 的影响。
+		api.Get("/stats/tracker.js", controller.ApiStatsTracker)
+		api.Post("/stats/collect", controller.ApiStatsCollect)
+		api.Get("/stats/pixel.gif", controller.ApiStatsPixel)
 
 		// 友链API
 		api.Post("/friendlink/create", controller.VerifyApiLinkToken, controller.ApiImportCreateFriendLink)
