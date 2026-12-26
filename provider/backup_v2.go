@@ -257,10 +257,8 @@ func (bs *BackupStatus) writeV2BackupData(zipWriter *zip.Writer, tables []string
 		if strings.Contains(table, "_logs") {
 			continue
 		}
-		if bs.Percent < 99 {
-			bs.Percent++
-		}
-		bs.Message = bs.w.Tr("BackingUp%s", table)
+		bs.advancePercent()
+		bs.setMessage(bs.w.Tr("BackingUp%s", table))
 
 		cols, err := backupV2ReadColumns(bs.w.DB, table)
 		if err != nil {
@@ -784,48 +782,48 @@ func (bs *BackupStatus) restoreV2Zip(zr *zip.ReadCloser) error {
 	}
 	manifest, err := readV2Manifest(manifestFile)
 	if err != nil {
-		bs.Message = err.Error()
+		bs.setMessage(err.Error())
 		return err
 	}
 	entries, err := verifyV2BackupData(zr, manifest)
 	if err != nil {
-		bs.Message = err.Error()
+		bs.setMessage(err.Error())
 		return err
 	}
 	if err := bs.ensureV2TargetSchema(manifest); err != nil {
-		bs.Message = err.Error()
+		bs.setMessage(err.Error())
 		return err
 	}
 	total := len(manifest.Tables)
 	for i, table := range manifest.Tables {
 		if total > 0 {
-			bs.Percent = i * 100 / total
+			bs.setPercent(i * 100 / total)
 		}
-		bs.Message = bs.w.Tr("RestoringData%s", table.Name)
+		bs.setMessage(bs.w.Tr("RestoringData%s", table.Name))
 		if err := bs.restoreV2Table(table, entries[table.File]); err != nil {
-			bs.Message = err.Error()
+			bs.setMessage(err.Error())
 			return err
 		}
 	}
 	if total > 0 {
-		bs.Percent = 99
+		bs.setPercent(99)
 	}
 	if err := dialect.SyncSerialSequences(bs.w.DB); err != nil {
-		bs.Message = err.Error()
+		bs.setMessage(err.Error())
 		return err
 	}
 	if dialect.Of(bs.w.DB).Kind() == dialect.Postgres {
 		if err := bs.w.DB.Exec("ANALYZE").Error; err != nil {
-			bs.Message = err.Error()
+			bs.setMessage(err.Error())
 			return fmt.Errorf("refresh PostgreSQL statistics after restore failed: %w", err)
 		}
 	}
 	// 数据库恢复成功后再还原模板与静态文件，避免数据失败时提前改动站点文件。
 	if err := bs.restoreTemplateAndStaticFromZip(zr); err != nil {
-		bs.Message = err.Error()
+		bs.setMessage(err.Error())
 		return err
 	}
-	bs.Percent = 100
+	bs.setPercent(100)
 	return nil
 }
 

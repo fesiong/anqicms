@@ -28,6 +28,17 @@ const (
 // backupCronParser 支持标准 5 字段 cron 与 @daily/@hourly 等描述符。
 var backupCronParser = cron.NewParser(cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow | cron.Descriptor)
 
+// parseBackupCronExpr 解析定时备份 cron 表达式。
+// @every 的 Next(t) 依赖传入的基准时刻（t+Delay），而 BackupScheduleMatches 用 now-1min
+// 推导并在当前分钟窗口比较，除 @every 1m 外永不命中；因此直接拒绝，避免「配置成功却永不执行」。
+func parseBackupCronExpr(expr string) (cron.Schedule, error) {
+	trimmed := strings.TrimSpace(expr)
+	if strings.HasPrefix(trimmed, "@every") {
+		return nil, fmt.Errorf("@every expressions are not supported for scheduled backups; use a fixed cron expression")
+	}
+	return backupCronParser.Parse(trimmed)
+}
+
 // ParseBackupTimeOfDay 校验并解析 "HH:MM"（24 小时制，允许 "2:00" 这种单数字小时）。
 func ParseBackupTimeOfDay(value string) (int, int, error) {
 	parts := strings.Split(strings.TrimSpace(value), ":")
@@ -72,7 +83,7 @@ func ValidateBackupSchedule(cfg *config.PluginBackupScheduleConfig) error {
 		if expr == "" {
 			return fmt.Errorf("cron_expr is required when frequency is cron")
 		}
-		if _, err := backupCronParser.Parse(expr); err != nil {
+		if _, err := parseBackupCronExpr(expr); err != nil {
 			return fmt.Errorf("invalid cron_expr %q: %w", expr, err)
 		}
 	default:
@@ -101,7 +112,7 @@ func NextBackupRun(cfg *config.PluginBackupScheduleConfig, from time.Time, loc *
 		if expr == "" {
 			return 0, fmt.Errorf("cron_expr is required")
 		}
-		sched, err := backupCronParser.Parse(expr)
+		sched, err := parseBackupCronExpr(expr)
 		if err != nil {
 			return 0, err
 		}
@@ -194,7 +205,7 @@ func scheduledBackupLock(siteId uint) *sync.Mutex {
 }
 
 // RunScheduledBackup 按站点规则执行一次定时备份：
-// 到期判断与同分钟去重 → 清理旧自动备份腾空间 → 磁盘空间预判 → 执行备份 → 回写运行状态。
+// 到期判断与同分钟去重 → 空间预判（必要时腾挪） → 执行备份 → 成功后清理旧自动备份 → 回写运行状态。
 func (w *Website) RunScheduledBackup(now time.Time) error {
 	if w == nil || !w.Initialed || w.DB == nil {
 		return nil
@@ -205,11 +216,8 @@ func (w *Website) RunScheduledBackup(now time.Time) error {
 	}
 	loc := CurrentLocation()
 	matched, err := BackupScheduleMatches(cfg, now, loc)
-	if err != nil {
+	if err != nil || !matched {
 		return err
-	}
-	if !matched {
-		return nil
 	}
 	window := now.In(loc).Format("2006-01-02 15:04")
 	if cfg.LastRunAt > 0 && time.Unix(cfg.LastRunAt, 0).In(loc).Format("2006-01-02 15:04") == window {
@@ -225,18 +233,33 @@ func (w *Website) RunScheduledBackup(now time.Time) error {
 	if live == nil {
 		live = w
 	}
+	// 拿锁后重新读取并判重，消除锁外检查与并发调度之间的 TOCTOU 窗口。
 	cfg = live.GetBackupSchedule()
 	if cfg == nil || !cfg.Enabled {
 		return nil
 	}
+	matched, err = BackupScheduleMatches(cfg, now, loc)
+	if err != nil || !matched {
+		return err
+	}
+	if cfg.LastRunAt > 0 && time.Unix(cfg.LastRunAt, 0).In(loc).Format("2006-01-02 15:04") == window {
+		return nil
+	}
+
 	// 先记录本次触发，避免同一分钟窗口重复执行。
-	cfg.LastRunAt = now.Unix()
-	cfg.LastRunStatus = "running"
-	cfg.LastRunMessage = ""
-	_ = live.SaveSettingValue(BackupScheduleSettingKey, cfg)
+	if err := UpdateBackupSchedule(live, func(c *config.PluginBackupScheduleConfig) (bool, error) {
+		c.LastRunAt = now.Unix()
+		c.LastRunStatus = "running"
+		c.LastRunMessage = ""
+		return true, nil
+	}); err != nil {
+		log.Printf("站点 %d 定时备份状态写入失败：%v", live.Id, err)
+	}
 
 	runErr := func() error {
-		if cfg.RetentionCount > 0 {
+		// 正常顺序是先完成备份再清理，避免本次失败白白丢失恢复点；
+		// 仅当空间预判不足时先按保留份数清理旧自动备份腾挪空间（仍保留 RetentionCount 份）。
+		if _, _, ok, _ := CheckBackupSpace(live); !ok && cfg.RetentionCount > 0 {
 			if _, pruneErr := live.PruneAutoBackups(cfg.RetentionCount); pruneErr != nil {
 				log.Printf("站点 %d 定时备份清理旧备份出错：%v", live.Id, pruneErr)
 			}
@@ -248,22 +271,35 @@ func (w *Website) RunScheduledBackup(now time.Time) error {
 		if backupErr != nil {
 			return backupErr
 		}
-		return status.BackupData()
+		if err := status.BackupData(); err != nil {
+			return err
+		}
+		if cfg.RetentionCount > 0 {
+			if _, pruneErr := live.PruneAutoBackups(cfg.RetentionCount); pruneErr != nil {
+				log.Printf("站点 %d 定时备份清理旧备份出错：%v", live.Id, pruneErr)
+			}
+		}
+		return nil
 	}()
 
-	final := live.GetBackupSchedule()
-	final.LastRunAt = now.Unix()
+	if err := UpdateBackupSchedule(live, func(final *config.PluginBackupScheduleConfig) (bool, error) {
+		final.LastRunAt = now.Unix()
+		if runErr != nil {
+			final.LastRunStatus = "failed"
+			final.LastRunMessage = runErr.Error()
+		} else {
+			final.LastRunStatus = "success"
+			final.LastRunMessage = ""
+		}
+		if next, nextErr := NextBackupRun(final, time.Now(), loc); nextErr == nil {
+			final.NextRunAt = next
+		}
+		return true, nil
+	}); err != nil {
+		log.Printf("站点 %d 定时备份结果写入失败：%v", live.Id, err)
+	}
 	if runErr != nil {
-		final.LastRunStatus = "failed"
-		final.LastRunMessage = runErr.Error()
 		log.Printf("站点 %d 定时备份失败：%v", live.Id, runErr)
-	} else {
-		final.LastRunStatus = "success"
-		final.LastRunMessage = ""
 	}
-	if next, nextErr := NextBackupRun(final, time.Now(), loc); nextErr == nil {
-		final.NextRunAt = next
-	}
-	_ = live.SaveSettingValue(BackupScheduleSettingKey, final)
 	return runErr
 }

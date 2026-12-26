@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"kandaoni.com/anqicms/config"
 	"kandaoni.com/anqicms/library/dialect"
 	"kandaoni.com/anqicms/response"
 )
@@ -73,6 +74,33 @@ func (w *Website) GetBackupStatus() *BackupStatus {
 		Percent:  bs.Percent,
 		Message:  bs.Message,
 	}
+}
+
+// 以下 setter 统一在 backupStatusMu 下更新进度字段，与 GetBackupStatus 的快照读取互斥。
+func (bs *BackupStatus) setType(taskType string) {
+	backupStatusMu.Lock()
+	bs.Type = taskType
+	backupStatusMu.Unlock()
+}
+
+func (bs *BackupStatus) setMessage(message string) {
+	backupStatusMu.Lock()
+	bs.Message = message
+	backupStatusMu.Unlock()
+}
+
+func (bs *BackupStatus) setPercent(percent int) {
+	backupStatusMu.Lock()
+	bs.Percent = percent
+	backupStatusMu.Unlock()
+}
+
+func (bs *BackupStatus) advancePercent() {
+	backupStatusMu.Lock()
+	if bs.Percent < 99 {
+		bs.Percent++
+	}
+	backupStatusMu.Unlock()
 }
 
 func (w *Website) NewBackup() (*BackupStatus, error) {
@@ -159,7 +187,7 @@ func (bs *BackupStatus) restoreSQLStream(r io.Reader, size int64, handle func(st
 			buf.Reset()
 			if size > 0 {
 				curSize += int64(len(stmt))
-				bs.Percent = int(curSize * 100 / size)
+				bs.setPercent(int(curSize * 100 / size))
 			}
 			if strings.TrimSpace(stmt) == "" {
 				if isEOF {
@@ -182,24 +210,24 @@ func (bs *BackupStatus) restoreSQLStream(r io.Reader, size int64, handle func(st
 }
 
 func (bs *BackupStatus) BackupData() error {
-	bs.Type = BackupTypeBackup
-	bs.Percent = 0
+	bs.setType(BackupTypeBackup)
+	bs.setPercent(0)
 	defer bs.finish()
 	// 执行前磁盘空间闸门：不足则直接拒绝，不创建任何备份文件。
 	if _, _, ok, msg := CheckBackupSpace(bs.w); !ok {
-		bs.Message = msg
+		bs.setMessage(msg)
 		return errors.New(msg)
 	}
 	// 备份格式为 .zip：manifest.json + 每表 NDJSON 数据文件 + template/ + static/
 	dir, err := ensureBackupDir(bs.w)
 	if err != nil {
-		bs.Message = err.Error()
+		bs.setMessage(err.Error())
 		return err
 	}
 	backupFile := filepath.Join(dir, time.Now().Format("20060102150405")+".zip")
 	outFile, err := os.Create(backupFile)
 	if err != nil {
-		bs.Message = err.Error()
+		bs.setMessage(err.Error())
 		return err
 	}
 	completed := false
@@ -231,13 +259,13 @@ func (bs *BackupStatus) BackupData() error {
 	}
 
 	// 备份当前模板目录
-	bs.Message = bs.w.Tr("BackingUpTemplate")
+	bs.setMessage(bs.w.Tr("BackingUpTemplate"))
 	tplDir := bs.w.GetTemplateDir()
 	if tplDir != "" {
 		zipDirToZip(zipWriter, tplDir, "template/")
 
 		// 备份模板静态文件 public/static/{模板名称}
-		bs.Message = bs.w.Tr("BackingUpStaticFiles")
+		bs.setMessage(bs.w.Tr("BackingUpStaticFiles"))
 		staticDir := filepath.Join(bs.w.PublicPath, "static", filepath.Base(tplDir))
 		zipDirToZip(zipWriter, staticDir, "static/")
 	}
@@ -246,11 +274,11 @@ func (bs *BackupStatus) BackupData() error {
 
 	// 先显式关闭 zip 与文件再标记完成，避免留下半截备份包。
 	if err := zipWriter.Close(); err != nil {
-		bs.Message = err.Error()
+		bs.setMessage(err.Error())
 		return err
 	}
 	if err := outFile.Close(); err != nil {
-		bs.Message = err.Error()
+		bs.setMessage(err.Error())
 		return err
 	}
 	completed = true
@@ -265,19 +293,22 @@ func (bs *BackupStatus) BackupData() error {
 		_ = bs.w.SetBackupMeta(backupName, "trigger", BackupTriggerSchedule)
 		_ = bs.w.SetBackupMeta(backupName, "remark", remark+" "+time.Now().Format("2006-01-02 15:04"))
 	}
-	if stat, statErr := outFile.Stat(); statErr == nil {
-		if live := GetWebsite(bs.w.Id); live != nil && live.PluginBackupSchedule != nil {
-			live.PluginBackupSchedule.LastBackupSize = stat.Size()
-			_ = live.SaveSettingValue(BackupScheduleSettingKey, live.PluginBackupSchedule)
+	// 用实际落盘字节数更新空间预估基线；不能在 Close 后调用 outFile.Stat()（必返回 file already closed）。
+	if counter.written > 0 {
+		if err := UpdateBackupSchedule(bs.w, func(cfg *config.PluginBackupScheduleConfig) (bool, error) {
+			cfg.LastBackupSize = counter.written
+			return true, nil
+		}); err != nil {
+			log.Printf("站点 %d 更新备份大小基线失败：%v", bs.w.Id, err)
 		}
 	}
 
 	// 备份专用远端存储：本地 zip 完整落盘后流式上传，失败保留本地副本并报错。
 	ossCfg := bs.w.GetBackupOss()
 	if ossCfg.Configured() {
-		bs.Message = bs.w.Tr("UploadingBackupToOss")
+		bs.setMessage(bs.w.Tr("UploadingBackupToOss"))
 		if _, err := bs.w.uploadBackupToOss(backupName); err != nil {
-			bs.Message = err.Error()
+			bs.setMessage(err.Error())
 			return err
 		}
 		if !ossCfg.KeepLocal {
@@ -328,12 +359,12 @@ func zipDirToZip(zipWriter *zip.Writer, srcDir, zipPrefix string) {
 }
 
 func (bs *BackupStatus) RestoreData(fileName string) error {
-	bs.Type = BackupTypeRestore
-	bs.Percent = 0
+	bs.setType(BackupTypeRestore)
+	bs.setPercent(0)
 	defer bs.finish()
 	backupFile, downloaded, err := bs.w.EnsureLocalBackupFile(fileName)
 	if err != nil {
-		bs.Message = err.Error()
+		bs.setMessage(err.Error())
 		return err
 	}
 	defer func() {
@@ -353,21 +384,21 @@ func (bs *BackupStatus) RestoreData(fileName string) error {
 func (bs *BackupStatus) restoreFromSQL(backupFile string) error {
 	outFile, err := os.Open(backupFile)
 	if err != nil {
-		bs.Message = err.Error()
+		bs.setMessage(err.Error())
 		return err
 	}
 	defer outFile.Close()
 
 	engine, err := detectLegacySQLEngine(outFile)
 	if err != nil {
-		bs.Message = err.Error()
+		bs.setMessage(err.Error())
 		return err
 	}
 	if err := bs.checkLegacyEngineMatch(engine); err != nil {
 		return err
 	}
 	if _, err := outFile.Seek(0, io.SeekStart); err != nil {
-		bs.Message = err.Error()
+		bs.setMessage(err.Error())
 		return err
 	}
 
@@ -376,7 +407,7 @@ func (bs *BackupStatus) restoreFromSQL(backupFile string) error {
 		size = stat.Size()
 	}
 	if err := bs.dumper().RestoreSQL(outFile, size); err != nil {
-		bs.Message = err.Error()
+		bs.setMessage(err.Error())
 		return err
 	}
 	return nil
@@ -386,7 +417,7 @@ func (bs *BackupStatus) restoreFromSQL(backupFile string) error {
 func (bs *BackupStatus) restoreFromZip(backupFile string) error {
 	zipReader, err := zip.OpenReader(backupFile)
 	if err != nil {
-		bs.Message = err.Error()
+		bs.setMessage(err.Error())
 		return err
 	}
 	defer zipReader.Close()
@@ -399,19 +430,19 @@ func (bs *BackupStatus) restoreFromZip(backupFile string) error {
 	// 旧格式：database.sql，只能在相同数据库引擎上恢复。
 	engine, err := legacyZipEngine(zipReader)
 	if err != nil {
-		bs.Message = err.Error()
+		bs.setMessage(err.Error())
 		return err
 	}
 	if findZipEntry(zipReader.File, "database.sql") == nil {
 		err := errors.New("backup database.sql not found")
-		bs.Message = err.Error()
+		bs.setMessage(err.Error())
 		return err
 	}
 	if err := bs.checkLegacyEngineMatch(engine); err != nil {
 		return err
 	}
 	if err := bs.restoreTemplateAndStaticFromZip(zipReader); err != nil {
-		bs.Message = err.Error()
+		bs.setMessage(err.Error())
 		return err
 	}
 
@@ -427,7 +458,7 @@ func (bs *BackupStatus) restoreFromZip(backupFile string) error {
 		restoreErr := bs.dumper().RestoreSQL(rc, int64(f.UncompressedSize64))
 		_ = rc.Close()
 		if restoreErr != nil {
-			bs.Message = restoreErr.Error()
+			bs.setMessage(restoreErr.Error())
 			return restoreErr
 		}
 	}
@@ -540,7 +571,7 @@ func (bs *BackupStatus) checkLegacyEngineMatch(source dialect.Kind) error {
 	target := dialect.Of(bs.w.DB).Kind()
 	if source != target {
 		err := fmt.Errorf("legacy backup was created for %s and can only be restored on %s; cross-engine restore requires a new-format backup", source, target)
-		bs.Message = err.Error()
+		bs.setMessage(err.Error())
 		return err
 	}
 	return nil

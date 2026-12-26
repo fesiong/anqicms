@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"gorm.io/gorm"
@@ -64,23 +65,72 @@ func (c *countedWriter) Write(p []byte) (int, error) {
 	return n, err
 }
 
-// GetBackupSchedule 从站点注册表读取最新定时备份配置（请求副本可能滞后）。
+// backupScheduleMu 保护 Website.PluginBackupSchedule 指针及其字段的并发读写：
+// 调度器（后台）与设置页（前台请求）会同时访问同一站点的定时备份配置。
+var backupScheduleMu sync.RWMutex
+
+func defaultBackupScheduleConfig() *config.PluginBackupScheduleConfig {
+	return &config.PluginBackupScheduleConfig{
+		Frequency: BackupFrequencyDaily,
+		TimeOfDay: DefaultBackupTimeOfDay,
+		Weekday:   1,
+		MonthDay:  1,
+	}
+}
+
+// GetBackupSchedule 从站点注册表读取最新定时备份配置副本（请求副本可能滞后）。
+// 返回副本而非内部指针，避免调用方与调度器对同一结构体产生数据竞争。
 func (w *Website) GetBackupSchedule() *config.PluginBackupScheduleConfig {
 	if w == nil {
 		return &config.PluginBackupScheduleConfig{}
 	}
+	backupScheduleMu.RLock()
+	defer backupScheduleMu.RUnlock()
 	if live := GetWebsite(w.Id); live != nil && live.PluginBackupSchedule != nil {
-		return live.PluginBackupSchedule
+		clone := *live.PluginBackupSchedule
+		return &clone
 	}
 	if w.PluginBackupSchedule != nil {
-		return w.PluginBackupSchedule
+		clone := *w.PluginBackupSchedule
+		return &clone
 	}
-	cfg := &config.PluginBackupScheduleConfig{}
-	w.LoadBackupScheduleSetting("")
-	return cfg
+	return defaultBackupScheduleConfig()
 }
 
-// SaveBackupSchedule 校验并持久化定时备份规则，同时同步站点注册表对象。
+// UpdateBackupSchedule 在锁下对站点定时备份配置做原子读-改-写并持久化。
+// mutate 返回 false 表示无需保存；保存失败时返回错误且不更新内存中的 live 配置。
+func UpdateBackupSchedule(w *Website, mutate func(*config.PluginBackupScheduleConfig) (bool, error)) error {
+	if w == nil || w.DB == nil {
+		return fmt.Errorf("website is not ready")
+	}
+	backupScheduleMu.Lock()
+	defer backupScheduleMu.Unlock()
+	live := GetWebsite(w.Id)
+	if live == nil {
+		live = w
+	}
+	if live.DB == nil {
+		return fmt.Errorf("website is not ready")
+	}
+	if live.PluginBackupSchedule == nil {
+		live.PluginBackupSchedule = defaultBackupScheduleConfig()
+	}
+	next := *live.PluginBackupSchedule
+	changed, err := mutate(&next)
+	if err != nil {
+		return err
+	}
+	if !changed {
+		return nil
+	}
+	if err := live.SaveSettingValue(BackupScheduleSettingKey, &next); err != nil {
+		return err
+	}
+	live.PluginBackupSchedule = &next
+	return nil
+}
+
+// SaveBackupSchedule 校验并持久化定时备份规则，成功后才同步站点注册表对象。
 func SaveBackupSchedule(w *Website, cfg *config.PluginBackupScheduleConfig) error {
 	if err := ValidateBackupSchedule(cfg); err != nil {
 		return err
@@ -88,17 +138,33 @@ func SaveBackupSchedule(w *Website, cfg *config.PluginBackupScheduleConfig) erro
 	if w == nil || w.DB == nil {
 		return fmt.Errorf("website is not ready")
 	}
-	live := GetWebsite(w.Id)
-	if live != nil {
-		live.PluginBackupSchedule = cfg
-	} else {
-		w.PluginBackupSchedule = cfg
-	}
-	if err := w.SaveSettingValue(BackupScheduleSettingKey, cfg); err != nil {
+	next := *cfg
+	nextRun, err := NextBackupRun(&next, time.Now(), CurrentLocation())
+	if err != nil {
 		return err
 	}
-	next, _ := NextBackupRun(cfg, time.Now(), CurrentLocation())
-	cfg.NextRunAt = next
+
+	backupScheduleMu.Lock()
+	defer backupScheduleMu.Unlock()
+	live := GetWebsite(w.Id)
+	if live == nil {
+		live = w
+	}
+	if live.DB == nil {
+		return fmt.Errorf("website is not ready")
+	}
+	// 运行态字段以 live 当前值为准，避免管理员打开设置页期间后台状态更新被表单回退。
+	if cur := live.PluginBackupSchedule; cur != nil {
+		next.LastRunAt = cur.LastRunAt
+		next.LastRunStatus = cur.LastRunStatus
+		next.LastRunMessage = cur.LastRunMessage
+		next.LastBackupSize = cur.LastBackupSize
+	}
+	next.NextRunAt = nextRun
+	if err := live.SaveSettingValue(BackupScheduleSettingKey, &next); err != nil {
+		return err
+	}
+	live.PluginBackupSchedule = &next
 	return nil
 }
 

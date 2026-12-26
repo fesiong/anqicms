@@ -41,6 +41,9 @@ func Crond() {
 	crontab.AddFunc("1 */10 * * * *", hourly10MinuteTask)
 	// 每分钟执行
 	crontab.AddFunc("1 * * * * *", minutelyTask)
+	// 每 30 秒扫描一次定时备份：独立 job，避免被 minutelyTask 中可能阻塞的同步任务
+	// 拖过分钟窗口（窗口一旦错过，daily/weekly/monthly 规则要再等一天/一周/一月）。
+	crontab.AddFunc("1,31 * * * * *", AutoBackup)
 	cronLocation = loc
 	crontab.Start()
 }
@@ -115,13 +118,11 @@ func minutelyTask() {
 	UpdateTimeFactor()
 	// 每分钟检查一次 AI文章计划
 	AiArticlePlan()
-	// 每分钟按站点规则检查定时备份
-	AutoBackup()
 	// 优惠券过期
 	CouponExpire()
 }
 
-// AutoBackup 按各站点配置的定时备份规则触发备份（每分钟扫描一次）。
+// AutoBackup 按各站点配置的定时备份规则触发备份（每 30 秒独立扫描一次，分钟窗口去重）。
 func AutoBackup() {
 	now := time.Now()
 	for _, w := range provider.GetWebsites() {

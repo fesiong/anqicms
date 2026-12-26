@@ -369,7 +369,7 @@ func (d *postgresBackupDumper) RestoreSQL(r io.Reader, size int64) error {
 	err := bs.restoreSQLStream(r, size, func(stmt, firstLine string) error {
 		if strings.HasPrefix(stmt, "DROP TABLE") {
 			if match := tableRe.FindStringSubmatch(firstLine); len(match) == 2 {
-				bs.Message = bs.w.Tr("RestoringData%s", match[1])
+				bs.setMessage(bs.w.Tr("RestoringData%s", match[1]))
 			}
 		}
 		if strings.Contains(firstLine, "_logs\"") {

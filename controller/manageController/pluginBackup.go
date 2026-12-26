@@ -2,6 +2,7 @@ package manageController
 
 import (
 	"encoding/json"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -98,28 +99,25 @@ func PluginBackupRestore(ctx iris.Context) {
 		return
 	}
 	go func() {
-		err = status.RestoreData(req.Name)
-		if err == nil {
-			// 重新读取配置
-			currentSite.InitSetting()
-			currentSite.AddAdminLog(ctx, ctx.Tr("RestoreDataFromBackup"))
-			go func() {
-				// 如果切换了模板，需要重启
-				config.RestartChan <- config.RestartConfig{Code: 0, SiteId: currentSite.Id}
-
-				time.Sleep(1 * time.Second)
-				// 删除索引
-				currentSite.DeleteCache()
-				currentSite.RemoveHtmlCache()
-				currentSite.CloseFulltext()
-				currentSite.InitFulltext(true)
-			}()
-
-			ctx.JSON(iris.Map{
-				"code": config.StatusOK,
-				"msg":  ctx.Tr("DataRestored"),
-			})
+		restoreErr := status.RestoreData(req.Name)
+		if restoreErr != nil {
+			log.Printf("站点 %d 从备份 %s 恢复失败：%v", currentSite.Id, req.Name, restoreErr)
+			return
 		}
+		// 异步任务不得复用已结束请求的 iris.Context（会被框架回收复用）。
+		currentSite.InitSetting()
+		currentSite.AddAdminLog(nil, currentSite.Tr("RestoreDataFromBackup"))
+		go func() {
+			// 如果切换了模板，需要重启
+			config.RestartChan <- config.RestartConfig{Code: 0, SiteId: currentSite.Id}
+
+			time.Sleep(1 * time.Second)
+			// 删除索引
+			currentSite.DeleteCache()
+			currentSite.RemoveHtmlCache()
+			currentSite.CloseFulltext()
+			currentSite.InitFulltext(true)
+		}()
 	}()
 
 	currentSite.AddAdminLog(ctx, ctx.Tr("BackupData"))

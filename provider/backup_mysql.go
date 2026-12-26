@@ -160,7 +160,7 @@ func (d *mysqlBackupDumper) RestoreSQL(r io.Reader, size int64) error {
 	return bs.restoreSQLStream(r, size, func(stmt, firstLine string) error {
 		if strings.HasPrefix(stmt, "DROP TABLE") {
 			if match := tableRe.FindStringSubmatch(stmt); len(match) == 2 {
-				bs.Message = bs.w.Tr("RestoringData%s", match[1])
+				bs.setMessage(bs.w.Tr("RestoringData%s", match[1]))
 			}
 		}
 		// 跳过 logs 表；单条语句错误沿用既有行为（忽略继续）。

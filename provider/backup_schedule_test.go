@@ -1,9 +1,15 @@
 package provider
 
 import (
+	"errors"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -250,5 +256,188 @@ func TestBackupStatusIsolatedPerSite(t *testing.T) {
 	got := w1.GetBackupStatus()
 	if got == nil || got.Trigger != BackupTriggerManual {
 		t.Fatalf("site1 status = %+v", got)
+	}
+}
+
+func TestValidateBackupScheduleRejectsEveryDescriptor(t *testing.T) {
+	// @every 的 Next(t)=t+Delay 与 BackupScheduleMatches 的 now-1min 推导不兼容，
+	// 除 @every 1m 外永不命中，必须在校验和下一次执行计算两处都拒绝。
+	for _, expr := range []string{"@every 30m", "@every 1h", "  @every 10s  "} {
+		cfg := &config.PluginBackupScheduleConfig{Frequency: BackupFrequencyCron, CronExpr: expr}
+		if err := ValidateBackupSchedule(cfg); err == nil {
+			t.Fatalf("@every expression %q should be rejected", expr)
+		}
+		if _, err := NextBackupRun(cfg, time.Now(), time.UTC); err == nil {
+			t.Fatalf("NextBackupRun should also reject %q", expr)
+		}
+	}
+	// 对照：固定描述符与 5 字段 cron 仍可用，防止护栏把描述符一刀切。
+	for _, expr := range []string{"@daily", "@hourly", "0 2 * * *"} {
+		cfg := &config.PluginBackupScheduleConfig{Frequency: BackupFrequencyCron, CronExpr: expr}
+		if err := ValidateBackupSchedule(cfg); err != nil {
+			t.Fatalf("expression %q should be accepted: %v", expr, err)
+		}
+	}
+}
+
+func TestGetBackupScheduleReturnsCopy(t *testing.T) {
+	orig := &config.PluginBackupScheduleConfig{
+		Enabled:       true,
+		Frequency:     BackupFrequencyDaily,
+		TimeOfDay:     "02:00",
+		LastRunStatus: "success",
+	}
+	w := &Website{Id: 999995, PluginBackupSchedule: orig}
+	got := w.GetBackupSchedule()
+	if got == orig {
+		t.Fatal("GetBackupSchedule 返回了内部指针，并发读写会产生 data race")
+	}
+	got.LastRunStatus = "tampered"
+	if w.PluginBackupSchedule.LastRunStatus != "success" {
+		t.Fatal("修改副本污染了站点内部配置")
+	}
+	empty := &Website{Id: 999997}
+	fallback := empty.GetBackupSchedule()
+	if fallback.Frequency != BackupFrequencyDaily || fallback.TimeOfDay != DefaultBackupTimeOfDay {
+		t.Fatalf("兜底配置 = %+v，缺少默认值", fallback)
+	}
+}
+
+func TestBackupStatusConcurrentProgress(t *testing.T) {
+	w := &Website{Id: 999996}
+	bs, err := w.NewBackup()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer bs.finish()
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		for i := 0; i < 500; i++ {
+			bs.setMessage(fmt.Sprintf("step-%d", i))
+			bs.setPercent(i % 101)
+			bs.advancePercent()
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		for i := 0; i < 500; i++ {
+			_ = w.GetBackupStatus()
+		}
+	}()
+	wg.Wait()
+}
+
+func parseFuncDecl(t *testing.T, fileName string, src any, funcName string) *ast.FuncDecl {
+	t.Helper()
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, fileName, src, 0)
+	if err != nil {
+		t.Fatalf("parse %s: %v", fileName, err)
+	}
+	for _, decl := range file.Decls {
+		if d, ok := decl.(*ast.FuncDecl); ok && d.Name.Name == funcName {
+			return d
+		}
+	}
+	t.Fatalf("func %s not found in %s", funcName, fileName)
+	return nil
+}
+
+func checkBackupDataLastBackupSize(fn *ast.FuncDecl) error {
+	hasClosedStat := false
+	hasUpdateSchedule := false
+	hasLastBackupSize := false
+	ast.Inspect(fn, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.CallExpr:
+			if ident, ok := x.Fun.(*ast.Ident); ok && ident.Name == "UpdateBackupSchedule" {
+				hasUpdateSchedule = true
+			}
+			if sel, ok := x.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "Stat" {
+				if ident, ok := sel.X.(*ast.Ident); ok && ident.Name == "outFile" {
+					hasClosedStat = true
+				}
+			}
+		case *ast.AssignStmt:
+			for _, lhs := range x.Lhs {
+				if sel, ok := lhs.(*ast.SelectorExpr); ok && sel.Sel.Name == "LastBackupSize" {
+					hasLastBackupSize = true
+				}
+			}
+		}
+		return true
+	})
+	if hasClosedStat {
+		return errors.New("BackupData calls outFile.Stat() after close")
+	}
+	if !hasUpdateSchedule || !hasLastBackupSize {
+		return errors.New("BackupData must persist LastBackupSize via UpdateBackupSchedule")
+	}
+	return nil
+}
+
+func TestBackupDataLastBackupSizeGuard(t *testing.T) {
+	fn := parseFuncDecl(t, "backup.go", nil, "BackupData")
+	if err := checkBackupDataLastBackupSize(fn); err != nil {
+		t.Fatal(err)
+	}
+	// 反向对照：恢复成旧的「Close 后 Stat」实现必须让护栏变红。
+	badSrc := `package provider
+func (bs *BackupStatus) BackupData() error {
+	if stat, statErr := outFile.Stat(); statErr == nil {
+		cfg.LastBackupSize = stat.Size()
+	}
+	return nil
+}`
+	badFn := parseFuncDecl(t, "bad.go", badSrc, "BackupData")
+	if err := checkBackupDataLastBackupSize(badFn); err == nil || !strings.Contains(err.Error(), "outFile.Stat()") {
+		t.Fatalf("反向对照失效：旧实现未被护栏拦住，err=%v", err)
+	}
+}
+
+func checkScheduledBackupPruneOrder(fn *ast.FuncDecl) error {
+	backupDataPos := token.NoPos
+	var prunePositions []token.Pos
+	ast.Inspect(fn, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		if sel, ok := call.Fun.(*ast.SelectorExpr); ok {
+			switch sel.Sel.Name {
+			case "BackupData":
+				backupDataPos = call.Pos()
+			case "PruneAutoBackups":
+				prunePositions = append(prunePositions, call.Pos())
+			}
+		}
+		return true
+	})
+	if backupDataPos == token.NoPos || len(prunePositions) < 2 {
+		return errors.New("RunScheduledBackup must prune only when space is insufficient, then prune again after backup succeeds")
+	}
+	if prunePositions[len(prunePositions)-1] < backupDataPos {
+		return errors.New("RunScheduledBackup must not prune the last recovery point before backup")
+	}
+	return nil
+}
+
+func TestRunScheduledBackupPruneAfterBackupGuard(t *testing.T) {
+	fn := parseFuncDecl(t, "backup_schedule.go", nil, "RunScheduledBackup")
+	if err := checkScheduledBackupPruneOrder(fn); err != nil {
+		t.Fatal(err)
+	}
+	// 反向对照：旧实现（备份前清理、无成功后清理）必须让护栏变红。
+	badSrc := `package provider
+func (w *Website) RunScheduledBackup(now time.Time) error {
+	live.PruneAutoBackups(cfg.RetentionCount)
+	status.BackupData()
+	return nil
+}`
+	badFn := parseFuncDecl(t, "bad.go", badSrc, "RunScheduledBackup")
+	if err := checkScheduledBackupPruneOrder(badFn); err == nil {
+		t.Fatal("反向对照失效：先清理后备份的旧实现未被拦住")
 	}
 }
