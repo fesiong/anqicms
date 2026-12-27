@@ -297,6 +297,9 @@ func TestArchiveExtractionGuarded(t *testing.T) {
 		if relErr != nil {
 			return relErr
 		}
+		// 统一成 "/" 分隔：Windows 上 filepath.Rel 返回 "provider\xxx.go"，
+		// 下面 known 清单里的路径是用 "/" 写的，不归一会全部匹配不上。
+		rel = filepath.ToSlash(rel)
 		src, readErr := os.ReadFile(path)
 		if readErr != nil {
 			return readErr
