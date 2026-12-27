@@ -2,6 +2,8 @@ package dialect
 
 import (
 	"database/sql"
+	"fmt"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -120,6 +122,49 @@ func (mysqlDialect) IndexColumnPrefixes(db *gorm.DB, table, index string) (map[s
 		}
 	}
 	return out, nil
+}
+
+func (mysqlDialect) TableColumns(db *gorm.DB, table string) ([]TableColumn, error) {
+	rows, err := db.Raw(`
+		SELECT COLUMN_NAME, DATA_TYPE, IS_NULLABLE, COLUMN_KEY, EXTRA,
+		       COALESCE(CHARACTER_MAXIMUM_LENGTH, 0),
+		       COALESCE(NUMERIC_PRECISION, 0), COALESCE(NUMERIC_SCALE, 0)
+		FROM information_schema.COLUMNS
+		WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?
+		ORDER BY ORDINAL_POSITION
+	`, table).Rows()
+	if err != nil {
+		return nil, fmt.Errorf("read columns for %s: %w", table, err)
+	}
+	defer rows.Close()
+	var cols []TableColumn
+	for rows.Next() {
+		var name, dataType, nullable, columnKey, extra string
+		var length, precision, scale int64
+		if err := rows.Scan(&name, &dataType, &nullable, &columnKey, &extra, &length, &precision, &scale); err != nil {
+			return nil, fmt.Errorf("scan columns for %s: %w", table, err)
+		}
+		cols = append(cols, TableColumn{
+			Name:          name,
+			DataType:      dataType,
+			Nullable:      strings.EqualFold(nullable, "YES"),
+			PrimaryKey:    columnKey == "PRI",
+			AutoIncrement: strings.Contains(strings.ToLower(extra), "auto_increment"),
+			Length:        length,
+			Precision:     precision,
+			Scale:         scale,
+		})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate columns for %s: %w", table, err)
+	}
+	return cols, nil
+}
+
+func (mysqlDialect) DatabaseBytes(db *gorm.DB) (int64, error) {
+	var total int64
+	err := db.Raw(`SELECT COALESCE(SUM(DATA_LENGTH + INDEX_LENGTH), 0) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()`).Scan(&total).Error
+	return total, err
 }
 
 func (mysqlDialect) TableOptions() string { return "DEFAULT CHARSET=utf8mb4" }

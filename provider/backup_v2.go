@@ -146,98 +146,30 @@ func backupColumnKind(typeName string) string {
 }
 
 func backupV2ReadColumns(db *gorm.DB, table string) ([]backupV2Column, error) {
-	// 直接查 information_schema 而不是 GORM Migrator.ColumnTypes：PG 的
-	// ColumnTypes 会执行 SELECT * FROM "table" LIMIT 1，在恢复流程刚
-	// DROP/CREATE 表之后会撞上 pgx 的 prepared statement 缓存错误
+	// 列元数据查询收口在 dialect（information_schema / 主键 / 自增判定按引擎实现），
+	// 不用 GORM Migrator.ColumnTypes：PG 的 ColumnTypes 会执行 SELECT * FROM "table" LIMIT 1，
+	// 在恢复流程刚 DROP/CREATE 表之后会撞上 pgx 的 prepared statement 缓存错误
 	// "cached plan must not change result type"。
-	var cols []backupV2Column
-	kind := dialect.Of(db).Kind()
-	if kind == dialect.Postgres {
-		rows, err := db.Raw(`
-			SELECT c.column_name, c.data_type, c.is_nullable,
-			       COALESCE(c.character_maximum_length, 0),
-			       COALESCE(c.numeric_precision, 0), COALESCE(c.numeric_scale, 0),
-			       COALESCE(c.is_identity, 'NO'), COALESCE(c.column_default, ''),
-			       EXISTS (
-			           SELECT 1 FROM information_schema.table_constraints tc
-			           JOIN information_schema.key_column_usage kcu
-			             ON tc.constraint_name = kcu.constraint_name
-			            AND tc.table_schema = kcu.table_schema
-			           WHERE tc.constraint_type = 'PRIMARY KEY'
-			             AND tc.table_schema = c.table_schema
-			             AND tc.table_name = c.table_name
-			             AND kcu.column_name = c.column_name
-			       )
-			FROM information_schema.columns c
-			WHERE c.table_schema = current_schema() AND c.table_name = ?
-			ORDER BY c.ordinal_position
-		`, table).Rows()
-		if err != nil {
-			return nil, fmt.Errorf("read columns for %s: %w", table, err)
+	raw, err := dialect.Of(db).TableColumns(db, table)
+	if err != nil {
+		return nil, err
+	}
+	cols := make([]backupV2Column, 0, len(raw))
+	for _, rc := range raw {
+		col := backupV2Column{
+			Name:          rc.Name,
+			Type:          strings.ToUpper(rc.DataType),
+			Kind:          backupColumnKind(rc.DataType),
+			Nullable:      rc.Nullable,
+			PrimaryKey:    rc.PrimaryKey,
+			AutoIncrement: rc.AutoIncrement,
+			Length:        rc.Length,
 		}
-		defer rows.Close()
-		for rows.Next() {
-			var name, dataType, nullable, identity, defaultValue string
-			var length, precision, scale int64
-			var pk bool
-			if err := rows.Scan(&name, &dataType, &nullable, &length, &precision, &scale, &identity, &defaultValue, &pk); err != nil {
-				return nil, fmt.Errorf("scan columns for %s: %w", table, err)
-			}
-			col := backupV2Column{
-				Name:       name,
-				Type:       strings.ToUpper(dataType),
-				Kind:       backupColumnKind(dataType),
-				Nullable:   strings.EqualFold(nullable, "YES"),
-				PrimaryKey: pk,
-				Length:     length,
-			}
-			col.AutoIncrement = strings.EqualFold(identity, "YES") || strings.Contains(strings.ToLower(defaultValue), "nextval(")
-			if col.Kind == "decimal" {
-				col.Precision = precision
-				col.Scale = scale
-			}
-			cols = append(cols, col)
+		if col.Kind == "decimal" {
+			col.Precision = rc.Precision
+			col.Scale = rc.Scale
 		}
-		if err := rows.Err(); err != nil {
-			return nil, fmt.Errorf("iterate columns for %s: %w", table, err)
-		}
-	} else {
-		rows, err := db.Raw(`
-			SELECT COLUMN_NAME, DATA_TYPE, IS_NULLABLE, COLUMN_KEY, EXTRA,
-			       COALESCE(CHARACTER_MAXIMUM_LENGTH, 0),
-			       COALESCE(NUMERIC_PRECISION, 0), COALESCE(NUMERIC_SCALE, 0)
-			FROM information_schema.COLUMNS
-			WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?
-			ORDER BY ORDINAL_POSITION
-		`, table).Rows()
-		if err != nil {
-			return nil, fmt.Errorf("read columns for %s: %w", table, err)
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var name, dataType, nullable, columnKey, extra string
-			var length, precision, scale int64
-			if err := rows.Scan(&name, &dataType, &nullable, &columnKey, &extra, &length, &precision, &scale); err != nil {
-				return nil, fmt.Errorf("scan columns for %s: %w", table, err)
-			}
-			col := backupV2Column{
-				Name:          name,
-				Type:          strings.ToUpper(dataType),
-				Kind:          backupColumnKind(dataType),
-				Nullable:      strings.EqualFold(nullable, "YES"),
-				PrimaryKey:    columnKey == "PRI",
-				AutoIncrement: strings.Contains(strings.ToLower(extra), "auto_increment"),
-				Length:        length,
-			}
-			if col.Kind == "decimal" {
-				col.Precision = precision
-				col.Scale = scale
-			}
-			cols = append(cols, col)
-		}
-		if err := rows.Err(); err != nil {
-			return nil, fmt.Errorf("iterate columns for %s: %w", table, err)
-		}
+		cols = append(cols, col)
 	}
 	if len(cols) == 0 {
 		return nil, fmt.Errorf("table %q has no columns", table)

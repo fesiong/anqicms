@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"fmt"
 	"math"
+	"strings"
 	"sync"
 	"time"
 
@@ -115,6 +116,61 @@ func (postgresDialect) ColumnCharset(db *gorm.DB, table, column string) (string,
 func (postgresDialect) IndexColumnPrefixes(db *gorm.DB, table, index string) (map[string]int64, error) {
 	// PostgreSQL has no prefix indexes (SUB_PART equivalent).
 	return map[string]int64{}, nil
+}
+
+func (postgresDialect) TableColumns(db *gorm.DB, table string) ([]TableColumn, error) {
+	rows, err := db.Raw(`
+		SELECT c.column_name, c.data_type, c.is_nullable,
+		       COALESCE(c.character_maximum_length, 0),
+		       COALESCE(c.numeric_precision, 0), COALESCE(c.numeric_scale, 0),
+		       COALESCE(c.is_identity, 'NO'), COALESCE(c.column_default, ''),
+		       EXISTS (
+		           SELECT 1 FROM information_schema.table_constraints tc
+		           JOIN information_schema.key_column_usage kcu
+		             ON tc.constraint_name = kcu.constraint_name
+		            AND tc.table_schema = kcu.table_schema
+		           WHERE tc.constraint_type = 'PRIMARY KEY'
+		             AND tc.table_schema = c.table_schema
+		             AND tc.table_name = c.table_name
+		             AND kcu.column_name = c.column_name
+		       )
+		FROM information_schema.columns c
+		WHERE c.table_schema = current_schema() AND c.table_name = ?
+		ORDER BY c.ordinal_position
+	`, table).Rows()
+	if err != nil {
+		return nil, fmt.Errorf("read columns for %s: %w", table, err)
+	}
+	defer rows.Close()
+	var cols []TableColumn
+	for rows.Next() {
+		var name, dataType, nullable, identity, defaultValue string
+		var length, precision, scale int64
+		var pk bool
+		if err := rows.Scan(&name, &dataType, &nullable, &length, &precision, &scale, &identity, &defaultValue, &pk); err != nil {
+			return nil, fmt.Errorf("scan columns for %s: %w", table, err)
+		}
+		cols = append(cols, TableColumn{
+			Name:          name,
+			DataType:      dataType,
+			Nullable:      strings.EqualFold(nullable, "YES"),
+			PrimaryKey:    pk,
+			AutoIncrement: strings.EqualFold(identity, "YES") || strings.Contains(strings.ToLower(defaultValue), "nextval("),
+			Length:        length,
+			Precision:     precision,
+			Scale:         scale,
+		})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate columns for %s: %w", table, err)
+	}
+	return cols, nil
+}
+
+func (postgresDialect) DatabaseBytes(db *gorm.DB) (int64, error) {
+	var total int64
+	err := db.Raw(`SELECT COALESCE(SUM(pg_total_relation_size(c.oid)), 0) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = current_schema() AND c.relkind IN ('r','p','m')`).Scan(&total).Error
+	return total, err
 }
 
 func (postgresDialect) TableOptions() string { return "" }

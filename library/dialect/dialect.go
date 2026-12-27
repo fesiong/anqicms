@@ -20,6 +20,19 @@ const (
 	Postgres Kind = "postgres"
 )
 
+// TableColumn is the engine-neutral column metadata used by the logical backup
+// format (cross-engine restore needs a dialect-independent description).
+type TableColumn struct {
+	Name          string
+	DataType      string
+	Nullable      bool
+	PrimaryKey    bool
+	AutoIncrement bool
+	Length        int64
+	Precision     int64
+	Scale         int64
+}
+
 // PoolHints is the desired connection-pool configuration for an engine.
 // Callers are responsible for applying the hints to *sql.DB.
 type PoolHints struct {
@@ -54,6 +67,12 @@ type Dialect interface {
 	// IndexColumnPrefixes returns column -> prefix length for MySQL prefix
 	// indexes (SUB_PART). PostgreSQL has no prefix indexes, so the map is empty.
 	IndexColumnPrefixes(db *gorm.DB, table, index string) (map[string]int64, error)
+	// TableColumns returns the current schema's column metadata for table in
+	// ordinal order (used by the logical backup format).
+	TableColumns(db *gorm.DB, table string) ([]TableColumn, error)
+	// DatabaseBytes returns the approximate on-disk size of the current
+	// database (MySQL) / schema (PostgreSQL) in bytes.
+	DatabaseBytes(db *gorm.DB) (int64, error)
 
 	TableOptions() string
 

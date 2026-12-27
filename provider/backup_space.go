@@ -172,15 +172,7 @@ func estimateDatabaseBytes(db *gorm.DB) (int64, error) {
 	if db == nil {
 		return 0, fmt.Errorf("database is not ready")
 	}
-	var total int64
-	switch dialect.Of(db).Kind() {
-	case dialect.Postgres:
-		err := db.Raw(`SELECT COALESCE(SUM(pg_total_relation_size(c.oid)), 0) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = current_schema() AND c.relkind IN ('r','p','m')`).Scan(&total).Error
-		return total, err
-	default:
-		err := db.Raw(`SELECT COALESCE(SUM(DATA_LENGTH + INDEX_LENGTH), 0) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()`).Scan(&total).Error
-		return total, err
-	}
+	return dialect.Of(db).DatabaseBytes(db)
 }
 
 func dirTotalBytes(dir string) int64 {
