@@ -20,7 +20,7 @@ import {
   useModel,
 } from '@umijs/max';
 import { Alert, Button, Input, Modal, Steps, message } from 'antd';
-import { parse } from 'query-string';
+import queryString from 'query-string';
 import React, { useEffect, useState } from 'react';
 import CopyToClipboard from 'react-copy-to-clipboard';
 
@@ -110,7 +110,7 @@ const Login: React.FC = () => {
 
     initSiteInfo();
 
-    const query = parse(history.location.search) || {};
+    const query = queryString.parse(history.location.search) || {};
     if (query['admin-login'] === 'true') {
       let sign = query['sign'];
       let site_id = query['site_id'];
