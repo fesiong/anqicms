@@ -190,6 +190,11 @@ func TestStatsCollectGuards(t *testing.T) {
 		"window._aq.optout",
 		"readCookie('_aq_ignore')",
 		"writeCookie('_aq_ignore'",
+		// P3 护栏：linker 解码失败保护 / UTF-8 哈希口径 / cookie Domain 字符集校验。
+		"function safeDecode(",
+		"function linkerUtf8Bytes(",
+		"/^[a-zA-Z0-9.-]+$/.test(cookieDomain)",
+		"safeDecode(kv[0]) === '_aq_link'",
 	} {
 		if !strings.Contains(text, fragment) {
 			t.Errorf("tracker.js 缺少 %q", fragment)

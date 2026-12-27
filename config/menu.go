@@ -597,16 +597,15 @@ var DefaultMenuGroups = []*MenuGroup{
 				SubBackends: []string{"/statistic/campaign"},
 			},
 			{
-				// 设置页的「隐私与数据请求」直接调用清空事件与按访客导出/删除接口，
-				// 统一归口到统计设置权限，避免非超管勾了设置页却调不通。
+				// 设置页只保留清空事件与 CDN 日志导入；访客导出/删除已归口到
+				// 「隐私请求」页（P3 自助请求权），避免两个菜单抢同一批 SubBackend。
 				Path:     "/statistic/setting",
 				GroupKey: "statistic",
 				Name:     "统计设置",
 				Backend:  "/statistic/setting",
 				SubBackends: []string{
 					"/statistic/events/clear",
-					"/statistic/visitor/export",
-					"/statistic/visitor/delete",
+					"/statistic/cdn/import",
 				},
 			},
 			{
@@ -647,6 +646,34 @@ var DefaultMenuGroups = []*MenuGroup{
 				Name:        "转化归因",
 				Backend:     "/conversion/setting",
 				SubBackends: []string{"/conversion/summary", "/conversion/attribution", "/conversion/postback", "/conversion/lead/mark", "/conversion/consent"},
+			},
+			// P3：预设细分、固定模板漏斗、跨站汇总、自助请求权页面。
+			{
+				Path:        "/statistic/segments",
+				GroupKey:    "statistic",
+				Name:        "细分分析",
+				Backend:     "/statistic/segment/report",
+				SubBackends: []string{"/statistic/segment/options", "/statistic/segment/presets"},
+			},
+			{
+				Path:        "/statistic/funnel",
+				GroupKey:    "statistic",
+				Name:        "漏斗分析",
+				Backend:     "/statistic/funnel",
+				SubBackends: []string{"/statistic/funnel/templates"},
+			},
+			{
+				Path:     "/statistic/sites",
+				GroupKey: "statistic",
+				Name:     "跨站汇总",
+				Backend:  "/statistic/sites",
+			},
+			{
+				Path:        "/statistic/privacy",
+				GroupKey:    "statistic",
+				Name:        "隐私请求",
+				Backend:     "/statistic/visitor/preview",
+				SubBackends: []string{"/statistic/visitor/export", "/statistic/visitor/delete"},
 			},
 		},
 	},

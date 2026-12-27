@@ -274,6 +274,15 @@ func manageRoute(app *iris.Application, systemFiles embed.FS) {
 			statistic.Post("/visitor/export", manageController.ExportStatisticVisitor)
 			statistic.Post("/visitor/delete", manageController.DeleteStatisticVisitor)
 			statistic.Post("/events/clear", manageController.ClearStatisticEvents)
+			// P3：预设细分、固定模板漏斗、跨站汇总、CDN 日志导入、请求权预览。
+			statistic.Get("/segment/report", manageController.GetStatisticSegmentReport)
+			statistic.Get("/segment/options", manageController.GetStatisticSegmentOptions)
+			statistic.Get("/segment/presets", manageController.GetStatisticSegmentPresets)
+			statistic.Get("/funnel/templates", manageController.GetStatisticFunnelTemplates)
+			statistic.Get("/funnel", manageController.GetStatisticFunnel)
+			statistic.Get("/sites", manageController.GetStatisticSites)
+			statistic.Post("/cdn/import", manageController.ImportStatisticCdnLog)
+			statistic.Post("/visitor/preview", manageController.PreviewStatisticVisitor)
 		}
 		// 广告转化归因与回传（P2）：与旧 /statistic/conversion 电商漏斗隔离。
 		conversion := manage.Party("/conversion", middleware.ParseAdminToken, middleware.AdminPermission)

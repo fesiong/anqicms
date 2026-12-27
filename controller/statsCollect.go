@@ -67,6 +67,17 @@ const statTrackerJS = `(function () {
   var respectGpc = script && script.getAttribute('data-respect-gpc') === '1';
   var consentBannerEnabled = !!script && script.getAttribute('data-consent-banner') === '1';
   var consentBannerText = (script && script.getAttribute('data-consent-banner-text')) || '我们使用匿名访问统计来改进网站体验。';
+  // P3 横幅管理：标题/按钮文案/隐私政策链接/位置（全部可选，空则回落极简样式）。
+  var consentBannerTitle = (script && script.getAttribute('data-consent-banner-title')) || '';
+  var consentBannerAccept = (script && script.getAttribute('data-consent-banner-accept')) || '同意';
+  var consentBannerDeny = (script && script.getAttribute('data-consent-banner-deny')) || '拒绝';
+  var consentBannerPolicyUrl = (script && script.getAttribute('data-consent-banner-policy-url')) || '';
+  var consentBannerPolicyText = (script && script.getAttribute('data-consent-banner-policy-text')) || '隐私政策';
+  var consentBannerPosition = (script && script.getAttribute('data-consent-banner-position')) || 'bottom';
+  // P3 跨域名：linker 域名列表 + 派生签名 key（非站点密钥）+ cookie Domain 作用域。
+  var linkerDomainsRaw = (script && script.getAttribute('data-linker-domains')) || '';
+  var linkerKey = (script && script.getAttribute('data-linker-key')) || '';
+  var cookieDomain = (script && script.getAttribute('data-cookie-domain')) || '';
 
   function readCookie(name) {
     try {
@@ -83,6 +94,9 @@ const statTrackerJS = `(function () {
   function writeCookie(name, value, maxAge) {
     try {
       var cookie = name + '=' + encodeURIComponent(value) + '; path=/; max-age=' + maxAge + '; SameSite=Lax';
+      // 防御注入：cookie Domain 必须是纯域名字符（与服务端 config.StatValidCookieDomain 同规则），
+      // 否则回落 host-only，避免 '; ' 等字符注入额外 cookie 属性。
+      if (cookieDomain && /^[a-zA-Z0-9.-]+$/.test(cookieDomain)) { cookie += '; domain=' + cookieDomain; }
       if (location.protocol === 'https:') { cookie += '; Secure'; }
       document.cookie = cookie;
     } catch (e) {}
@@ -102,6 +116,98 @@ const statTrackerJS = `(function () {
     return 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'.replace(/x/g, function () {
       return Math.floor(Math.random() * 16).toString(16);
     });
+  }
+
+  // ===== P3 跨域名 linker：出站装饰 _aq_link / 入站校验接管 visitorId =====
+  // 签名算法与服务端 statLinkerHash（djb2）一致；key 是派生公开 key，非站点密钥。
+  // 与 Go 端按 UTF-8 字节取哈希（而非 UTF-16 码元），保证非 ASCII 入参两端一致。
+  function linkerUtf8Bytes(s) {
+    try { return unescape(encodeURIComponent(s)); } catch (e) { return s; }
+  }
+  function linkerHash(key, payload) {
+    var h = 5381;
+    var s = linkerUtf8Bytes(key + '|' + payload);
+    for (var i = 0; i < s.length; i++) {
+      h = (((h << 5) + h) + s.charCodeAt(i)) >>> 0;
+    }
+    return ('00000000' + h.toString(16)).slice(-8);
+  }
+  function safeDecode(s) {
+    try { return decodeURIComponent(s); } catch (e) { return ''; }
+  }
+  function parseLinkerParam(href) {
+    if (!linkerKey) { return ''; }
+    var q = '';
+    var qi = href.indexOf('?');
+    if (qi >= 0) { q = href.slice(qi + 1); }
+    var hashPos = q.indexOf('#');
+    if (hashPos >= 0) { q = q.slice(0, hashPos); }
+    var parts = q.split('&');
+    for (var i = 0; i < parts.length; i++) {
+      var kv = parts[i].split('=');
+      if (safeDecode(kv[0]) === '_aq_link') {
+        var token = safeDecode(kv.slice(1).join('=') || '');
+        if (!token) { return ''; }
+        var tp = token.split('.');
+        if (tp.length !== 4 || tp[0] !== 'v1') { return ''; }
+        var exp = parseInt(tp[2], 10) || 0;
+        if (Date.now() > exp) { return ''; }
+        if (linkerHash(linkerKey, tp[1] + '.' + tp[2]) !== tp[3]) { return ''; }
+        return tp[1];
+      }
+    }
+    return '';
+  }
+  function buildLinkerToken(vid) {
+    if (!linkerKey || !vid) { return ''; }
+    var exp = Date.now() + 300000;
+    var payload = vid + '.' + exp;
+    return 'v1.' + payload + '.' + linkerHash(linkerKey, payload);
+  }
+  function hostMatchesLinker(host) {
+    host = String(host || '').toLowerCase();
+    if (!host || !linkerDomainsRaw) { return false; }
+    var list = linkerDomainsRaw.split(',');
+    for (var i = 0; i < list.length; i++) {
+      var d = list[i].replace(/^\s+|\s+$/g, '').toLowerCase();
+      if (!d) { continue; }
+      if (host === d || host.slice(-(d.length + 1)) === '.' + d) { return true; }
+    }
+    return false;
+  }
+  function decorateLink(url) {
+    if (!linkerKey || !visitorId) { return url; }
+    var hashPos = url.indexOf('#');
+    var frag = '';
+    if (hashPos >= 0) { frag = url.slice(hashPos); url = url.slice(0, hashPos); }
+    var token = buildLinkerToken(visitorId);
+    if (!token) { return url; }
+    return url + (url.indexOf('?') >= 0 ? '&' : '?') + '_aq_link=' + encodeURIComponent(token) + frag;
+  }
+  function initLinker() {
+    if (!linkerKey) { return; }
+    // 入站：URL 带合法 _aq_link 时接管 visitorId（跨域拼接身份）。
+    var linked = parseLinkerParam(currentURL());
+    if (linked && cookieMode) {
+      visitorId = linked;
+      writeCookie('_aq_id', visitorId, 31536000);
+      isNewVisitor = false;
+    }
+    // 出站：点击到 linker 域名的链接追加 _aq_link（document 级委托，覆盖动态链接）。
+    if (linkerDomainsRaw) {
+      document.addEventListener('click', function (ev) {
+        try {
+          var t = ev.target;
+          while (t && t.tagName !== 'A') { t = t.parentNode; }
+          if (!t || !t.href) { return; }
+          var a = document.createElement('a');
+          a.href = t.href;
+          if (!hostMatchesLinker(a.hostname)) { return; }
+          if (a.hostname === location.hostname) { return; }
+          t.href = decorateLink(t.href);
+        } catch (e) {}
+      }, true);
+    }
   }
 
   function currentURL() {
@@ -310,19 +416,46 @@ const statTrackerJS = `(function () {
     if (document.getElementById('_aq_consent_banner')) { return; }
     var d = document.createElement('div');
     d.id = '_aq_consent_banner';
-    d.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:2147483647;background:#222;color:#fff;padding:12px 16px;font-size:14px;line-height:1.5;display:flex;flex-wrap:wrap;align-items:center;';
+    var posCss = consentBannerPosition === 'top' ? 'top:0;' : 'bottom:0;';
+    d.style.cssText = 'position:fixed;left:0;right:0;' + posCss + 'z-index:2147483647;background:#222;color:#fff;padding:12px 16px;font-size:14px;line-height:1.5;display:flex;flex-wrap:wrap;align-items:center;';
+    var inner = document.createElement('div');
+    inner.style.cssText = 'flex:1 1 240px;margin-right:8px;';
+    if (consentBannerTitle) {
+      var titleEl = document.createElement('div');
+      titleEl.style.cssText = 'font-weight:600;margin-bottom:4px;';
+      titleEl.textContent = consentBannerTitle;
+      inner.appendChild(titleEl);
+    }
     var span = document.createElement('span');
-    span.style.cssText = 'flex:1 1 240px;margin-right:8px;';
     span.textContent = consentBannerText;
-    d.appendChild(span);
+    inner.appendChild(span);
+    // 仅放行 http(s)/站内绝对路径，拒绝 javascript: 等可执行 scheme（与服务端
+    // config.StatValidPolicyURL 同规则；服务端已过滤，此处为第二道防线）。
+    var policyUrl = consentBannerPolicyUrl;
+    var policyLower = String(policyUrl).toLowerCase();
+    var policyOk = policyLower.indexOf('https://') === 0 || policyLower.indexOf('http://') === 0 ||
+      (policyUrl.charAt(0) === '/' && policyUrl.charAt(1) !== '/');
+    if (policyUrl && policyOk) {
+      var policyWrap = document.createElement('span');
+      policyWrap.textContent = ' ';
+      var policy = document.createElement('a');
+      policy.href = policyUrl;
+      policy.target = '_blank';
+      policy.rel = 'noopener';
+      policy.style.cssText = 'color:#8cf;text-decoration:underline;';
+      policy.textContent = consentBannerPolicyText;
+      policyWrap.appendChild(policy);
+      inner.appendChild(policyWrap);
+    }
+    d.appendChild(inner);
     var no = document.createElement('button');
     no.type = 'button';
-    no.textContent = '拒绝';
+    no.textContent = consentBannerDeny;
     no.style.cssText = 'margin:4px 8px 4px 0;padding:4px 12px;cursor:pointer;';
     no.onclick = function () { removeBanner(); applyConsentChoice('denied'); };
     var ok = document.createElement('button');
     ok.type = 'button';
-    ok.textContent = '同意';
+    ok.textContent = consentBannerAccept;
     ok.style.cssText = 'margin:4px 0;padding:4px 12px;cursor:pointer;';
     ok.onclick = function () { removeBanner(); applyConsentChoice('granted'); };
     d.appendChild(no);
@@ -523,6 +656,11 @@ const statTrackerJS = `(function () {
     collectEnabled = true;
   }
 
+  if (cookieMode) {
+    ensureIds();
+    // P3 跨域：先接管 _aq_link 的 visitorId，再装饰出站链接。
+    initLinker();
+  }
   if (collectEnabled) {
     sendPageView();
   }

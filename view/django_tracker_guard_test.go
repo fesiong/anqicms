@@ -24,7 +24,7 @@ func TestDjangoInjectsRuntimeTrackerNotBakedPath(t *testing.T) {
 		area = area[:end]
 	}
 	required := []string{
-		"/api/stats/tracker.js?v=3",
+		"/api/stats/tracker.js?v=4",
 		"currentSite.GetStatisticSetting()",
 		"data-type=",
 		"data-id=",
@@ -33,6 +33,9 @@ func TestDjangoInjectsRuntimeTrackerNotBakedPath(t *testing.T) {
 		"statisticSetting.ConsentBannerText",
 		"data-consent-banner-text=",
 		"stdhtml.EscapeString(statisticSetting.ConsentBannerText)",
+		// P3：完整横幅管理 + 跨域 linker 属性走统一构建器。
+		"provider.BuildStatBannerAttrs(statisticSetting)",
+		"provider.BuildStatLinkerAttrs(currentSite)",
 	}
 	for _, fragment := range required {
 		if !strings.Contains(area, fragment) {

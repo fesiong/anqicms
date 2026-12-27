@@ -393,6 +393,8 @@ func SendStatisticsMail() {
 			continue
 		}
 		w.SendStatisticsMail()
+		// P3 定时邮件报表（事件口径）：复用同一调度入口，按站点配置开关/节奏发送。
+		w.SendStatisticsEventReportMail()
 	}
 }
 

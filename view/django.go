@@ -692,11 +692,15 @@ func (s *DjangoEngine) ExecuteWriter(w io.Writer, filename string, _ string, bin
 			if statisticSetting.ConsentBannerText != "" {
 				attrs += " data-consent-banner-text=\"" + stdhtml.EscapeString(statisticSetting.ConsentBannerText) + "\""
 			}
+			// P3 完整横幅管理：标题/按钮文案/隐私政策链接/位置。
+			attrs += provider.BuildStatBannerAttrs(statisticSetting)
+			// P3 跨域名：linker 域名 + 派生签名 key + cookie Domain 作用域。
+			attrs += provider.BuildStatLinkerAttrs(currentSite)
 			// 不对蜘蛛做渲染期分支：否则 CDN 缓存被蜘蛛回源填充的 HTML 会缺少脚本，
 			// 之后命中该缓存的真人 PV 全部丢失。蜘蛛由服务端 ReRouteContext 单独记录，
 			// 已知蜘蛛 UA 也会在 /api/stats/collect 被过滤。
 			// 版本号随脚本内容递增，保证 CDN/浏览器缓存的旧脚本及时失效。
-			logBuf := []byte("\n<script defer src=\"/api/stats/tracker.js?v=3\"" + attrs + "></script>\n")
+			logBuf := []byte("\n<script defer src=\"/api/stats/tracker.js?v=4\"" + attrs + "></script>\n")
 			data = insertAtTag(data, []byte("</body>"), logBuf, true, false)
 		}
 
