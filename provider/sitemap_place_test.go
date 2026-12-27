@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"kandaoni.com/anqicms/config"
+	"kandaoni.com/anqicms/library/dialect"
 	"kandaoni.com/anqicms/model"
 )
 
@@ -98,7 +99,7 @@ func (env *placeSitemapTestEnv) buildFixtures(t *testing.T) {
 		t.Fatalf("创建测试栏目失败：%v", err)
 	}
 	t.Cleanup(func() {
-		_ = w.DB.Unscoped().Where("`id` = ?", env.category.Id).Delete(&model.Category{}).Error
+		_ = w.DB.Unscoped().Where(dialect.Q(w.DB, "`id` = ?"), env.category.Id).Delete(&model.Category{}).Error
 		w.DeleteCacheCategories()
 	})
 	w.DeleteCacheCategories()
@@ -117,7 +118,7 @@ func (env *placeSitemapTestEnv) buildFixtures(t *testing.T) {
 			t.Fatalf("创建测试分站失败：%v", err)
 		}
 		t.Cleanup(func() {
-			_ = w.DB.Unscoped().Where("`id` = ?", place.Id).Delete(&model.Place{}).Error
+			_ = w.DB.Unscoped().Where(dialect.Q(w.DB, "`id` = ?"), place.Id).Delete(&model.Place{}).Error
 			w.DeleteCachePlaces()
 		})
 		return place
@@ -133,6 +134,9 @@ func (env *placeSitemapTestEnv) buildFixtures(t *testing.T) {
 
 	newArchive := func(title, token string, placeId uint) *model.Archive {
 		archive := &model.Archive{
+			// archives 在 PG 上不再带 identity（ID 由 NextArchiveIdPlugin 分配），
+			// 直接 Create 会因 id 为 NULL 违反 NOT NULL；显式取号才能双引擎都能落库。
+			Id:         model.GetNextArchiveId(w.DB, true),
 			Title:      title,
 			UrlToken:   token,
 			CategoryId: env.category.Id,
@@ -142,7 +146,7 @@ func (env *placeSitemapTestEnv) buildFixtures(t *testing.T) {
 			t.Fatalf("创建测试文章失败：%v", err)
 		}
 		t.Cleanup(func() {
-			_ = w.DB.Unscoped().Where("`id` = ?", archive.Id).Delete(&model.Archive{}).Error
+			_ = w.DB.Unscoped().Where(dialect.Q(w.DB, "`id` = ?"), archive.Id).Delete(&model.Archive{}).Error
 		})
 		return archive
 	}
@@ -163,13 +167,17 @@ func (env *placeSitemapTestEnv) buildFixtures(t *testing.T) {
 // 这里直接查库，不复用实现里的函数 —— 复用就不是独立验算了。
 func expectedPlaceSitemapCount(t *testing.T, w *Website) int {
 	t.Helper()
+	// 过期进入 410 的分站不再收录（R-920，与 placeSitemapPlaces 保持一致）。
+	// 测试环境的过期窗口为 0/0，因此过期即排除。
+	nowUnix := time.Now().Unix()
 	var placeIds []uint
 	if err := w.DB.Model(&model.Place{}).
-		Where("`status` = ?", config.ContentStatusOK).
-		Where("`published_at` > ?", 0).
-		Where("(`level` > ? OR `biz_id` > ?)", 0, 0).
-		Order("`id` ASC").
-		Pluck("`id`", &placeIds).Error; err != nil {
+		Where(dialect.Q(w.DB, "`status` = ?"), config.ContentStatusOK).
+		Where(dialect.Q(w.DB, "`published_at` > ?"), 0).
+		Where(dialect.Q(w.DB, "(`level` > ? OR `biz_id` > ?)"), 0, 0).
+		Where(dialect.Q(w.DB, "(`expire_at` <= 0 OR `expire_at` >= ?)"), nowUnix).
+		Order(dialect.Q(w.DB, "`id` ASC")).
+		Pluck(dialect.Q(w.DB, "`id`"), &placeIds).Error; err != nil {
 		t.Fatalf("统计分站失败：%v", err)
 	}
 	total := 0
@@ -178,17 +186,17 @@ func expectedPlaceSitemapCount(t *testing.T, w *Website) int {
 		var categoryCount int64
 		// 栏目要和实现一样只算"存在栏目表里"的那些：
 		// 栏目被删了但文章还留着 category_id 的话，那一栏是空的。
-		if err := w.DB.Raw(
+		if err := w.DB.Raw(dialect.Q(w.DB,
 			"SELECT COUNT(DISTINCT a.category_id) FROM `archives` a "+
-				"INNER JOIN `categories` c ON c.id = a.category_id WHERE a.place_id = ?", id).
+				"INNER JOIN `categories` c ON c.id = a.category_id WHERE a.place_id = ?"), id).
 			Row().Scan(&categoryCount); err != nil {
 			t.Fatalf("统计分站栏目失败：%v", err)
 		}
 		total += int(categoryCount)
 		var archiveCount int64
 		if err := w.DB.Model(&model.Archive{}).
-			Where("`place_id` = ?", id).
-			Where("(`fixed_link` IS NULL OR `fixed_link` = '')").
+			Where(dialect.Q(w.DB, "`place_id` = ?"), id).
+			Where(dialect.Q(w.DB, "(`fixed_link` IS NULL OR `fixed_link` = '')")).
 			Count(&archiveCount).Error; err != nil {
 			t.Fatalf("统计分站文章失败：%v", err)
 		}
