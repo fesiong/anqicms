@@ -101,6 +101,9 @@ func ApiRegister(ctx iris.Context) {
 		}
 	}
 
+	// 访问统计身份关联（§5.3）：注册后自动登录成功时同样关联当前匿名访问。
+	currentSite.RecordStatLogin(user.Id, ctx.GetCookie("_aq_id"), ctx.GetCookie("_aq_ses"))
+
 	// set token to cookie
 	t := iris.CookieExpires(24 * time.Hour)
 	ctx.SetCookieKV("token", user.Token, iris.CookiePath("/"), t)
@@ -344,6 +347,9 @@ func ApiLogin(ctx iris.Context) {
 		return
 	}
 
+	// 访问统计身份关联（§5.3）：登录成功后把匿名访问映射到用户；helper 自带 no-op 保护。
+	currentSite.RecordStatLogin(user.Id, ctx.GetCookie("_aq_id"), ctx.GetCookie("_aq_ses"))
+
 	// set token to cookie
 	t := iris.CookieExpires(24 * time.Hour)
 	// 记住会记住30天
@@ -514,6 +520,8 @@ func ApiVerifyEmail(ctx iris.Context) {
 	// 生成登录Token
 	user.Token = currentSite.GetUserAuthToken(user.Id, true)
 	_ = user.LogLogin(currentSite.DB)
+	// 访问统计身份关联（§5.3）：邮箱验证/快速登录成功时同样关联匿名访问。
+	currentSite.RecordStatLogin(user.Id, ctx.GetCookie("_aq_id"), ctx.GetCookie("_aq_ses"))
 	// set token to cookie
 	t := iris.CookieExpires(24 * time.Hour)
 	ctx.SetCookieKV("token", user.Token, iris.CookiePath("/"), t)

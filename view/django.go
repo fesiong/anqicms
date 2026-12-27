@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"hash/crc32"
+	stdhtml "html"
 	"io"
 	"io/fs"
 	"log"
@@ -683,10 +684,19 @@ func (s *DjangoEngine) ExecuteWriter(w io.Writer, filename string, _ string, bin
 			if statisticSetting.RespectGPC {
 				attrs += " data-respect-gpc=\"1\""
 			}
+			// 极简同意横幅默认关闭；开启后只下发开关与可配文案（转义），
+			// 横幅渲染与同意选择写入完全在浏览器运行时完成。
+			if statisticSetting.ConsentBanner {
+				attrs += " data-consent-banner=\"1\""
+			}
+			if statisticSetting.ConsentBannerText != "" {
+				attrs += " data-consent-banner-text=\"" + stdhtml.EscapeString(statisticSetting.ConsentBannerText) + "\""
+			}
 			// 不对蜘蛛做渲染期分支：否则 CDN 缓存被蜘蛛回源填充的 HTML 会缺少脚本，
 			// 之后命中该缓存的真人 PV 全部丢失。蜘蛛由服务端 ReRouteContext 单独记录，
 			// 已知蜘蛛 UA 也会在 /api/stats/collect 被过滤。
-			logBuf := []byte("\n<script defer src=\"/api/stats/tracker.js?v=1\"" + attrs + "></script>\n")
+			// 版本号随脚本内容递增，保证 CDN/浏览器缓存的旧脚本及时失效。
+			logBuf := []byte("\n<script defer src=\"/api/stats/tracker.js?v=3\"" + attrs + "></script>\n")
 			data = insertAtTag(data, []byte("</body>"), logBuf, true, false)
 		}
 

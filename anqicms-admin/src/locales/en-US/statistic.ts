@@ -103,4 +103,230 @@ export default {
   'statistic.exporting': 'Exporting...',
   'statistic.export-success': 'Exported successfully',
   'statistic.export-failed': 'Export failed, please try again',
+  'statistic.channel.direct': 'Direct',
+  'statistic.channel.search': 'Search',
+  'statistic.channel.social': 'Social',
+  'statistic.channel.referral': 'Referral',
+  'statistic.channel.campaign': 'Campaign',
+  'statistic.channel.email': 'Email',
+  'statistic.channel.ai': 'AI referral',
+  'statistic.runtime.avg-duration': 'Avg. duration',
+  'statistic.runtime.bounce-rate': 'Bounce rate',
+  'statistic.runtime.bounces': 'Bounces',
+  'statistic.runtime.campaign': 'Campaign',
+  'statistic.runtime.campaigns': 'Campaigns',
+  'statistic.runtime.channel': 'Channel',
+  'statistic.runtime.channels': 'Channels',
+  'statistic.runtime.content': 'Content',
+  'statistic.runtime.conversions': 'Conversions',
+  'statistic.runtime.empty': 'No data in the selected date range',
+  'statistic.runtime.entries': 'Entries',
+  'statistic.runtime.exits': 'Exits',
+  'statistic.runtime.export-csv': 'Export CSV',
+  'statistic.runtime.export-truncated': 'Exported the first {count} of {total} rows; narrow the filters and try again',
+  'statistic.runtime.keyword-placeholder': 'Search URL path',
+  'statistic.runtime.medium': 'Medium',
+  'statistic.runtime.new-visitors': 'New visitors',
+  'statistic.runtime.overview.go-setting': 'Tracking settings',
+  'statistic.runtime.overview.tips':
+    'Data on this page comes from front-end event collection, rolled up by calendar day in the site time zone. It is not comparable with the legacy Traffic analytics page, which is based on access logs.',
+  'statistic.runtime.overview.trend': 'Daily trend',
+  'statistic.runtime.pages.tips':
+    'Data comes from daily event rollups (event-based metrics), not raw access logs.',
+  'statistic.runtime.platform': 'Platform',
+  'statistic.runtime.pv': 'Page views (PV)',
+  'statistic.runtime.realtime.auto-refresh': 'Auto refresh every 30s',
+  'statistic.runtime.realtime.channel': 'Channel',
+  'statistic.runtime.realtime.device': 'Device',
+  'statistic.runtime.realtime.empty': 'No visit events in the last 5 minutes',
+  'statistic.runtime.realtime.event': 'Event',
+  'statistic.runtime.realtime.ip': 'IP',
+  'statistic.runtime.realtime.online': 'Online now',
+  'statistic.runtime.realtime.referrer': 'Referrer',
+  'statistic.runtime.realtime.time': 'Time',
+  'statistic.runtime.realtime.title': 'Realtime visits',
+  'statistic.runtime.realtime.url': 'URL path',
+  'statistic.runtime.realtime.window': 'Active sessions in the last 5 minutes',
+  'statistic.runtime.referrer-host': 'Referrer host',
+  'statistic.runtime.referrers': 'Referrers',
+  'statistic.runtime.refresh': 'Refresh',
+  'statistic.runtime.request-failed': 'Failed to load data, please try again later',
+  'statistic.runtime.sessions': 'Sessions',
+  'statistic.runtime.setting.bot-filter': 'Filter crawlers and bots',
+  'statistic.runtime.setting.bot-filter-hint':
+    'When enabled, known search engine crawlers and bots are excluded from event statistics.',
+  'statistic.runtime.setting.collection': 'Collection and privacy',
+  'statistic.runtime.setting.consent-banner': 'Show built-in consent banner',
+  'statistic.runtime.setting.consent-banner-hint': 'Off by default. When "Require visitor consent before collecting" or "Use cookieless counting before consent" is enabled and no external CMP is present, the built-in minimal banner collects the visitor choice; the banner text can be configured below.',
+  'statistic.runtime.setting.consent-banner-text': 'Consent banner text',
+  'statistic.runtime.setting.consent-banner-text-hint': 'Text shown in the consent banner, up to 200 characters. Leave empty to use the default text.',
+  'statistic.runtime.setting.consent-banner-text-placeholder': 'e.g. We use cookies for anonymous analytics. Do you consent?',
+  'statistic.runtime.setting.html-cache-hint': 'Saving settings clears the static HTML cache of this site (when caching is enabled); HTML cached on a CDN must be purged separately or wait for its TTL to expire before the change reaches visitors.',
+  'statistic.runtime.setting.ip-mode': 'IP storage mode',
+  'statistic.runtime.setting.ip-mode-hint':
+    'Controls how visitor IPs are stored in event records and the realtime list.',
+  'statistic.runtime.setting.ip-mode.full': 'Store full IP',
+  'statistic.runtime.setting.ip-mode.mask': 'Masked (hide last segment)',
+  'statistic.runtime.setting.ip-mode.hash_only': 'Hash only',
+  'statistic.runtime.setting.load-failed':
+    'Failed to load tracking settings, please try again later',
+  'statistic.runtime.setting.open': 'Enable event tracking',
+  'statistic.runtime.setting.open-hint':
+    'When enabled, the front end collects page views and events. When disabled, front-end collection stops; the legacy Traffic analytics page based on access logs keeps working.',
+  'statistic.runtime.setting.open-off-warning':
+    'Event tracking is off: the front end no longer reports visit events. The legacy Traffic analytics page (access logs) remains available for compatibility, but this page and the page/source reports will receive no new data.',
+  'statistic.runtime.setting.privacy': 'Privacy and retention',
+  'statistic.runtime.setting.require-consent': 'Require visitor consent before collecting',
+  'statistic.runtime.setting.require-consent-hint':
+    'Only report events after the visitor gives explicit consent (e.g. via a consent banner), for EEA/UK-style requirements.',
+  'statistic.runtime.setting.require-cookie-consent':
+    'Use cookieless counting before consent',
+  'statistic.runtime.setting.require-cookie-consent-hint':
+    'When consent is required, allow anonymous cookieless counting before the visitor consents (no identifier cookies are written).',
+  'statistic.runtime.setting.respect-gpc': 'Respect Global Privacy Control (GPC)',
+  'statistic.runtime.setting.respect-gpc-hint':
+    'Skip collection when the browser sends navigator.globalPrivacyControl.',
+  'statistic.runtime.setting.retention-days': 'Raw event retention (days)',
+  'statistic.runtime.setting.retention-days-hint':
+    'Raw events older than this are purged; daily rollups are kept. Allowed range 1-365 days, default 90.',
+  'statistic.runtime.setting.self-exclude': 'Exclude my visits',
+  'statistic.runtime.setting.self-exclude-hint': 'When enabled, visits from this browser to the front-end site are not recorded (sets the _aq_ignore cookie; the server also drops reports carrying it). Only this browser is affected; reload the front-end page after toggling.',
+  'statistic.runtime.setting.self-exclude-yes': 'Excluded',
+  'statistic.runtime.setting.self-exclude-no': 'Tracked',
+  'statistic.runtime.setting.self-exclude-on': 'This browser is now excluded from statistics',
+  'statistic.runtime.setting.self-exclude-off': 'This browser is tracked again',
+  'statistic.runtime.setting.save': 'Save settings',
+  'statistic.runtime.setting.save-failed':
+    'Failed to save settings, please try again later',
+  'statistic.runtime.setting.saved': 'Settings saved',
+  'statistic.runtime.source': 'Source',
+  'statistic.runtime.sources.tips':
+    'Visits grouped by channel, referrer host and UTM/campaign; data comes from daily event rollups.',
+  'statistic.runtime.term': 'Term',
+  'statistic.runtime.title': 'Title',
+  'statistic.runtime.url-path': 'URL path',
+  'statistic.runtime.visitors': 'Visitors',
+  'statistic.runtime.cancel': 'Cancel',
+  'statistic.runtime.confirm': 'Confirm',
+  'statistic.runtime.delete': 'Delete',
+  'statistic.runtime.edit': 'Edit',
+  'statistic.runtime.save': 'Save',
+  'statistic.runtime.audience.tips':
+    'Device and region data comes from daily event rollups; region attribution relies on GeoIP data and is left empty when no data file is configured or lookup fails.',
+  'statistic.runtime.audience.devices': 'Device distribution',
+  'statistic.runtime.audience.browsers': 'Browser distribution',
+  'statistic.runtime.audience.os': 'Operating system distribution',
+  'statistic.runtime.audience.geo-countries': 'Country/region distribution',
+  'statistic.runtime.audience.geo-regions': 'Region distribution',
+  'statistic.runtime.audience.geo-cities': 'City distribution',
+  'statistic.runtime.audience.device': 'Device',
+  'statistic.runtime.audience.browser': 'Browser',
+  'statistic.runtime.audience.country': 'Country/region',
+  'statistic.runtime.audience.region': 'Region/state',
+  'statistic.runtime.audience.city': 'City',
+  'statistic.runtime.events.tips':
+    'Event details and conversion goals come from daily event rollups; the goal report counts conversions, visitors and value for the selected range.',
+  'statistic.runtime.events.title': 'Event details',
+  'statistic.runtime.events.event-name': 'Event name',
+  'statistic.runtime.events.count': 'Count',
+  'statistic.runtime.events.value-sum': 'Value sum',
+  'statistic.runtime.events.goal-title': 'Conversion goals',
+  'statistic.runtime.events.new-goal': 'New goal',
+  'statistic.runtime.events.edit-goal': 'Edit goal',
+  'statistic.runtime.events.goal-name': 'Goal name',
+  'statistic.runtime.events.match-type': 'Match type',
+  'statistic.runtime.events.pattern': 'Pattern',
+  'statistic.runtime.events.pattern-hint':
+    'event_match takes an event name; url_match takes a URL path (a trailing * matches a prefix); pageview_event takes a page path.',
+  'statistic.runtime.events.pattern-placeholder':
+    'e.g. generate_lead or /docs/*',
+  'statistic.runtime.events.value': 'Value',
+  'statistic.runtime.events.value-hint':
+    'Value credited per conversion, may be 0.',
+  'statistic.runtime.events.active': 'Status',
+  'statistic.runtime.events.active-on': 'Active',
+  'statistic.runtime.events.active-off': 'Inactive',
+  'statistic.runtime.events.conversions': 'Conversions',
+  'statistic.runtime.events.actions': 'Actions',
+  'statistic.runtime.events.save-success': 'Goal saved',
+  'statistic.runtime.events.save-failed':
+    'Failed to save the goal, please try again later',
+  'statistic.runtime.events.delete-success': 'Goal deleted',
+  'statistic.runtime.events.delete-failed':
+    'Failed to delete the goal, please try again later',
+  'statistic.runtime.events.delete-confirm':
+    'Delete goal "{name}"? Conversions for this goal will stop being counted.',
+  'statistic.runtime.events.match-rules':
+    'Matching rules: event match takes an event name (e.g. generate_lead); URL match takes a path (a trailing * matches a prefix, e.g. /docs/*); pageview match only matches pageview events whose path matches the pattern.',
+  'statistic.runtime.events.field-required': 'This field is required',
+  'statistic.runtime.events.match.event_match': 'Event name match',
+  'statistic.runtime.events.match.url_match': 'URL path match',
+  'statistic.runtime.events.match.pageview_event': 'Page view (pageview)',
+  'statistic.runtime.realtime.tips':
+    'Shows online sessions and the latest event stream for the selected window, refreshed automatically.',
+  'statistic.runtime.realtime.ip-mask-note':
+    'IP addresses are masked according to the current setting (mask hides the last segment).',
+  'statistic.runtime.realtime.minutes': 'Time window',
+  'statistic.runtime.realtime.minutes-option': 'Last {minutes} min',
+  'statistic.runtime.realtime.pause': 'Pause',
+  'statistic.runtime.realtime.resume': 'Resume',
+  'statistic.runtime.realtime.paused-note': 'Auto-refresh paused',
+  'statistic.runtime.realtime.auto-refresh-10s':
+    'Auto-refreshes every 10 seconds',
+  'statistic.runtime.realtime.online-label':
+    'Online sessions in the last {minutes} minutes',
+  'statistic.runtime.realtime.empty-minutes':
+    'No events in the last {minutes} minutes',
+  'statistic.runtime.realtime.page-id': 'Page ID',
+  'statistic.runtime.realtime.referrer-domain': 'Referrer domain',
+  'statistic.runtime.realtime.utm-source': 'UTM source',
+  'statistic.runtime.content.tips':
+    'Content performance links pages and content from event collection and shows page views, visitors, leads and orders.',
+  'statistic.runtime.content.page-id': 'Page ID',
+  'statistic.runtime.content.leads': 'Leads / messages',
+  'statistic.runtime.content.orders': 'Orders',
+  'statistic.runtime.content.keyword-placeholder': 'Search by path',
+  'statistic.runtime.setting.geo-ip': 'GeoIP region lookup',
+  'statistic.runtime.setting.geo-ip-backend': 'GeoIP database',
+  'statistic.runtime.setting.geo-ip-backend-hint':
+    'Database used to resolve visitor IP regions; when off, region reports stay empty. Missing GeoIP files degrade to empty regions without affecting event collection.',
+  'statistic.runtime.setting.geo-ip-path': 'GeoIP data path',
+  'statistic.runtime.setting.geo-ip-path-hint':
+    'For ip2region, point to the xdb file (relative to ExecPath or absolute; defaults to data/ip2region.xdb). For geolite2, point to the directory containing GeoLite2-City-Blocks-IPv4.csv and GeoLite2-City-Locations-en.csv. Leave blank to use the default path.',
+  'statistic.runtime.setting.geo-ip-path-placeholder':
+    'e.g. data/ip2region.xdb or /data/geoip',
+  'statistic.runtime.setting.geo-ip-backend.off': 'Off',
+  'statistic.runtime.setting.geo-ip-backend.ip2region': 'ip2region',
+  'statistic.runtime.setting.geo-ip-backend.geolite2': 'geolite2',
+  'statistic.runtime.setting.privacy-ops': 'Privacy and data requests',
+  'statistic.runtime.setting.clear-events': 'Clear raw events for this site',
+  'statistic.runtime.setting.clear-events-hint':
+    "Deletes all raw event records for this site (irreversible); daily rollups are kept. Note: today's not-yet-rolled-up events are also removed, so today's report may be incomplete.",
+  'statistic.runtime.setting.clear-events-confirm':
+    "Clear all raw events for this site? This cannot be undone and also removes today's not-yet-rolled-up events.",
+  'statistic.runtime.setting.clear-events-done':
+    'Cleared {count} raw events; rollup reports are kept',
+  'statistic.runtime.setting.clear-events-failed':
+    'Failed to clear raw events, please try again later',
+  'statistic.runtime.setting.visitor-export-title':
+    'Export / delete by visitor',
+  'statistic.runtime.setting.visitor-export-hint':
+    "Enter visitor_id, session_id or phone (at least one). Phone is mapped through messages and orders to related visitor identifiers. Export downloads the visitor's raw events and identities as JSON; delete removes them permanently.",
+  'statistic.runtime.setting.visitor-placeholder':
+    'Enter an identifier to look up',
+  'statistic.runtime.setting.phone': 'Phone',
+  'statistic.runtime.setting.visitor-required':
+    'Enter at least one of visitor_id, session_id or phone',
+  'statistic.runtime.setting.visitor-export': 'Export JSON',
+  'statistic.runtime.setting.visitor-delete': 'Delete data',
+  'statistic.runtime.setting.visitor-delete-confirm':
+    "Delete this visitor's raw events and identity links? This cannot be undone.",
+  'statistic.runtime.setting.visitor-export-success':
+    'Exported {events} events and {identities} identities',
+  'statistic.runtime.setting.visitor-export-failed':
+    'Failed to export visitor data, please try again later',
+  'statistic.runtime.setting.visitor-delete-success':
+    'Deleted {events} events and {identities} identities',
+  'statistic.runtime.setting.visitor-delete-failed':
+    'Failed to delete visitor data, please try again later',
 };

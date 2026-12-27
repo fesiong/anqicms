@@ -24,10 +24,15 @@ func TestDjangoInjectsRuntimeTrackerNotBakedPath(t *testing.T) {
 		area = area[:end]
 	}
 	required := []string{
-		"/api/stats/tracker.js",
+		"/api/stats/tracker.js?v=3",
 		"currentSite.GetStatisticSetting()",
 		"data-type=",
 		"data-id=",
+		"statisticSetting.ConsentBanner",
+		"data-consent-banner=",
+		"statisticSetting.ConsentBannerText",
+		"data-consent-banner-text=",
+		"stdhtml.EscapeString(statisticSetting.ConsentBannerText)",
 	}
 	for _, fragment := range required {
 		if !strings.Contains(area, fragment) {
@@ -39,10 +44,13 @@ func TestDjangoInjectsRuntimeTrackerNotBakedPath(t *testing.T) {
 		"ctx.FullRequestURI()",
 		`al.src = "/api/log?`,
 		"library.GetSpider",
+		"/api/stats/tracker.js?v=1",
+		// 横幅文案必须转义后输出，不能直接拼进属性。
+		`" data-consent-banner-text=\"" + statisticSetting.ConsentBannerText`,
 	}
 	for _, fragment := range forbidden {
 		if strings.Contains(area, fragment) {
-			t.Errorf("注入片段仍包含渲染期路径/UA 分支 %q", fragment)
+			t.Errorf("注入片段仍包含渲染期路径/UA 分支或未转义属性 %q", fragment)
 		}
 	}
 	// 反向对照：旧片段确实会被下面两条规则判红，证明护栏不是空转。

@@ -10,12 +10,15 @@ import (
 )
 
 // GetStatisticSetting 获取站点访问统计配置。
+// 返回副本并清空站点密钥：site_secret 只用于服务端哈希加盐，不得下发。
 func GetStatisticSetting(ctx iris.Context) {
 	currentSite := provider.CurrentSubSite(ctx)
+	cfg := *currentSite.GetStatisticSetting()
+	cfg.SiteSecret = ""
 	ctx.JSON(iris.Map{
 		"code": config.StatusOK,
 		"msg":  "",
-		"data": currentSite.GetStatisticSetting(),
+		"data": cfg,
 	})
 }
 
@@ -56,8 +59,15 @@ func SaveStatisticSetting(ctx iris.Context) {
 		return
 	}
 	req.Normalize()
+	// 客户端提交的 site_secret 一律不采信：强制沿用服务端已有密钥，
+	// 已有密钥为空时生成新密钥（确保最终 settings JSON 里一定带密钥）。
+	req.SiteSecret = base.SiteSecret
 	if w2 := provider.GetWebsite(currentSite.Id); w2 != nil {
 		w2.PluginStatistics = &req
+	}
+	currentSite.PluginStatistics = &req
+	if req.SiteSecret == "" {
+		req.SiteSecret = currentSite.EnsureStatisticSecret()
 	}
 	if err := currentSite.SaveSettingValue(provider.StatisticSettingKey, req); err != nil {
 		ctx.JSON(iris.Map{
@@ -66,11 +76,22 @@ func SaveStatisticSetting(ctx iris.Context) {
 		})
 		return
 	}
+	if req.Open {
+		// 开启统计后，已缓存的静态 HTML / 内存页面缓存里还没有新 tracker 脚本，
+		// 必须清理本站 HTML 缓存，否则要等缓存 TTL 过期才生效。
+		// RemoveHtmlCache 依赖 System/Cache，未初始化时跳过，避免 panic。
+		if currentSite.System != nil && currentSite.Cache != nil {
+			currentSite.RemoveHtmlCache()
+		}
+	}
 	currentSite.AddAdminLog(ctx, "更新访问统计配置")
+	// 响应同样不回传站点密钥。
+	resp := req
+	resp.SiteSecret = ""
 	ctx.JSON(iris.Map{
 		"code": config.StatusOK,
 		"msg":  ctx.Tr("ConfigurationUpdated"),
-		"data": req,
+		"data": resp,
 	})
 }
 

@@ -534,18 +534,36 @@ type PluginLLMsConfig struct {
 // 新链路采集带 URL、来源、UTM/click ID、访客/会话 ID 的事件，支撑归因与页面报表。
 type PluginStatisticConfig struct {
 	Open                 bool   `json:"open"`                   // 是否启用前端事件统计（默认开启）
-	RequireConsent       bool   `json:"require_consent"`        // 是否要求先取得同意才采集（EEA/UK 口径）
+	RequireConsent       bool   `json:"require_consent"`        // 是否要求先取得同意才采集（EEA/UK 口径，默认关闭）
 	RequireCookieConsent bool   `json:"require_cookie_consent"` // 是否允许未同意时使用无 Cookie 统计口径
 	RespectGPC           bool   `json:"respect_gpc"`            // 是否遵守 navigator.globalPrivacyControl
-	IpMode               string `json:"ip_mode"`                // IP 存储策略：full|mask|hash_only，默认 full
-	RetentionDays        int    `json:"retention_days"`         // 原始事件保留天数，默认 90
+	IpMode               string `json:"ip_mode"`                // IP 存储策略：full|mask|hash_only，默认 mask
+	RetentionDays        int    `json:"retention_days"`         // 原始事件保留天数，默认 90，上限 365
 	BotFilter            bool   `json:"bot_filter"`             // 是否过滤已知蜘蛛/机器人（默认开启）
+	ConsentBanner        bool   `json:"consent_banner"`         // 是否显示极简同意横幅（默认关闭）
+	ConsentBannerText    string `json:"consent_banner_text"`    // 同意横幅文案，空则使用 tracker 内置默认文案
+	// SiteSecret 是站点级 HMAC 密钥（hex 64 字符），用于 ip_hash / 无 Cookie 访客哈希加盐。
+	// 不得通过管理端读取接口返回，也不得写日志。
+	SiteSecret string `json:"site_secret"`
+	// GeoIPBackend 离线 IP 地域库后端：空=关闭（地域为空）、ip2region、geolite2（§5.2 / P1）。
+	GeoIPBackend string `json:"geo_ip_backend"`
+	// GeoIPPath 离线数据文件/目录路径：可绝对路径，或相对进程工作目录（config.ExecPath）。
+	// ip2region 指向 xdb 文件（默认 data/ip2region.xdb）；geolite2 指向含
+	// GeoLite2-City-Blocks-IPv4.csv 与 GeoLite2-City-Locations-en.csv 的目录（默认 data/geolite2）。
+	GeoIPPath string `json:"geo_ip_path"`
 }
 
 const (
 	StatisticIpModeFull     = "full"
 	StatisticIpModeMask     = "mask"
 	StatisticIpModeHashOnly = "hash_only"
+
+	StatisticGeoIPBackendOff       = ""
+	StatisticGeoIPBackendIp2Region = "ip2region"
+	StatisticGeoIPBackendGeoLite2  = "geolite2"
+
+	// StatisticConsentBannerTextMaxRunes 是同意横幅文案的最大字符数。
+	StatisticConsentBannerTextMaxRunes = 200
 )
 
 // Normalize 归一化统计配置，空值/非法值回落到安全默认值。
@@ -556,13 +574,27 @@ func (c *PluginStatisticConfig) Normalize() {
 	switch c.IpMode {
 	case StatisticIpModeFull, StatisticIpModeMask, StatisticIpModeHashOnly:
 	default:
-		c.IpMode = StatisticIpModeFull
+		c.IpMode = StatisticIpModeMask
 	}
 	if c.RetentionDays < 1 {
 		c.RetentionDays = 90
 	}
 	if c.RetentionDays > 365 {
 		c.RetentionDays = 365
+	}
+	text := strings.TrimSpace(c.ConsentBannerText)
+	if runes := []rune(text); len(runes) > StatisticConsentBannerTextMaxRunes {
+		text = string(runes[:StatisticConsentBannerTextMaxRunes])
+	}
+	c.ConsentBannerText = text
+	switch c.GeoIPBackend {
+	case StatisticGeoIPBackendOff, StatisticGeoIPBackendIp2Region, StatisticGeoIPBackendGeoLite2:
+	default:
+		c.GeoIPBackend = StatisticGeoIPBackendOff
+	}
+	c.GeoIPPath = strings.TrimSpace(c.GeoIPPath)
+	if runes := []rune(c.GeoIPPath); len(runes) > 500 {
+		c.GeoIPPath = string(runes[:500])
 	}
 }
 

@@ -444,15 +444,25 @@ func (w *Website) BuildStatEvent(ev *request.StatCollectEvent, in StatEventInput
 	if cfg.BotFilter && strings.TrimSpace(in.UserAgent) != "" && library.GetSpider(in.UserAgent) != "" {
 		return nil
 	}
-	consent := strings.ToLower(strings.TrimSpace(ev.ConsentState))
-	if consent == "" {
+	rawConsent := strings.ToLower(strings.TrimSpace(ev.ConsentState))
+	var consent string
+	if cfg.RequireConsent {
+		// 开启同意门控（EEA/UK opt-in）时只接受显式 granted：
+		// 空值 / denied / cookie_free / 未知值一律丢弃，require_cookie_consent 不再放行。
+		if rawConsent != "granted" {
+			return nil
+		}
 		consent = "granted"
-	}
-	if cfg.RequireConsent && consent != "granted" && !(cfg.RequireCookieConsent && consent == "cookie_free") {
-		return nil
-	}
-	if consent != "granted" && consent != "denied" && consent != "cookie_free" {
-		consent = "denied"
+	} else if cfg.RequireCookieConsent {
+		// 未同意（空/denied/cookie_free/未知）统一按无 Cookie 口径处理。
+		if rawConsent == "granted" {
+			consent = "granted"
+		} else {
+			consent = "cookie_free"
+		}
+	} else {
+		// 默认不阻断：入站统一归一化为 granted。
+		consent = "granted"
 	}
 
 	eventAt := ev.EventAt
@@ -473,26 +483,43 @@ func (w *Website) BuildStatEvent(ev *request.StatCollectEvent, in StatEventInput
 	}
 	attr := ResolveStatAttribution(ev.Url, ev.Referrer, *ev, in.SiteHost)
 
+	secret := w.EnsureStatisticSecret()
 	visitorID := statTruncateRunes(strings.TrimSpace(ev.VisitorId), 64)
 	sessionID := statTruncateRunes(strings.TrimSpace(ev.SessionId), 64)
 	pvID := statTruncateRunes(strings.TrimSpace(ev.PvId), 64)
 	ip := strings.TrimSpace(in.Ip)
+	// 地域解析：用完整 IP 查离线库（在 IP 掩码之前）；后端关闭/文件缺失时为空，不影响其它字段。
+	geoCountry, geoRegion, geoCity := w.lookupStatGeo(ip)
 	ipHash := ""
 	if ip != "" {
-		ipHash = statHash(ip)
+		// 加盐哈希：先对完整 IP 算 HMAC，再按站点策略掩码落库。
+		ipHash = statHMAC(secret, ip)
 	}
 	ipStored := MaskStatIP(ip, cfg.IpMode)
 	visitorHash := statTruncateRunes(strings.TrimSpace(ev.VisitorHash), 64)
 	dayKey := StatDayKey(time.Unix(eventAt, 0), loc)
+	if consent != "granted" {
+		// 未取得同意（cookie_free）时不落库任何客户端声明的标识，
+		// 统一退化为按站点密钥加盐推导的匿名访客哈希，保留计数能力。
+		visitorID = ""
+		sessionID = ""
+		visitorHash = ""
+	}
 	if visitorID == "" && visitorHash == "" {
-		// 无 Cookie 口径：按站点+IP+UA+日轮换推导匿名访客标识。
-		visitorHash = statHash(fmt.Sprintf("%d", w.Id), ip, in.UserAgent, fmt.Sprintf("%d", dayKey))
+		// 无 Cookie 口径：HMAC(site_secret, siteId|IP|UA|dayKey)，按天轮换。
+		visitorHash = statVisitorHash(secret, w.Id, ip, in.UserAgent, dayKey)
 	}
 	if sessionID == "" {
-		if visitorID != "" {
-			sessionID = visitorID
-		} else {
-			sessionID = visitorHash
+		if consent != "granted" {
+			// 无 Cookie 会话：服务端 last-seen，30 分钟窗口内复用 session_id。
+			sessionID = statCookieFreeSessions.Resolve(w.Id, visitorHash, eventAt)
+		}
+		if sessionID == "" {
+			if visitorID != "" {
+				sessionID = visitorID
+			} else {
+				sessionID = visitorHash
+			}
 		}
 	}
 
@@ -520,9 +547,11 @@ func (w *Website) BuildStatEvent(ev *request.StatCollectEvent, in StatEventInput
 			}
 		}
 	}
-	if ev.Duration > 0 && extra == "" && eventName == StatEventPageLeave {
-		// duration 由 pageleave 的 EventValue 单独保留，避免 extra 膨胀。
-		_ = ev.Duration
+	if eventName == StatEventPageLeave && ev.Duration > 0 && extra == "" {
+		// pageleave 的停留时长（毫秒）写入 extra_json，已有额外字段时不覆盖。
+		if buf, err := json.Marshal(map[string]int64{"duration_ms": ev.Duration}); err == nil && len(buf) <= statMaxExtra {
+			extra = string(buf)
+		}
 	}
 
 	return &model.StatEvent{
@@ -540,6 +569,7 @@ func (w *Website) BuildStatEvent(ev *request.StatCollectEvent, in StatEventInput
 		PageType:     statTruncateRunes(strings.ToLower(strings.TrimSpace(ev.PageType)), 20),
 		CategoryId:   ev.CategoryId,
 		ModuleId:     ev.ModuleId,
+		UserId:       in.UserId,
 		Referrer:     attr.Referrer,
 		ReferrerHost: attr.ReferrerHost,
 		Channel:      attr.Channel,
@@ -554,6 +584,9 @@ func (w *Website) BuildStatEvent(ev *request.StatCollectEvent, in StatEventInput
 		Browser:      browser,
 		Os:           osName,
 		Viewport:     statTruncateRunes(strings.TrimSpace(ev.Viewport), 24),
+		Country:      geoCountry,
+		Region:       geoRegion,
+		City:         geoCity,
 		Ip:           ipStored,
 		IpHash:       ipHash,
 		UaHash:       statMD5(in.UserAgent),
@@ -599,6 +632,12 @@ func (w *Website) CollectStatEvents(events []request.StatCollectEvent, in StatEv
 		return 0
 	}
 	inserted := 0
+	loc := w.statLocation()
+	now := in.Now
+	if now.IsZero() {
+		now = time.Now()
+	}
+	todayKey := StatDayKey(now, loc)
 	for i := range events {
 		rec := w.BuildStatEvent(&events[i], in)
 		if rec == nil {
@@ -616,6 +655,10 @@ func (w *Website) CollectStatEvents(events []request.StatCollectEvent, in StatEv
 			continue
 		}
 		inserted++
+		if rec.DayKey != todayKey {
+			// 迟到事件（如跨天 pageleave）落在历史日期：触发该日补算。
+			w.MarkStatLateDay(rec.DayKey)
+		}
 		w.applyStatEventSideEffects(rec, events[i], in)
 	}
 	return inserted
@@ -667,6 +710,16 @@ func (w *Website) applyStatEventSideEffects(rec *model.StatEvent, raw request.St
 		logType := request.LogTypeArticleView
 		if w.IsProductModule(archive.ModuleId) {
 			logType = request.LogTypeProductView
+			// 恢复旧 ApiLogStatistic 的 Brevo 产品浏览事件（登录用户才推送）。
+			if in.UserId > 0 && w.PluginSendmail != nil && w.PluginSendmail.UseBrevo {
+				w.CreateEvent(EventProductViewd, map[string]interface{}{
+					"id":    archive.Id,
+					"title": archive.Title,
+					"link":  archive.Link,
+					"logo":  archive.Logo,
+					"price": archive.Price / 100,
+				}, &model.User{Id: in.UserId})
+			}
 		}
 		if w.ShopCountLog != nil {
 			_ = w.ShopCountLog.Write(&request.LogStatisticRequest{

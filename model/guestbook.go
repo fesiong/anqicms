@@ -17,6 +17,15 @@ type Guestbook struct {
 	Refer       string    `json:"refer" gorm:"column:refer;type:varchar(250) not null;default:''"`
 	SiteId      uint      `json:"site_id" gorm:"column:site_id;type:int(10) unsigned not null;default:0"` // 默认为0 表示本站，如果有ID，表示子站ID
 	ExtraData   ExtraData `json:"extra_data" gorm:"column:extra_data;type:longtext default null"`
+	// 访问归因（P1 §5.3）：留言提交时由服务端从 _aq_id/_aq_ses Cookie 对应的最近事件解析写入，
+	// 不信任客户端提交的归因字段；全部可为空（统计关闭或无事件时）。
+	VisitorHash  string `json:"visitor_hash" gorm:"column:visitor_hash;type:char(64) not null;default:''"`
+	SessionId    string `json:"session_id" gorm:"column:session_id;type:varchar(64) not null;default:''"`
+	ClickId      string `json:"click_id" gorm:"column:click_id;type:varchar(255) not null;default:''"`
+	LandingUrl   string `json:"landing_url" gorm:"column:landing_url;type:varchar(1000) not null;default:''"`
+	UtmJson      string `json:"utm_json" gorm:"column:utm_json;type:text"`
+	ConsentState string `json:"consent_state" gorm:"column:consent_state;type:varchar(16) not null;default:''"`
+	LeadStage    string `json:"lead_stage" gorm:"column:lead_stage;type:varchar(20) not null;default:''"`
 }
 
 type ExtraData map[string]interface{}

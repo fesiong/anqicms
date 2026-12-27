@@ -909,6 +909,46 @@ export default [
         name: 'includedetail',
         component: '@/pages/statistic/include/detail',
       },
+      {
+        path: '/statistic/overview',
+        name: 'overview',
+        component: '@/pages/statistic/overview',
+      },
+      {
+        path: '/statistic/pages',
+        name: 'pages',
+        component: '@/pages/statistic/pages',
+      },
+      {
+        path: '/statistic/sources',
+        name: 'sources',
+        component: '@/pages/statistic/sources',
+      },
+      {
+        path: '/statistic/setting',
+        name: 'setting',
+        component: '@/pages/statistic/setting',
+      },
+      {
+        path: '/statistic/audience',
+        name: 'audience',
+        component: '@/pages/statistic/audience',
+      },
+      {
+        path: '/statistic/events',
+        name: 'events',
+        component: '@/pages/statistic/events',
+      },
+      {
+        path: '/statistic/realtime',
+        name: 'realtime',
+        component: '@/pages/statistic/realtime',
+      },
+      {
+        path: '/statistic/content',
+        name: 'content',
+        component: '@/pages/statistic/content',
+      },
     ],
   },
   {

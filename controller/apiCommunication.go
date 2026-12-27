@@ -1,6 +1,8 @@
 package controller
 
 import (
+	"time"
+
 	"github.com/kataras/iris/v12"
 	"gorm.io/gorm"
 	"kandaoni.com/anqicms/config"
@@ -303,6 +305,14 @@ func ApiCommunicationOrderAcceptQuote(ctx iris.Context) {
 		})
 		return
 	}
+	// 访问统计身份关联（§5.3）：咨询报价转订单同样回填归因并列 identity。
+	currentSite.RecordStatOrder(order, userId, ctx.GetCookie("_aq_id"), ctx.GetCookie("_aq_ses"), provider.StatEventInput{
+		Ip:        provider.ClientIP(ctx, currentSite),
+		UserAgent: ctx.Request().UserAgent(),
+		SiteHost:  ctx.Host(),
+		Now:       time.Now(),
+		UserId:    uint(communicationOrder.UserId),
+	})
 
 	ctx.JSON(iris.Map{
 		"code": config.StatusOK,

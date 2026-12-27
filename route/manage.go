@@ -254,10 +254,26 @@ func manageRoute(app *iris.Application, systemFiles embed.FS) {
 			statistic.Get("/setting", manageController.GetStatisticSetting)
 			statistic.Post("/setting", manageController.SaveStatisticSetting)
 			statistic.Get("/overview", manageController.GetStatisticOverview)
+			// 概览页实时区块专用别名：/statistic/overview 前缀映射到 overview 菜单，
+			// 避免只有 overview 权限的非超管调 /statistic/realtime 被 403。
+			statistic.Get("/overview/realtime", manageController.GetStatisticRealtimeReport)
 			statistic.Get("/page", manageController.GetStatisticPageReport)
 			statistic.Get("/source", manageController.GetStatisticSourceReport)
 			statistic.Get("/campaign", manageController.GetStatisticCampaignReport)
 			statistic.Get("/realtime", manageController.GetStatisticRealtimeReport)
+			// P1：设备/地域/事件/目标、内容表现、隐私请求与 CSV 导出。
+			statistic.Get("/device", manageController.GetStatisticDeviceReport)
+			statistic.Get("/geo", manageController.GetStatisticGeoReport)
+			statistic.Get("/event", manageController.GetStatisticEventReport)
+			statistic.Get("/goal", manageController.GetStatisticGoalList)
+			statistic.Post("/goal/save", manageController.SaveStatisticGoal)
+			statistic.Post("/goal/delete", manageController.DeleteStatisticGoal)
+			statistic.Get("/goal/report", manageController.GetStatisticGoalReport)
+			statistic.Get("/content", manageController.GetStatisticContentReport)
+			statistic.Post("/export", manageController.ExportStatisticReport)
+			statistic.Post("/visitor/export", manageController.ExportStatisticVisitor)
+			statistic.Post("/visitor/delete", manageController.DeleteStatisticVisitor)
+			statistic.Post("/events/clear", manageController.ClearStatisticEvents)
 		}
 
 		design := manage.Party("/design", middleware.ParseAdminToken, middleware.AdminPermission)

@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/fatih/structs"
 	"github.com/kataras/iris/v12"
@@ -1398,6 +1399,15 @@ func ApiGuestbookForm(ctx iris.Context) {
 		})
 		return
 	}
+	// 访问统计身份关联（§5.3）：回填留言归因列 + stat_identity + generate_lead；
+	// helper 自带 no-op 保护，失败不影响留言提交。
+	currentSite.RecordStatGuestbook(guestbook, userId, ctx.GetCookie("_aq_id"), ctx.GetCookie("_aq_ses"), provider.StatEventInput{
+		Ip:        provider.ClientIP(ctx, currentSite),
+		UserAgent: ctx.Request().UserAgent(),
+		SiteHost:  ctx.Host(),
+		Now:       time.Now(),
+		UserId:    userId,
+	})
 	// akismet 验证
 	go func() {
 		enabled := currentSite.AkismetCheckEnabled(provider.CheckTypeGuestbook)

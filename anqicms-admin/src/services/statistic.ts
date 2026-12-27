@@ -252,3 +252,240 @@ export async function setOnboardingDismissed(
     options,
   });
 }
+
+export async function getStatisticSetting(
+  params?: any,
+  options?: { [key: string]: any },
+) {
+  return get({
+    url: '/statistic/setting',
+    params,
+    options,
+  });
+}
+
+export async function saveStatisticSetting(
+  body?: any,
+  options?: { [key: string]: any },
+) {
+  return post({
+    url: '/statistic/setting',
+    body,
+    options,
+  });
+}
+
+export async function getStatisticOverview(
+  params?: any,
+  options?: { [key: string]: any },
+) {
+  return get({
+    url: '/statistic/overview',
+    params,
+    options,
+  });
+}
+
+export async function getStatisticPageReport(
+  params?: any,
+  options?: { [key: string]: any },
+) {
+  return get({
+    url: '/statistic/page',
+    params,
+    options,
+  });
+}
+
+export async function getStatisticSourceReport(
+  params?: any,
+  options?: { [key: string]: any },
+) {
+  return get({
+    url: '/statistic/source',
+    params,
+    options,
+  });
+}
+
+export async function getStatisticCampaignReport(
+  params?: any,
+  options?: { [key: string]: any },
+) {
+  return get({
+    url: '/statistic/campaign',
+    params,
+    options,
+  });
+}
+
+export async function getStatisticRealtimeReport(
+  params?: any,
+  options?: { [key: string]: any },
+) {
+  return get({
+    url: '/statistic/realtime',
+    params,
+    options,
+  });
+}
+
+// 概览页实时区块专用别名：/statistic/overview 前缀归属 overview 菜单权限，
+// 避免只有 overview 权限的非超管调用 /statistic/realtime 被 403。
+export async function getStatisticOverviewRealtimeReport(
+  params?: any,
+  options?: { [key: string]: any },
+) {
+  return get({
+    url: '/statistic/overview/realtime',
+    params,
+    options,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Runtime event statistics P1 endpoints
+// ---------------------------------------------------------------------------
+
+export async function getStatisticDeviceReport(
+  params?: any,
+  options?: { [key: string]: any },
+) {
+  return get({
+    url: '/statistic/device',
+    params,
+    options,
+  });
+}
+
+export async function getStatisticGeoReport(
+  params?: any,
+  options?: { [key: string]: any },
+) {
+  return get({
+    url: '/statistic/geo',
+    params,
+    options,
+  });
+}
+
+export async function getStatisticEventReport(
+  params?: any,
+  options?: { [key: string]: any },
+) {
+  return get({
+    url: '/statistic/event',
+    params,
+    options,
+  });
+}
+
+export async function getStatisticGoals(
+  params?: any,
+  options?: { [key: string]: any },
+) {
+  return get({
+    url: '/statistic/goal',
+    params,
+    options,
+  });
+}
+
+export async function saveStatisticGoal(
+  body?: any,
+  options?: { [key: string]: any },
+) {
+  return post({
+    url: '/statistic/goal/save',
+    body,
+    options,
+  });
+}
+
+export async function deleteStatisticGoal(
+  body?: any,
+  options?: { [key: string]: any },
+) {
+  return post({
+    url: '/statistic/goal/delete',
+    body,
+    options,
+  });
+}
+
+export async function getStatisticGoalReport(
+  params?: any,
+  options?: { [key: string]: any },
+) {
+  return get({
+    url: '/statistic/goal/report',
+    params,
+    options,
+  });
+}
+
+export async function getStatisticContentReport(
+  params?: any,
+  options?: { [key: string]: any },
+) {
+  return get({
+    url: '/statistic/content',
+    params,
+    options,
+  });
+}
+
+// Alias dedicated to the realtime log page (same /statistic/realtime API as
+// getStatisticRealtimeReport used by the overview page).
+export async function getStatisticRealtime(
+  params?: any,
+  options?: { [key: string]: any },
+) {
+  return get({
+    url: '/statistic/realtime',
+    params,
+    options,
+  });
+}
+
+export async function exportStatisticVisitor(
+  body?: any,
+  options?: { [key: string]: any },
+) {
+  return post({
+    url: '/statistic/visitor/export',
+    body,
+    options,
+  });
+}
+
+export async function deleteStatisticVisitor(
+  body?: any,
+  options?: { [key: string]: any },
+) {
+  return post({
+    url: '/statistic/visitor/delete',
+    body,
+    options,
+  });
+}
+
+export async function clearStatisticEvents(
+  options?: { [key: string]: any },
+) {
+  return post({
+    url: '/statistic/events/clear',
+    options,
+  });
+}
+
+export async function exportStatisticReport(
+  body?: any,
+  options?: { [key: string]: any },
+) {
+  return post({
+    url: '/statistic/export',
+    body,
+    options,
+  });
+}

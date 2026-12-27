@@ -573,6 +573,74 @@ var DefaultMenuGroups = []*MenuGroup{
 				GroupKey: "statistic",
 				Name:     "收录详细记录",
 			},
+			// 运行时事件统计页面。旧统计接口未登记 Backend（历史行为：未映射的
+			// 后端 URI 不拦截）；新页面显式登记 Backend，让非超管必须勾选对应
+			// 页面权限才能访问 /system/api/statistic/{overview,realtime,page,source,campaign,setting}。
+			// Backend 相对 /system/api（与 /setting/system 等既有样例一致）。
+			{
+				Path:     "/statistic/overview",
+				GroupKey: "statistic",
+				Name:     "运行概览",
+				Backend:  "/statistic/overview",
+			},
+			{
+				Path:     "/statistic/pages",
+				GroupKey: "statistic",
+				Name:     "页面分析",
+				Backend:  "/statistic/page",
+			},
+			{
+				Path:        "/statistic/sources",
+				GroupKey:    "statistic",
+				Name:        "来源与活动",
+				Backend:     "/statistic/source",
+				SubBackends: []string{"/statistic/campaign"},
+			},
+			{
+				// 设置页的「隐私与数据请求」直接调用清空事件与按访客导出/删除接口，
+				// 统一归口到统计设置权限，避免非超管勾了设置页却调不通。
+				Path:     "/statistic/setting",
+				GroupKey: "statistic",
+				Name:     "统计设置",
+				Backend:  "/statistic/setting",
+				SubBackends: []string{
+					"/statistic/events/clear",
+					"/statistic/visitor/export",
+					"/statistic/visitor/delete",
+				},
+			},
+			{
+				Path:        "/statistic/audience",
+				GroupKey:    "statistic",
+				Name:        "设备与地域",
+				Backend:     "/statistic/device",
+				SubBackends: []string{"/statistic/geo"},
+			},
+			{
+				Path:     "/statistic/events",
+				GroupKey: "statistic",
+				Name:     "事件与目标",
+				Backend:  "/statistic/event",
+				SubBackends: []string{
+					"/statistic/goal",
+					"/statistic/goal/save",
+					"/statistic/goal/delete",
+					"/statistic/goal/report",
+				},
+			},
+			{
+				Path:     "/statistic/realtime",
+				GroupKey: "statistic",
+				Name:     "实时日志",
+				Backend:  "/statistic/realtime",
+			},
+			{
+				Path:        "/statistic/content",
+				GroupKey:    "statistic",
+				Name:        "内容表现",
+				Backend:     "/statistic/content",
+				SubBackends: []string{"/statistic/export"},
+			},
 		},
 	},
 	{

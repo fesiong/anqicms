@@ -1015,10 +1015,11 @@ func (w *Website) LoadCurrencySetting(value string) {
 //
 // 存量站点没有该设置键时必须保持「启用」：旧 HTML 里不再注入渲染期 /api/log 信标，
 // 若这里默认关闭，升级后所有站点的真人 PV 会静默归零。
+// IP 默认按 mask 口径存储（IPv4 /24、IPv6 /64），敏感度更低。
 func (w *Website) LoadStatisticSetting(value string) {
 	cfg := &config.PluginStatisticConfig{
 		Open:          true,
-		IpMode:        config.StatisticIpModeFull,
+		IpMode:        config.StatisticIpModeMask,
 		RetentionDays: 90,
 		BotFilter:     true,
 	}
@@ -1036,7 +1037,7 @@ func (w *Website) GetStatisticSetting() *config.PluginStatisticConfig {
 	}
 	return &config.PluginStatisticConfig{
 		Open:          true,
-		IpMode:        config.StatisticIpModeFull,
+		IpMode:        config.StatisticIpModeMask,
 		RetentionDays: 90,
 		BotFilter:     true,
 	}

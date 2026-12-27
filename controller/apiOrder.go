@@ -828,6 +828,15 @@ func ApiCreateOrder(ctx iris.Context) {
 		})
 		return
 	}
+	// 访问统计身份关联（§5.3）：回填订单归因列 + stat_identity + order_submit；
+	// helper 自带 no-op 保护，失败不影响下单成功。
+	currentSite.RecordStatOrder(order, userId, ctx.GetCookie("_aq_id"), ctx.GetCookie("_aq_ses"), provider.StatEventInput{
+		Ip:        provider.ClientIP(ctx, currentSite),
+		UserAgent: ctx.Request().UserAgent(),
+		SiteHost:  ctx.Host(),
+		Now:       time.Now(),
+		UserId:    userId,
+	})
 
 	ctx.JSON(iris.Map{
 		"code": config.StatusOK,

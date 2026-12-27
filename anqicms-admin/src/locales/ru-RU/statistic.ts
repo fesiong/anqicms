@@ -101,4 +101,237 @@ export default {
   'statistic.exporting': 'Экспорт...',
   'statistic.export-success': 'Экспорт выполнен',
   'statistic.export-failed': 'Ошибка экспорта, повторите попытку',
+  'statistic.channel.direct': 'Прямые переходы',
+  'statistic.channel.search': 'Поиск',
+  'statistic.channel.social': 'Соцсети',
+  'statistic.channel.referral': 'Реферальные',
+  'statistic.channel.campaign': 'Кампании',
+  'statistic.channel.email': 'Email',
+  'statistic.channel.ai': 'Переходы из ИИ',
+  'statistic.runtime.avg-duration': 'Средняя длительность',
+  'statistic.runtime.bounce-rate': 'Отказы',
+  'statistic.runtime.bounces': 'Отказы (кол-во)',
+  'statistic.runtime.campaign': 'Кампания',
+  'statistic.runtime.campaigns': 'Кампании',
+  'statistic.runtime.channel': 'Канал',
+  'statistic.runtime.channels': 'Каналы',
+  'statistic.runtime.content': 'Контент',
+  'statistic.runtime.conversions': 'Конверсии',
+  'statistic.runtime.empty': 'Нет данных за выбранный период',
+  'statistic.runtime.entries': 'Входы',
+  'statistic.runtime.exits': 'Выходы',
+  'statistic.runtime.export-csv': 'Экспорт CSV',
+  'statistic.runtime.export-truncated': 'Экспортировано первых {count} из {total} строк; сузьте фильтры и повторите попытку',
+  'statistic.runtime.keyword-placeholder': 'Поиск по пути страницы',
+  'statistic.runtime.medium': 'Канал (medium)',
+  'statistic.runtime.new-visitors': 'Новые посетители',
+  'statistic.runtime.overview.go-setting': 'Настройки статистики',
+  'statistic.runtime.overview.tips':
+    'Данные на этой странице собираются событиями на стороне клиента и сводятся по календарным дням в часовом поясе сайта. Они не сопоставимы со старой страницей «Анализ трафика», которая основана на журналах доступа.',
+  'statistic.runtime.overview.trend': 'Динамика по дням',
+  'statistic.runtime.pages.tips':
+    'Данные получены из ежедневных сводок событий (событийный учёт), а не из журналов доступа.',
+  'statistic.runtime.platform': 'Платформа',
+  'statistic.runtime.pv': 'Просмотры (PV)',
+  'statistic.runtime.realtime.auto-refresh': 'Автообновление каждые 30 с',
+  'statistic.runtime.realtime.channel': 'Канал',
+  'statistic.runtime.realtime.device': 'Устройство',
+  'statistic.runtime.realtime.empty': 'За последние 5 минут событий нет',
+  'statistic.runtime.realtime.event': 'Событие',
+  'statistic.runtime.realtime.ip': 'IP',
+  'statistic.runtime.realtime.online': 'Сейчас онлайн',
+  'statistic.runtime.realtime.referrer': 'Источник перехода',
+  'statistic.runtime.realtime.time': 'Время',
+  'statistic.runtime.realtime.title': 'Посещения в реальном времени',
+  'statistic.runtime.realtime.url': 'Путь страницы',
+  'statistic.runtime.realtime.window': 'Активные сессии за последние 5 минут',
+  'statistic.runtime.referrer-host': 'Домен источника',
+  'statistic.runtime.referrers': 'Источники переходов',
+  'statistic.runtime.refresh': 'Обновить',
+  'statistic.runtime.request-failed':
+    'Не удалось загрузить данные, повторите попытку позже',
+  'statistic.runtime.sessions': 'Сессии',
+  'statistic.runtime.setting.bot-filter': 'Фильтровать роботов и ботов',
+  'statistic.runtime.setting.bot-filter-hint':
+    'Если включено, известные поисковые роботы и боты не учитываются в статистике событий.',
+  'statistic.runtime.setting.collection': 'Сбор данных и приватность',
+  'statistic.runtime.setting.consent-banner': 'Показывать встроенный баннер согласия',
+  'statistic.runtime.setting.consent-banner-hint': 'По умолчанию выключено. Если включено «Требовать согласие посетителя» или «Учёт без cookie до согласия» и внешний CMP не подключён, встроенный минимальный баннер собирает выбор посетителя; текст баннера настраивается ниже.',
+  'statistic.runtime.setting.consent-banner-text': 'Текст баннера согласия',
+  'statistic.runtime.setting.consent-banner-text-hint': 'Текст, отображаемый в баннере согласия, до 200 символов. Оставьте пустым, чтобы использовать текст по умолчанию.',
+  'statistic.runtime.setting.consent-banner-text-placeholder': 'Например: Мы используем cookie для анонимной статистики посещений. Вы согласны?',
+  'statistic.runtime.setting.html-cache-hint': 'После сохранения настроек очищается кэш статических HTML-страниц сайта (если кэш включён); HTML на CDN нужно обновить отдельно или дождаться истечения TTL, чтобы изменения вступили в силу для посетителей.',
+  'statistic.runtime.setting.ip-mode': 'Режим хранения IP',
+  'statistic.runtime.setting.ip-mode-hint':
+    'Определяет, как IP посетителей сохраняются в событиях и списке реального времени.',
+  'statistic.runtime.setting.ip-mode.full': 'Хранить полный IP',
+  'statistic.runtime.setting.ip-mode.mask': 'Маскировать (скрыть последний сегмент)',
+  'statistic.runtime.setting.ip-mode.hash_only': 'Только хеш',
+  'statistic.runtime.setting.load-failed':
+    'Не удалось загрузить настройки статистики, повторите попытку позже',
+  'statistic.runtime.setting.open': 'Включить учёт событий',
+  'statistic.runtime.setting.open-hint':
+    'Если включено, клиентская часть собирает просмотры и события. Если выключено, сбор прекращается; старая страница «Анализ трафика» на основе журналов доступа продолжает работать.',
+  'statistic.runtime.setting.open-off-warning':
+    'Учёт событий выключен: клиентская часть больше не отправляет события. Старая страница «Анализ трафика» (журналы доступа) остаётся доступной для совместимости, но на этой странице и в отчётах по страницам/источникам новых данных не будет.',
+  'statistic.runtime.setting.privacy': 'Приватность и хранение',
+  'statistic.runtime.setting.require-consent': 'Требовать согласие посетителя',
+  'statistic.runtime.setting.require-consent-hint':
+    'Отправлять события только после явного согласия посетителя (например, через баннер согласия) — для требований EEA/UK.',
+  'statistic.runtime.setting.require-cookie-consent':
+    'Учёт без cookie до согласия',
+  'statistic.runtime.setting.require-cookie-consent-hint':
+    'Если требуется согласие, до его получения разрешить анонимный учёт без cookie (идентификационные cookie не записываются).',
+  'statistic.runtime.setting.respect-gpc': 'Учитывать Global Privacy Control (GPC)',
+  'statistic.runtime.setting.respect-gpc-hint':
+    'Не собирать данные, если браузер передаёт navigator.globalPrivacyControl.',
+  'statistic.runtime.setting.retention-days': 'Хранение исходных событий (дней)',
+  'statistic.runtime.setting.retention-days-hint':
+    'Исходные события старше этого срока удаляются, дневные сводки сохраняются. Допустимо 1–365 дней, по умолчанию 90.',
+  'statistic.runtime.setting.self-exclude': 'Исключить мои посещения',
+  'statistic.runtime.setting.self-exclude-hint': 'Если включено, посещения сайта из этого браузера не записываются (устанавливается cookie _aq_ignore; сервер также отбрасывает отчёты с ним). Действует только для этого браузера; после переключения обновите страницу сайта.',
+  'statistic.runtime.setting.self-exclude-yes': 'Исключён',
+  'statistic.runtime.setting.self-exclude-no': 'Учитывается',
+  'statistic.runtime.setting.self-exclude-on': 'Этот браузер исключён из статистики',
+  'statistic.runtime.setting.self-exclude-off': 'Этот браузер снова учитывается',
+  'statistic.runtime.setting.save': 'Сохранить настройки',
+  'statistic.runtime.setting.save-failed':
+    'Не удалось сохранить настройки, повторите попытку позже',
+  'statistic.runtime.setting.saved': 'Настройки сохранены',
+  'statistic.runtime.source': 'Источник',
+  'statistic.runtime.sources.tips':
+    'Посещения в разрезе каналов, доменов-источников и UTM/кампаний; данные из ежедневных сводок событий.',
+  'statistic.runtime.term': 'Ключевое слово',
+  'statistic.runtime.title': 'Заголовок',
+  'statistic.runtime.url-path': 'Путь страницы',
+  'statistic.runtime.visitors': 'Посетители',
+  'statistic.runtime.cancel': 'Отмена',
+  'statistic.runtime.confirm': 'Подтвердить',
+  'statistic.runtime.delete': 'Удалить',
+  'statistic.runtime.edit': 'Редактировать',
+  'statistic.runtime.save': 'Сохранить',
+  'statistic.runtime.audience.tips':
+    'Данные об устройствах и регионах берутся из дневных сводок событий; регион определяется по GeoIP-данным и остаётся пустым, если файл данных не настроен или определение не удалось.',
+  'statistic.runtime.audience.devices': 'Распределение по устройствам',
+  'statistic.runtime.audience.browsers': 'Распределение по браузерам',
+  'statistic.runtime.audience.os': 'Распределение по ОС',
+  'statistic.runtime.audience.geo-countries':
+    'Распределение по странам/регионам',
+  'statistic.runtime.audience.geo-regions': 'Распределение по регионам',
+  'statistic.runtime.audience.geo-cities': 'Распределение по городам',
+  'statistic.runtime.audience.device': 'Устройство',
+  'statistic.runtime.audience.browser': 'Браузер',
+  'statistic.runtime.audience.country': 'Страна/регион',
+  'statistic.runtime.audience.region': 'Регион/область',
+  'statistic.runtime.audience.city': 'Город',
+  'statistic.runtime.events.tips':
+    'Детализация событий и цели конверсии берутся из дневных сводок; отчёт по целям считает конверсии, посетителей и ценность за выбранный период.',
+  'statistic.runtime.events.title': 'Детализация событий',
+  'statistic.runtime.events.event-name': 'Имя события',
+  'statistic.runtime.events.count': 'Количество',
+  'statistic.runtime.events.value-sum': 'Сумма ценности',
+  'statistic.runtime.events.goal-title': 'Цели конверсии',
+  'statistic.runtime.events.new-goal': 'Новая цель',
+  'statistic.runtime.events.edit-goal': 'Редактировать цель',
+  'statistic.runtime.events.goal-name': 'Название цели',
+  'statistic.runtime.events.match-type': 'Способ сопоставления',
+  'statistic.runtime.events.pattern': 'Шаблон',
+  'statistic.runtime.events.pattern-hint':
+    'event_match — имя события; url_match — путь URL (завершающая * означает совпадение по префиксу); pageview_event — путь страницы.',
+  'statistic.runtime.events.pattern-placeholder':
+    'например generate_lead или /docs/*',
+  'statistic.runtime.events.value': 'Ценность',
+  'statistic.runtime.events.value-hint':
+    'Ценность за каждую конверсию, может быть 0.',
+  'statistic.runtime.events.active': 'Статус',
+  'statistic.runtime.events.active-on': 'Активна',
+  'statistic.runtime.events.active-off': 'Отключена',
+  'statistic.runtime.events.conversions': 'Конверсии',
+  'statistic.runtime.events.actions': 'Действия',
+  'statistic.runtime.events.save-success': 'Цель сохранена',
+  'statistic.runtime.events.save-failed':
+    'Не удалось сохранить цель, повторите попытку позже',
+  'statistic.runtime.events.delete-success': 'Цель удалена',
+  'statistic.runtime.events.delete-failed':
+    'Не удалось удалить цель, повторите попытку позже',
+  'statistic.runtime.events.delete-confirm':
+    'Удалить цель «{name}»? Конверсии по этой цели перестанут учитываться.',
+  'statistic.runtime.events.match-rules':
+    'Правила сопоставления: event_match принимает имя события (например generate_lead); url_match принимает путь (завершающая * — совпадение по префиксу, например /docs/*); pageview_event сопоставляет только события pageview с совпадающим путём.',
+  'statistic.runtime.events.field-required': 'Заполните это поле',
+  'statistic.runtime.events.match.event_match':
+    'Совпадение имени события',
+  'statistic.runtime.events.match.url_match': 'Совпадение пути URL',
+  'statistic.runtime.events.match.pageview_event':
+    'Просмотр страницы (pageview)',
+  'statistic.runtime.realtime.tips':
+    'Показывает активные сессии и последний поток событий за выбранное окно с автообновлением.',
+  'statistic.runtime.realtime.ip-mask-note':
+    'IP-адреса маскируются согласно текущей настройке (режим mask скрывает последний сегмент).',
+  'statistic.runtime.realtime.minutes': 'Окно времени',
+  'statistic.runtime.realtime.minutes-option': 'Последние {minutes} мин',
+  'statistic.runtime.realtime.pause': 'Пауза',
+  'statistic.runtime.realtime.resume': 'Продолжить',
+  'statistic.runtime.realtime.paused-note': 'Автообновление на паузе',
+  'statistic.runtime.realtime.auto-refresh-10s':
+    'Автообновление каждые 10 секунд',
+  'statistic.runtime.realtime.online-label':
+    'Активные сессии за последние {minutes} мин',
+  'statistic.runtime.realtime.empty-minutes':
+    'За последние {minutes} мин событий нет',
+  'statistic.runtime.realtime.page-id': 'ID страницы',
+  'statistic.runtime.realtime.referrer-domain': 'Домен источника',
+  'statistic.runtime.realtime.utm-source': 'UTM source',
+  'statistic.runtime.content.tips':
+    'Эффективность контента связывает страницы и контент по событиям и показывает просмотры, посетителей, лиды и заказы.',
+  'statistic.runtime.content.page-id': 'ID страницы',
+  'statistic.runtime.content.leads': 'Лиды / сообщения',
+  'statistic.runtime.content.orders': 'Заказы',
+  'statistic.runtime.content.keyword-placeholder':
+    'Поиск по пути',
+  'statistic.runtime.setting.geo-ip': 'Определение региона GeoIP',
+  'statistic.runtime.setting.geo-ip-backend': 'База GeoIP',
+  'statistic.runtime.setting.geo-ip-backend-hint':
+    'База для определения региона посетителей по IP; при отключении отчёт по регионам пуст. При отсутствии файлов GeoIP регион становится пустым без влияния на сбор событий.',
+  'statistic.runtime.setting.geo-ip-path': 'Путь к данным GeoIP',
+  'statistic.runtime.setting.geo-ip-path-hint':
+    'Для ip2region укажите файл xdb (относительно ExecPath или абсолютный; по умолчанию data/ip2region.xdb). Для geolite2 укажите каталог с GeoLite2-City-Blocks-IPv4.csv и GeoLite2-City-Locations-en.csv. Пустое значение использует путь по умолчанию.',
+  'statistic.runtime.setting.geo-ip-path-placeholder':
+    'например data/ip2region.xdb или /data/geoip',
+  'statistic.runtime.setting.geo-ip-backend.off': 'Выключено',
+  'statistic.runtime.setting.geo-ip-backend.ip2region': 'ip2region',
+  'statistic.runtime.setting.geo-ip-backend.geolite2': 'geolite2',
+  'statistic.runtime.setting.privacy-ops':
+    'Конфиденциальность и запросы данных',
+  'statistic.runtime.setting.clear-events':
+    'Очистить исходные события сайта',
+  'statistic.runtime.setting.clear-events-hint':
+    'Удаляет все исходные записи событий сайта (безвозвратно); дневные сводки сохраняются. Внимание: события текущего дня, ещё не попавшие в сводку, также удаляются, поэтому отчёт за сегодня может быть неполным.',
+  'statistic.runtime.setting.clear-events-confirm':
+    'Очистить все исходные события сайта? Действие необратимо и удалит события текущего дня, ещё не попавшие в сводку.',
+  'statistic.runtime.setting.clear-events-done':
+    'Очищено {count} исходных событий; сводные отчёты сохранены',
+  'statistic.runtime.setting.clear-events-failed':
+    'Не удалось очистить исходные события, повторите попытку позже',
+  'statistic.runtime.setting.visitor-export-title':
+    'Экспорт / удаление по посетителю',
+  'statistic.runtime.setting.visitor-export-hint':
+    'Укажите visitor_id, session_id или телефон (хотя бы одно). Телефон сопоставляется через сообщения и заказы со связанными идентификаторами посетителя. Экспорт скачивает исходные события и связи идентификаторов в JSON; удаление безвозвратно удаляет записи.',
+  'statistic.runtime.setting.visitor-placeholder':
+    'Введите идентификатор для поиска',
+  'statistic.runtime.setting.phone': 'Телефон',
+  'statistic.runtime.setting.visitor-required':
+    'Укажите хотя бы одно из visitor_id, session_id или телефона',
+  'statistic.runtime.setting.visitor-export': 'Экспорт JSON',
+  'statistic.runtime.setting.visitor-delete': 'Удалить данные',
+  'statistic.runtime.setting.visitor-delete-confirm':
+    'Удалить исходные события и связи идентификаторов этого посетителя? Действие необратимо.',
+  'statistic.runtime.setting.visitor-export-success':
+    'Экспортировано {events} событий и {identities} связей идентификаторов',
+  'statistic.runtime.setting.visitor-export-failed':
+    'Не удалось экспортировать данные посетителя, повторите попытку позже',
+  'statistic.runtime.setting.visitor-delete-success':
+    'Удалено {events} событий и {identities} связей идентификаторов',
+  'statistic.runtime.setting.visitor-delete-failed':
+    'Не удалось удалить данные посетителя, повторите попытку позже',
 };

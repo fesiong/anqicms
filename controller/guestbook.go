@@ -2,6 +2,7 @@ package controller
 
 import (
 	"strings"
+	"time"
 
 	"github.com/kataras/iris/v12"
 	"kandaoni.com/anqicms/config"
@@ -161,6 +162,15 @@ func GuestbookForm(ctx iris.Context) {
 	hookCtx.Point = provider.AfterGuestbookPost
 	hookCtx.Data = guestbook
 	_ = provider.TriggerHook(hookCtx)
+	// 访问统计身份关联（§5.3）：模板 POST 与 API 留言共用同一写入点；
+	// 只在保存成功后调用，helper 自带 no-op 保护，失败不影响留言结果。
+	currentSite.RecordStatGuestbook(guestbook, userId, ctx.GetCookie("_aq_id"), ctx.GetCookie("_aq_ses"), provider.StatEventInput{
+		Ip:        provider.ClientIP(ctx, currentSite),
+		UserAgent: ctx.Request().UserAgent(),
+		SiteHost:  ctx.Host(),
+		Now:       time.Now(),
+		UserId:    userId,
+	})
 	// akismet 验证
 	go func() {
 		enabled := currentSite.AkismetCheckEnabled(provider.CheckTypeGuestbook)
