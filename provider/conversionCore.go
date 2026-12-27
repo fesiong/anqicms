@@ -273,6 +273,11 @@ func (w *Website) RecordConversionConsent(visitorHash, sessionId, state, region,
 	if w == nil || w.DB == nil {
 		return
 	}
+	// 转化功能关闭时不入账（与 RecordConversionTouch 一致）：避免仅开启统计的站点
+	// 被写入同意记录。
+	if cfg := w.GetConversionSetting(); cfg == nil || !cfg.Open {
+		return
+	}
 	state = strings.ToLower(strings.TrimSpace(state))
 	if state != "granted" && state != "denied" {
 		return

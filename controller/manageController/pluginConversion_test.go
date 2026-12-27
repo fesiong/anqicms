@@ -65,14 +65,39 @@ func TestMergeConversionConfigPartialUpdateKeepsSecrets(t *testing.T) {
 	if badMerged.Platforms[config.ConversionPlatformGoogle].Token == config.ConversionSecretMask {
 		t.Fatal("哨兵被当作真密钥落库")
 	}
-	// extra map 部分合并：只提交一个键，其它键必须保留。
+	// extra 整对象替换语义：只提交一个键时其余键被删除（后台表单总是提交完整对象）。
 	extraBody := []byte(`{"platforms":{"google":{"extra":{"event_group_id":"grp-2"}}}}`)
 	extraMerged, _, err := mergeConversionConfig(extraBody, base)
 	if err != nil {
-		t.Fatalf("extra 部分合并失败：%v", err)
+		t.Fatalf("extra 替换失败：%v", err)
 	}
-	if extraMerged.Platforms[config.ConversionPlatformGoogle].Extra["conversion_action"] != "act-1" ||
-		extraMerged.Platforms[config.ConversionPlatformGoogle].Extra["event_group_id"] != "grp-2" {
-		t.Fatalf("extra 未按 key 合并：%+v", extraMerged.Platforms[config.ConversionPlatformGoogle].Extra)
+	if got := extraMerged.Platforms[config.ConversionPlatformGoogle].Extra; len(got) != 1 || got["event_group_id"] != "grp-2" {
+		t.Fatalf("extra 应按整对象替换：%+v", got)
+	}
+	// 删除键/清空值：空对象清空 extra；空值被剔除（反向对照：之前只增不删会留下旧键）。
+	clearBody := []byte(`{"platforms":{"google":{"extra":{"conversion_action":"","x":"1"}}}}`)
+	clearMerged, _, err := mergeConversionConfig(clearBody, base)
+	if err != nil {
+		t.Fatalf("extra 清空值失败：%v", err)
+	}
+	if got := clearMerged.Platforms[config.ConversionPlatformGoogle].Extra; len(got) != 1 || got["x"] != "1" {
+		t.Fatalf("清空的键应被删除、其它键保留：%+v", got)
+	}
+	emptyBody := []byte(`{"platforms":{"google":{"extra":{}}}}`)
+	emptyMerged, _, err := mergeConversionConfig(emptyBody, base)
+	if err != nil {
+		t.Fatalf("extra 清空失败：%v", err)
+	}
+	if got := emptyMerged.Platforms[config.ConversionPlatformGoogle].Extra; len(got) != 0 {
+		t.Fatalf("空 extra 应清空旧键：%+v", got)
+	}
+	// 未提交 extra 时仍保留基底（部分更新其它字段不受影响）。
+	noExtraBody := []byte(`{"platforms":{"google":{"account_id":"cust-2"}}}`)
+	noExtraMerged, _, err := mergeConversionConfig(noExtraBody, base)
+	if err != nil {
+		t.Fatalf("未提交 extra 的合并失败：%v", err)
+	}
+	if noExtraMerged.Platforms[config.ConversionPlatformGoogle].Extra["conversion_action"] != "act-1" {
+		t.Fatalf("未提交 extra 不应改动既有 extra：%+v", noExtraMerged.Platforms[config.ConversionPlatformGoogle].Extra)
 	}
 }

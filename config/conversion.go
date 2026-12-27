@@ -106,7 +106,9 @@ type PluginConversionConfig struct {
 	AttributionModel string `json:"attribution_model"`
 	// AttributionWindowDays 是触点回溯窗口（天），默认 30，范围 1-90。
 	AttributionWindowDays int `json:"attribution_window_days"`
-	// RequireAdConsent 默认 true：只有 consent_state=granted 才派发平台回传；
+	// RequireAdConsent 默认 true：只有存在显式同意凭据（同意账本最新一条为
+	// granted 且未撤回；仅站点开启 require_consent / require_cookie_consent 时
+	// 客户端显式上报的 granted/denied 才入账）才派发平台回传；
 	// 未授予同意的转化仅保留站内归因结果，回传记 skipped。
 	RequireAdConsent bool `json:"require_ad_consent"`
 	// PostbackEnabled 是平台回传总开关（关掉后归因结果仍物化，但不出队）。

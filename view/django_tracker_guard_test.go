@@ -24,7 +24,7 @@ func TestDjangoInjectsRuntimeTrackerNotBakedPath(t *testing.T) {
 		area = area[:end]
 	}
 	required := []string{
-		"/api/stats/tracker.js?v=4",
+		"/api/stats/tracker.js?v=5",
 		"currentSite.GetStatisticSetting()",
 		"data-type=",
 		"data-id=",

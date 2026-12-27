@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"gorm.io/gorm"
 	"kandaoni.com/anqicms/config"
 	"kandaoni.com/anqicms/model"
 )
@@ -379,4 +380,17 @@ func TestConversionSecretRedactionAndURLSanitizing(t *testing.T) {
 	if err := conversionPlatformResponseError(config.ConversionPlatformMeta, `{"events_received":1}`); err != nil {
 		t.Fatalf("Meta 正常响应被误判：%v", err)
 	}
+}
+
+// 转化总开关关闭时 RecordConversionConsent 必须直接返回、不触达数据库
+// （反向对照：去掉 cfg.Open 判断会在 nil Dialector 上 panic）。
+func TestRecordConversionConsentRequiresOpen(t *testing.T) {
+	site := &Website{DB: &gorm.DB{}}
+	site.PluginConversion = &config.PluginConversionConfig{Open: false}
+	defer func() {
+		if r := recover(); r != nil {
+			t.Fatalf("转化关闭时不应触达数据库：%v", r)
+		}
+	}()
+	site.RecordConversionConsent("hash", "sess", "granted", "", "", false, time.Now())
 }

@@ -668,6 +668,21 @@ func (w *Website) CollectStatEvents(events []request.StatCollectEvent, in StatEv
 	return inserted
 }
 
+// statExplicitConsentForLedger 返回可写入同意记录账本的「显式同意声明」。
+// 仅当站点开启同意门控（require_consent / require_cookie_consent）且客户端明确上报
+// granted / denied 时才入账；默认模式（未要求同意）的归一化 granted 不是同意证据，
+// 不得制造 legal_basis=consent 的记录，也不得据此放行 RequireAdConsent 回传。
+func statExplicitConsentForLedger(cfg *config.PluginStatisticConfig, rawConsent string) string {
+	if cfg == nil || (!cfg.RequireConsent && !cfg.RequireCookieConsent) {
+		return ""
+	}
+	state := strings.ToLower(strings.TrimSpace(rawConsent))
+	if state != "granted" && state != "denied" {
+		return ""
+	}
+	return state
+}
+
 // applyStatEventSideEffects 在事件首次入库后同步兼容旧链路：
 //   - 写一条旧访问日志（保持旧 traffic PV/UV 报表持续有数）；
 //   - pageview(archive) 增加文章/产品浏览量并按模型记 ShopCount；
@@ -679,8 +694,12 @@ func (w *Website) applyStatEventSideEffects(rec *model.StatEvent, raw request.St
 	// 转化归因（P2）：带 click ID/UTM 的 pageview 捕获触点；同意状态变化追加留痕。
 	// 两个 helper 均在转化总开关关闭/表缺失时安全 no-op，失败只记日志。
 	w.RecordConversionTouch(rec)
-	w.RecordConversionConsent(rec.VisitorHash, rec.SessionId, rec.ConsentState,
-		rec.Country, "", false, time.Unix(rec.CreatedTime, 0))
+	// 同意账本只记「站点开启同意门控时客户端显式声明的 granted/denied」：
+	// 默认模式的归一化 granted 不是同意证据，未声明（空/cookie_free）也不入账。
+	if explicit := statExplicitConsentForLedger(w.GetStatisticSetting(), raw.ConsentState); explicit != "" {
+		w.RecordConversionConsent(rec.VisitorHash, rec.SessionId, explicit,
+			rec.Country, "", false, time.Unix(rec.CreatedTime, 0))
+	}
 	if w.StatisticLog != nil {
 		legacy := &Statistic{
 			CreatedTime:   rec.EventAt,

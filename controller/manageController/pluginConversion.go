@@ -68,22 +68,20 @@ func mergeConversionConfig(body []byte, base *config.PluginConversionConfig) (co
 			if err := json.Unmarshal(platformRaw, &pm); err != nil {
 				return config.PluginConversionConfig{}, config.PluginConversionConfig{}, err
 			}
-			// extra 是 map：按 key 合并，避免只改一个附加参数时清空其它平台特有条带。
+			// extra 是整对象语义：出现即替换（后台表单总是提交完整 extra 对象，
+			// 只有替换才能删除键/清空值）；键统一小写，空键跳过，空值由 Normalize 剔除。
 			if extraRaw, ok := pm["extra"]; ok {
 				var incomingExtra map[string]string
 				if err := json.Unmarshal(extraRaw, &incomingExtra); err != nil {
 					return config.PluginConversionConfig{}, config.PluginConversionConfig{}, err
 				}
-				mergedExtra := make(map[string]string, len(base.Platforms[name].Extra)+len(incomingExtra))
-				for k, v := range base.Platforms[name].Extra {
-					mergedExtra[k] = v
-				}
+				mergedExtra := make(map[string]string, len(incomingExtra))
 				for k, v := range incomingExtra {
 					k = strings.TrimSpace(strings.ToLower(k))
-					if k == "" || v == "" {
+					if k == "" {
 						continue
 					}
-					mergedExtra[k] = v
+					mergedExtra[k] = strings.TrimSpace(v)
 				}
 				delete(pm, "extra")
 				merged.Extra = mergedExtra

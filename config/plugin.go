@@ -641,6 +641,12 @@ func (c *PluginStatisticConfig) Normalize() {
 		if d == "" || !StatValidHostWithPort(d) {
 			continue
 		}
+		// 规范为纯主机名（去前导点、去端口）：tracker 用 HTMLAnchorElement.hostname
+		// 匹配（不含端口），带端口/前导点的配置否则永远不命中。
+		d = normalizeStatLinkerDomain(d)
+		if d == "" || strings.Contains(d, ":") {
+			continue
+		}
 		if _, ok := seenDomain[d]; ok {
 			continue
 		}
@@ -676,6 +682,18 @@ func statTrimRunes(s string, n int) string {
 		return string(runes[:n])
 	}
 	return s
+}
+
+// normalizeStatLinkerDomain 把 linker 域名规范为纯主机名：
+// 小写、去首尾点、去端口（tracker 侧用 a.hostname 匹配，不含端口/前导点）。
+// 输入应已通过 StatValidHostWithPort 字符集校验。
+func normalizeStatLinkerDomain(s string) string {
+	d := strings.ToLower(strings.TrimSpace(s))
+	d = strings.Trim(d, ".")
+	if i := strings.LastIndex(d, ":"); i > 0 {
+		d = d[:i]
+	}
+	return strings.Trim(d, ".")
 }
 
 // StatValidHostWithPort 校验跨域 linker 域名字符集：字母/数字/./-/:（允许端口）。

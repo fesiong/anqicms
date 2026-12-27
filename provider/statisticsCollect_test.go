@@ -706,3 +706,38 @@ func TestBuildStatEventUserIdAndPageLeaveDuration(t *testing.T) {
 		t.Fatalf("UserId 默认应为 0: %+v", got4)
 	}
 }
+
+// 同意记录账本只认「开启同意门控时客户端显式声明的 granted/denied」：
+// 默认模式（未要求同意）的归一化 granted 不得写账本（反向对照：去掉门控条件会变红）。
+func TestStatExplicitConsentForLedgerOnlyWhenConsentGated(t *testing.T) {
+	if got := statExplicitConsentForLedger(nil, "granted"); got != "" {
+		t.Fatalf("nil 配置不应入账，得到 %q", got)
+	}
+	defaultCfg := &config.PluginStatisticConfig{Open: true}
+	if got := statExplicitConsentForLedger(defaultCfg, "granted"); got != "" {
+		t.Fatalf("默认模式 granted 不是同意证据，得到 %q", got)
+	}
+	if got := statExplicitConsentForLedger(defaultCfg, "denied"); got != "" {
+		t.Fatalf("默认模式 denied 不应写同意账本，得到 %q", got)
+	}
+	gated := &config.PluginStatisticConfig{Open: true, RequireConsent: true}
+	if got := statExplicitConsentForLedger(gated, "granted"); got != "granted" {
+		t.Fatalf("require_consent + granted 应入账，得到 %q", got)
+	}
+	if got := statExplicitConsentForLedger(gated, "denied"); got != "denied" {
+		t.Fatalf("require_consent + denied 应入账，得到 %q", got)
+	}
+	if got := statExplicitConsentForLedger(gated, "cookie_free"); got != "" {
+		t.Fatalf("cookie_free 不是显式同意声明，得到 %q", got)
+	}
+	if got := statExplicitConsentForLedger(gated, ""); got != "" {
+		t.Fatalf("空值不是显式同意声明，得到 %q", got)
+	}
+	cookieCfg := &config.PluginStatisticConfig{Open: true, RequireCookieConsent: true}
+	if got := statExplicitConsentForLedger(cookieCfg, "denied"); got != "denied" {
+		t.Fatalf("require_cookie_consent + denied 应入账，得到 %q", got)
+	}
+	if got := statExplicitConsentForLedger(cookieCfg, "cookie_free"); got != "" {
+		t.Fatalf("cookie_free 不应入账，得到 %q", got)
+	}
+}

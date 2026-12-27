@@ -164,12 +164,20 @@ const statTrackerJS = `(function () {
     var payload = vid + '.' + exp;
     return 'v1.' + payload + '.' + linkerHash(linkerKey, payload);
   }
+  // 规范化 linker 域名：小写、去前导点、去端口（与 a.hostname 口径一致，不含端口）。
+  function normalizeLinkerDomain(raw) {
+    var d = String(raw || '').toLowerCase().replace(/^\s+|\s+$/g, '');
+    while (d.charAt(0) === '.') { d = d.slice(1); }
+    var colon = d.lastIndexOf(':');
+    if (colon > 0 && d.indexOf(':') === colon) { d = d.slice(0, colon); }
+    return d;
+  }
   function hostMatchesLinker(host) {
-    host = String(host || '').toLowerCase();
+    host = normalizeLinkerDomain(host);
     if (!host || !linkerDomainsRaw) { return false; }
     var list = linkerDomainsRaw.split(',');
     for (var i = 0; i < list.length; i++) {
-      var d = list[i].replace(/^\s+|\s+$/g, '').toLowerCase();
+      var d = normalizeLinkerDomain(list[i]);
       if (!d) { continue; }
       if (host === d || host.slice(-(d.length + 1)) === '.' + d) { return true; }
     }
@@ -490,6 +498,7 @@ const statTrackerJS = `(function () {
       }
     } else if (requireConsent || !requireCookieConsent) {
       // 显式拒绝：停止后续采集并丢弃未发送队列。
+      consentState = 'denied';
       collectEnabled = false;
       cookieMode = false;
       queue.length = 0;
@@ -500,11 +509,12 @@ const statTrackerJS = `(function () {
       pvVisitorId = '';
       pvSessionId = '';
     } else {
-      // 允许无 Cookie 统计：拒绝后退化为 cookie_free 口径继续计数。
-      consentState = 'cookie_free';
+      // 允许无 Cookie 统计：拒绝后退化为无 Cookie 口径继续计数，但上报真实
+      // 拒绝状态（denied），供服务端同意账本留痕并阻止该访客的广告回传。
+      consentState = 'denied';
       cookieMode = false;
       collectEnabled = true;
-      pvConsent = 'cookie_free';
+      pvConsent = 'denied';
       pvVisitorId = '';
       pvSessionId = '';
     }
@@ -646,14 +656,24 @@ const statTrackerJS = `(function () {
       cookieMode = true;
       collectEnabled = true;
     } else {
-      consentState = 'cookie_free';
+      // 未授权但允许无 Cookie 统计：已显式拒绝的流量带 denied 上报，服务端只记
+      // consent_state=denied 的事件（计数退化 cookie_free，供同意账本留痕）。
+      consentState = storedConsent === 'denied' ? 'denied' : 'cookie_free';
       cookieMode = false;
       collectEnabled = true;
     }
   } else {
-    consentState = 'granted';
-    cookieMode = true;
-    collectEnabled = true;
+    // 默认不要求同意：尊重曾显式拒绝（storedConsent=denied）的选择，继续停采；
+    // 否则按 granted 采集（此时服务端不会写同意账本）。
+    if (storedConsent === 'denied') {
+      consentState = 'denied';
+      cookieMode = false;
+      collectEnabled = false;
+    } else {
+      consentState = 'granted';
+      cookieMode = true;
+      collectEnabled = true;
+    }
   }
 
   if (cookieMode) {

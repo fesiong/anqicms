@@ -445,7 +445,7 @@ const StatisticAttribution: React.FC = () => {
                     </Form.Item>
                   </Col>
                   <Col span={6}>
-                    <Form.Item name="require_ad_consent" label="回传要求广告同意" valuePropName="checked">
+                    <Form.Item name="require_ad_consent" label="回传要求广告同意" valuePropName="checked" extra="需站点开启「需要同意」或「需要 Cookie 同意」并记录到用户显式同意后才放行回传。">
                       <Switch />
                     </Form.Item>
                   </Col>

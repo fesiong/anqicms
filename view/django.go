@@ -700,7 +700,7 @@ func (s *DjangoEngine) ExecuteWriter(w io.Writer, filename string, _ string, bin
 			// 之后命中该缓存的真人 PV 全部丢失。蜘蛛由服务端 ReRouteContext 单独记录，
 			// 已知蜘蛛 UA 也会在 /api/stats/collect 被过滤。
 			// 版本号随脚本内容递增，保证 CDN/浏览器缓存的旧脚本及时失效。
-			logBuf := []byte("\n<script defer src=\"/api/stats/tracker.js?v=4\"" + attrs + "></script>\n")
+			logBuf := []byte("\n<script defer src=\"/api/stats/tracker.js?v=5\"" + attrs + "></script>\n")
 			data = insertAtTag(data, []byte("</body>"), logBuf, true, false)
 		}
 
