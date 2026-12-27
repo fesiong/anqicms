@@ -542,6 +542,22 @@ type PluginStatisticConfig struct {
 	BotFilter            bool   `json:"bot_filter"`             // 是否过滤已知蜘蛛/机器人（默认开启）
 	ConsentBanner        bool   `json:"consent_banner"`         // 是否显示极简同意横幅（默认关闭）
 	ConsentBannerText    string `json:"consent_banner_text"`    // 同意横幅文案，空则使用 tracker 内置默认文案
+	// —— P3 完整横幅管理 ——
+	ConsentBannerTitle      string `json:"consent_banner_title"`       // 横幅标题，空则不显示标题行
+	ConsentBannerAcceptText string `json:"consent_banner_accept_text"` // 同意按钮文案（默认「同意」）
+	ConsentBannerDenyText   string `json:"consent_banner_deny_text"`   // 拒绝按钮文案（默认「拒绝」）
+	ConsentBannerPolicyUrl  string `json:"consent_banner_policy_url"`  // 隐私政策链接（可空）
+	ConsentBannerPolicyText string `json:"consent_banner_policy_text"` // 隐私政策链接文案（默认「隐私政策」）
+	ConsentBannerPosition   string `json:"consent_banner_position"`    // 横幅位置：bottom|top，默认 bottom
+	// —— P3 跨域名跟踪 ——
+	// LinkerDomains 是参与跨域 linker 的兄弟域名（含端口可选），空=关闭跨域链接装饰。
+	LinkerDomains []string `json:"linker_domains"`
+	// CookieDomain 是 _aq_id/_aq_ses/_aq_consent 的 Domain 作用域（如 .example.com）。
+	// 空=host-only（现状）；设置后同一注册域下的子域共享访客身份。
+	CookieDomain string `json:"cookie_domain"`
+	// —— P3 定时邮件报表 ——
+	ReportMailEnable bool `json:"report_mail_enable"` // 是否发送事件统计口径的定时邮件报表
+	ReportMailWeekly bool `json:"report_mail_weekly"` // false=每天（复用 daily8HourTask），true=每周一
 	// SiteSecret 是站点级 HMAC 密钥（hex 64 字符），用于 ip_hash / 无 Cookie 访客哈希加盐。
 	// 不得通过管理端读取接口返回，也不得写日志。
 	SiteSecret string `json:"site_secret"`
@@ -564,6 +580,9 @@ const (
 
 	// StatisticConsentBannerTextMaxRunes 是同意横幅文案的最大字符数。
 	StatisticConsentBannerTextMaxRunes = 200
+	// StatisticConsentBannerPositionBottom/Top 是横幅位置枚举。
+	StatisticConsentBannerPositionBottom = "bottom"
+	StatisticConsentBannerPositionTop    = "top"
 )
 
 // Normalize 归一化统计配置，空值/非法值回落到安全默认值。
@@ -587,6 +606,56 @@ func (c *PluginStatisticConfig) Normalize() {
 		text = string(runes[:StatisticConsentBannerTextMaxRunes])
 	}
 	c.ConsentBannerText = text
+	// P3 横幅管理字段：逐个裁剪，非法位置回落 bottom。
+	c.ConsentBannerTitle = statTrimRunes(strings.TrimSpace(c.ConsentBannerTitle), 100)
+	if c.ConsentBannerAcceptText == "" {
+		c.ConsentBannerAcceptText = "同意"
+	}
+	c.ConsentBannerAcceptText = statTrimRunes(c.ConsentBannerAcceptText, 24)
+	if c.ConsentBannerDenyText == "" {
+		c.ConsentBannerDenyText = "拒绝"
+	}
+	c.ConsentBannerDenyText = statTrimRunes(c.ConsentBannerDenyText, 24)
+	c.ConsentBannerPolicyUrl = statTrimRunes(strings.TrimSpace(c.ConsentBannerPolicyUrl), 500)
+	if c.ConsentBannerPolicyUrl != "" && !StatValidPolicyURL(c.ConsentBannerPolicyUrl) {
+		// javascript:/data: 等 scheme 会成为点击 XSS，非法值直接清空。
+		c.ConsentBannerPolicyUrl = ""
+	}
+	if c.ConsentBannerPolicyText == "" {
+		c.ConsentBannerPolicyText = "隐私政策"
+	}
+	c.ConsentBannerPolicyText = statTrimRunes(c.ConsentBannerPolicyText, 40)
+	switch c.ConsentBannerPosition {
+	case StatisticConsentBannerPositionBottom, StatisticConsentBannerPositionTop:
+	default:
+		c.ConsentBannerPosition = StatisticConsentBannerPositionBottom
+	}
+	// P3 跨域名：去空白、裁剪、去重，每项上限 253 字符（域名上限），最多 10 个。
+	// 字符集校验（字母/数字/./-/:，允许端口）：拒绝分号、引号、空白等可注入
+	// cookie 属性或 HTML 属性的值（服务端入口统一裁掉，不再流向前端/tracker）。
+	seenDomain := make(map[string]struct{}, len(c.LinkerDomains))
+	linkers := make([]string, 0, len(c.LinkerDomains))
+	for _, d := range c.LinkerDomains {
+		d = strings.ToLower(strings.TrimSpace(d))
+		d = statTrimRunes(d, 253)
+		if d == "" || !StatValidHostWithPort(d) {
+			continue
+		}
+		if _, ok := seenDomain[d]; ok {
+			continue
+		}
+		seenDomain[d] = struct{}{}
+		linkers = append(linkers, d)
+		if len(linkers) >= 10 {
+			break
+		}
+	}
+	c.LinkerDomains = linkers
+	c.CookieDomain = statTrimRunes(strings.ToLower(strings.TrimSpace(c.CookieDomain)), 253)
+	if c.CookieDomain != "" && !StatValidCookieDomain(c.CookieDomain) {
+		// cookie Domain 不允许端口/非法字符；非法值直接清空（回落 host-only cookie）。
+		c.CookieDomain = ""
+	}
 	switch c.GeoIPBackend {
 	case StatisticGeoIPBackendOff, StatisticGeoIPBackendIp2Region, StatisticGeoIPBackendGeoLite2:
 	default:
@@ -596,6 +665,66 @@ func (c *PluginStatisticConfig) Normalize() {
 	if runes := []rune(c.GeoIPPath); len(runes) > 500 {
 		c.GeoIPPath = string(runes[:500])
 	}
+}
+
+// statTrimRunes 按 rune 截断字符串到最多 n 个字符（避免切碎 UTF-8）。
+func statTrimRunes(s string, n int) string {
+	if n <= 0 {
+		return ""
+	}
+	if runes := []rune(s); len(runes) > n {
+		return string(runes[:n])
+	}
+	return s
+}
+
+// StatValidHostWithPort 校验跨域 linker 域名字符集：字母/数字/./-/:（允许端口）。
+// 拒绝空白、分号、引号等可注入 cookie 属性或 HTML 属性的字符。
+func StatValidHostWithPort(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9':
+		case c == '.' || c == '-' || c == ':':
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// StatValidCookieDomain 校验 cookie Domain 字符集：字母/数字/./-（可选前导点，不允许端口）。
+// 拒绝分号、引号、空白等可注入 document.cookie 属性的字符。
+func StatValidCookieDomain(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9':
+		case c == '.' || c == '-':
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// StatValidPolicyURL 校验隐私政策链接 scheme：只放行 http(s) 绝对地址与站内绝对路径
+// （/ 开头且非 //）。拒绝 javascript:/data: 等可执行 scheme 与协议相对地址。
+func StatValidPolicyURL(u string) bool {
+	if u == "" {
+		return false
+	}
+	lower := strings.ToLower(u)
+	if strings.HasPrefix(lower, "https://") || strings.HasPrefix(lower, "http://") {
+		return true
+	}
+	return strings.HasPrefix(u, "/") && !strings.HasPrefix(u, "//")
 }
 
 type PluginPlaceConfig struct {

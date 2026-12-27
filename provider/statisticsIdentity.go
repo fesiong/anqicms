@@ -259,6 +259,11 @@ func (w *Website) resolveStatIdentity(visitorId, sessionId string, now time.Time
 	res.VisitorHash = latest.VisitorHash
 	res.SessionId = latest.SessionId
 	res.ConsentState = latest.ConsentState
+	// CDN 日志回填事件的 consent_state 是来源标记（cdn_log），不是同意决定，
+	// 不得作为身份侧同意状态影响业务事件门控（见 statisticsCdnImport.go）。
+	if strings.EqualFold(res.ConsentState, statCdnSourceTag) {
+		res.ConsentState = ""
+	}
 	// cookie 标识优先（当前会话/访客）。
 	if visitorId != "" {
 		res.VisitorId = visitorId
@@ -1179,4 +1184,95 @@ func (w *Website) ClearStatEvents() (int64, error) {
 		return deleted, fmt.Errorf("清空原始统计事件未完成：%v", err)
 	}
 	return deleted, nil
+}
+
+// StatVisitorPreview 是自助请求权的只读预览结果（导出/删除前核对命中范围）。
+type StatVisitorPreview struct {
+	MatchedEvents     int64 `json:"matched_events"`
+	MatchedIdentities int64 `json:"matched_identities"`
+	MatchedGuestbooks int64 `json:"matched_guestbooks"`
+	MatchedOrders     int64 `json:"matched_orders"`
+}
+
+// PreviewStatVisitor 是自助请求权的只读预览（P3）：
+// 按访客标识统计将被导出/删除的数据量，供操作前核对范围。
+// 不修改任何数据；表缺失按 0 计（不是错误）。
+func (w *Website) PreviewStatVisitor(req request.StatVisitorRequest) (*StatVisitorPreview, error) {
+	preview := &StatVisitorPreview{}
+	visitorIds, visitorHashes, sessionIds, err := w.statVisitorScope(req)
+	if err != nil {
+		return nil, err
+	}
+	if w == nil || w.DB == nil {
+		return preview, nil
+	}
+	where, args := statVisitorScopeWhere(w.DB, visitorIds, visitorHashes, sessionIds)
+	if where == "" {
+		return preview, nil
+	}
+	if w.DB.Migrator().HasTable(&model.StatEvent{}) {
+		w.DB.Model(&model.StatEvent{}).Where(where, args...).Count(&preview.MatchedEvents)
+	}
+	if w.DB.Migrator().HasTable(&model.StatIdentity{}) {
+		w.DB.Model(&model.StatIdentity{}).Where(where, args...).Count(&preview.MatchedIdentities)
+	}
+	// 留言/订单表只有 visitor_hash / session_id 列（没有 visitor_id）。
+	// visitor_id 范围经 stat_identity 反查 lead_id/order_id 与 hash/session 后再计数；
+	// 留言/订单本身不在删除范围，此处仅展示关联数量以便人工评估。
+	gbHashes := visitorHashes
+	gbSessions := sessionIds
+	var leadIds, orderIds []uint
+	if w.DB.Migrator().HasTable(&model.StatIdentity{}) {
+		var idents []struct {
+			VisitorHash string `gorm:"column:visitor_hash"`
+			SessionId   string `gorm:"column:session_id"`
+			LeadId      uint   `gorm:"column:lead_id"`
+			OrderId     uint   `gorm:"column:order_id"`
+		}
+		if err := w.DB.Model(&model.StatIdentity{}).Where(where, args...).
+			Select("visitor_hash, session_id, lead_id, order_id").
+			Limit(statIdentityMaxExportRows).Scan(&idents).Error; err == nil {
+			for _, r := range idents {
+				gbHashes = statAppendUnique(gbHashes, r.VisitorHash)
+				gbSessions = statAppendUnique(gbSessions, r.SessionId)
+				if r.LeadId > 0 {
+					leadIds = append(leadIds, r.LeadId)
+				}
+				if r.OrderId > 0 {
+					orderIds = append(orderIds, r.OrderId)
+				}
+			}
+		}
+	}
+	relWhere := func(ids []uint) (string, []interface{}) {
+		var conds []string
+		var relArgs []interface{}
+		if len(gbHashes) > 0 {
+			conds = append(conds, dialect.Q(w.DB, "`visitor_hash` IN ?"))
+			relArgs = append(relArgs, gbHashes)
+		}
+		if len(gbSessions) > 0 {
+			conds = append(conds, dialect.Q(w.DB, "`session_id` IN ?"))
+			relArgs = append(relArgs, gbSessions)
+		}
+		if len(ids) > 0 {
+			conds = append(conds, dialect.Q(w.DB, "`id` IN ?"))
+			relArgs = append(relArgs, ids)
+		}
+		if len(conds) == 0 {
+			return "", nil
+		}
+		return "(" + strings.Join(conds, " OR ") + ")", relArgs
+	}
+	if w.DB.Migrator().HasTable(&model.Guestbook{}) {
+		if cond, condArgs := relWhere(leadIds); cond != "" {
+			w.DB.Model(&model.Guestbook{}).Where(cond, condArgs...).Count(&preview.MatchedGuestbooks)
+		}
+	}
+	if w.DB.Migrator().HasTable(&model.Order{}) {
+		if cond, condArgs := relWhere(orderIds); cond != "" {
+			w.DB.Model(&model.Order{}).Where(cond, condArgs...).Count(&preview.MatchedOrders)
+		}
+	}
+	return preview, nil
 }
