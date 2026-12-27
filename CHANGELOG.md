@@ -2,6 +2,7 @@
 
 ## 未发布
 
+- **自建统计 P3（Matomo 替代）增强**：预设细分（来源/设备/页面组，**不提供任意 Segment SQL 构建器**）、固定模板漏斗（lead/shop）、事件口径定时邮件报表（复用现有报表邮件调度）、CDN 日志导入（缓存命中页 PV 回填，分钟桶幂等）、跨域名 linker + cookie `Domain` 作用域（tracker `?v=4`）、完整同意横幅管理与自助请求权页面（预览/导出/删除）、跨站汇总看板。**⚠️ 权限变更**：`/statistic/setting` 菜单的 SubBackends 收窄为 `/statistic/events/clear` + `/statistic/cdn/import`，访客导出/删除权限移至 `/statistic/privacy` 菜单；依赖旧映射的自定义管理员分组需到「管理员 → 分组」重新勾选保存。边界与细节见 `doc/自建统计替代Matomo方案.md` §10 P3。
 - **可信代理网段（`trusted_proxies`）迁至「内容安全设置」**：原先只在「插件 → 短信」里配置，但访问日志 `/api/log` 的客户端 IP 与短信 IP 限额共用这份网段，未开通短信的 CDN 站点无处配置。现在统一在后台 **「安全设置 → 内容安全设置 → 可信代理网段」**（`POST /system/api/setting/safe` 的 `trusted_proxies`）设置，四语文案与前端校验同步迁移；`/api/log` 的 `LogAccess` 与短信限额均改走 `provider.ClientIP`。**未填写 `trusted_proxies` 时保持原有行为**：沿用 `iris.WithRemoteAddrHeader` 解析出的转发头取真实客户端 IP（与 IP 封禁同口径，避免 CDN 下封禁误伤回源节点），并在确实采信转发头时每小时每站点打一条警告日志提示伪造头风险；填写回源网段后改为严格校验，只采信可信对端的转发头。启动时 `InitSetting` 会把旧 `sms` 配置里的 `trusted_proxies` 一次性迁到 `safe` 并从 `sms` JSON 删除旧键，存量 CDN 站点无需手工搬配置；MCP `channel_sms.setting_save` 不再接受该字段，请改用 `system_config` 的 `setting_safe_form`。
 
 ## v3.9.0 `AnQiCMS` `2026-12-23`
