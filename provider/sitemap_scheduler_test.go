@@ -60,7 +60,11 @@ func TestSitemapDirtyCoalescesIntoSingleRebuild(t *testing.T) {
 	resetSitemapScheduler(siteId)
 	t.Cleanup(func() { resetSitemapScheduler(siteId) })
 
-	w := &Website{Id: siteId}
+	w := &Website{
+		Id: siteId,
+		// 标脏受 AutoBuild 门控（手动模式不自动重建），这里显式开自动。
+		PluginSitemap: &config.PluginSitemapConfig{AutoBuild: 1, Type: "txt", PageSize: 100},
+	}
 	state := w.sitemapSchedulerStateOf()
 	var rebuilds atomic.Int32
 	state.mu.Lock()
@@ -233,6 +237,13 @@ func TestDraftToPublishMarksSitemapDirty(t *testing.T) {
 	t.Setenv(sitemapRebuildDelayEnv, "0")
 
 	w := newZeroValueTestSite(t)
+	// 标脏受 AutoBuild 门控：测试站点若是手动模式，先临时切到自动再复位。
+	if w.PluginSitemap == nil {
+		t.Skip("测试站点没有 sitemap 配置，跳过")
+	}
+	oldAutoBuild := w.PluginSitemap.AutoBuild
+	w.PluginSitemap.AutoBuild = 1
+	t.Cleanup(func() { w.PluginSitemap.AutoBuild = oldAutoBuild })
 	var category model.Category
 	// 用 dialect.Q 拼条件：反引号是 MySQL 写法，PostgreSQL 上要转成双引号，
 	// 写死反引号会让这条用例在 PG 库上直接跳过（等于没测）。
@@ -322,4 +333,276 @@ func resetSitemapPending(w *Website) {
 	state.mu.Lock()
 	state.pending = 0
 	state.mu.Unlock()
+}
+
+// TestMarkSitemapDirtyRespectsAutoBuild 锁住「手动模式不自动重建」。
+//
+// 后台「Sitemap 生成方法：手动」是显式配置：内容变更与定时任务都不该绕过后台开关。
+func TestMarkSitemapDirtyRespectsAutoBuild(t *testing.T) {
+	t.Setenv(sitemapRebuildDelayEnv, "1")
+	t.Setenv(sitemapRebuildMinIntervalEnv, "0")
+
+	// 手动模式（AutoBuild=0）：标脏不入队、不排定时器、不触发重建。
+	manualId := uint(987654331)
+	resetSitemapScheduler(manualId)
+	t.Cleanup(func() { resetSitemapScheduler(manualId) })
+	wManual := &Website{
+		Id:            manualId,
+		PluginSitemap: &config.PluginSitemapConfig{AutoBuild: 0, Type: "txt", PageSize: 100},
+	}
+	stateManual := wManual.sitemapSchedulerStateOf()
+	var manualRebuilds atomic.Int32
+	stateManual.mu.Lock()
+	stateManual.action = func(task *Website) error {
+		manualRebuilds.Add(1)
+		return nil
+	}
+	stateManual.mu.Unlock()
+	wManual.MarkSitemapDirty()
+	if got := wManual.sitemapPendingCount(); got != 0 {
+		t.Fatalf("手动模式不应标脏入队，实际 pending=%d", got)
+	}
+	time.Sleep(1500 * time.Millisecond)
+	if got := manualRebuilds.Load(); got != 0 {
+		t.Fatalf("手动模式不应触发自动重建，实际 %d 次", got)
+	}
+
+	// 自动模式对照：必须照常入队并触发重建。
+	autoId := uint(987654332)
+	resetSitemapScheduler(autoId)
+	t.Cleanup(func() { resetSitemapScheduler(autoId) })
+	wAuto := &Website{
+		Id:            autoId,
+		PluginSitemap: &config.PluginSitemapConfig{AutoBuild: 1, Type: "txt", PageSize: 100},
+	}
+	stateAuto := wAuto.sitemapSchedulerStateOf()
+	var autoRebuilds atomic.Int32
+	stateAuto.mu.Lock()
+	stateAuto.action = func(task *Website) error {
+		autoRebuilds.Add(1)
+		return nil
+	}
+	stateAuto.mu.Unlock()
+	wAuto.MarkSitemapDirty()
+	if !waitForSitemap(t, 10*time.Second, func() bool { return autoRebuilds.Load() >= 1 }) {
+		t.Fatal("自动模式标脏后没有触发重建")
+	}
+}
+
+// TestRebuildPanicResetsBuilding 锁住「重建 panic 后调度不能停摆」。
+//
+// building 在 action 返回后才复位；action panic 时外层 recover 会把控制流带走，
+// 不复位就会让该站点之后的每次自动重建都在 building==true 分支静默空转。
+func TestRebuildPanicResetsBuilding(t *testing.T) {
+	t.Setenv(sitemapRebuildMinIntervalEnv, "0")
+	siteId := uint(987654333)
+	resetSitemapScheduler(siteId)
+	t.Cleanup(func() { resetSitemapScheduler(siteId) })
+
+	w := &Website{
+		Id:            siteId,
+		PluginSitemap: &config.PluginSitemapConfig{AutoBuild: 1, Type: "txt", PageSize: 100},
+	}
+	state := w.sitemapSchedulerStateOf()
+	state.mu.Lock()
+	state.pending = 3
+	state.action = func(task *Website) error { panic("boom") }
+	state.mu.Unlock()
+
+	if _, err := w.rebuildSitemapNow(w.Async(), true); err == nil {
+		t.Fatal("action panic 应返回 error，而不是被静默吞掉")
+	}
+	state.mu.Lock()
+	building := state.building
+	pending := state.pending
+	state.mu.Unlock()
+	if building {
+		t.Fatal("panic 后 building 仍为 true：该站点之后的自动重建会永久空转")
+	}
+	if pending != 3 {
+		t.Fatalf("panic 后应把在途的 3 条变更退回队列，实际 pending=%d", pending)
+	}
+
+	// 第二次重建必须还能正常跑（不能被卡死的 building 挡住）。
+	var rebuilds atomic.Int32
+	state.mu.Lock()
+	state.action = func(task *Website) error {
+		rebuilds.Add(1)
+		return nil
+	}
+	state.mu.Unlock()
+	skipped, err := w.rebuildSitemapNow(w.Async(), true)
+	if err != nil || skipped {
+		t.Fatalf("panic 恢复后的重建被挡住：skipped=%v err=%v", skipped, err)
+	}
+	if rebuilds.Load() != 1 {
+		t.Fatalf("panic 恢复后的重建应执行 1 次，实际 %d 次", rebuilds.Load())
+	}
+}
+
+// TestRunScheduledRebuildSkipsWhenNothingPending 锁住「定时器空转」两条口子：
+//
+//	① 排队的变更已被手动生成/上一轮重建消费（pending==0）→ 到期定时器不该再全量跑一次；
+//	② 排期期间管理员把「自动生成」切回手动 → 已排队的脏标记作废，不能覆盖新选择。
+func TestRunScheduledRebuildSkipsWhenNothingPending(t *testing.T) {
+	siteId := uint(987654334)
+	resetSitemapScheduler(siteId)
+	t.Cleanup(func() { resetSitemapScheduler(siteId) })
+
+	w := &Website{
+		Id:            siteId,
+		PluginSitemap: &config.PluginSitemapConfig{AutoBuild: 1, Type: "txt", PageSize: 100},
+	}
+	state := w.sitemapSchedulerStateOf()
+	var rebuilds atomic.Int32
+	state.mu.Lock()
+	state.action = func(task *Website) error {
+		rebuilds.Add(1)
+		return nil
+	}
+	state.mu.Unlock()
+
+	// ① pending=0：到期定时器不应再跑全量重建。
+	w.runScheduledSitemapRebuild(w.Async())
+	if got := rebuilds.Load(); got != 0 {
+		t.Fatalf("pending=0 仍触发了 %d 次全量重建", got)
+	}
+
+	// ② 切回手动模式：排队中的脏标记作废，不重建。
+	state.mu.Lock()
+	state.pending = 2
+	state.mu.Unlock()
+	w.PluginSitemap.AutoBuild = 0
+	w.runScheduledSitemapRebuild(w.Async())
+	if got := rebuilds.Load(); got != 0 {
+		t.Fatalf("手动模式仍触发了 %d 次自动重建", got)
+	}
+	if got := w.sitemapPendingCount(); got != 0 {
+		t.Fatalf("手动模式下排队的脏标记应被作废，实际 pending=%d", got)
+	}
+}
+
+// TestBuildingDoesNotBumpPendingAndManualBuildUpdatesLastBuild 锁住两条空转口子：
+//
+//	① 在途重建期间再触发一次（cron/timer）不该凭空 pending++ 制造下一轮无变更重建；
+//	② 手动 BuildSitemap 成功后也要刷新 lastBuild/rebuilds（最小间隔与状态快照共用）。
+func TestBuildingDoesNotBumpPendingAndManualBuildUpdatesLastBuild(t *testing.T) {
+	siteId := uint(987654335)
+	resetSitemapScheduler(siteId)
+	t.Cleanup(func() { resetSitemapScheduler(siteId) })
+
+	w := &Website{
+		Id:            siteId,
+		PluginSitemap: &config.PluginSitemapConfig{AutoBuild: 1, Type: "txt", PageSize: 100},
+	}
+	state := w.sitemapSchedulerStateOf()
+	state.mu.Lock()
+	state.building = true
+	state.pending = 0
+	state.action = func(task *Website) error {
+		t.Error("在途重建期间不应再执行 action")
+		return nil
+	}
+	state.mu.Unlock()
+
+	skipped, err := w.rebuildSitemapNow(w.Async(), true)
+	if err != nil || !skipped {
+		t.Fatalf("在途重建期间应跳过本次触发：skipped=%v err=%v", skipped, err)
+	}
+	if got := w.sitemapPendingCount(); got != 0 {
+		t.Fatalf("在途重建期间不应凭空加 pending，实际 %d", got)
+	}
+	state.mu.Lock()
+	state.building = false
+	state.mu.Unlock()
+
+	w.markSitemapBuilt()
+	status := w.GetSitemapSchedulerStatus()
+	if status == nil || status.LastBuild <= 0 || status.Rebuilds != 1 {
+		t.Fatalf("手动生成后应更新 lastBuild/rebuilds，实际 %+v", status)
+	}
+}
+
+// TestCronRebuildSitesBoundsConcurrency 锁住 cron 并发上限：
+// 升级后全部站点同时判定过期，无上限并发全量重建会同时压库；
+// 单站点 panic 也不能中断其它站点。
+func TestCronRebuildSitesBoundsConcurrency(t *testing.T) {
+	sites := make([]*Website, 0, 6)
+	for i := 0; i < 6; i++ {
+		sites = append(sites, &Website{Id: uint(988000000 + i)})
+	}
+	var inside, maxInside, ran atomic.Int32
+	runSitemapCronSites(sites, 2, func(w *Website) {
+		ran.Add(1)
+		cur := inside.Add(1)
+		for {
+			old := maxInside.Load()
+			if cur <= old || maxInside.CompareAndSwap(old, cur) {
+				break
+			}
+		}
+		time.Sleep(15 * time.Millisecond)
+		inside.Add(-1)
+		if w.Id == sites[0].Id {
+			panic("site boom")
+		}
+	})
+	if got := maxInside.Load(); got > 2 {
+		t.Fatalf("定时重建并发应 ≤ 2，实际峰值 %d", got)
+	}
+	if got := ran.Load(); got != 6 {
+		t.Fatalf("单站点 panic 不应中断其它站点，实际执行 %d 个", got)
+	}
+}
+
+// TestAddonSitemapTagRespectsExcludeTag 锁住「排除标签」的增量路径：
+// ExcludeTag=true 时 buildSitemap 不产出 tag 分片，增量追加也不能新建
+// sitemap-tag-1 并挂进 index（否则被排除的标签会短暂出现在 sitemap 里）。
+func TestAddonSitemapTagRespectsExcludeTag(t *testing.T) {
+	dir := t.TempDir() + string(os.PathSeparator)
+	baseUrl := "https://sitemap.example.com"
+	newSite := func(id uint, excludeTag bool) *Website {
+		return &Website{
+			Id:         id,
+			PublicPath: dir,
+			CachePath:  dir,
+			System:     &config.SystemConfig{BaseUrl: baseUrl},
+			PluginSitemap: &config.PluginSitemapConfig{
+				Type: "txt", PageSize: 100, AutoBuild: 1, ExcludeTag: excludeTag,
+			},
+		}
+	}
+	indexPath := filepath.Join(dir, "sitemap.txt")
+	if err := os.WriteFile(indexPath, []byte(baseUrl+"/sitemap-category.txt"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	// ExcludeTag=true：不应创建 tag 分片，也不应把它挂进 index。
+	wExcluded := newSite(987654336, true)
+	if err := wExcluded.AddonSitemap("tag", baseUrl+"/tag-a.html", "2026-12-27", nil); err != nil {
+		t.Fatalf("增量追加返回错误：%v", err)
+	}
+	data, err := os.ReadFile(indexPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), "sitemap-tag-") {
+		t.Fatalf("ExcludeTag=true 时 index 不该出现 tag 分片：%q", data)
+	}
+	if matches, _ := filepath.Glob(filepath.Join(dir, "sitemap-tag-*")); len(matches) != 0 {
+		t.Fatalf("ExcludeTag=true 时不该写出 tag 分片文件：%v", matches)
+	}
+
+	// 反向对照：ExcludeTag=false 时必须写出分片并挂进 index。
+	wIncluded := newSite(987654337, false)
+	if err := wIncluded.AddonSitemap("tag", baseUrl+"/tag-b.html", "2026-12-27", nil); err != nil {
+		t.Fatalf("增量追加返回错误：%v", err)
+	}
+	data, err = os.ReadFile(indexPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "sitemap-tag-1.txt") {
+		t.Fatalf("ExcludeTag=false 时 tag 分片应被挂进 index：%q", data)
+	}
 }

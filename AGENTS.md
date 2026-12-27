@@ -238,7 +238,12 @@ sitemap 有 **三条更新路径**，分工别搞混：
 - ⚠️ **延时任务不能重启已有定时器**：重启等于把窗口往后推，持续编辑时永远轮不到重建。已在排队的变更由那次重建一并消费。
 - 环境变量：`ANQI_SITEMAP_REBUILD_DELAY`（合并窗口，默认 60s，0=关闭）、`ANQI_SITEMAP_REBUILD_MIN_INTERVAL`（两次全量重建的最小间隔，默认 300s）、`ANQI_SITEMAP_MAX_AGE`（定时兜底的最大间隔，默认 24h）。
 - ⚠️ **判「过期」要用 `sitemap-rebuild.log`（上次全量重建时间），不能用 `sitemap-time.log`**：后者在增量追加时也会刷新，拿它判过期会让「只增量、不全量」的站点永远不算过期 —— 而增量路径正是漏文章的那条路。
-- 护栏：`provider/sitemap_scheduler_test.go`（合并去重 / 站点锁串行 / index 与文件同号 / 草稿转发布标脏 + 反向对照）。
+- 护栏：`provider/sitemap_scheduler_test.go`（合并去重 / 站点锁串行 / index 与文件同号 / 草稿转发布标脏 / AutoBuild 门控 / panic 复位 / 空转跳过 / cron 并发上限 / ExcludeTag 增量门控 + 反向对照）。
+- ⚠️ **自动重建受 `AutoBuild`（后台「Sitemap 生成方法：手动/自动」）门控**：`MarkSitemapDirty` 与 `SitemapCronBuild`/`cronRebuildSitemap` 都先看 `sitemapAutoBuildEnabled()`；手动模式只有管理员点「生成」（`BuildSitemap`）才写文件。
+- ⚠️ **`rebuildSitemapNow` 内必须自己 recover 并复位 `building`/`pending`**（外层定时器/cron 的 recover 会把控制流带走，`building` 卡 true 后该站点所有自动重建永久空转，cron 的 `force=true` 也绕不过）；`building==true` 分支不得 `pending++`（真实变更由 `MarkSitemapDirty` 记账）。
+- ⚠️ **cron 并发上限 `sitemapCronConcurrency = 2`**：升级后 `sitemap-rebuild.log` 不存在会让所有站点同一秒判定过期；无上限并发全量重建会同时压库。
+- ⚠️ **`ExcludeTag=true` 时 `AddonSitemap("tag")` 直接返回**：不拦的话增量路径会新建 `sitemap-tag-1` 并挂进 index，被排除的标签短暂出现在 sitemap 里。
+- 手动 `BuildSitemap` 成功后调 `markSitemapBuilt()` 刷新 `lastBuild`/`rebuilds`；`runScheduledSitemapRebuild` 在 `pending==0` 或已切回手动模式时直接返回，不空转全量重建。
 
 ## 10. Agent 子系统
 

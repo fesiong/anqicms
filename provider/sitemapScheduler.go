@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"fmt"
 	"log/slog"
 	"os"
 	"strconv"
@@ -148,6 +149,15 @@ func withSiteSitemapLock(siteId uint, fn func() error) error {
 	return fn()
 }
 
+// sitemapAutoBuildEnabled 判断站点是否开启了「自动生成 Sitemap」。
+//
+// 后台的「Sitemap 生成方法：手动 / 自动」（config.PluginSitemapConfig.AutoBuild）
+// 是站点管理员的显式配置：手动模式下内容变更与定时兜底都不该自动重建 sitemap，
+// 只有管理员点「生成」（BuildSitemap）才会写入文件。
+func (w *Website) sitemapAutoBuildEnabled() bool {
+	return w != nil && w.PluginSitemap != nil && w.PluginSitemap.AutoBuild == 1
+}
+
 // MarkSitemapDirty 标记 sitemap 需要重建（内容变更后调用）。
 //
 // 只标脏不立即生成：一次编辑可能连着触发好几次保存，而全量重建不便宜，
@@ -155,8 +165,13 @@ func withSiteSitemapLock(siteId uint, fn func() error) error {
 //
 // 标脏是「必要但不充分」的：定时兜底会补上被最小间隔跳过的那些次，
 // 所以即使这次变更要等下一轮定时任务才落盘，也不会丢。
+//
+// 手动模式（AutoBuild != 1）不标脏：那段配置的语义就是「只在管理员点生成时更新」。
 func (w *Website) MarkSitemapDirty() {
 	if w == nil || w.Id == 0 {
+		return
+	}
+	if !w.sitemapAutoBuildEnabled() {
 		return
 	}
 	state := w.sitemapSchedulerStateOf()
@@ -262,6 +277,17 @@ func (w *Website) runScheduledSitemapRebuild(task *Website) {
 	if state == nil {
 		return
 	}
+	// 管理员在排期期间把「自动生成 Sitemap」切回了手动：已排队的脏标记作废，
+	// 不能拿旧排期覆盖他的新选择。
+	if !task.sitemapAutoBuildEnabled() {
+		task.consumeSitemapPending(task.snapshotSitemapPending())
+		return
+	}
+	// 排队的变更可能已被手动生成（BuildSitemap）或上一轮定时重建消费掉：
+	// 没有待消费的变更就不该再做一次全量重建。
+	if task.sitemapPendingCount() == 0 {
+		return
+	}
 	skipped, err := task.rebuildSitemapNow(task, false)
 	if err != nil {
 		slog.Error("sitemap 延时重建失败", "site_id", task.Id, "error", err)
@@ -298,10 +324,10 @@ func (w *Website) rebuildSitemapNow(task *Website, force bool) (skipped bool, er
 
 	state.mu.Lock()
 	if state.building {
-		// 已经有一次重建在进行：这次的变更排队，等它结束后补一次。
-		state.pending++
+		// 已经有一次重建在进行：真正的变更已经由 MarkSitemapDirty 记入 pending
+		// 并排了定时器；这里不能再 pending++，否则会凭空多出一轮无变更的重建。
 		state.mu.Unlock()
-		return false, nil
+		return true, nil
 	}
 	if !force {
 		last := state.lastBuild
@@ -316,6 +342,23 @@ func (w *Website) rebuildSitemapNow(task *Website, force bool) (skipped bool, er
 	state.pending = 0
 	action := state.action
 	state.mu.Unlock()
+
+	// panic 兜底：action 里的解引用（如多语言子站 System 未加载）一旦 panic，
+	// 外层 recover（定时器回调 / cron goroutine）会把控制流直接带走，
+	// 下面的收尾语句不会执行 —— building 卡在 true 后，该站点之后所有自动重建
+	// 都会在上面那个分支静默空转（cron 的 force=true 也绕不过去），直到进程重启。
+	// 所以必须在这里自己 recover 并复位状态。
+	defer func() {
+		if r := recover(); r != nil {
+			state.mu.Lock()
+			state.building = false
+			state.pending += inFlight
+			state.lastErr = fmt.Errorf("sitemap 重建 panic: %v", r)
+			state.mu.Unlock()
+			skipped = false
+			err = fmt.Errorf("sitemap 重建 panic: %v", r)
+		}
+	}()
 
 	if action == nil {
 		action = defaultSitemapRebuildAction
@@ -337,6 +380,25 @@ func (w *Website) rebuildSitemapNow(task *Website, force bool) (skipped bool, er
 	}
 	state.mu.Unlock()
 	return false, err
+}
+
+// markSitemapBuilt 记录一次成功的全量重建（手动 BuildSitemap 也走这里）。
+//
+// 手动生成同样刷新「上次全量重建时间」：最小间隔保护与 sitemap_status
+// 看到的是同一个时间点，不会出现「刚手动生成完，排队的定时器又全量跑一遍」。
+func (w *Website) markSitemapBuilt() {
+	if w == nil || w.Id == 0 {
+		return
+	}
+	state := w.sitemapSchedulerStateOf()
+	if state == nil {
+		return
+	}
+	state.mu.Lock()
+	state.lastBuild = time.Now().Unix()
+	state.rebuilds++
+	state.lastErr = nil
+	state.mu.Unlock()
 }
 
 // sitemapStale 判断 sitemap 是否太久没做全量重建。
@@ -380,6 +442,13 @@ func (w *Website) GetSitemapRebuildTime() int64 {
 	return ts
 }
 
+// sitemapCronConcurrency 是定时兜底重建的最大并发站点数。
+//
+// 必须限流：升级后 sitemap-rebuild.log 尚不存在，所有站点在同一个 :07:01
+// 同时判定过期；106 站点（AGENTS §14 的生产形态）无上限并发全量重建会同时压库。
+// 取值对齐迁移闸门（默认 2）的保守量级，同类保护见 placeBatch 的 SuppressSitemap。
+const sitemapCronConcurrency = 2
+
 // SitemapCronBuild 定时重建 sitemap（兜底）。
 //
 // 两条触发路径：
@@ -390,26 +459,57 @@ func (w *Website) GetSitemapRebuildTime() int64 {
 // 「过期」这一条才是真正的兜底：脏标记在内存里，进程重启就没了，
 // 而增量追加自己出 bug 时（文章没进 sitemap）脏标记也是空的。
 //
-// 逐站点判断「上次全量重建时间」，所以各站点的重建天然错开，
-// 不会在整点同时压库。
+// 只处理开了「自动生成 Sitemap」（AutoBuild==1）的站点；手动模式只能由
+// 管理员点「生成」触发。并发数受 sitemapCronConcurrency 限制（见其说明）。
 func SitemapCronBuild() {
+	sites := make([]*Website, 0)
 	for _, w := range GetWebsites() {
 		if w == nil || !w.Initialed || w.DB == nil || w.System == nil {
 			continue
 		}
+		if !w.sitemapAutoBuildEnabled() {
+			continue
+		}
+		sites = append(sites, w)
+	}
+	runSitemapCronSites(sites, sitemapCronConcurrency, (*Website).cronRebuildSitemap)
+}
+
+// runSitemapCronSites 在并发上限内逐个站点执行定时重建。
+//
+// 单站点 panic 只记录并继续，不影响其它站点与后续轮次；
+// 并发上限靠信号量，所有 goroutine 结束后才返回。
+func runSitemapCronSites(sites []*Website, concurrency int, fn func(*Website)) {
+	if concurrency < 1 {
+		concurrency = 1
+	}
+	sem := make(chan struct{}, concurrency)
+	var wg sync.WaitGroup
+	for _, w := range sites {
+		if w == nil {
+			continue
+		}
+		sem <- struct{}{}
+		wg.Add(1)
 		go func(w *Website) {
+			defer wg.Done()
+			defer func() { <-sem }()
 			defer func() {
 				if r := recover(); r != nil {
 					slog.Error("sitemap 定时重建 panic", "site_id", w.Id, "panic", r)
 				}
 			}()
-			w.cronRebuildSitemap()
+			fn(w)
 		}(w)
 	}
+	wg.Wait()
 }
 
 // cronRebuildSitemap 是单个站点的定时兜底重建。
 func (w *Website) cronRebuildSitemap() {
+	if !w.sitemapAutoBuildEnabled() {
+		return
+	}
 	pending := w.sitemapPendingCount()
 	stale := w.sitemapStale()
 	if pending == 0 && !stale {

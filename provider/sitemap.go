@@ -165,6 +165,9 @@ func (w *Website) BuildSitemap() error {
 	err := withSiteSitemapLock(w.Id, w.buildSitemap)
 	if err == nil {
 		w.consumeSitemapPending(snapshot)
+		// 手动生成同样刷新「上次全量重建时间」：排队的定时器到期后会因为
+		// 没有待消费的变更 / 最小间隔而跳过，不会紧接着又全量跑一遍。
+		w.markSitemapBuilt()
 	}
 	return err
 }
@@ -567,6 +570,13 @@ func (w *Website) addonSitemap(itemType string, link string, lastmod string, dat
 		_, err := w.appendSitemapShard("archive", link, lastmod, alternates)
 		return err
 	case "tag":
+		// 后台开启了「排除标签」（ExcludeTag）时，标签不进 sitemap：
+		// buildSitemap 会跳过 tag 分片，但增量追加若不拦，第一条标签就会
+		// 新建 sitemap-tag-1 并挂进 index —— 被排除的标签会短暂出现在
+		// sitemap 里（直到下一次全量重建把 index 重写掉）。
+		if w.PluginSitemap.ExcludeTag {
+			return nil
+		}
 		var tagItem interface{}
 		if tag, ok := data.(*model.Tag); ok {
 			tagItem = tag
