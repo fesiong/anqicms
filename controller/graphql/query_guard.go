@@ -24,6 +24,28 @@ const (
 	maxFieldsPerSelectionSet = 50
 	// maxTotalFields 整个文档允许的最大字段节点数（片段全部展开后统计）
 	maxTotalFields = 500
+	// maxExpandedFields 整个文档「完全展开」后的字段实例总数上限
+	//
+	// 上面三个上限（深度 / 根级字段数 / 单 set 字段数）都只统计**一层**，
+	// 挡不住「逐层放大」：片段在**每个引用处**都会被展开一次，于是规模按
+	// 层数乘法增长，而不是相加。相邻两层只要用同一个 response name（加个
+	// 别名即可），graphql-go 的 OverlappingFieldsCanBeMergedRule 就会在
+	// 「集合 vs 片段」「片段 vs 片段」之间反复交叉比较（collectConflictsBetween
+	// + collectConflictsBetweenFieldsAndFragment + collectConflictsBetweenFragments），
+	// 每一层把上一层的比较数乘一遍。
+	//
+	// 实测（当前 schema，5 层链，每层 n 个同别名字段）：
+	//   展开规模 E=322    → 24ms
+	//   展开规模 E=1,278  → 376ms
+	//   展开规模 E=3,748  → 2.8s
+	//   展开规模 E=9,070  → 14.3s
+	//   展开规模 E=19,206 → 63s
+	// 查询体只有几百字节，且旧的三层上限全部放行。展开规模与实际代价同向，
+	// 所以用它当闸门：把 E 限制住，验证与执行两段开销一起被按住。
+	//
+	// 正常查询的展开规模远小于此：没有片段乘法时 E 等于 AST 字段节点数
+	// （受 maxTotalFields=500 约束），因此这个上限不会误伤正常请求。
+	maxExpandedFields = 1000
 	// maxQueryBytes 查询语句最大字节数
 	maxQueryBytes = 64 * 1024
 	// countSaturate 计数饱和上限，避免片段互相引用时计数溢出
@@ -37,6 +59,8 @@ var (
 	ErrQueryTooComplex = errors.New("Query too complex")
 	// ErrQueryTooManyFields 查询字段过多
 	ErrQueryTooManyFields = errors.New("Query has too many fields")
+	// ErrQueryTooExpanded 查询完全展开后的规模过大
+	ErrQueryTooExpanded = errors.New("Query expands to too many fields")
 	// ErrQueryTooLong 查询语句过长
 	ErrQueryTooLong = errors.New("Query is too long")
 	// ErrFragmentCycle 片段存在循环引用
@@ -55,6 +79,8 @@ type queryStats struct {
 	TotalFields int
 	// MaxSetFields 单个 selection set 展开片段后的最大字段数
 	MaxSetFields int
+	// ExpandedFields 文档完全展开（片段按每个引用处乘法展开）后的字段实例总数
+	ExpandedFields int
 }
 
 // queryCounter 负责把查询文档按片段展开后统计规模
@@ -67,7 +93,9 @@ type queryCounter struct {
 	fragmentDepths map[string]int
 	// visited 已统计过的 selection set，保证字段节点按 AST 节点去重计数
 	visited map[*ast.SelectionSet]bool
-	stats   queryStats
+	// expanded 记忆化「完全展开」的字段实例数，避免片段嵌套时重复展开
+	expanded map[*ast.SelectionSet]int
+	stats    queryStats
 }
 
 // analyzeQuery 解析查询并统计规模。
@@ -91,6 +119,7 @@ func analyzeQuery(query string) (*queryStats, error) {
 		fragmentFields: map[string]int{},
 		fragmentDepths: map[string]int{},
 		visited:        map[*ast.SelectionSet]bool{},
+		expanded:       map[*ast.SelectionSet]int{},
 	}
 
 	// 收集全部片段定义：graphql-go 的校验会遍历文档里的每一个 selection set，
@@ -127,6 +156,17 @@ func analyzeQuery(query string) (*queryStats, error) {
 		}
 	}
 
+	// 完全展开规模：片段在**每个引用处**各展开一次，规模按层数乘法增长。
+	// 这是「逐层放大」绕过的主闸门（见 maxExpandedFields 的实测数据）。
+	for _, def := range doc.Definitions {
+		switch d := def.(type) {
+		case *ast.OperationDefinition:
+			c.stats.ExpandedFields = addCapped(c.stats.ExpandedFields, c.expandedSize(d.SelectionSet))
+		case *ast.FragmentDefinition:
+			c.stats.ExpandedFields = addCapped(c.stats.ExpandedFields, c.expandedSize(d.SelectionSet))
+		}
+	}
+
 	switch {
 	case c.stats.Depth > maxQueryDepth:
 		return &c.stats, ErrQueryTooDeep
@@ -136,8 +176,52 @@ func analyzeQuery(query string) (*queryStats, error) {
 		return &c.stats, ErrQueryTooManyFields
 	case c.stats.TotalFields > maxTotalFields:
 		return &c.stats, ErrQueryTooManyFields
+	case c.stats.ExpandedFields > maxExpandedFields:
+		return &c.stats, ErrQueryTooExpanded
 	}
 	return &c.stats, nil
+}
+
+// expandedSize 计算 selection set 完全展开后的字段实例数。
+//
+// 片段在每个引用处都被展开一次，所以「引用一次 50 字段的片段」就是 50 个实例；
+// 片段里再套片段就会乘法增长（n 层链、每层 n 个字段 → n^层数 个实例）。
+// 这正是 graphql-go 交叉比较时真正要处理的规模，也是解析器实际要执行的规模。
+//
+// 结果按 selection set 记忆化：同一个片段的展开结果只算一次，
+// 但它被引用几次就在总和中出现几次（乘法来自调用处的求和，不是来自递归）。
+func (c *queryCounter) expandedSize(set *ast.SelectionSet) int {
+	if set == nil {
+		return 0
+	}
+	if v, ok := c.expanded[set]; ok {
+		return v
+	}
+	// 先占位，防止异常结构导致递归展开（片段循环已在前面拦掉）
+	c.expanded[set] = 0
+
+	total := 0
+	for _, sel := range set.Selections {
+		switch s := sel.(type) {
+		case *ast.Field:
+			total = addCapped(total, 1)
+			total = addCapped(total, c.expandedSize(s.SelectionSet))
+		case *ast.InlineFragment:
+			total = addCapped(total, c.expandedSize(s.SelectionSet))
+		case *ast.FragmentSpread:
+			if s.Name == nil {
+				continue
+			}
+			frag := c.fragments[s.Name.Value]
+			if frag == nil {
+				// 未定义的片段交给 graphql 自身报错，这里不计数
+				continue
+			}
+			total = addCapped(total, c.expandedSize(frag.SelectionSet))
+		}
+	}
+	c.expanded[set] = total
+	return total
 }
 
 // detectFragmentCycles 检测片段之间的循环引用。
@@ -324,6 +408,8 @@ func queryErrorMessage(err error) string {
 		return ErrQueryTooComplex.Error()
 	case errors.Is(err, ErrQueryTooManyFields):
 		return ErrQueryTooManyFields.Error()
+	case errors.Is(err, ErrQueryTooExpanded):
+		return ErrQueryTooExpanded.Error()
 	case errors.Is(err, ErrQueryTooLong):
 		return ErrQueryTooLong.Error()
 	case errors.Is(err, ErrFragmentCycle):
