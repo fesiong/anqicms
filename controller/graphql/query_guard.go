@@ -50,6 +50,33 @@ const (
 	maxQueryBytes = 64 * 1024
 	// countSaturate 计数饱和上限，避免片段互相引用时计数溢出
 	countSaturate = 1 << 30
+	// maxLiteralDepth 实参值里允许的最大嵌套深度
+	//
+	// graphql-go v0.8.1 的校验与报错对「深层嵌套的值」是 O(D²)：
+	// 类型不匹配时 coerceString 会用 fmt.Sprint 把整棵子树在每一层重新打印一遍；
+	// 类型匹配时 ValidateDocument 的 visitor 每层都要 json.Marshal + json.Unmarshal
+	// 一次子树。
+	//
+	// 实测（未认证的真实 HTTP 链路，POST /api/graphql，本机单核，重复多次取区间）：
+	//   类型不匹配路径（String 实参收到对象）1000 层 / 4 KB → 87~104 秒
+	//                                     2000 层 / 8 KB → 518~619 秒
+	//   类型匹配路径（JSON 标量实参）    1000 层 / 4 KB → 143 毫秒
+	//                                     2000 层 / 8 KB → 775 毫秒
+	//   更深一层：4000 层 → 1.81 秒；16000 层 / 64 KB（正好是 maxQueryBytes 上限）→ 30~46 秒
+	// 而且旧漏洞把整棵子树塞进错误消息回吐给客户端（既是 CPU 炸弹也是响应放大）。
+	// 这些查询的选择集深度只有 2、字段只有 1 个 → 只统计选择集的旧上限全部放行，
+	// 所以必须在守卫里单独统计**值节点**。
+	//
+	// 上游 graphql-go v0.8.1（2023-04）至今没有修复版，而 vendor/ 在 .gitignore 里、
+	// 无法持久地打补丁 —— 只能在我们这一层挡住。
+	// 正常业务里的实参嵌套不会超过 10 层，这里留 32 层足够宽松。
+	maxLiteralDepth = 32
+	// maxLiteralNodes 整个查询里允许的值节点总数上限。
+	//
+	// 深度封顶之后，剩下的风险是「又宽又浅」的值（例如几万个并列的键）。
+	// 查询语句本身受 maxQueryBytes（64 KB）限制，节点总数天然有界，
+	// 但仍然给一个显式上限，避免把校验时间交给攻击者控制。
+	maxLiteralNodes = 5000
 )
 
 var (
@@ -63,6 +90,10 @@ var (
 	ErrQueryTooExpanded = errors.New("Query expands to too many fields")
 	// ErrQueryTooLong 查询语句过长
 	ErrQueryTooLong = errors.New("Query is too long")
+	// ErrQueryTooDeepLiteral 实参值的嵌套层数超限
+	ErrQueryTooDeepLiteral = errors.New("Query literal nests too deeply")
+	// ErrQueryTooManyLiteralNodes 查询里的值节点总数超限
+	ErrQueryTooManyLiteralNodes = errors.New("Query has too many literal nodes")
 	// ErrFragmentCycle 片段存在循环引用
 	ErrFragmentCycle = errors.New("Fragment cycle detected")
 	// ErrInvalidQuery 查询语句无法解析
@@ -81,6 +112,13 @@ type queryStats struct {
 	MaxSetFields int
 	// ExpandedFields 文档完全展开（片段按每个引用处乘法展开）后的字段实例总数
 	ExpandedFields int
+	// LiteralDepth 实参值（字面量）的最大嵌套深度
+	//
+	// 与 Depth 分开统计：Depth 描述「选择集」有多深，LiteralDepth 描述「实参值」
+	// 有多深。graphql-go 对后者是 O(D²)，两者必须各有各的上限。
+	LiteralDepth int
+	// LiteralNodes 文档里的值节点总数（对象/列表/标量各计一个）
+	LiteralNodes int
 }
 
 // queryCounter 负责把查询文档按片段展开后统计规模
@@ -137,6 +175,14 @@ func analyzeQuery(query string) (*queryStats, error) {
 	for _, def := range doc.Definitions {
 		switch d := def.(type) {
 		case *ast.OperationDefinition:
+			// operation 级别的指令与变量默认值里的值节点也要统计
+			c.countDirectives(d.Directives)
+			for _, vd := range d.VariableDefinitions {
+				if vd == nil {
+					continue
+				}
+				c.countValue(vd.DefaultValue, 0)
+			}
 			if d.SelectionSet == nil {
 				continue
 			}
@@ -149,6 +195,8 @@ func analyzeQuery(query string) (*queryStats, error) {
 				c.stats.Depth = depth
 			}
 		case *ast.FragmentDefinition:
+			// 片段定义上的指令里也可能有实参值
+			c.countDirectives(d.Directives)
 			if d.SelectionSet == nil {
 				continue
 			}
@@ -168,6 +216,10 @@ func analyzeQuery(query string) (*queryStats, error) {
 	}
 
 	switch {
+	case c.stats.LiteralDepth > maxLiteralDepth:
+		return &c.stats, ErrQueryTooDeepLiteral
+	case c.stats.LiteralNodes > maxLiteralNodes:
+		return &c.stats, ErrQueryTooManyLiteralNodes
 	case c.stats.Depth > maxQueryDepth:
 		return &c.stats, ErrQueryTooDeep
 	case c.stats.RootFields > maxQueryComplexity:
@@ -282,12 +334,74 @@ func (c *queryCounter) walk(set *ast.SelectionSet) {
 		switch s := sel.(type) {
 		case *ast.Field:
 			c.stats.TotalFields++
+			// 实参值与指令里的值节点是「值」，不走选择集的深度统计，
+			// 单独按 maxLiteralDepth / maxLiteralNodes 记账。
+			c.countArguments(s.Arguments)
+			c.countDirectives(s.Directives)
 			c.walk(s.SelectionSet)
 		case *ast.InlineFragment:
+			c.countDirectives(s.Directives)
 			c.walk(s.SelectionSet)
 		case *ast.FragmentSpread:
+			c.countDirectives(s.Directives)
 			// 片段定义的 selection set 由 walk 在片段定义处处理
 		}
+	}
+}
+
+// countArguments 统计一组实参里的值节点。
+func (c *queryCounter) countArguments(args []*ast.Argument) {
+	for _, arg := range args {
+		if arg == nil {
+			continue
+		}
+		c.countValue(arg.Value, 0)
+	}
+}
+
+// countDirectives 统计一组指令里的实参值节点。
+func (c *queryCounter) countDirectives(directives []*ast.Directive) {
+	for _, directive := range directives {
+		if directive == nil {
+			continue
+		}
+		c.countArguments(directive.Arguments)
+	}
+}
+
+// countValue 统计一个值节点带来的嵌套深度与节点数。
+//
+// depth 是该值节点所处的「容器层数」（顶层为 0）：对象 / 列表本身算一层，
+// 标量（Int / String / Boolean / Float / Enum / Null / Variable）不构成嵌套。
+//
+// 深度与节点数要分开记：深度决定 graphql-go 那条 O(D²) 路径会不会被踩到，
+// 节点数挡住「又宽又浅」的形状（深度没超，但节点极多）。
+func (c *queryCounter) countValue(value ast.Value, depth int) {
+	if value == nil {
+		return
+	}
+	c.stats.LiteralNodes++
+	switch v := value.(type) {
+	case *ast.ObjectValue:
+		c.countContainer(depth + 1)
+		for _, field := range v.Fields {
+			if field == nil {
+				continue
+			}
+			c.countValue(field.Value, depth+1)
+		}
+	case *ast.ListValue:
+		c.countContainer(depth + 1)
+		for _, item := range v.Values {
+			c.countValue(item, depth+1)
+		}
+	}
+}
+
+// countContainer 记录一层容器的嵌套深度。
+func (c *queryCounter) countContainer(depth int) {
+	if depth > c.stats.LiteralDepth {
+		c.stats.LiteralDepth = depth
 	}
 }
 
@@ -412,6 +526,12 @@ func queryErrorMessage(err error) string {
 		return ErrQueryTooExpanded.Error()
 	case errors.Is(err, ErrQueryTooLong):
 		return ErrQueryTooLong.Error()
+	case errors.Is(err, ErrQueryTooDeepLiteral):
+		// 提示里不回显用户输入的值：旧漏洞正是把整棵子树塞进错误消息，
+		// 既烧 CPU 又放大响应。
+		return ErrQueryTooDeepLiteral.Error()
+	case errors.Is(err, ErrQueryTooManyLiteralNodes):
+		return ErrQueryTooManyLiteralNodes.Error()
 	case errors.Is(err, ErrFragmentCycle):
 		return ErrFragmentCycle.Error()
 	default:

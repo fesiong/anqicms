@@ -191,13 +191,15 @@ func init() {
 		Name: "TagList",
 		Fields: graphql.Fields{
 			"total": &graphql.Field{
-				Type: graphql.Int,
+				Type:        graphql.Int,
+				Description: "匹配该筛选条件的记录总数（不是本次返回的条数）",
 			},
 			"items": &graphql.Field{
 				Type: graphql.NewList(tagType),
 			},
 			"page": &graphql.Field{
-				Type: graphql.Int,
+				Type:        graphql.Int,
+				Description: "当前页码（分页模式下生效）",
 			},
 		},
 	})
@@ -707,13 +709,15 @@ func init() {
 		Name: "ArchiveList",
 		Fields: graphql.Fields{
 			"total": &graphql.Field{
-				Type: graphql.Int,
+				Type:        graphql.Int,
+				Description: "匹配该筛选条件的记录总数（不是本次返回的条数）",
 			},
 			"items": &graphql.Field{
 				Type: graphql.NewList(archiveType),
 			},
 			"page": &graphql.Field{
-				Type: graphql.Int,
+				Type:        graphql.Int,
+				Description: "当前页码（分页模式下生效）",
 			},
 		},
 	})
@@ -1011,13 +1015,15 @@ func init() {
 		Name: "CommentList",
 		Fields: graphql.Fields{
 			"total": &graphql.Field{
-				Type: graphql.Int,
+				Type:        graphql.Int,
+				Description: "匹配该筛选条件的记录总数（不是本次返回的条数）",
 			},
 			"items": &graphql.Field{
 				Type: graphql.NewList(&commentType),
 			},
 			"page": &graphql.Field{
-				Type: graphql.Int,
+				Type:        graphql.Int,
+				Description: "当前页码（分页模式下生效）",
 			},
 		},
 	})
@@ -1441,13 +1447,15 @@ func init() {
 		Name: "ReviewList",
 		Fields: graphql.Fields{
 			"total": &graphql.Field{
-				Type: graphql.Int,
+				Type:        graphql.Int,
+				Description: "匹配该筛选条件的记录总数（不是本次返回的条数）",
 			},
 			"items": &graphql.Field{
 				Type: graphql.NewList(reviewType),
 			},
 			"page": &graphql.Field{
-				Type: graphql.Int,
+				Type:        graphql.Int,
+				Description: "当前页码（分页模式下生效）",
 			},
 		},
 	})

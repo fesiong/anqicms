@@ -20,6 +20,8 @@ import (
 	"kandaoni.com/anqicms/provider/fulltext"
 	"kandaoni.com/anqicms/request"
 	"kandaoni.com/anqicms/response"
+
+	"github.com/lib/pq"
 )
 
 type SkuResponse struct {
@@ -205,11 +207,17 @@ func (w *Website) ApiGetArchive(req *request.ApiArchiveRequest) (*model.Archive,
 					value, _ = strconv.ParseInt(fmt.Sprint(param.Default), 10, 64)
 				}
 				if value > 0 {
-					category := w.GetCategoryFromCache(uint(value))
-					if category.Link == "" {
-						category.Link = w.GetUrl("category", category, 0)
+					// 共享缓存里的指针不能就地改：拷贝一份再补 Link
+					// （GetCacheCategoriesByIds 里也是这么做的，见那里的注释）
+					category := CloneCategory(w.GetCategoryFromCache(uint(value)))
+					if category != nil {
+						if category.Link == "" {
+							category.Link = w.GetUrl("category", category, 0)
+						}
+						param.Value = category
+					} else {
+						param.Value = nil
 					}
-					param.Value = category
 				} else {
 					param.Value = nil
 				}
@@ -864,6 +872,12 @@ func (w *Website) ApiGetArchives(req *request.ApiArchiveListRequest) ([]*model.A
 	if req.CombineId > 0 {
 		combineArchive, _ = w.GetArchiveById(req.CombineId)
 	}
+	// GetArchiveList 的不分页分支返回的是共享缓存里的同一批指针
+	// （provider/archive.go 里 w.Cache.Get(cacheKey, &archives) 只复制切片头，
+	// 元素指针是共享的）。下面要改 Password / Link / Flag / Content / Extra /
+	// Options 等字段 —— 就地改会把改动写回缓存，让后续请求读到被污染过的对象
+	// （比如渲染过的正文、被清掉的密码标记）。先统一拷贝一份。
+	archives = cloneArchives(archives)
 	var archiveIds = make([]int64, 0, len(archives))
 	for i := range archives {
 		archiveIds = append(archiveIds, archives[i].Id)
@@ -975,11 +989,17 @@ func (w *Website) ApiGetArchives(req *request.ApiArchiveListRequest) ([]*model.A
 								value, _ = strconv.ParseInt(fmt.Sprint(param.Default), 10, 64)
 							}
 							if value > 0 {
-								category := w.GetCategoryFromCache(uint(value))
-								if category.Link == "" {
-									category.Link = w.GetUrl("category", category, 0)
+								// 共享缓存里的指针不能就地改：拷贝一份再补 Link
+								// （GetCacheCategoriesByIds 里也是这么做的，见那里的注释）
+								category := CloneCategory(w.GetCategoryFromCache(uint(value)))
+								if category != nil {
+									if category.Link == "" {
+										category.Link = w.GetUrl("category", category, 0)
+									}
+									param.Value = category
+								} else {
+									param.Value = nil
 								}
-								param.Value = category
 							} else {
 								param.Value = nil
 							}
@@ -1028,6 +1048,15 @@ func (w *Website) ApiGetArchives(req *request.ApiArchiveListRequest) ([]*model.A
 	}
 
 	tmpResult = append(archives, tmpResult...)
+
+	// 列表模式（不分页）下 provider 不做 COUNT，total 的语义是「本次返回的条数」。
+	// 但 GetArchiveList 的非分页分支在冷缓存时 total 还没赋值（=0）、热缓存时才是
+	// len(archives) —— 同一个查询冷热两次返回的 total 不一样。
+	// 这里统一成「不少于本次返回的条数」，把冷热差异抹平。
+	// 分页模式下 total 是真实 COUNT，恒 ≥ len(archives)，不会被这条改坏。
+	if total < int64(len(tmpResult)) {
+		total = int64(len(tmpResult))
+	}
 
 	return tmpResult, total
 }
@@ -1329,11 +1358,17 @@ func (w *Website) ApiGetArchiveParams(req *request.ApiArchiveRequest) ([]config.
 					value, _ = strconv.ParseInt(fmt.Sprint(param.Default), 10, 64)
 				}
 				if value > 0 {
-					category := w.GetCategoryFromCache(uint(value))
-					if category.Link == "" {
-						category.Link = w.GetUrl("category", category, 0)
+					// 共享缓存里的指针不能就地改：拷贝一份再补 Link
+					// （GetCacheCategoriesByIds 里也是这么做的，见那里的注释）
+					category := CloneCategory(w.GetCategoryFromCache(uint(value)))
+					if category != nil {
+						if category.Link == "" {
+							category.Link = w.GetUrl("category", category, 0)
+						}
+						param.Value = category
+					} else {
+						param.Value = nil
 					}
-					param.Value = category
 				} else {
 					param.Value = nil
 				}
@@ -1457,6 +1492,53 @@ func (w *Website) ApiGetSku(req *request.ApiArchiveRequest) (*SkuResponse, error
 	return &skuResp, nil
 }
 
+// CloneCategory 返回分类的副本，供调用方就地改字段而不污染共享缓存。
+//
+// GetCategoriesFromCache / GetCategoryFromCache 返回的是共享缓存切片里的指针
+// （library/memoryCache.go 的 Get 只复制切片头，元素指针是共享的），
+// 直接改字段会让所有消费者（REST 接口、模板标签、其它 GraphQL 查询）
+// 都看到被改过的对象。
+//
+// Images 是切片，浅拷贝仍共享底层数组，而 model.Category.GetThumb 会就地改它
+// （拼 storageUrl 前缀），所以这里一并复制。
+func CloneCategory(category *model.Category) *model.Category {
+	if category == nil {
+		return nil
+	}
+	cp := *category
+	if len(category.Images) > 0 {
+		images := make(pq.StringArray, len(category.Images))
+		copy(images, category.Images)
+		cp.Images = images
+	}
+	return &cp
+}
+
+// cloneArchives 复制文章指针列表，避免就地改写共享缓存里的对象。
+//
+// GetArchiveList 的列表分支（不分页）返回的是缓存里的同一批指针
+// （w.Cache.Get(cacheKey, &archives) 只复制切片头，元素指针共享），
+// 下面要改 Password / Link / Content / Extra / Options 等字段 ——
+// 就地改会把改动写回缓存，让后续请求读到被污染过的对象。
+//
+// 浅拷贝足够：这里改的都是值类型字段或整体替换（map / slice 字段是重新赋值，
+// 不是改内部元素）。GetArchiveList 有二十来个调用方，不改它的签名与返回语义，
+// 需要拷贝的地方在这一层做。
+func cloneArchives(archives []*model.Archive) []*model.Archive {
+	if len(archives) == 0 {
+		return archives
+	}
+	out := make([]*model.Archive, len(archives))
+	for i, archive := range archives {
+		if archive == nil {
+			continue
+		}
+		cp := *archive
+		out[i] = &cp
+	}
+	return out
+}
+
 func (w *Website) ApiGetCategory(req *request.ApiCategoryRequest) (*model.Category, error) {
 	var category *model.Category
 
@@ -1469,6 +1551,10 @@ func (w *Website) ApiGetCategory(req *request.ApiCategoryRequest) (*model.Catego
 	if category == nil {
 		return nil, errors.New("no category found")
 	}
+	// 拿到的是共享缓存里的指针，先拷贝再改：下面会把渲染过的 Content、
+	// 处理过的 Extra、算出来的 Link / Thumb 写回去 —— 就地改会污染缓存，
+	// 让别的请求读到渲染过的内容。
+	category = CloneCategory(category)
 	if category.Link == "" {
 		category.Link = w.GetUrl("category", category, 0)
 	}
@@ -1507,11 +1593,15 @@ func (w *Website) ApiGetCategory(req *request.ApiCategoryRequest) (*model.Catego
 					}
 				} else if field.Type == config.CustomFieldTypeImages && categoryExtra[field.FieldName] != nil {
 					if val, ok := categoryExtra[field.FieldName].([]interface{}); ok {
-						for j, v2 := range val {
+						// 复制一份再改：val 是共享缓存里那个 Extra map 里的切片，
+						// 就地改元素会写回缓存。
+						newVal := make([]interface{}, len(val))
+						copy(newVal, val)
+						for j, v2 := range newVal {
 							v2s, _ := v2.(string)
-							val[j] = w.ReplaceContentUrl(v2s, true)
+							newVal[j] = w.ReplaceContentUrl(v2s, true)
 						}
-						categoryExtra[field.FieldName] = val
+						categoryExtra[field.FieldName] = newVal
 					}
 				} else if field.Type == config.CustomFieldTypeTexts && categoryExtra[field.FieldName] != nil {
 					categoryExtra[field.FieldName] = w.FormatCustomFieldTexts(categoryExtra[field.FieldName], true)
@@ -1544,11 +1634,16 @@ func (w *Website) ApiGetCategory(req *request.ApiCategoryRequest) (*model.Catego
 						value, _ = strconv.ParseInt(fmt.Sprint(field.Content), 10, 64)
 					}
 					if value > 0 {
-						category := w.GetCategoryFromCache(uint(value))
-						if category.Link == "" {
-							category.Link = w.GetUrl("category", category, 0)
+						// 同样是共享缓存里的指针：拷贝一份再补 Link
+						category := CloneCategory(w.GetCategoryFromCache(uint(value)))
+						if category != nil {
+							if category.Link == "" {
+								category.Link = w.GetUrl("category", category, 0)
+							}
+							categoryExtra[field.FieldName] = category
+						} else {
+							categoryExtra[field.FieldName] = nil
 						}
-						categoryExtra[field.FieldName] = category
 					} else {
 						categoryExtra[field.FieldName] = nil
 					}
@@ -1573,10 +1668,13 @@ func (w *Website) ApiGetCategories(req *request.ApiCategoryListRequest) ([]*mode
 		if req.Limit > 0 && i >= (req.Limit+req.Offset) {
 			break
 		}
-		categoryList[i].GetThumb(w.PluginStorage.StorageUrl, w.GetDefaultThumb(int(categoryList[i].Id)))
-		categoryList[i].Link = w.GetUrl("category", categoryList[i], 0)
-		categoryList[i].IsCurrent = false
-		resultList = append(resultList, categoryList[i])
+		// 共享缓存里的指针不能就地改：改一次，所有消费者看到的都是被改过的对象。
+		// 先做结构体拷贝再改，resultList 里放的是拷贝的指针。
+		item := CloneCategory(categoryList[i])
+		item.GetThumb(w.PluginStorage.StorageUrl, w.GetDefaultThumb(int(item.Id)))
+		item.Link = w.GetUrl("category", item, 0)
+		item.IsCurrent = false
+		resultList = append(resultList, item)
 	}
 
 	return resultList, total
@@ -1669,11 +1767,17 @@ func (w *Website) ApiGetTag(req *request.ApiTagRequest) (*model.Tag, error) {
 							value, _ = strconv.ParseInt(fmt.Sprint(field.Content), 10, 64)
 						}
 						if value > 0 {
-							category := w.GetCategoryFromCache(uint(value))
-							if category.Link == "" {
-								category.Link = w.GetUrl("category", category, 0)
+							// 共享缓存里的指针不能就地改：拷贝一份再补 Link
+							// （GetCacheCategoriesByIds 里也是这么做的，见那里的注释）
+							category := CloneCategory(w.GetCategoryFromCache(uint(value)))
+							if category != nil {
+								if category.Link == "" {
+									category.Link = w.GetUrl("category", category, 0)
+								}
+								tagDetail.Extra[field.FieldName] = category
+							} else {
+								tagDetail.Extra[field.FieldName] = nil
 							}
-							tagDetail.Extra[field.FieldName] = category
 						} else {
 							tagDetail.Extra[field.FieldName] = nil
 						}
@@ -1950,11 +2054,17 @@ func (w *Website) ApiGetDiyFields(render bool) []config.CustomField {
 				value, _ = strconv.ParseInt(fmt.Sprint(field.Content), 10, 64)
 			}
 			if value > 0 {
-				category := w.GetCategoryFromCache(uint(value))
-				if category.Link == "" {
-					category.Link = w.GetUrl("category", category, 0)
+				// 共享缓存里的指针不能就地改：拷贝一份再补 Link
+				// （GetCacheCategoriesByIds 里也是这么做的，见那里的注释）
+				category := CloneCategory(w.GetCategoryFromCache(uint(value)))
+				if category != nil {
+					if category.Link == "" {
+						category.Link = w.GetUrl("category", category, 0)
+					}
+					field.Value = category
+				} else {
+					field.Value = nil
 				}
-				field.Value = category
 			} else {
 				field.Value = nil
 			}

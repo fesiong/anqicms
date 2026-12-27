@@ -14,6 +14,18 @@ const (
 	// maxGraphQLBodyBytes GraphQL 请求体最大字节数。
 	// 查询语句本身受 maxQueryBytes 限制，这里再兜一层，防止超大 body 打满内存。
 	maxGraphQLBodyBytes = 256 * 1024
+	// maxVariableDepth 变量里允许的最大嵌套深度。
+	//
+	// 变量路径当前**实测不构成 DoS**：Go 的 encoding/json 对嵌套深度有 10000 的上限，
+	// 更深的变量在 ctx.ReadJSON 阶段就被拒（实测 9900 层 graphql.Do 耗时 0.1 毫秒）；
+	// 而且变量已经被物化成 map，coerceString 走 fmt.Sprintf("%v", map) ——
+	// 整棵树只打印一次，是 O(D) 而不是字面量路径的 O(D²)。
+	//
+	// 这里加闸门是纵深防御：挡住「未来 graphql-go 行为变化」，
+	// 以及「绕过字面量闸门、从变量侧绕行」的路径。
+	// 上限比字面量的 maxLiteralDepth（32）宽松：filter / extra 这类 JSON 标量实参
+	// 可能带几层嵌套的 JSON 块。
+	maxVariableDepth = 64
 )
 
 // GraphQLHandler 处理GraphQL请求
@@ -55,6 +67,16 @@ func GraphQLHandler(ctx iris.Context) {
 	// 通过守卫之后再取站点：不合规的请求不该碰到站点状态
 	currentSite := provider.CurrentSite(ctx)
 
+	// 变量深度闸门（纵深防御）：在 graphql.Do 之前挡住超深的变量。
+	if depth := variablesDepth(params.Variables); depth > maxVariableDepth {
+		log.Printf("GraphQL variables rejected: depth=%d", depth)
+		ctx.JSON(iris.Map{
+			"code": -1,
+			"msg":  "GraphQL variables nest too deeply",
+		})
+		return
+	}
+
 	// 执行GraphQL查询
 	result := graphql.Do(graphql.Params{
 		Schema:         Schema,
@@ -82,6 +104,46 @@ func GraphQLHandler(ctx iris.Context) {
 		"data": result.Data,
 		"msg":  "",
 	})
+}
+
+// variablesDepth 计算变量值的最大嵌套深度。
+//
+// 最外层的 variables 映射本身是 GraphQL 协议的一部分，不计入深度，
+// 只看每个变量值自己的嵌套层数。
+func variablesDepth(vars map[string]interface{}) int {
+	depth := 0
+	for _, value := range vars {
+		if d := variableValueDepth(value); d > depth {
+			depth = d
+		}
+	}
+	return depth
+}
+
+// variableValueDepth 计算单个变量值的嵌套深度。
+//
+// 标量深度为 0；对象 / 数组算一层，再加上下层里的最大值。
+func variableValueDepth(value interface{}) int {
+	switch v := value.(type) {
+	case map[string]interface{}:
+		depth := 0
+		for _, item := range v {
+			if d := variableValueDepth(item); d > depth {
+				depth = d
+			}
+		}
+		return depth + 1
+	case []interface{}:
+		depth := 0
+		for _, item := range v {
+			if d := variableValueDepth(item); d > depth {
+				depth = d
+			}
+		}
+		return depth + 1
+	default:
+		return 0
+	}
 }
 
 // GraphQLPlaygroundHandler 提供GraphQL Playground界面

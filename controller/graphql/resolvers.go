@@ -152,10 +152,29 @@ func resolveArchives(p graphql.ResolveParams) (interface{}, error) {
 		page = 1
 	}
 
+	// limit 缺省取站点的 Content.MaxLimit（默认 100），客户端传的值也封顶到同一个数，
+	// 与 REST 侧 controller/apiTag.go 的口径一致：公开接口不能一次拉全表。
+	// Content.MaxLimit 可能是 0（老站点没写过这项设置），兜底成 100，
+	// 与 provider/setting.go 的 LoadContentSetting 同一口径。
+	maxLimit := currentSite.Content.MaxLimit
+	if maxLimit < 1 {
+		maxLimit = 100
+	}
+	if limit < 1 {
+		limit = maxLimit
+	}
+	if limit > maxLimit {
+		limit = maxLimit
+	}
+
 	// page / limit 只有在真正分页时才有意义：provider 只在 Type=="page" 时处理 Page，
 	// 否则会把 req.Page 清零（provider/apiService.go:799）。
-	// 客户端显式传了 type（例如 "related"）就尊重它；没传时，只要带 page/limit 就切到分页模式。
-	if p.Args["type"] == nil && (page > 1 || limit > 0) {
+	// 客户端显式传了 type（例如 "related"）就尊重它；没传时**一律**用分页模式 ——
+	// 只有分页模式才会做真实 COUNT，total 才是「匹配该筛选条件的记录总数」。
+	// 旧规则是「带了 limit/page 才切分页」，于是不带实参的 archives 走进了
+	// 不分页的列表分支：limit=0 → SQL 变成 LIMIT 0 → 一条都返回不了，
+	// 且 total 冷热两次还不一样（冷缓存 0、热缓存 len(items)）。
+	if p.Args["type"] == nil {
 		listType = "page"
 	}
 
@@ -223,6 +242,9 @@ func resolveArchives(p graphql.ResolveParams) (interface{}, error) {
 	return iris.Map{
 		"items": archives,
 		"total": total,
+		// schema 里声明了 page 字段，之前一直没填（永远返回 null）。
+		// 这里补上请求的页码，让声明与实际一致。
+		"page": page,
 	}, nil
 }
 
@@ -401,10 +423,14 @@ func resolvePages(p graphql.ResolveParams) (interface{}, error) {
 		if limit > 0 && i >= (limit+offset) {
 			break
 		}
-		pageList[i].Link = currentSite.GetUrl("page", pageList[i], 0)
-		pageList[i].Thumb = pageList[i].GetThumb(currentSite.PluginStorage.StorageUrl, currentSite.GetDefaultThumb(int(pageList[i].Id)))
+		// 共享缓存里的指针不能就地改：改一次，所有消费者（REST 接口、模板标签、
+		// 其它 GraphQL 查询）看到的都是被改过的对象。
+		// GetCategoriesFromCache 返回的就是缓存切片里的指针，先拷贝再改。
+		item := provider.CloneCategory(pageList[i])
+		item.Link = currentSite.GetUrl("page", item, 0)
+		item.Thumb = item.GetThumb(currentSite.PluginStorage.StorageUrl, currentSite.GetDefaultThumb(int(item.Id)))
 
-		resultList = append(resultList, pageList[i])
+		resultList = append(resultList, item)
 	}
 
 	return resultList, nil
@@ -452,13 +478,23 @@ func resolveTags(p graphql.ResolveParams) (interface{}, error) {
 	if page < 1 {
 		page = 1
 	}
+	// limit 缺省 10，并封顶到站点的 Content.MaxLimit（默认 100），
+	// 与 REST 侧 controller/apiTag.go 的口径一致。
+	maxLimit := currentSite.Content.MaxLimit
+	if maxLimit < 1 {
+		maxLimit = 100
+	}
 	if limit < 1 {
 		limit = 10
 	}
+	if limit > maxLimit {
+		limit = maxLimit
+	}
 	// 与 archives 同理：provider 只在 Type=="page" 时按 Page 算 offset、
 	// 才做真实 COUNT（provider/apiService.go:1690、1701）。
-	// 客户端显式传了 type 就尊重它；没传时带 page/limit 就切到分页模式。
-	if p.Args["type"] == nil && (page > 1 || limit > 0) {
+	// 客户端显式传了 type 就尊重它；没传时一律用分页模式，
+	// 这样 total 就是「匹配该筛选条件的记录总数」。
+	if p.Args["type"] == nil {
 		listType = "page"
 	}
 
@@ -478,6 +514,8 @@ func resolveTags(p graphql.ResolveParams) (interface{}, error) {
 	return iris.Map{
 		"items": tags,
 		"total": total,
+		// 同 resolveArchives：schema 声明了 page 字段，这里补上请求的页码。
+		"page": page,
 	}, nil
 }
 
@@ -533,6 +571,8 @@ func resolveComments(p graphql.ResolveParams) (interface{}, error) {
 	return iris.Map{
 		"items": comments,
 		"total": total,
+		// 同 resolveArchives：schema 声明了 page 字段，这里补上请求的页码。
+		"page": page,
 	}, nil
 }
 
@@ -566,6 +606,8 @@ func resolveReviews(p graphql.ResolveParams) (interface{}, error) {
 	return iris.Map{
 		"items": reviews,
 		"total": total,
+		// 同 resolveArchives：schema 声明了 page 字段，这里补上请求的页码。
+		"page": page,
 	}, nil
 }
 
