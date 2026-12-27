@@ -555,10 +555,12 @@ func (w *Website) UploadDesignFile(file multipart.File, info *multipart.FileHead
 			} else if ext != ".html" {
 				continue
 			}
-			f.Name = strings.ReplaceAll(f.Name, "\\", "/")
-			realFile := realPath + "/" + f.Name
-			realFile = filepath.Clean(realFile)
-			if !strings.HasPrefix(realFile, realPath) {
+			// 条目名由上传者控制：realFile 必须落在 realPath 之内。
+			// 只用 HasPrefix(realFile, realPath) 挡不住「同前缀的兄弟目录」——
+			// realPath=/app/public/static/pkg 时，条目 ../pkg-evil/x.html 落到
+			// /app/public/static/pkg-evil/x.html，前缀照样匹配，文件写到了别的包目录。
+			realFile, ok := library.SafeArchivePath(realPath, f.Name)
+			if !ok {
 				return errors.New(w.Tr("FileDoesNotExist"))
 			}
 
@@ -587,9 +589,9 @@ func (w *Website) UploadDesignFile(file multipart.File, info *multipart.FileHead
 			_ = w.ReadAndSendLocalFiles(realPath)
 		}
 	} else {
-		realFile := realPath + "/" + info.Filename
-		realFile = filepath.Clean(realFile)
-		if !strings.HasPrefix(realFile, realPath) {
+		// info.Filename 同样来自上传方的 multipart 头，不可信。
+		realFile, ok := library.SafeArchivePath(realPath, info.Filename)
+		if !ok {
 			return errors.New(w.Tr("FileDoesNotExist"))
 		}
 		// 单独文件处理

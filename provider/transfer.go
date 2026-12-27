@@ -966,11 +966,18 @@ func (t *TransferWebsite) transferStatics() error {
 		if f.FileInfo().IsDir() {
 			continue
 		}
+		// 条目名由迁移来源站点控制（老站点被入侵、或来源地址是 http 被中间人篡改），
+		// 含 ../ 时直接拼到 PublicPath 上会写到 public 之外 —— 即 Zip Slip，
+		// 可覆盖 config.json、模板等任意文件。必须做越界校验。
+		realName, ok := library.SafeArchivePath(t.w.PublicPath, f.Name)
+		if !ok {
+			log.Printf("transfer: skip zip entry outside public dir: %q", f.Name)
+			continue
+		}
 		reader, err := f.Open()
 		if err != nil {
 			continue
 		}
-		realName := filepath.Join(t.w.PublicPath, f.Name)
 		_ = os.MkdirAll(filepath.Dir(realName), os.ModePerm)
 		newFile, err := os.Create(realName)
 		if err != nil {

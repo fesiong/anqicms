@@ -308,11 +308,18 @@ func VersionUpgrade(ctx iris.Context) {
 			strings.Contains(f.Name, "favicon.ico") {
 			continue
 		}
+		// 升级包是网络下载来的，条目名不可信：直接 filepath.Join(ExecPath, f.Name)
+		// 时，一个带 "../" 的条目会写到程序目录之外（Zip Slip），
+		// 甚至能覆盖主程序本身 —— 等于任意代码执行。必须做越界校验。
+		realName, ok := library.SafeArchivePath(config.ExecPath, f.Name)
+		if !ok {
+			log.Printf("Upgrade: skip zip entry outside exec dir: %q", f.Name)
+			continue
+		}
 		reader, err := f.Open()
 		if err != nil {
 			continue
 		}
-		realName := filepath.Join(config.ExecPath, f.Name)
 		isMainBinary := isMainBinaryFile(f.Name, brand, exec)
 		if isMainBinary {
 			mainBinaryFound = true
