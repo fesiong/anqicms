@@ -195,4 +195,8 @@ export default {
   'menu.statistic.searchdetail': '搜尋記錄',
   'menu.statistic.coupons': '優惠券統計',
   'menu.statistic.liveview': '即時資料',
+  'menu.statistic.segments': '細分分析',
+  'menu.statistic.funnel': '漏斗分析',
+  'menu.statistic.sites': '跨站彙整',
+  'menu.statistic.privacy': '隱私請求',
 };

@@ -194,4 +194,8 @@ export default {
   'menu.customer.guestbook': '顾客留言',
   'menu.customer.wishlist': '愿望清单',
   'menu.customer.integral': '积分记录',
+  'menu.statistic.segments': '细分分析',
+  'menu.statistic.funnel': '漏斗分析',
+  'menu.statistic.sites': '跨站汇总',
+  'menu.statistic.privacy': '隐私请求',
 };

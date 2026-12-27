@@ -29,6 +29,10 @@ const PAGE_FILES = [
   'events.tsx',
   'realtime.tsx',
   'content.tsx',
+  'segments.tsx',
+  'funnel.tsx',
+  'sites.tsx',
+  'privacy.tsx',
 ];
 const pages = {};
 for (const name of PAGE_FILES) {
@@ -62,6 +66,14 @@ test('service functions point at the runtime statistic endpoints', () => {
     ['deleteStatisticVisitor', '/statistic/visitor/delete', 'post'],
     ['clearStatisticEvents', '/statistic/events/clear', 'post'],
     ['exportStatisticReport', '/statistic/export', 'post'],
+    ['getStatisticSegmentReport', '/statistic/segment/report', 'get'],
+    ['getStatisticSegmentOptions', '/statistic/segment/options', 'get'],
+    ['getStatisticSegmentPresets', '/statistic/segment/presets', 'get'],
+    ['getStatisticFunnelTemplates', '/statistic/funnel/templates', 'get'],
+    ['getStatisticFunnel', '/statistic/funnel', 'get'],
+    ['getStatisticSites', '/statistic/sites', 'get'],
+    ['importStatisticCdnLog', '/statistic/cdn/import', 'post'],
+    ['previewStatisticVisitor', '/statistic/visitor/preview', 'post'],
   ];
   for (const [fn, endpoint, method] of cases) {
     const fnRe = new RegExp(`export async function ${fn}\\([\\s\\S]*?\\n\\}`);
@@ -88,6 +100,10 @@ test('routes.ts registers the eight runtime statistic pages under /statistic', (
     'events',
     'realtime',
     'content',
+    'segments',
+    'funnel',
+    'sites',
+    'privacy',
   ];
   for (const name of names) {
     const routeRe = new RegExp(
@@ -130,6 +146,18 @@ test('pages wire the matching service functions', () => {
     ],
     'realtime.tsx': ['getStatisticRealtime'],
     'content.tsx': ['getStatisticContentReport'],
+    'segments.tsx': [
+      'getStatisticSegmentReport',
+      'getStatisticSegmentOptions',
+      'getStatisticSegmentPresets',
+    ],
+    'funnel.tsx': ['getStatisticFunnel', 'getStatisticFunnelTemplates'],
+    'sites.tsx': ['getStatisticSites'],
+    'privacy.tsx': [
+      'previewStatisticVisitor',
+      'exportStatisticVisitor',
+      'deleteStatisticVisitor',
+    ],
   };
   for (const [file, fns] of Object.entries(expectations)) {
     for (const fn of fns) {
@@ -166,6 +194,8 @@ test('all message ids used by the new pages exist in all four locales', () => {
     'statistic.runtime.events.match.event_match',
     'statistic.runtime.events.match.url_match',
     'statistic.runtime.events.match.pageview_event',
+    'statistic.runtime.funnel.template.lead',
+    'statistic.runtime.funnel.template.shop',
   ];
   const keys = new Set(dynamicKeys);
   const literalRe = /['"`](statistic\.[A-Za-z0-9_.-]+)['"`]/g;
@@ -199,6 +229,10 @@ test('menu labels exist in all four locales', () => {
       'menu.statistic.events',
       'menu.statistic.realtime',
       'menu.statistic.content',
+      'menu.statistic.segments',
+      'menu.statistic.funnel',
+      'menu.statistic.sites',
+      'menu.statistic.privacy',
     ]) {
       assert.ok(menu.includes(`'${key}':`), `${locale}/menu.ts is missing ${key}`);
     }
@@ -455,6 +489,16 @@ test('normalizeStatisticSetting mirrors backend defaults and clamps', () => {
     consent_banner_text: 'We use cookies.',
     geo_ip_backend: 'ip2region',
     geo_ip_path: 'data/ip2region.xdb',
+    consent_banner_title: '',
+    consent_banner_accept_text: '',
+    consent_banner_deny_text: '',
+    consent_banner_policy_url: '',
+    consent_banner_policy_text: '',
+    consent_banner_position: 'bottom',
+    linker_domains: [],
+    cookie_domain: '',
+    report_mail_enable: false,
+    report_mail_weekly: false,
   });
   assert.equal(normalizeStatisticSetting({ geo_ip_backend: 'geolite2' }).geo_ip_backend, 'geolite2');
   assert.equal(normalizeStatisticSetting({ geo_ip_backend: 'maxmind' }).geo_ip_backend, '');
@@ -484,7 +528,7 @@ test('normalizeStatisticSetting mirrors backend defaults and clamps', () => {
   );
 });
 
-test('buildStatisticSettingPayload always submits all eleven fields', () => {
+test('buildStatisticSettingPayload always submits all fields and drops secrets', () => {
   const { buildStatisticSettingPayload } = helpers;
   const payload = buildStatisticSettingPayload({
     open: true,
@@ -498,17 +542,37 @@ test('buildStatisticSettingPayload always submits all eleven fields', () => {
     consent_banner_text: ' cookies ok ',
     geo_ip_backend: 'geolite2',
     geo_ip_path: ' /data/geoip ',
+    consent_banner_title: ' Hi ',
+    consent_banner_accept_text: ' OK ',
+    consent_banner_deny_text: ' NO ',
+    consent_banner_policy_url: ' https://example.com/privacy ',
+    consent_banner_policy_text: ' PP ',
+    consent_banner_position: 'top',
+    linker_domains: ['Shop.Example.com', 'shop.example.com', ''],
+    cookie_domain: ' .Example.com ',
+    report_mail_enable: 1,
+    report_mail_weekly: true,
     extra_unknown: 'ignored',
     site_secret: 'must-never-be-sent',
   });
   assert.deepEqual(Object.keys(payload).sort(), [
     'bot_filter',
     'consent_banner',
+    'consent_banner_accept_text',
+    'consent_banner_deny_text',
+    'consent_banner_policy_text',
+    'consent_banner_policy_url',
+    'consent_banner_position',
     'consent_banner_text',
+    'consent_banner_title',
+    'cookie_domain',
     'geo_ip_backend',
     'geo_ip_path',
     'ip_mode',
+    'linker_domains',
     'open',
+    'report_mail_enable',
+    'report_mail_weekly',
     'require_consent',
     'require_cookie_consent',
     'respect_gpc',
@@ -520,6 +584,14 @@ test('buildStatisticSettingPayload always submits all eleven fields', () => {
   assert.equal(payload.consent_banner_text, 'cookies ok');
   assert.equal(payload.geo_ip_backend, 'geolite2');
   assert.equal(payload.geo_ip_path, '/data/geoip');
+  assert.equal(payload.consent_banner_title, 'Hi');
+  assert.equal(payload.consent_banner_accept_text, 'OK');
+  assert.equal(payload.consent_banner_position, 'top');
+  // 域名归一化：小写 + 去重 + 去空。
+  assert.deepEqual(payload.linker_domains, ['shop.example.com']);
+  assert.equal(payload.cookie_domain, '.example.com');
+  assert.equal(payload.report_mail_enable, true);
+  assert.equal(payload.report_mail_weekly, true);
   assert.equal('site_secret' in payload, false);
   assert.equal('extra_unknown' in payload, false);
   // 反向对照：即使调用方把 site_secret 混进表单值，payload 序列化后也不包含它。

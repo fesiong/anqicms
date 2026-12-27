@@ -954,6 +954,26 @@ export default [
         name: 'attribution',
         component: '@/pages/statistic/attribution',
       },
+      {
+        path: '/statistic/segments',
+        name: 'segments',
+        component: '@/pages/statistic/segments',
+      },
+      {
+        path: '/statistic/funnel',
+        name: 'funnel',
+        component: '@/pages/statistic/funnel',
+      },
+      {
+        path: '/statistic/sites',
+        name: 'sites',
+        component: '@/pages/statistic/sites',
+      },
+      {
+        path: '/statistic/privacy',
+        name: 'privacy',
+        component: '@/pages/statistic/privacy',
+      },
     ],
   },
   {

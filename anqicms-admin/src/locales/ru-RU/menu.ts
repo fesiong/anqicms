@@ -194,4 +194,8 @@ export default {
   'menu.customer.guestbook': 'Сообщения клиентов',
   'menu.customer.wishlist': 'Список желаний',
   'menu.customer.integral': 'История баллов',
+  'menu.statistic.segments': 'Сегменты',
+  'menu.statistic.funnel': 'Воронки',
+  'menu.statistic.sites': 'Сводка по сайтам',
+  'menu.statistic.privacy': 'Запросы конфиденциальности',
 };

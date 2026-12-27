@@ -560,6 +560,18 @@ export type StatisticSetting = {
   consent_banner_text: string;
   geo_ip_backend: StatisticGeoIpBackend;
   geo_ip_path: string;
+  // P3 full consent-banner management.
+  consent_banner_title: string;
+  consent_banner_accept_text: string;
+  consent_banner_deny_text: string;
+  consent_banner_policy_url: string;
+  consent_banner_policy_text: string;
+  consent_banner_position: 'bottom' | 'top';
+  // P3 cross-domain linker and scheduled email reports.
+  linker_domains: string[];
+  cookie_domain: string;
+  report_mail_enable: boolean;
+  report_mail_weekly: boolean;
 };
 
 export const STATISTIC_SETTING_DEFAULTS: StatisticSetting = {
@@ -574,6 +586,16 @@ export const STATISTIC_SETTING_DEFAULTS: StatisticSetting = {
   consent_banner_text: '',
   geo_ip_backend: '',
   geo_ip_path: '',
+  consent_banner_title: '',
+  consent_banner_accept_text: '',
+  consent_banner_deny_text: '',
+  consent_banner_policy_url: '',
+  consent_banner_policy_text: '',
+  consent_banner_position: 'bottom',
+  linker_domains: [],
+  cookie_domain: '',
+  report_mail_enable: false,
+  report_mail_weekly: false,
 };
 
 export const STATISTIC_GEO_IP_BACKENDS: StatisticGeoIpBackend[] = [
@@ -613,6 +635,37 @@ function normalizeGeoIpPath(raw: any): string {
   return raw.trim();
 }
 
+// P3: shared string cleaning for banner/domain/mail fields (trim + max runes).
+function normalizeTrimmedString(raw: any, maxRunes: number, fallback = ''): string {
+  if (typeof raw !== 'string') {
+    return fallback;
+  }
+  const trimmed = raw.trim();
+  if (trimmed === '') {
+    return fallback;
+  }
+  const chars = Array.from(trimmed);
+  return chars.length > maxRunes ? chars.slice(0, maxRunes).join('') : trimmed;
+}
+
+function normalizeLinkerDomains(raw: any): string[] {
+  const list = Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(',') : [];
+  const seen: Record<string, boolean> = {};
+  const out: string[] = [];
+  for (const item of list) {
+    const d = String(item || '').trim().toLowerCase();
+    if (!d || seen[d]) {
+      continue;
+    }
+    seen[d] = true;
+    out.push(Array.from(d).slice(0, 253).join(''));
+    if (out.length >= 10) {
+      break;
+    }
+  }
+  return out;
+}
+
 // Mirrors the backend defaults/normalization: ip_mode falls back to mask,
 // retention_days is clamped to 1..365, consent_banner_text is trimmed to 200
 // chars, missing switches fall back to defaults; geo_ip_backend only accepts
@@ -647,10 +700,37 @@ export function normalizeStatisticSetting(raw: any): StatisticSetting {
     consent_banner_text: normalizeConsentBannerText(value.consent_banner_text),
     geo_ip_backend: normalizeGeoIpBackend(value.geo_ip_backend),
     geo_ip_path: normalizeGeoIpPath(value.geo_ip_path),
+    // P3 banner fields: trimmed per field; empty text falls back to defaults.
+    consent_banner_title: normalizeTrimmedString(value.consent_banner_title, 100),
+    consent_banner_accept_text: normalizeTrimmedString(
+      value.consent_banner_accept_text,
+      24,
+      STATISTIC_SETTING_DEFAULTS.consent_banner_accept_text,
+    ),
+    consent_banner_deny_text: normalizeTrimmedString(
+      value.consent_banner_deny_text,
+      24,
+      STATISTIC_SETTING_DEFAULTS.consent_banner_deny_text,
+    ),
+    consent_banner_policy_url: normalizeTrimmedString(
+      value.consent_banner_policy_url,
+      500,
+    ),
+    consent_banner_policy_text: normalizeTrimmedString(
+      value.consent_banner_policy_text,
+      40,
+      STATISTIC_SETTING_DEFAULTS.consent_banner_policy_text,
+    ),
+    consent_banner_position:
+      value.consent_banner_position === 'top' ? 'top' : 'bottom',
+    linker_domains: normalizeLinkerDomains(value.linker_domains),
+    cookie_domain: normalizeTrimmedString(value.cookie_domain, 253).toLowerCase(),
+    report_mail_enable: !!value.report_mail_enable,
+    report_mail_weekly: !!value.report_mail_weekly,
   };
 }
 
-// Always returns all 11 fields explicitly: POST /statistic/setting merges
+// Always returns all fields explicitly: POST /statistic/setting merges
 // partially, but submitting the full payload keeps the form authoritative.
 // Unknown keys (including any secret such as site_secret) are never forwarded.
 export function buildStatisticSettingPayload(values: any): StatisticSetting {

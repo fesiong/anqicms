@@ -4,6 +4,7 @@ import {
   deleteStatisticVisitor,
   exportStatisticVisitor,
   getStatisticSetting,
+  importStatisticCdnLog,
   saveStatisticSetting,
 } from '@/services/statistic';
 import { ReloadOutlined } from '@ant-design/icons';
@@ -48,9 +49,15 @@ const StatisticSettingPage: React.FC = () => {
   const [saving, setSaving] = useState<boolean>(false);
   const [clearing, setClearing] = useState<boolean>(false);
   const [visitorBusy, setVisitorBusy] = useState<'' | 'export' | 'delete'>('');
+  // P3 CDN log import (preview -> commit).
+  const [cdnFormat, setCdnFormat] = useState<string>('json');
+  const [cdnContent, setCdnContent] = useState<string>('');
+  const [cdnBusy, setCdnBusy] = useState<'' | 'preview' | 'commit'>('');
+  const [cdnResult, setCdnResult] = useState<any>(null);
   const [selfExcluded, setSelfExcluded] = useState<boolean>(false);
   const openValue = Form.useWatch('open', form);
   const consentBannerValue = Form.useWatch('consent_banner', form);
+  const reportMailValue = Form.useWatch('report_mail_enable', form);
 
   // "Exclude my visits" reads the _aq_ignore cookie of this browser (same
   // cookie the tracker checks). It is not a site setting, so it is never part
@@ -282,6 +289,35 @@ const StatisticSettingPage: React.FC = () => {
     });
   };
 
+  // P3 CDN log import: preview=true only counts, false writes (idempotent by event_id).
+  const handleCdnImport = async (preview: boolean) => {
+    if (!cdnContent.trim()) {
+      message.warning(t('statistic.runtime.setting.cdn-content-placeholder'));
+      return;
+    }
+    setCdnBusy(preview ? 'preview' : 'commit');
+    try {
+      const res = await importStatisticCdnLog({
+        format: cdnFormat,
+        preview,
+        content: cdnContent,
+      });
+      if (res?.code === 0) {
+        setCdnResult(res?.data || null);
+        if (!preview) {
+          message.success(t('statistic.runtime.setting.cdn-import'));
+        }
+      } else {
+        message.error(res?.msg || t('statistic.runtime.request-failed'));
+      }
+    } catch (e) {
+      console.log('import cdn log failed', e);
+      message.error(t('statistic.runtime.request-failed'));
+    } finally {
+      setCdnBusy('');
+    }
+  };
+
   return (
     <NewContainer onTabChange={() => loadSetting()}>
       <Card style={{ marginBottom: 16 }}>
@@ -424,6 +460,125 @@ const StatisticSettingPage: React.FC = () => {
               />
             </Form.Item>
 
+            {/* P3 full banner management: title / buttons / policy link / position */}
+            <Form.Item
+              name="consent_banner_title"
+              label={t('statistic.runtime.setting.consent-banner-title')}
+              extra={t('statistic.runtime.setting.consent-banner-title-hint')}
+            >
+              <Input
+                maxLength={100}
+                disabled={!consentBannerValue}
+                style={{ maxWidth: 560 }}
+              />
+            </Form.Item>
+            <Space wrap size={12} align="start">
+              <Form.Item
+                name="consent_banner_accept_text"
+                label={t('statistic.runtime.setting.consent-banner-accept')}
+                style={{ marginBottom: 16 }}
+              >
+                <Input maxLength={24} disabled={!consentBannerValue} style={{ width: 180 }} />
+              </Form.Item>
+              <Form.Item
+                name="consent_banner_deny_text"
+                label={t('statistic.runtime.setting.consent-banner-deny')}
+                style={{ marginBottom: 16 }}
+              >
+                <Input maxLength={24} disabled={!consentBannerValue} style={{ width: 180 }} />
+              </Form.Item>
+              <Form.Item
+                name="consent_banner_position"
+                label={t('statistic.runtime.setting.consent-banner-position')}
+                style={{ marginBottom: 16 }}
+              >
+                <Select
+                  disabled={!consentBannerValue}
+                  style={{ width: 140 }}
+                  options={[
+                    {
+                      value: 'bottom',
+                      label: t(
+                        'statistic.runtime.setting.consent-banner-position-bottom',
+                      ),
+                    },
+                    {
+                      value: 'top',
+                      label: t(
+                        'statistic.runtime.setting.consent-banner-position-top',
+                      ),
+                    },
+                  ]}
+                />
+              </Form.Item>
+            </Space>
+            <Space wrap size={12} align="start">
+              <Form.Item
+                name="consent_banner_policy_url"
+                label={t('statistic.runtime.setting.consent-banner-policy-url')}
+                style={{ marginBottom: 16 }}
+              >
+                <Input
+                  maxLength={500}
+                  disabled={!consentBannerValue}
+                  style={{ width: 340 }}
+                  placeholder="https://"
+                />
+              </Form.Item>
+              <Form.Item
+                name="consent_banner_policy_text"
+                label={t('statistic.runtime.setting.consent-banner-policy-text')}
+                style={{ marginBottom: 16 }}
+              >
+                <Input maxLength={40} disabled={!consentBannerValue} style={{ width: 180 }} />
+              </Form.Item>
+            </Space>
+
+            {/* P3 cross-domain linker */}
+            <Typography.Title level={5} style={{ marginTop: 24 }}>
+              {t('statistic.runtime.setting.linker-domains')}
+            </Typography.Title>
+            <Form.Item
+              name="linker_domains"
+              label={t('statistic.runtime.setting.linker-domains')}
+              extra={t('statistic.runtime.setting.linker-domains-hint')}
+            >
+              <Select
+                mode="tags"
+                tokenSeparators={[',', ' ']}
+                maxCount={10}
+                open={false}
+                style={{ maxWidth: 560 }}
+              />
+            </Form.Item>
+            <Form.Item
+              name="cookie_domain"
+              label={t('statistic.runtime.setting.cookie-domain')}
+              extra={t('statistic.runtime.setting.cookie-domain-hint')}
+            >
+              <Input style={{ maxWidth: 560 }} placeholder=".example.com" />
+            </Form.Item>
+
+            {/* P3 scheduled email report */}
+            <Typography.Title level={5} style={{ marginTop: 24 }}>
+              {t('statistic.runtime.setting.report-mail')}
+            </Typography.Title>
+            <Form.Item
+              name="report_mail_enable"
+              valuePropName="checked"
+              label={t('statistic.runtime.setting.report-mail')}
+              extra={t('statistic.runtime.setting.report-mail-hint')}
+            >
+              <Switch />
+            </Form.Item>
+            <Form.Item
+              name="report_mail_weekly"
+              valuePropName="checked"
+              label={t('statistic.runtime.setting.report-mail-weekly')}
+            >
+              <Switch disabled={!reportMailValue} />
+            </Form.Item>
+
             <Typography.Title level={5} style={{ marginTop: 24 }}>
               {t('statistic.runtime.setting.geo-ip')}
             </Typography.Title>
@@ -560,6 +715,70 @@ const StatisticSettingPage: React.FC = () => {
               </Space>
             </Form>
           </Space>
+        </Space>
+      </Card>
+      {/* P3: CDN log import (backfill cache-hit pageviews) */}
+      <Card style={{ marginTop: 16 }}>
+        <Typography.Title level={5} style={{ marginTop: 0 }}>
+          {t('statistic.runtime.setting.cdn-import')}
+        </Typography.Title>
+        <Space direction="vertical" size={12} style={{ width: '100%' }}>
+          <Alert
+            type="info"
+            showIcon
+            message={t('statistic.runtime.setting.cdn-import-hint')}
+          />
+          <Space wrap>
+            <Select
+              value={cdnFormat}
+              style={{ width: 160 }}
+              onChange={(v) => setCdnFormat(v)}
+              options={[
+                { value: 'json', label: 'JSON' },
+                { value: 'combined', label: 'combined' },
+              ]}
+            />
+            <span>{t('statistic.runtime.setting.cdn-format')}</span>
+          </Space>
+          <Input.TextArea
+            rows={6}
+            value={cdnContent}
+            onChange={(e) => setCdnContent(e.target.value)}
+            placeholder={t('statistic.runtime.setting.cdn-content-placeholder')}
+          />
+          <Space>
+            <Button
+              loading={cdnBusy === 'preview'}
+              disabled={!!cdnBusy || !cdnContent.trim()}
+              onClick={() => handleCdnImport(true)}
+            >
+              {t('statistic.runtime.setting.cdn-preview')}
+            </Button>
+            <Button
+              type="primary"
+              loading={cdnBusy === 'commit'}
+              disabled={!!cdnBusy || !cdnContent.trim()}
+              onClick={() => handleCdnImport(false)}
+            >
+              {t('statistic.runtime.setting.cdn-commit')}
+            </Button>
+          </Space>
+          {cdnResult && (
+            <Alert
+              type={cdnResult.failed > 0 ? 'warning' : 'success'}
+              showIcon
+              message={intl.formatMessage(
+                { id: 'statistic.runtime.setting.cdn-result' },
+                {
+                  parsed: Number(cdnResult.parsed) || 0,
+                  imported: Number(cdnResult.imported) || 0,
+                  duplicates: Number(cdnResult.duplicates) || 0,
+                  skipped: Number(cdnResult.skipped) || 0,
+                  failed: Number(cdnResult.failed) || 0,
+                },
+              )}
+            />
+          )}
         </Space>
       </Card>
     </NewContainer>

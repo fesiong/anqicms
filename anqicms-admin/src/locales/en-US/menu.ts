@@ -195,4 +195,8 @@ export default {
   'menu.statistic.searchdetail': 'Search records',
   'menu.statistic.coupons': 'Coupon statistics',
   'menu.statistic.liveview': 'Real-time data',
+  'menu.statistic.segments': 'Segments',
+  'menu.statistic.funnel': 'Funnels',
+  'menu.statistic.sites': 'Sites overview',
+  'menu.statistic.privacy': 'Privacy requests',
 };

@@ -578,3 +578,92 @@ export async function getConversionConsent(
     options,
   });
 }
+
+// P3：预设细分、固定模板漏斗、跨站汇总、CDN 导入、请求权预览
+export async function getStatisticSegmentReport(
+  params?: any,
+  options?: { [key: string]: any },
+) {
+  return get({
+    url: '/statistic/segment/report',
+    params,
+    options,
+  });
+}
+
+export async function getStatisticSegmentOptions(
+  params?: any,
+  options?: { [key: string]: any },
+) {
+  return get({
+    url: '/statistic/segment/options',
+    params,
+    options,
+  });
+}
+
+export async function getStatisticSegmentPresets(
+  params?: any,
+  options?: { [key: string]: any },
+) {
+  return get({
+    url: '/statistic/segment/presets',
+    params,
+    options,
+  });
+}
+
+export async function getStatisticFunnelTemplates(
+  params?: any,
+  options?: { [key: string]: any },
+) {
+  return get({
+    url: '/statistic/funnel/templates',
+    params,
+    options,
+  });
+}
+
+export async function getStatisticFunnel(
+  params?: any,
+  options?: { [key: string]: any },
+) {
+  return get({
+    url: '/statistic/funnel',
+    params,
+    options,
+  });
+}
+
+export async function getStatisticSites(
+  params?: any,
+  options?: { [key: string]: any },
+) {
+  return get({
+    url: '/statistic/sites',
+    params,
+    options,
+  });
+}
+
+export async function importStatisticCdnLog(
+  body?: any,
+  options?: { [key: string]: any },
+) {
+  return post({
+    url: '/statistic/cdn/import',
+    body,
+    options,
+  });
+}
+
+export async function previewStatisticVisitor(
+  body?: any,
+  options?: { [key: string]: any },
+) {
+  return post({
+    url: '/statistic/visitor/preview',
+    body,
+    options,
+  });
+}
