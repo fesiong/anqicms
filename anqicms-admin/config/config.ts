@@ -13,6 +13,12 @@ if (typeof window !== 'undefined' && window.APP_CONFIG) {
 }
 
 export default defineConfig({
+  /**
+   * @name 本地插件
+   * @description 去掉 umi 默认给 react-router 打的「包目录」alias，
+   * 否则 react-router 7 的 `react-router/dom` 子路径解析不到（详见插件内注释）。
+   */
+  plugins: [require.resolve('./pluginReactRouterAlias')],
   base: publicPath,
   publicPath: publicPath,
   /**

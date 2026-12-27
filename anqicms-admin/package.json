@@ -30,7 +30,6 @@
     "monaco-editor": "0.33.0",
     "monaco-editor-webpack-plugin": "7.0.1",
     "omit.js": "^2.0.2",
-    "quill": "^2.0.3",
     "query-string": "^9.5.1",
     "rc-menu": "^9.12.4",
     "rc-util": "^5.38.1",
@@ -64,14 +63,27 @@
   },
   "resolutions": {
     "**/@ant-design/pro-layout/path-to-regexp": "8.4.0",
+    "**/@umijs/bundler-mako/rimraf/glob": "15.0.16",
     "**/@umijs/preset-umi/path-to-regexp": "1.9.0",
+    "**/glob/minimatch": "11.0.28",
+    "**/lint-staged/yaml": "2.8.3",
+    "@babel/core": "7.29.19",
+    "@babel/runtime": "7.29.20",
+    "@hono/node-server": "2.2.0",
     "axios": "0.36.0",
     "css-select": "7.0.0",
     "css-what": "8.1.0",
     "decode-uri-component": "0.5.1",
     "domutils": "4.1.2",
+    "elliptic": "npm:@mapped/elliptic@6.6.11",
+    "esbuild": "0.28.2",
     "immer": "9.0.21",
-    "query-string": "9.5.1"
+    "katex": "0.18.10",
+    "micromatch": "4.0.8",
+    "query-string": "9.5.1",
+    "react-router": "7.18.8",
+    "react-router-dom": "7.18.8",
+    "terser": "5.51.4"
   },
   "engines": {
     "node": ">=18.0.0"
