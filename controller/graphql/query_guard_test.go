@@ -216,6 +216,9 @@ func TestGraphQLHandlerRejectsFragmentFanout(t *testing.T) {
 		t.Fatalf("装载测试语言包失败：%v", err)
 	}
 	app.I18n = tr
+	// GraphQL 端点挂了站点的「API接口」开关（controller.CheckApiOpen），
+	// 测试需要一个已注册且开放了 API 的站点，否则请求会被闸门挡掉。
+	registerTestSite(t)
 	RegisterRoutes(app.Party("/api"))
 	app.Build()
 
@@ -385,6 +388,9 @@ func TestGraphQLHandlerRejectsLayeredFanout(t *testing.T) {
 		t.Fatalf("装载测试语言包失败：%v", err)
 	}
 	app.I18n = tr
+	// GraphQL 端点挂了站点的「API接口」开关（controller.CheckApiOpen），
+	// 测试需要一个已注册且开放了 API 的站点，否则请求会被闸门挡掉。
+	registerTestSite(t)
 	RegisterRoutes(app.Party("/api"))
 	app.Build()
 

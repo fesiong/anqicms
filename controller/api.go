@@ -1017,7 +1017,10 @@ func VerifyApiLinkToken(ctx iris.Context) {
 
 func CheckApiOpen(ctx iris.Context) {
 	currentSite := provider.CurrentSite(ctx)
-	if 1 != currentSite.Safe.APIOpen {
+	// Safe 为 nil 说明站点设置还没加载完（半初始化的站点）。
+	// 直接解引用会 panic，把请求打成 500；这里按「未开放」处理（fail closed），
+	// 与 Safe 已加载但 APIOpen != 1 是同一个口径。
+	if currentSite.Safe == nil || 1 != currentSite.Safe.APIOpen {
 		ctx.JSON(iris.Map{
 			"code": config.StatusFailed,
 			"msg":  ctx.Tr("ApiInterfaceFunctionIsNotOpen"),
@@ -1147,7 +1150,7 @@ func ApiImportReview(ctx iris.Context) {
 			newItem := review
 			newItem.ArchiveId = v.GoodsId
 			newItem.ArchiveSkuId = v.GoodsSkuId
-			err = currentSite.SaveOrderReview(&newItem)
+			_, err = currentSite.SaveOrderReview(&newItem)
 			if err != nil {
 				ctx.JSON(iris.Map{
 					"code": config.StatusFailed,
@@ -1157,7 +1160,7 @@ func ApiImportReview(ctx iris.Context) {
 			}
 		}
 	} else {
-		err = currentSite.SaveOrderReview(&review)
+		_, err = currentSite.SaveOrderReview(&review)
 	}
 
 	ctx.JSON(iris.Map{

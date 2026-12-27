@@ -100,17 +100,19 @@ func resolveArchives(p graphql.ResolveParams) (interface{}, error) {
 	currentSite := rootValue["site"].(*provider.Website)
 	//ctx := rootValue["ctx"].(iris.Context)
 
-	id, _ := p.Args["id"].(int)
-	parentId, _ := p.Args["parent_id"].(int)
-	placeId, _ := p.Args["place_id"].(int)
-	categoryId, _ := p.Args["category_id"].(int)
-	categoryIds, _ := p.Args["category_ids"].([]int)
+	id := argInt(p, "id")
+	parentId := argInt(p, "parent_id")
+	placeId := argInt(p, "place_id")
+	categoryId := argInt(p, "category_id")
+	// 列表实参在 graphql-go 里一律是 []interface{}，直接断言 []int 恒假，
+	// 筛选会被静默丢掉（详见 args.go 的说明）。
+	categoryIds := argIntSlice(p, "category_ids")
 	if categoryId > 0 {
 		categoryIds = append(categoryIds, categoryId)
 	}
-	moduleId, _ := p.Args["module_id"].(int)
-	userId, _ := p.Args["user_id"].(int)
-	authorId, _ := p.Args["author_id"].(int)
+	moduleId := argInt(p, "module_id")
+	userId := argInt(p, "user_id")
+	authorId := argInt(p, "author_id")
 	if authorId > 0 {
 		userId = authorId
 	}
@@ -118,8 +120,8 @@ func resolveArchives(p graphql.ResolveParams) (interface{}, error) {
 	showContent, _ := p.Args["show_content"].(bool)
 	showExtra, _ := p.Args["show_extra"].(bool)
 	draft, _ := p.Args["draft"].(bool)
-	excludeCategoryId, _ := p.Args["exclude_category_id"].(int)
-	excludeCategoryIds, _ := p.Args["exclude_category_ids"].([]int)
+	excludeCategoryId := argInt(p, "exclude_category_id")
+	excludeCategoryIds := argIntSlice(p, "exclude_category_ids")
 	if excludeCategoryId > 0 {
 		excludeCategoryIds = append(excludeCategoryIds, excludeCategoryId)
 	}
@@ -131,7 +133,11 @@ func resolveArchives(p graphql.ResolveParams) (interface{}, error) {
 		child, _ = p.Args["child"].(bool)
 	}
 	tag, _ := p.Args["tag"].(string)
-	tagId, _ := p.Args["tag_id"].(int)
+	tagId := argInt(p, "tag_id")
+	// tag_ids / product_type 之前只在 schema 里声明、resolver 从不读 → 传了等于没传。
+	// TagIds 在 request 里是 []int64。
+	tagIds := argInt64Slice(p, "tag_ids")
+	productType := argInt(p, "product_type")
 	q, _ := p.Args["q"].(string)
 	like, _ := p.Args["like"].(string)
 	keywords, _ := p.Args["keywords"].(string)
@@ -139,36 +145,40 @@ func resolveArchives(p graphql.ResolveParams) (interface{}, error) {
 	if p.Args["render"] != nil {
 		render, _ = p.Args["render"].(bool)
 	}
-	page, _ := p.Args["page"].(int)
-	limit, _ := p.Args["limit"].(int)
-	offset, _ := p.Args["offset"].(int)
+	page := argInt(p, "page")
+	limit := argInt(p, "limit")
+	offset := argInt(p, "offset")
 	if page < 1 {
 		page = 1
 	}
 
+	// page / limit 只有在真正分页时才有意义：provider 只在 Type=="page" 时处理 Page，
+	// 否则会把 req.Page 清零（provider/apiService.go:799）。
+	// 客户端显式传了 type（例如 "related"）就尊重它；没传时，只要带 page/limit 就切到分页模式。
+	if p.Args["type"] == nil && (page > 1 || limit > 0) {
+		listType = "page"
+	}
+
 	//curUserId := ctx.Values().GetUintDefault("userId", 0)
 
+	// 动态筛选统一走 filter 实参（JSON 对象）：模块自定义字段是运行时动态的，
+	// 没法在静态 schema 里逐个声明实参；key 沿用 REST 的 query 参数命名
+	// （price / filter.v.availability / filter.option.<选项名> / 模块字段名）。
+	// ⚠️ GraphQL 对象字面量不允许带引号的字段名，所以 filter.v.availability 这类
+	// 带点的 key 只能通过 variables 传（query($f: JSON){ archives(filter:$f) }）。
 	extraFields := map[string]interface{}{}
+	if raw, ok := p.Args["filter"].(map[string]interface{}); ok {
+		for k, v := range raw {
+			if value, ok := normalizeFilterValue(v); ok {
+				extraFields[k] = value
+			}
+		}
+	}
 	if len(categoryIds) > 0 {
 		categoryId = categoryIds[0]
 		categoryDetail := currentSite.GetCategoryFromCache(uint(categoryId))
 		if categoryDetail != nil && moduleId == 0 {
 			moduleId = int(categoryDetail.ModuleId)
-		}
-	}
-	if moduleId > 0 {
-		module := currentSite.GetModuleFromCache(uint(moduleId))
-		if module != nil && len(module.Fields) > 0 {
-			for _, field := range module.Fields {
-				if p.Args[field.FieldName] != nil {
-					extraFields[field.FieldName], _ = p.Args[field.FieldName]
-				}
-			}
-		}
-	}
-	for k, v := range p.Args {
-		if k == "price" || strings.HasPrefix(k, "filter") {
-			extraFields[k] = v
 		}
 	}
 
@@ -177,6 +187,7 @@ func resolveArchives(p graphql.ResolveParams) (interface{}, error) {
 		Render:             render,
 		ParentId:           int64(parentId),
 		PlaceId:            int64(placeId),
+		ProductType:        productType,
 		CategoryIds:        categoryIds,
 		ExcludeCategoryIds: excludeCategoryIds,
 		ModuleId:           int64(moduleId),
@@ -194,6 +205,7 @@ func resolveArchives(p graphql.ResolveParams) (interface{}, error) {
 		Order:              order,
 		Tag:                tag,
 		TagId:              int64(tagId),
+		TagIds:             tagIds,
 		Flag:               flag,
 		Q:                  q,
 		Like:               like,
@@ -296,21 +308,29 @@ func resolveUser(p graphql.ResolveParams) (interface{}, error) {
 	currentSite := rootValue["site"].(*provider.Website)
 	ctx := rootValue["ctx"].(iris.Context)
 
-	id, ok := p.Args["id"].(int)
-	if !ok {
-		userId := ctx.Values().GetUintDefault("userId", 0)
-		if userId == 0 {
+	// 调用者身份：GraphQL 端点是公开的，登录态只由 ParseUserToken 解析、不拦截，
+	// 所以这里必须自己判断「读的是不是我自己的记录」。
+	callerId := uint(ctx.Values().GetUintDefault("userId", 0))
+
+	targetId, hasId := p.Args["id"].(int)
+	if !hasId || targetId <= 0 {
+		// 没指定 id：只可能是「读自己」
+		if callerId == 0 {
 			return nil, nil
 		}
-		id = int(userId)
+		targetId = int(callerId)
 	}
 
-	user, err := currentSite.GetUserInfoById(uint(id))
+	user, err := currentSite.GetUserInfoById(uint(targetId))
 	if err != nil {
-		return nil, err
+		// 查不到就返回 null：不要用错误把整个 data 打成 null，
+		// 也不要泄露「这个 id 存不存在」。
+		return nil, nil
 	}
 
-	return user, nil
+	// 只有读自己的记录才给完整资料；读别人（以及未登录读别人）一律只给公开资料。
+	isSelf := callerId > 0 && uint(targetId) == callerId
+	return provider.SanitizePublicUser(user, isSelf), nil
 }
 
 func resolveCategory(p graphql.ResolveParams) (interface{}, error) {
@@ -415,23 +435,31 @@ func resolveTag(p graphql.ResolveParams) (interface{}, error) {
 func resolveTags(p graphql.ResolveParams) (interface{}, error) {
 	rootValue := p.Info.RootValue.(map[string]interface{})
 	currentSite := rootValue["site"].(*provider.Website)
-	itemId, _ := p.Args["item_id"].(int)
-	categoryId, _ := p.Args["category_id"].(int)
-	categoryIds, _ := p.Args["category_ids"].([]int)
+	itemId := argInt(p, "item_id")
+	categoryId := argInt(p, "category_id")
+	categoryIds := argIntSlice(p, "category_ids")
 	if categoryId > 0 {
 		categoryIds = append(categoryIds, categoryId)
 	}
-	listType, _ := p.Args["list_type"].(string)
+	// schema 里声明的实参名是 type，resolver 之前读的是 list_type → 永远读不到，
+	// 于是永远不分页、total 永远等于 len。
+	listType := argString(p, "type")
 	letter, _ := p.Args["letter"].(string)
 	order, _ := p.Args["order"].(string)
-	limit, _ := p.Args["limit"].(int)
-	offset, _ := p.Args["offset"].(int)
-	page, _ := p.Args["page"].(int)
+	limit := argInt(p, "limit")
+	offset := argInt(p, "offset")
+	page := argInt(p, "page")
 	if page < 1 {
 		page = 1
 	}
 	if limit < 1 {
 		limit = 10
+	}
+	// 与 archives 同理：provider 只在 Type=="page" 时按 Page 算 offset、
+	// 才做真实 COUNT（provider/apiService.go:1690、1701）。
+	// 客户端显式传了 type 就尊重它；没传时带 page/limit 就切到分页模式。
+	if p.Args["type"] == nil && (page > 1 || limit > 0) {
+		listType = "page"
 	}
 
 	req := &request.ApiTagListRequest{
@@ -634,7 +662,114 @@ func resolveNavs(p graphql.ResolveParams) (interface{}, error) {
 	return navs, nil
 }
 
+// createReview 发布商品评价。
+//
+// 之前这里是 `// todo` 桩：直接 return nil, nil，接口回
+// {"code":0,"data":{"createReview":null}} —— 报告成功，实际什么都没写库。
+// 语义照抄 REST 的 POST /api/review/publish（controller/apiOrder.go 的
+// ApiReviewPublish），但 GraphQL 是公开端点，两道闸门得在这里自己补：
+//   - 登录态：REST 靠路由上的中间件，GraphQL 端点只解析不拦截；
+//   - 商城模式：REST 用 middleware.ShopModeGuard（只对单路由生效）。
 func createReview(p graphql.ResolveParams) (interface{}, error) {
-	// todo
-	return nil, nil
+	rootValue := p.Info.RootValue.(map[string]interface{})
+	currentSite := rootValue["site"].(*provider.Website)
+	ctx := rootValue["ctx"].(iris.Context)
+
+	// 发评价必须登录，否则任何人都能刷评价。
+	userId := ctx.Values().GetUintDefault("userId", 0)
+	if userId == 0 {
+		return nil, errors.New(currentSite.TplTr("ThisOperationRequiresLogin"))
+	}
+	// 商城模式闸门，与 middleware.ShopModeGuard 同一口径。
+	if currentSite.System == nil || currentSite.System.ShopMode == 0 {
+		return nil, errors.New("shop mode is not enabled")
+	}
+
+	content, _ := p.Args["content"].(string)
+	if strings.TrimSpace(content) == "" {
+		return nil, errors.New("review content is required")
+	}
+	score := argInt(p, "score")
+	if score == 0 {
+		// 与 REST 一致：没给分数按满分算。
+		score = 5
+	}
+	if score < 1 || score > 5 {
+		return nil, errors.New("review score must be between 1 and 5")
+	}
+
+	// 评价人一律以登录用户为准，忽略客户端传的 user_name / email
+	// （REST 也是这么做的：req.UserName = user.RealName; req.Email = user.Email）。
+	user, err := currentSite.GetUserInfoById(userId)
+	if err != nil {
+		return nil, err
+	}
+
+	orderId := argString(p, "order_id")
+	archiveId := int64(argInt(p, "archive_id"))
+	// 必须指明评价的是哪个商品：既避免写出「谁的商品都不是」的孤儿评价，
+	// 也避免走更新分支（id > 0）时把原来的 archive_id 覆盖成 0
+	// （SaveOrderReview 会用 req.ArchiveId 整字段覆盖）。
+	if archiveId <= 0 && orderId == "" {
+		return nil, errors.New("archive_id or order_id is required")
+	}
+	var order *model.Order
+	if orderId != "" {
+		order, err = currentSite.GetOrderInfoByOrderId(orderId)
+		if err != nil {
+			return nil, err
+		}
+		if order.UserId != userId {
+			// 注意：语言包里没有 NoPermission / OrderStatusError 这两个键
+			// （TplTr 找不到键时会原样返回键名），所以这里用确实存在的
+			// InsufficientPermissions（9 个语言包都有）。
+			return nil, errors.New(currentSite.TplTr("InsufficientPermissions"))
+		}
+		if order.HasReview == 1 {
+			return nil, errors.New("order has already been reviewed")
+		}
+	}
+
+	review := request.OrderReviewRequest{
+		Id:           int64(argInt(p, "id")),
+		UserId:       userId,
+		OrderId:      orderId,
+		ArchiveId:    archiveId,
+		ArchiveSkuId: int64(argInt(p, "archive_sku_id")),
+		Ip:           ctx.RemoteAddr(),
+		UserName:     user.RealName,
+		Email:        user.Email,
+		Score:        score,
+		Content:      content,
+		Images:       argStringSlice(p, "images"),
+		// 已登录的评价直接通过（与 REST 的 `if userId > 0 { review.Status = 1 }` 一致）。
+		Status: 1,
+	}
+
+	if order != nil {
+		// 订单场景：每件商品存一条（照抄 REST 的 newItem 复制逻辑）。
+		var saved *model.OrderReview
+		for _, v := range order.Details {
+			newItem := review
+			newItem.ArchiveId = v.GoodsId
+			newItem.ArchiveSkuId = v.GoodsSkuId
+			saved, err = currentSite.SaveOrderReview(&newItem)
+			if err != nil {
+				return nil, err
+			}
+		}
+		if saved == nil {
+			return nil, errors.New("order has no details")
+		}
+		// Review 类型暴露了 ip / email，与查询侧（resolveReviews → SanitizePublicReviews）
+		// 保持一致：公开路径不回吐评价人的邮箱和 IP。
+		return provider.SanitizePublicReview(saved), nil
+	}
+
+	saved, err := currentSite.SaveOrderReview(&review)
+	if err != nil {
+		return nil, err
+	}
+
+	return provider.SanitizePublicReview(saved), nil
 }

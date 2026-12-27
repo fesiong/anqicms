@@ -529,7 +529,7 @@ func PluginSaveOrderReview(ctx iris.Context) {
 		return
 	}
 
-	err := currentSite.SaveOrderReview(&req)
+	_, err := currentSite.SaveOrderReview(&req)
 	if err != nil {
 		ctx.JSON(iris.Map{
 			"code": config.StatusFailed,

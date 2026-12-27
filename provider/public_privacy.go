@@ -24,6 +24,65 @@ func SanitizePublicReviews(reviews []*model.OrderReview) []*model.OrderReview {
 	return reviews
 }
 
+// SanitizePublicUser 清空公开接口不应返回的隐私字段（就地修改）。
+//
+// 背景：GraphQL 的 user 查询可以按 id 读任意会员记录，直接序列化 model.User
+// 会把 email / phone / 余额 / 邀请码等一并返回。REST 的 /api/user/detail 只返回
+// 当前登录用户，GraphQL 这里必须区分「自己」和「别人」。
+//
+// 前端没显示 ≠ 接口没暴露：只要字段能被序列化出去，就算前端不画它也是泄漏。
+// 所以清空只发生在公开读取路径，后台用户管理仍需要完整字段。
+//
+// keepPrivate=true  → 调用者读自己的记录：保留业务字段，但令牌永远不返回。
+// keepPrivate=false → 公开资料视图：只留下展示类字段，其余一律清空。
+func SanitizePublicUser(user *model.User, keepPrivate bool) *model.User {
+	if user == nil {
+		return nil
+	}
+
+	// Token 是会话凭据，任何公开接口都不该返回。
+	// GetUserInfoById 走 DB 查询、恰好不会给它赋值，但不能依赖「恰好是空」。
+	user.Token = ""
+	// 这两个字段是 json:"-"（本来就不会序列化），清空是为了「就地修改后的对象」
+	// 不会在别的读取路径上被当成完整记录继续传下去。
+	user.Remark = ""
+	user.Password = ""
+
+	if keepPrivate {
+		return user
+	}
+
+	user.Email = ""
+	user.EmailVerified = false
+	user.Phone = ""
+	user.PhoneVerified = false
+	user.PhoneCountry = ""
+	user.RealName = ""
+	user.FirstName = ""
+	user.LastName = ""
+	user.Birthday = 0
+	user.GoogleId = ""
+	user.GroupId = 0
+	user.Status = 0
+	user.IsRetailer = 0
+	user.Balance = 0
+	user.Integral = 0
+	user.FrozenIntegral = 0
+	user.TotalReward = 0
+	user.InviteCode = ""
+	user.LastLogin = 0
+	user.ExpireTime = 0
+	user.JobTitle = ""
+	user.Credentials = ""
+	user.SocialProfiles = ""
+	user.Subscribed = false
+	user.OrderCount = 0
+	user.Extra = nil
+	user.Group = nil
+
+	return user
+}
+
 // SanitizePublicComment 清空公开接口不应返回的隐私字段（就地修改）。
 //
 // GetCommentList 会把被回复的父评论挂在 Parent 上一起序列化，

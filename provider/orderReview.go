@@ -81,22 +81,28 @@ func (w *Website) GetOrderReview(id uint) (*model.OrderReview, error) {
 	return &review, nil
 }
 
-func (w *Website) SaveOrderReview(req *request.OrderReviewRequest) error {
+// SaveOrderReview 保存一条评价，返回保存后的记录。
+//
+// 返回值是给「保存完要把这条评价回给客户端」的调用方用的：
+// 命中「该订单该商品已评价过」的分支时不会写库，但也会把已存在的那条返回出去，
+// 调用方拿到的仍然是真实记录，而不是一个空壳。
+func (w *Website) SaveOrderReview(req *request.OrderReviewRequest) (*model.OrderReview, error) {
 	// 同一个订单只能评价一次
 	var review model.OrderReview
 	if req.Id > 0 {
 		err := w.DB.Where("id = ?", req.Id).Take(&review).Error
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if review.UserId != req.UserId {
-			return errors.New("error Not Found")
+			return nil, errors.New("error Not Found")
 		}
 	} else if req.OrderId != "" {
 		var exist model.OrderReview
 		err := w.DB.Where(dialect.Q(w.DB, "`user_id` = ? and `order_id` = ? and `archive_id` = ?"), req.UserId, req.OrderId, req.ArchiveId).Take(&exist).Error
 		if err == nil {
-			return nil
+			// 已评价过：不写库，但把已存在的那条返回去。
+			return &exist, nil
 		}
 	}
 	review.ArchiveId = req.ArchiveId
@@ -116,7 +122,11 @@ func (w *Website) SaveOrderReview(req *request.OrderReviewRequest) error {
 		w.CancelMailPlan(identifier, true)
 	}
 
-	return w.DB.Save(&review).Error
+	if err := w.DB.Save(&review).Error; err != nil {
+		return nil, err
+	}
+
+	return &review, nil
 }
 
 func (w *Website) DeleteOrderReview(id int64) error {

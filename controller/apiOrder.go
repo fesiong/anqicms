@@ -2015,7 +2015,7 @@ func ApiReviewPublish(ctx iris.Context) {
 			newItem := review
 			newItem.ArchiveId = v.GoodsId
 			newItem.ArchiveSkuId = v.GoodsSkuId
-			err = currentSite.SaveOrderReview(&newItem)
+			_, err = currentSite.SaveOrderReview(&newItem)
 			if err != nil {
 				ctx.JSON(iris.Map{
 					"code": config.StatusFailed,
@@ -2025,7 +2025,7 @@ func ApiReviewPublish(ctx iris.Context) {
 			}
 		}
 	} else {
-		err = currentSite.SaveOrderReview(&review)
+		_, err = currentSite.SaveOrderReview(&review)
 	}
 
 	ctx.JSON(iris.Map{

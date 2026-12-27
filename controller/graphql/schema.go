@@ -1582,6 +1582,20 @@ func init() {
 					"page": &graphql.ArgumentConfig{
 						Type: graphql.Int,
 					},
+					// 动态筛选：模块自定义字段名 / price / filter.v.availability / filter.option.<选项名>
+					// 模块自定义字段是运行时动态的（每个 module 的 Fields 不同），
+					// 没法在静态 schema 里逐个声明实参，所以统一用一个 JSON 对象承载。
+					//
+					// 注意：GraphQL 的对象字面量里字段名不能用引号包起来（语法层面不允许），
+					// 所以带点的键（filter.v.availability、filter.option.<选项名>）
+					// 只能通过 variables 传：
+					//   query($f: JSON) { archives(filter: $f) { items { id } } }
+					//   variables: {"f": {"filter.v.availability": "1"}}
+					// 不带点的键（price、模块字段名）可以直接写字面量。
+					"filter": &graphql.ArgumentConfig{
+						Type:        JSONScalar,
+						Description: "动态筛选条件。key 沿用 REST 的 query 参数命名：price（\"起~止\"）、模块自定义字段名、filter.v.availability（1=有货）、filter.option.<选项名>。值是字符串或字符串数组（多值用逗号分隔）。带点的 key 只能通过 variables 传入。",
+					},
 				},
 				Resolve: resolveArchives,
 			},
@@ -1929,8 +1943,18 @@ func init() {
 					"id": &graphql.ArgumentConfig{
 						Type: graphql.Int,
 					},
-					"order_id": &graphql.ArgumentConfig{
+					// 被评价的商品与规格。原来的 schema 没有它们，
+					// 导致只能评价「整单」，没法指定评价哪个商品/规格。
+					"archive_id": &graphql.ArgumentConfig{
 						Type: graphql.Int,
+					},
+					"archive_sku_id": &graphql.ArgumentConfig{
+						Type: graphql.Int,
+					},
+					// 订单号是字符串（形如 20060102150405XXXX），
+					// 原来的 graphql.Int 是错的类型。
+					"order_id": &graphql.ArgumentConfig{
+						Type: graphql.String,
 					},
 					"user_name": &graphql.ArgumentConfig{
 						Type: graphql.String,
