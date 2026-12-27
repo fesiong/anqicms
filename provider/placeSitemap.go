@@ -388,43 +388,48 @@ func (w *Website) RebuildPlaceSitemap() error {
 	// 与全量生成并发时，两个进程各写各的分片文件、各改各的 index，
 	// 后写的会把先写的覆盖掉 —— index 里少一条分站条目，
 	// 对外就少一个可被抓到的地址。
-	return withSitemapLock(indexPath+".index", func() error {
-		if _, err := os.Stat(indexPath); err != nil {
-			if os.IsNotExist(err) {
-				// 站点还没有 sitemap index：不做半截更新。
-				// 半截更新会产出一堆没人引用的分片文件（index 里没有它们），
-				// 下一次全量生成时会一并产出，这里只需要把遗留文件清掉。
-				return w.removePlaceSitemapShards(0)
+	//
+	// 站点锁在最外层：分站重建也要改 index，与增量追加（AddonSitemap）并发时
+	// 同样会互相覆盖。锁的顺序恒为「站点锁 → 路径锁」，不会死锁。
+	return withSiteSitemapLock(w.Id, func() error {
+		return withSitemapLock(indexPath+".index", func() error {
+			if _, err := os.Stat(indexPath); err != nil {
+				if os.IsNotExist(err) {
+					// 站点还没有 sitemap index：不做半截更新。
+					// 半截更新会产出一堆没人引用的分片文件（index 里没有它们），
+					// 下一次全量生成时会一并产出，这里只需要把遗留文件清掉。
+					return w.removePlaceSitemapShards(0)
+				}
+				return err
 			}
-			return err
-		}
-		places, err := w.placeSitemapPlacesForBuild()
-		if err != nil {
-			return err
-		}
-		shards, err := w.buildPlaceSitemapShards(places)
-		if err != nil {
-			return err
-		}
-		indexFile := NewSitemapIndexGenerator(w, sitemapType, indexPath, baseUrl, true)
-		kept := make([]SitemapUrl, 0, len(indexFile.Sitemaps))
-		for _, item := range indexFile.Sitemaps {
-			if strings.Contains(item.Loc, placeSitemapFilePrefix) {
-				continue
+			places, err := w.placeSitemapPlacesForBuild()
+			if err != nil {
+				return err
 			}
-			kept = append(kept, item)
-		}
-		indexFile.Sitemaps = kept
-		for _, shard := range shards {
-			indexFile.AddIndex(baseUrl + "/" + shard)
-		}
-		if err := indexFile.Save(); err != nil {
-			return err
-		}
-		// 切换 sitemap 类型（xml ↔ txt）后，另一种格式的 index 里还残留着
-		// 指向已删除旧分片的条目，一并摘掉。
-		w.stripPlaceEntriesFromOtherSitemapIndexes(sitemapType, baseUrl)
-		return nil
+			shards, err := w.buildPlaceSitemapShards(places)
+			if err != nil {
+				return err
+			}
+			indexFile := NewSitemapIndexGenerator(w, sitemapType, indexPath, baseUrl, true)
+			kept := make([]SitemapUrl, 0, len(indexFile.Sitemaps))
+			for _, item := range indexFile.Sitemaps {
+				if strings.Contains(item.Loc, placeSitemapFilePrefix) {
+					continue
+				}
+				kept = append(kept, item)
+			}
+			indexFile.Sitemaps = kept
+			for _, shard := range shards {
+				indexFile.AddIndex(baseUrl + "/" + shard)
+			}
+			if err := indexFile.Save(); err != nil {
+				return err
+			}
+			// 切换 sitemap 类型（xml ↔ txt）后，另一种格式的 index 里还残留着
+			// 指向已删除旧分片的条目，一并摘掉。
+			w.stripPlaceEntriesFromOtherSitemapIndexes(sitemapType, baseUrl)
+			return nil
+		})
 	})
 }
 

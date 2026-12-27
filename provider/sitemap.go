@@ -6,6 +6,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"kandaoni.com/anqicms/library/dialect"
+	"log/slog"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -18,6 +19,13 @@ import (
 	"kandaoni.com/anqicms/config"
 	"kandaoni.com/anqicms/model"
 )
+
+// sitemapDefaultPageSize 是每个分片的默认条数。
+//
+// 与站点设置里的默认值一致（provider/setting.go 的 LoadSitemapSetting）。
+// 单独兜一份是因为 PageSize 为 0 时分片循环会原地打转（无限循环），
+// 这里不能跟着一起转 —— 分站分片那边也踩过同一个坑（placeSitemapDefaultPageSize）。
+const sitemapDefaultPageSize = 20000
 
 func (w *Website) UpdateSitemapTime() error {
 	path := w.CachePath + "sitemap-time.log"
@@ -47,11 +55,20 @@ func (w *Website) GetSitemapTime() int64 {
 	return int64(timeInt)
 }
 
+// DeleteSitemap 删除某个类型的 sitemap 文件。
+//
+// 进站点级锁：删文件与生成/追加是同一类「对外可见的产物」，
+// 并发时可能把刚生成的新文件删掉（或漏删），对外表现就是 sitemap 时有时无。
 func (w *Website) DeleteSitemap(sitemapType string) {
-	frontUrl := w.System.BaseUrl
-	if w.System.FrontUrl != "" {
-		frontUrl = w.System.FrontUrl
-	}
+	_ = withSiteSitemapLock(w.Id, func() error {
+		w.deleteSitemap(sitemapType)
+		return nil
+	})
+}
+
+// deleteSitemap 是删除的实现（调用方必须已持有站点级生成锁）。
+func (w *Website) deleteSitemap(sitemapType string) {
+	frontUrl := w.sitemapBaseUrl()
 	sitemapIndex := NewSitemapIndexGenerator(w, sitemapType, fmt.Sprintf("%ssitemap.%s", w.PublicPath, sitemapType), frontUrl, true)
 	defer func() {
 		_ = os.Remove(sitemapIndex.FilePath)
@@ -112,9 +129,15 @@ func ensureSitemapFile(path string, build func() error) error {
 	return nil
 }
 
+// EnsureSitemap 确保 sitemap 文件存在（不存在才生成）。
+//
+// 站点锁 → 路径锁的顺序全仓库固定（见 withSiteSitemapLock 的说明），
+// 不存在加锁顺序反转导致的死锁。
 func (w *Website) EnsureSitemap() error {
 	path := filepath.Join(w.PublicPath, "sitemap."+w.PluginSitemap.Type)
-	return ensureSitemapFile(path, w.BuildSitemap)
+	return withSiteSitemapLock(w.Id, func() error {
+		return ensureSitemapFile(path, w.buildSitemap)
+	})
 }
 
 // sitemapBaseUrl 取 sitemap 用的站点根地址。
@@ -131,13 +154,43 @@ func (w *Website) sitemapBaseUrl() string {
 	return baseUrl
 }
 
-// BuildSitemap 手动生成sitemap
+// BuildSitemap 手动生成sitemap（全量重建）。
+//
+// 进站点级锁：全量重建会重写 index 与全部分片，
+// 而增量追加（AddonSitemap）也会改 index —— 两者并发时
+// 后写的把先写的覆盖掉，index 里少一条条目，对外就少一个可被抓到的地址。
 func (w *Website) BuildSitemap() error {
+	// 重建开始前排队的变更，由这次重建消费掉（重建期间新到的仍留在队列里）。
+	snapshot := w.snapshotSitemapPending()
+	err := withSiteSitemapLock(w.Id, w.buildSitemap)
+	if err == nil {
+		w.consumeSitemapPending(snapshot)
+	}
+	return err
+}
+
+// buildSitemap 是全量重建的实现（调用方必须已持有站点级生成锁）。
+//
+// 全量重建是 sitemap 的权威口径：从库里现算「已发布」的全集，
+// 增量追加只是在既有分片尾部接一条，两条路径都可能与真相不一致
+// （草稿转发布的文章就曾经只走增量、结果永远没进 sitemap）。
+func (w *Website) buildSitemap() error {
+	// 半初始化站点（DB 为 nil）不能生成：延时重建的定时器可能在站点
+	// 初始化完成前就到期，直接解引用会 panic（定时器 goroutine 里没人兜底）。
+	if w == nil || w.DB == nil {
+		return fmt.Errorf("sitemap 生成需要可用的数据库连接")
+	}
 	//每一个sitemap包含50000条记录
 	//当所有数量少于50000的时候，生成到sitemap.txt文件中
 	//如果所有数量多于50000，则按种类生成。
 	//sitemap将包含首页、分类首页、文章页、产品页
 	baseUrl := w.sitemapBaseUrl()
+	// 分片大小兜底：PageSize 为 0 时下面的分片循环会原地打转（无限循环），
+	// 一页都写不出去却永远停不下来。
+	pageSize := w.PluginSitemap.PageSize
+	if pageSize <= 0 {
+		pageSize = sitemapDefaultPageSize
+	}
 	multiLang := false
 	var multiLangSiteType string
 	var multiLangSites []config.MultiLangSite
@@ -280,7 +333,7 @@ func (w *Website) BuildSitemap() error {
 
 		//写入archive-sitemap
 		archiveFile := NewSitemapGenerator(w, fmt.Sprintf("%ssitemap-archive-%d.%s", w.PublicPath, page, w.PluginSitemap.Type), baseUrl, false)
-		remainNum := w.PluginSitemap.PageSize
+		remainNum := pageSize
 		finished := false
 		for remainNum > 0 {
 			// 单次查询2000条
@@ -343,7 +396,7 @@ func (w *Website) BuildSitemap() error {
 
 			//写入tag-sitemap
 			tagFile := NewSitemapGenerator(w, fmt.Sprintf("%ssitemap-tag-%d.%s", w.PublicPath, page, w.PluginSitemap.Type), baseUrl, false)
-			remainNum := w.PluginSitemap.PageSize
+			remainNum := pageSize
 			finished := false
 			for remainNum > 0 {
 				// 单次查询5000条
@@ -421,11 +474,34 @@ func (w *Website) BuildSitemap() error {
 	}); err != nil {
 		return err
 	}
-	return w.UpdateSitemapTime()
+	if err := w.UpdateSitemapTime(); err != nil {
+		return err
+	}
+	// 记录「本次是全量重建」：定时兜底按这个时间判过期。
+	// 写失败只记日志，不让整次重建失败（sitemap 文件已经写好了）。
+	if err := w.UpdateSitemapRebuildTime(); err != nil {
+		slog.Error("记录 sitemap 全量重建时间失败", "site_id", w.Id, "error", err)
+	}
+	return nil
 }
 
-// AddonSitemap 追加sitemap
+// AddonSitemap 追加sitemap（增量路径）。
+//
+// 进站点级锁：增量追加是「读 index → 找最后一个分片 → 追加 → 写回」，
+// 与全量重建并发时两个进程各改各的 index，后写的会把先写的覆盖掉 ——
+// index 里少一条条目，对外就少一个可被抓到的地址。
 func (w *Website) AddonSitemap(itemType string, link string, lastmod string, data interface{}) error {
+	return withSiteSitemapLock(w.Id, func() error {
+		return w.addonSitemap(itemType, link, lastmod, data)
+	})
+}
+
+// addonSitemap 是增量追加的实现（调用方必须已持有站点级生成锁）。
+//
+// 增量只是「立刻可见」的快路径，不是权威口径：
+// 全量重建（buildSitemap）才从库里现算真相，兜住增量盖不住的场景
+// （草稿转发布、撤回发布、改名、删文章）。
+func (w *Website) addonSitemap(itemType string, link string, lastmod string, data interface{}) error {
 	multiLang := false
 	var multiLangSiteType string
 	var multiLangSites []config.MultiLangSite
@@ -442,12 +518,10 @@ func (w *Website) AddonSitemap(itemType string, link string, lastmod string, dat
 			multiLangSites = w.GetMultiLangSites(mainId, false)
 		}
 	}
-	frontUrl := w.System.BaseUrl
-	if w.System.FrontUrl != "" {
-		frontUrl = w.System.FrontUrl
-	}
-	//index 和 category 存放在同一个文件，文章单独一个文件
-	if itemType == "category" {
+	frontUrl := w.sitemapBaseUrl()
+
+	switch itemType {
+	case "category":
 		// category 分片只收栏目（R-601）。
 		//
 		// 过去 SavePlace 会调 AddonSitemap("category", 分站链接, ..., place)，
@@ -456,179 +530,205 @@ func (w *Website) AddonSitemap(itemType string, link string, lastmod string, dat
 		// 这里加一道类型校验：传进来的不是栏目就直接拒绝，
 		// 免得以后又有人拿"category"这个槽位塞别的东西。
 		// 校验放在建生成器之前：早退时不该把栏目分片重写一遍。
+		var categoryItem interface{}
 		if data != nil {
-			if _, ok := data.(*model.Category); !ok {
+			category, ok := data.(*model.Category)
+			if !ok {
 				return fmt.Errorf("category 分片只接受栏目数据，收到 %T", data)
 			}
+			categoryItem = category
 		}
 		categoryPath := fmt.Sprintf("%ssitemap-category.%s", w.PublicPath, w.PluginSitemap.Type)
-		_, err := os.Stat(categoryPath)
-		if err != nil {
+		if _, err := os.Stat(categoryPath); err != nil {
 			if os.IsNotExist(err) {
-				return w.BuildSitemap()
-			} else {
-				return err
+				// 分片还不存在：全量重建（走不持站点锁的内部版本，否则自己锁自己）。
+				return w.buildSitemap()
 			}
+			return err
 		}
-
 		categoryFile := NewSitemapGenerator(w, categoryPath, frontUrl, true)
-		defer categoryFile.Save()
-		//写入分类页
-		var alternates []AlternateLink
-		if multiLang {
-			item, ok := data.(*model.Category)
-			if ok {
-				for idx := range multiLangSites {
-					var alternate AlternateLink
-					if multiLangSiteType == config.MultiLangSiteTypeMulti {
-						site := GetWebsite(multiLangSites[idx].Id)
-						if site == nil {
-							continue
-						}
-						if site.Id == w.Id {
-							continue
-						}
-						alternate = AlternateLink{
-							Href:     site.GetUrl("category", item, 0),
-							Hreflang: site.System.Language,
-						}
-					} else {
-						// single
-						alternate = AlternateLink{
-							Href:     w.MultiLanguage.GetUrl(link, frontUrl, &multiLangSites[idx]),
-							Hreflang: multiLangSites[idx].Language,
-						}
-					}
-					alternates = append(alternates, alternate)
-				}
-			}
+		if categoryFile.Exists(link) {
+			// 已经在里面了：重复追加会出现两条一样的记录。
+			return nil
 		}
+		alternates := w.sitemapAlternateLinks("category", categoryItem, link, multiLang, multiLangSiteType, multiLangSites)
 		categoryFile.AddLoc(link, lastmod, alternates)
-		_ = w.UpdateSitemapTime()
-	} else if itemType == "archive" {
-		// 读取SitemapIndex，并找到最后一个
-		indexFile := NewSitemapIndexGenerator(w, w.PluginSitemap.Type, fmt.Sprintf("%ssitemap.%s", w.PublicPath, w.PluginSitemap.Type), frontUrl, true)
-		var latestSitemap string
-		for _, v := range indexFile.Sitemaps {
-			if strings.Contains(v.Loc, "sitemap-archive-") {
-				latestSitemap = v.Loc
-			}
-		}
-		re, _ := regexp.Compile(`sitemap-archive-(\d+)`)
-		match := re.FindStringSubmatch(latestSitemap)
-		if len(match) < 2 {
-			// Sitemap不存在。生成一份
-			return w.BuildSitemap()
-		}
-		latestSitemapId, _ := strconv.Atoi(match[1])
-		archivePath := fmt.Sprintf("%ssitemap-archive-%d.%s", w.PublicPath, latestSitemapId, w.PluginSitemap.Type)
-		archiveFile := NewSitemapGenerator(w, archivePath, frontUrl, true)
-		var alternates []AlternateLink
-		if multiLang {
-			item, ok := data.(*model.Archive)
-			if ok {
-				for idx := range multiLangSites {
-					var alternate AlternateLink
-					if multiLangSiteType == config.MultiLangSiteTypeMulti {
-						site := GetWebsite(multiLangSites[idx].Id)
-						if site == nil {
-							continue
-						}
-						if site.Id == w.Id {
-							continue
-						}
-						alternate = AlternateLink{
-							Href:     site.GetUrl("archive", item, 0),
-							Hreflang: site.System.Language,
-						}
-					} else {
-						// single
-						alternate = AlternateLink{
-							Href:     w.MultiLanguage.GetUrl(link, frontUrl, &multiLangSites[idx]),
-							Hreflang: multiLangSites[idx].Language,
-						}
-					}
-					alternates = append(alternates, alternate)
-				}
-			}
-		}
-		if len(archiveFile.Urls) >= w.PluginSitemap.PageSize {
-			// 生成新文件
-			latestSitemapId++
-			//写入index
-			indexFile.AddIndex(fmt.Sprintf("%s/sitemap-archive-%d.%s", frontUrl, latestSitemapId, w.PluginSitemap.Type))
-			_ = indexFile.Save()
-			archivePathNew := fmt.Sprintf("%ssitemap-archive-%d.%s", w.PublicPath, latestSitemapId+1, w.PluginSitemap.Type)
-			archiveFile2 := NewSitemapGenerator(w, archivePathNew, frontUrl, false)
-			archiveFile2.AddLoc(link, lastmod, alternates)
-			_ = archiveFile2.Save()
-		} else {
-			archiveFile.AddLoc(link, lastmod, alternates)
-			_ = archiveFile.Save()
+		if err := categoryFile.Save(); err != nil {
+			return err
 		}
 		_ = w.UpdateSitemapTime()
-	} else if itemType == "tag" {
-		// 读取SitemapIndex，并找到最后一个
-		indexFile := NewSitemapIndexGenerator(w, w.PluginSitemap.Type, fmt.Sprintf("%ssitemap.%s", w.PublicPath, w.PluginSitemap.Type), frontUrl, true)
-		var latestSitemap string
-		for _, v := range indexFile.Sitemaps {
-			if strings.Contains(v.Loc, "sitemap-tag-") {
-				latestSitemap = v.Loc
-			}
+		return nil
+	case "archive":
+		var archiveItem interface{}
+		if archive, ok := data.(*model.Archive); ok {
+			archiveItem = archive
 		}
-		re, _ := regexp.Compile(`sitemap-tag-(\d+)`)
-		match := re.FindStringSubmatch(latestSitemap)
-		var latestSitemapId int
-		if len(match) == 2 {
-			latestSitemapId, _ = strconv.Atoi(match[1])
+		alternates := w.sitemapAlternateLinks("archive", archiveItem, link, multiLang, multiLangSiteType, multiLangSites)
+		_, err := w.appendSitemapShard("archive", link, lastmod, alternates)
+		return err
+	case "tag":
+		var tagItem interface{}
+		if tag, ok := data.(*model.Tag); ok {
+			tagItem = tag
 		}
-		tagPath := fmt.Sprintf("%ssitemap-tag-%d.%s", w.PublicPath, latestSitemapId, w.PluginSitemap.Type)
-		tagFile := NewSitemapGenerator(w, tagPath, frontUrl, true)
-		var alternates []AlternateLink
-		if multiLang {
-			item, ok := data.(*model.Tag)
-			if ok {
-				for idx := range multiLangSites {
-					var alternate AlternateLink
-					if multiLangSiteType == config.MultiLangSiteTypeMulti {
-						site := GetWebsite(multiLangSites[idx].Id)
-						if site == nil {
-							continue
-						}
-						if site.Id == w.Id {
-							continue
-						}
-						alternate = AlternateLink{
-							Href:     site.GetUrl("tag", item, 0),
-							Hreflang: site.System.Language,
-						}
-					} else {
-						// single
-						alternate = AlternateLink{
-							Href:     w.MultiLanguage.GetUrl(link, frontUrl, &multiLangSites[idx]),
-							Hreflang: multiLangSites[idx].Language,
-						}
-					}
-					alternates = append(alternates, alternate)
-				}
-			}
-		}
-		if len(tagFile.Urls) >= w.PluginSitemap.PageSize {
-			latestSitemapId++
-			indexFile.AddIndex(fmt.Sprintf("%s/sitemap-tag-%d.%s", frontUrl, latestSitemapId, w.PluginSitemap.Type))
-			tagPathNew := fmt.Sprintf("%ssitemap-tag-%d.%s", w.PublicPath, latestSitemapId, w.PluginSitemap.Type)
-			tagFile2 := NewSitemapGenerator(w, tagPathNew, frontUrl, false)
-			tagFile2.AddLoc(link, lastmod, alternates)
-			_ = tagFile2.Save()
-		} else {
-			tagFile.AddLoc(link, lastmod, alternates)
-			_ = tagFile.Save()
-		}
+		alternates := w.sitemapAlternateLinks("tag", tagItem, link, multiLang, multiLangSiteType, multiLangSites)
+		_, err := w.appendSitemapShard("tag", link, lastmod, alternates)
+		return err
+	}
+	return nil
+}
 
-		_ = w.UpdateSitemapTime()
+// sitemapAlternateLinks 取某个条目的 hreflang 备用链接。
+//
+// 栏目/文章/标签三个分支的算法完全一样，只有 GetUrl 的类型参数不同，
+// 收在一处算：以前是三份拷贝，各自演化（分站 site 为 nil 时解引用、
+// System 没加载时解引用，都是三份拷贝里埋的坑）。
+//
+// item 为 nil 表示调用方拿不到对象（类型断言失败），这时不算备用地址：
+// 没有对象就算不出 hreflang，硬算只会拿到空串。
+func (w *Website) sitemapAlternateLinks(urlType string, item interface{}, defaultLink string, multiLang bool, multiLangSiteType string, multiLangSites []config.MultiLangSite) []AlternateLink {
+	if !multiLang || item == nil {
+		return nil
+	}
+	baseUrl := w.sitemapBaseUrl()
+	alternates := make([]AlternateLink, 0, len(multiLangSites))
+	for idx := range multiLangSites {
+		var alternate AlternateLink
+		if multiLangSiteType == config.MultiLangSiteTypeMulti {
+			site := GetWebsite(multiLangSites[idx].Id)
+			// site 为 nil（多语言子站被删、站点重载的间隙）或 System 没加载时跳过：
+			// 解引用会 panic，一条 hreflang 写崩整个进程。
+			if site == nil || site.System == nil {
+				continue
+			}
+			if site.Id == w.Id {
+				continue
+			}
+			alternate = AlternateLink{
+				Href:     site.GetUrl(urlType, item, 0),
+				Hreflang: site.System.Language,
+			}
+		} else {
+			// single
+			if w.MultiLanguage == nil {
+				continue
+			}
+			alternate = AlternateLink{
+				Href:     w.MultiLanguage.GetUrl(defaultLink, baseUrl, &multiLangSites[idx]),
+				Hreflang: multiLangSites[idx].Language,
+			}
+		}
+		alternates = append(alternates, alternate)
+	}
+	return alternates
+}
+
+// appendSitemapShard 往某个 kind（archive/tag）的最后一个分片追加一条 URL；
+// 分片满了就换新分片，并把新分片挂进 index。
+//
+// 三条口径都在这里收口 —— 它们都是同一类丢数据：
+// 「内容写进了没人引用的文件，等于没写」。
+//
+//  1. 追加前查重：同一条 URL 追加两次会出现两条一样的记录。
+//  2. 换分片时 index 条目与文件名必须用同一个序号：
+//     过去 archive 分支写成「index 指向 N、内容写进 N+1」，
+//     文章就落在那个没人引用的文件里 —— 等于没进 sitemap（2026-12-27 用户反馈）。
+//  3. 先写分片文件、再挂 index：顺序反了会产出「index 指向一个还不存在的文件」。
+//
+// 返回 false 表示这条 URL 已经在分片里（被去重挡掉，没有写盘）。
+func (w *Website) appendSitemapShard(kind string, link string, lastmod string, alternates []AlternateLink) (bool, error) {
+	sitemapType := w.PluginSitemap.Type
+	frontUrl := w.sitemapBaseUrl()
+	indexPath := fmt.Sprintf("%ssitemap.%s", w.PublicPath, sitemapType)
+	if _, err := os.Stat(indexPath); err != nil {
+		if os.IsNotExist(err) {
+			// 整个 sitemap 都还没有：先全量重建，别只写一个孤零零的分片。
+			return false, w.buildSitemap()
+		}
+		return false, err
 	}
 
-	return nil
+	indexFile := NewSitemapIndexGenerator(w, sitemapType, indexPath, frontUrl, true)
+
+	// 找出这个 kind 的最后一个分片。
+	prefix := fmt.Sprintf("sitemap-%s-", kind)
+	re := regexp.MustCompile(fmt.Sprintf(`sitemap-%s-(\d+)`, regexp.QuoteMeta(kind)))
+	latestId := 0
+	hasShard := false
+	for _, item := range indexFile.Sitemaps {
+		if !strings.Contains(item.Loc, prefix) {
+			continue
+		}
+		match := re.FindStringSubmatch(item.Loc)
+		if len(match) != 2 {
+			continue
+		}
+		id, err := strconv.Atoi(match[1])
+		if err != nil {
+			continue
+		}
+		hasShard = true
+		if id > latestId {
+			latestId = id
+		}
+	}
+	firstShard := !hasShard
+	if firstShard {
+		// index 里还没有这个 kind 的分片：这是第一个，写成 1 号。
+		//
+		// 过去 tag 分支在这里用 0 号（sitemap-tag-0.txt）：文件确实写了，
+		// 但 index 里没人引用它 —— tag 的 URL 等于没进 sitemap。
+		latestId = 1
+	}
+
+	shardPath := fmt.Sprintf("%ssitemap-%s-%d.%s", w.PublicPath, kind, latestId, sitemapType)
+	shard := NewSitemapGenerator(w, shardPath, frontUrl, true)
+	if shard.Exists(link) {
+		// 已经在里面了：重复追加会出现两条一样的记录。
+		return false, nil
+	}
+	if len(shard.Urls) >= w.sitemapPageSize() {
+		// 分片满了 → 换新分片。
+		newId := latestId + 1
+		newPath := fmt.Sprintf("%ssitemap-%s-%d.%s", w.PublicPath, kind, newId, sitemapType)
+		newShard := NewSitemapGenerator(w, newPath, frontUrl, false)
+		newShard.AddLoc(link, lastmod, alternates)
+		// 先写分片，再挂 index：顺序反了会产出「index 指向一个还不存在的文件」。
+		if err := newShard.Save(); err != nil {
+			return false, err
+		}
+		indexFile.AddIndex(fmt.Sprintf("%s/sitemap-%s-%d.%s", frontUrl, kind, newId, sitemapType))
+		if err := indexFile.Save(); err != nil {
+			return false, err
+		}
+		_ = w.UpdateSitemapTime()
+		return true, nil
+	}
+	shard.AddLoc(link, lastmod, alternates)
+	if err := shard.Save(); err != nil {
+		return false, err
+	}
+	if firstShard {
+		// 第一个分片：写完文件再挂进 index
+		// （顺序反了会产出「index 指向一个还不存在的文件」）。
+		indexFile.AddIndex(fmt.Sprintf("%s/sitemap-%s-%d.%s", frontUrl, kind, latestId, sitemapType))
+		if err := indexFile.Save(); err != nil {
+			return false, err
+		}
+	}
+	_ = w.UpdateSitemapTime()
+	return true, nil
+}
+
+// sitemapPageSize 取分片大小；0/负数回落到默认值。
+//
+// PageSize 为 0 时分片循环会原地打转（无限循环），
+// 增量路径上也一样：每追加一条就换一个新分片，index 无限膨胀。
+func (w *Website) sitemapPageSize() int {
+	if w == nil || w.PluginSitemap == nil || w.PluginSitemap.PageSize <= 0 {
+		return sitemapDefaultPageSize
+	}
+	return w.PluginSitemap.PageSize
 }
 
 // AlternateLink 用于存储 hreflang 信息

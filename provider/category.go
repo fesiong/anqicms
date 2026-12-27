@@ -416,6 +416,9 @@ func (w *Website) SaveCategory(req *request.Category) (category *model.Category,
 			}
 		}()
 	}
+	// 栏目变化 → 标脏：新增走增量追加，改名/改地址/删除只能靠全量重建纠正
+	// （增量路径没有「逐条删除」的能力）。
+	w.MarkSitemapDirty()
 	if w.PluginFulltext.UseCategory {
 		w.AddFulltextIndex(fulltext.TinyArchive{
 			Id:          int64(category.Id),

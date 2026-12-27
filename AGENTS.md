@@ -220,6 +220,26 @@ go run ./cmd/apilive -wire         # MCP 协议层冒烟
 - `api` 意图 = 端点通用发现/调用（list/schema/invoke）。判断筛选是否生效看 **`matched` 不是 `total`**；`schema` 不传 `method` 默认 GET。
 - `endpointFailure` 靠纯文本前缀判定失败（`错误：`/`未找到匹配的文件`/`精确匹配失败`/`⚠ 警告：`）。
 
+### 9.1 Sitemap 生成调度（R-930，2026-12-27）
+
+sitemap 有 **三条更新路径**，分工别搞混：
+
+| 路径 | 入口 | 作用 |
+|---|---|---|
+| 增量追加（快路径） | `AddonSitemap` | 刚发布的 URL **立刻**可见 |
+| 延时生成（合并） | `MarkSitemapDirty` → 延时定时器 | 正确性兜底：草稿转发布、撤回发布、改名、删文章 |
+| 定时生成（兜底） | `crond` → `provider.SitemapCronBuild` | 进程重启丢掉的脏标记、增量路径自己出 bug |
+
+- ⚠️ **全量重建（`buildSitemap`）才是权威口径**：从库里现算「已发布」的全集。增量追加只是在既有分片尾部接一条，两条路径都可能与真相不一致。
+- ⚠️ **草稿转发布曾经永远进不了 sitemap**：`SaveArchive` 把已存在的草稿当成已有内容（`newPost=false`），而 `SuccessReleaseArchive` 只在 `newPost=true` 时才增量追加 —— 文章发布成功了，sitemap 里却没有它（用户 2026-12-27 反馈）。现在发布/编辑/删除/撤回发布一律 `MarkSitemapDirty()`。
+- ⚠️ **增量路径的历史 bug（已修，勿改回去）**：① 换分片时 index 指向 N、内容写进 N+1（文章落在没人引用的文件里）；② tag 分片用 0 号（`sitemap-tag-0.txt`，index 里没人引用）；③ tag 换分片后 **index 根本没保存**；④ 同一条 URL 会重复追加。三条口径现在收在 `appendSitemapShard` 一处。
+- ⚠️ **锁的顺序恒为「站点锁 → 路径锁」**：`withSiteSitemapLock`（按站点 id）一定先于 `withSitemapLock`（按文件路径）拿到。反过来就会死锁。新增 sitemap 写入路径时按这个顺序来。
+- ⚠️ **延时重建的定时器必须用 `w.Async()` 脱离请求上下文**：请求早结束了，带着请求 ctx 的副本查询会直接 `context canceled`（同 `ImmediateLLMsBuild`）。
+- ⚠️ **延时任务不能重启已有定时器**：重启等于把窗口往后推，持续编辑时永远轮不到重建。已在排队的变更由那次重建一并消费。
+- 环境变量：`ANQI_SITEMAP_REBUILD_DELAY`（合并窗口，默认 60s，0=关闭）、`ANQI_SITEMAP_REBUILD_MIN_INTERVAL`（两次全量重建的最小间隔，默认 300s）、`ANQI_SITEMAP_MAX_AGE`（定时兜底的最大间隔，默认 24h）。
+- ⚠️ **判「过期」要用 `sitemap-rebuild.log`（上次全量重建时间），不能用 `sitemap-time.log`**：后者在增量追加时也会刷新，拿它判过期会让「只增量、不全量」的站点永远不算过期 —— 而增量路径正是漏文章的那条路。
+- 护栏：`provider/sitemap_scheduler_test.go`（合并去重 / 站点锁串行 / index 与文件同号 / 草稿转发布标脏 + 反向对照）。
+
 ## 10. Agent 子系统
 
 - 表 `ai_agents`；调度器**不在 crond**，是 `provider/aiChat.go` 里 `(*AiChatService).StartAgentScheduler()` 起的 goroutine（在 `aiChat.go:292` 被调用），每 30 秒轮询一次。

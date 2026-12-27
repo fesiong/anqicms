@@ -46,6 +46,10 @@ func Crond() {
 	crontab.AddFunc("1,31 * * * * *", AutoBackup)
 	// 每 30 秒扫描一次广告转化回传队列（独立 job，避免被慢任务挤掉窗口）。
 	crontab.AddFunc("15,45 * * * * *", provider.ProcessConversionPostbacks)
+	// 每小时第 7 分钟检查一次 sitemap：脏站点立即重建，超过最大间隔的站点兜底重建。
+	// 独立 job，不挂在 daily/hourly 里：sitemap 重建在大站上可能很慢，
+	// 挂在同一个 job 里会把后面的任务一起拖过窗口（窗口一错过就要再等一轮）。
+	crontab.AddFunc("1 7 * * * *", provider.SitemapCronBuild)
 	cronLocation = loc
 	crontab.Start()
 }

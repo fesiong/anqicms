@@ -36,6 +36,10 @@ func PluginSitemap(ctx iris.Context) {
 		"code": config.StatusOK,
 		"msg":  "",
 		"data": pluginSitemap,
+		// 调度状态：还有多少变更没被全量重建覆盖、有没有正在重建。
+		// 排查「文章发布了但 sitemap 里没有」时先看这里：
+		// pending > 0 说明变更已排队、等延时窗口到点就会重建。
+		"sitemap_status": currentSite.GetSitemapSchedulerStatus(),
 	})
 }
 

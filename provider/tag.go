@@ -388,6 +388,8 @@ func (w *Website) SaveTag(req *request.PluginTag) (tag *model.Tag, err error) {
 			_ = w.AddonSitemap("tag", link, time.Unix(tag.CreatedTime, 0).Format("2006-01-02"), tag)
 		}
 	}
+	// 标签变化 → 标脏：新增走增量追加，改名/删除只能靠全量重建纠正。
+	w.MarkSitemapDirty()
 	if w.PluginFulltext.UseTag {
 		w.AddFulltextIndex(fulltext.TinyArchive{
 			Id:          int64(tag.Id),
@@ -432,6 +434,8 @@ func (w *Website) SaveTagData(itemId int64, tagNames []string) error {
 			if w.PluginSitemap.AutoBuild == 1 {
 				go w.AddonSitemap("tag", link, time.Unix(tag.CreatedTime, 0).Format("2006-01-02"), tag)
 			}
+			// 自动匹配出来的标签同样是 sitemap 的一部分 → 标脏。
+			w.MarkSitemapDirty()
 		}
 		tagIds = append(tagIds, tag.Id)
 		tagData := model.TagData{

@@ -1549,6 +1549,15 @@ func (w *Website) SuccessReleaseArchive(archive *model.Archive, newPost bool) er
 			go w.AddonSitemap("archive", archive.Link, time.Unix(archive.UpdatedTime, 0).Format("2006-01-02"), archive)
 		}
 	}
+	// 内容变更 → 标记 sitemap 需要重建（R-930）。
+	//
+	// 过去只有 newPost=true 才增量追加一条，于是「先存草稿、后发布」的文章
+	// 永远进不了 sitemap：保存逻辑把已存在的草稿当成已有内容（newPost=false），
+	// 用户 2026-12-27 反馈「文章发布成功了，sitemap 里却没有它；手动重建一次又出现了」。
+	//
+	// 标脏后由延时合并重建兜住 —— 全量重建从库里现算「已发布」的全集，
+	// 文章必然在里面；顺带把改过 lastmod、撤回发布、删掉的条目一并纠正。
+	w.MarkSitemapDirty()
 	// 更新缓存
 	if w.PluginHtmlCache.Open && w.PluginHtmlCache.StorageType != "" && w.CacheStorage != nil {
 		go func() {
@@ -1672,6 +1681,9 @@ func (w *Website) DeleteArchive(archive *model.Archive) error {
 	if w.PluginSitemap.AutoBuild == 1 {
 		w.DeleteSitemap(w.PluginSitemap.Type)
 	}
+	// 删掉的文章在 sitemap 里就是一条死链：标脏，等延时重建把整份重算一遍。
+	// （AutoBuild=0 时 sitemap 文件不会被删，但那条地址同样要去掉。）
+	w.MarkSitemapDirty()
 
 	return nil
 }
@@ -1756,6 +1768,9 @@ func (w *Website) UpdateArchiveStatus(req *request.ArchiveStatusRequest) error {
 		w.DeleteCacheIndex()
 		// 删除列表缓存
 		w.Cache.CleanAll("archive-list")
+		// 撤回发布：文章已移回草稿表，sitemap 里那条地址成了死链 → 标脏，
+		// 等延时重建把它摘掉（增量路径没有「逐条删除」的能力）。
+		w.MarkSitemapDirty()
 	}
 
 	return nil
