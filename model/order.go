@@ -56,7 +56,7 @@ type Order struct {
 	// 访问归因（P1 §5.3）：下单成功后由服务端按请求 Cookie/_aq 标识关联的最近事件解析写入。
 	VisitorHash  string `json:"visitor_hash" gorm:"column:visitor_hash;type:char(64) not null;default:''"`
 	SessionId    string `json:"session_id" gorm:"column:session_id;type:varchar(64) not null;default:''"`
-	ClickId      string `json:"click_id" gorm:"column:click_id;type:varchar(255) not null;default:''"`
+	ClickId      string `json:"click_id" gorm:"column:click_id;type:varchar(1024) not null;default:''"`
 	LandingUrl   string `json:"landing_url" gorm:"column:landing_url;type:varchar(1000) not null;default:''"`
 	UtmJson      string `json:"utm_json" gorm:"column:utm_json;type:text"`
 	ConsentState string `json:"consent_state" gorm:"column:consent_state;type:varchar(16) not null;default:''"`

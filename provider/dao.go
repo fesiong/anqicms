@@ -515,6 +515,7 @@ func (w *Website) InitModelData() {
 	// “更新数据库表结构”时都会触发 gorm AutoMigrate。这里只做数据初始化与回填，
 	// 不再重复维护一套幂等 DDL（ensure* 家族）。
 	d := dialect.Of(w.DB)
+	w.ensureConversionClickIdColumns()
 	_ = w.backfillModuleKind()
 	// 区域库种子与坐标回填是数据初始化；建表/补列由 AutoMigrateDB 负责。
 	if w.DB != nil && w.DB.Migrator().HasTable(&model.GeoRegion{}) {
@@ -1192,6 +1193,34 @@ func (w *Website) ensureJsonLdColumns() error {
 	return nil
 }
 
+// ensureConversionClickIdColumns 幂等放宽未索引的 click_id 列到 varchar(1024)，
+// 保证 TikTok ttclid（最长 1000 字符）端到端不截断；stat_identity.click_id 带索引，
+// 受 MySQL 5.7 utf8mb4 索引长度上限约束，仍保持 255。
+func (w *Website) ensureConversionClickIdColumns() {
+	if w == nil || w.DB == nil {
+		return
+	}
+	for _, dst := range []interface{}{&model.StatEvent{}, &model.Guestbook{}, &model.Order{}} {
+		cols, err := w.DB.Migrator().ColumnTypes(dst)
+		if err != nil {
+			continue
+		}
+		for _, c := range cols {
+			if !strings.EqualFold(c.Name(), "click_id") {
+				continue
+			}
+			length, _ := c.Length()
+			if length >= 1024 || length <= 0 {
+				break
+			}
+			if err := w.DB.Migrator().AlterColumn(dst, "ClickId"); err != nil {
+				log.Printf("放宽 click_id 列宽失败：%v", err)
+			}
+			break
+		}
+	}
+}
+
 func getColumns(db *gorm.DB, dst interface{}) ([]string, error) {
 	columnsTypes, err := db.Migrator().ColumnTypes(dst)
 	if err != nil {
@@ -1307,6 +1336,10 @@ func migrationModels() []interface{} {
 		&model.StatGoal{},
 		&model.StatGoalDaily{},
 		&model.StatIdentity{},
+		&model.ConversionTouch{},
+		&model.ConversionAttribution{},
+		&model.ConversionPostback{},
+		&model.ConversionConsent{},
 		&model.Tag{},
 		&model.TagData{},
 		&model.Redirect{},

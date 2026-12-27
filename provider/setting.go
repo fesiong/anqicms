@@ -75,6 +75,7 @@ const (
 	GoogleMerchantSettingKey = "google_merchant"
 	LLMsSettingKey           = "llms"
 	StatisticSettingKey      = "statistic"
+	ConversionSettingKey     = "conversion"
 	AiSettingKey             = "ai_setting"
 	PlaceSettingKey          = "place"
 	BackupScheduleSettingKey = "backup_schedule"
@@ -157,6 +158,7 @@ func (w *Website) InitSetting() {
 	w.LoadCurrencySetting(settingMap[CurrencySettingKey])
 	w.LoadLLMsSetting(settingMap[LLMsSettingKey])
 	w.LoadStatisticSetting(settingMap[StatisticSettingKey])
+	w.LoadConversionSetting(settingMap[ConversionSettingKey])
 	w.LoadPlaceSetting(settingMap[PlaceSettingKey])
 	w.LoadBackupScheduleSetting(settingMap[BackupScheduleSettingKey])
 	w.LoadBackupOssSetting(settingMap[BackupOssSettingKey])
@@ -1045,6 +1047,58 @@ func (w *Website) GetStatisticSetting() *config.PluginStatisticConfig {
 
 func (w *Website) statsSettingEnabled() bool {
 	return w.GetStatisticSetting().Open
+}
+
+// LoadConversionSetting 加载站点广告转化归因与回传配置（P2，settings key = "conversion"）。
+//
+// 默认关闭（不记录触点/不派发回传）；RequireAdConsent 默认 true（未授予广告同意只留站内归因）。
+// 平台 token 原样存库（仅服务端使用），管理端读取由 handler 走 config.MaskConversionSecrets。
+func (w *Website) LoadConversionSetting(value string) {
+	cfg := &config.PluginConversionConfig{
+		Open:                  false,
+		AttributionModel:      config.ConversionModelLastClick,
+		AttributionWindowDays: 30,
+		RequireAdConsent:      true,
+		PostbackEnabled:       false,
+		PostbackBatchSize:     20,
+		PostbackMaxAttempts:   8,
+		Currency:              "USD",
+	}
+	if value != "" {
+		_ = json.Unmarshal([]byte(value), cfg)
+	}
+	cfg.Normalize()
+	w.PluginConversion = cfg
+}
+
+// GetConversionSetting 返回本站转化归因配置的深拷贝（nil 时回落默认值，不返回 nil）。
+// 返回副本：调用方可能修改或脱敏后输出，不能影响站点运行时共享配置。
+func (w *Website) GetConversionSetting() *config.PluginConversionConfig {
+	if w != nil && w.PluginConversion != nil {
+		return w.PluginConversion.DeepCopy()
+	}
+	return config.DefaultPluginConversionConfig()
+}
+
+// SaveConversionSetting 规范化并持久化本站转化归因配置，并同步内存中的站点配置。
+// 入参必须是合并并回填过真实 token 的配置（哨兵处理由调用方在合并前基底上完成）。
+// 持久化失败返回错误且不更新内存，避免「保存报错但内存生效」的假象。
+func (w *Website) SaveConversionSetting(cfg *config.PluginConversionConfig) error {
+	if w == nil || cfg == nil {
+		return nil
+	}
+	cp := cfg.DeepCopy()
+	cp.Normalize()
+	if w.DB != nil {
+		if err := w.SaveSettingValue(ConversionSettingKey, cp); err != nil {
+			return err
+		}
+	}
+	if w2 := GetWebsite(w.Id); w2 != nil {
+		w2.PluginConversion = cp
+	}
+	w.PluginConversion = cp
+	return nil
 }
 
 func (w *Website) LoadAiSetting(value string) *eino.Configs {

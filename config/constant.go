@@ -1,6 +1,6 @@
 package config
 
-const Version = "3.10.0"
+const Version = "3.11.0"
 const Trial = false
 const VersionType = ""
 

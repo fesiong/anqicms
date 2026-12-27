@@ -111,6 +111,8 @@ type Website struct {
 	PluginLLMs         *config.PluginLLMsConfig
 	// PluginStatistics 是站点级前端事件统计配置（settings key = "statistic"）。
 	PluginStatistics *config.PluginStatisticConfig
+	// PluginConversion 是站点级广告转化归因与回传配置（settings key = "conversion"，P2）。
+	PluginConversion *config.PluginConversionConfig
 	PluginPlace      *config.PluginPlaceConfig
 	// PluginGeo 是 GEO 实体单一事实源（企业名称/地址/资质/sameAs/表述约束）。
 	// JSON-LD、页脚、联系页、llms.txt 与审计都读它；旧三处配置只作迁移种子。

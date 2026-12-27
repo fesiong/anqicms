@@ -22,6 +22,10 @@ type StatEvent struct {
 	CategoryId   uint   `json:"category_id" gorm:"column:category_id;type:int(10) unsigned not null;default:0"`
 	ModuleId     uint   `json:"module_id" gorm:"column:module_id;type:int(10) unsigned not null;default:0"`
 	UserId       uint   `json:"user_id" gorm:"column:user_id;type:int(10) unsigned not null;default:0;index:idx_stat_event_user"`
+	LeadId       uint   `json:"lead_id" gorm:"column:lead_id;type:int(10) unsigned not null;default:0;index:idx_stat_event_lead"`
+	OrderId      uint   `json:"order_id" gorm:"column:order_id;type:int(10) unsigned not null;default:0;index:idx_stat_event_order"`
+	Source       string `json:"source" gorm:"column:source;type:varchar(16) not null;default:''"`
+	Currency     string `json:"currency" gorm:"column:currency;type:varchar(8) not null;default:''"`
 	Referrer     string `json:"referrer" gorm:"column:referrer;type:varchar(1000) not null;default:''"`
 	ReferrerHost string `json:"referrer_host" gorm:"column:referrer_host;type:varchar(120) not null;default:''"`
 	Channel      string `json:"channel" gorm:"column:channel;type:varchar(16) not null;default:''"`
@@ -31,7 +35,7 @@ type StatEvent struct {
 	UtmContent   string `json:"utm_content" gorm:"column:utm_content;type:varchar(120) not null;default:''"`
 	UtmTerm      string `json:"utm_term" gorm:"column:utm_term;type:varchar(120) not null;default:''"`
 	Platform     string `json:"platform" gorm:"column:platform;type:varchar(20) not null;default:''"`
-	ClickId      string `json:"click_id" gorm:"column:click_id;type:varchar(255) not null;default:''"`
+	ClickId      string `json:"click_id" gorm:"column:click_id;type:varchar(1024) not null;default:''"`
 	Device       string `json:"device" gorm:"column:device;type:varchar(24) not null;default:''"`
 	Browser      string `json:"browser" gorm:"column:browser;type:varchar(32) not null;default:''"`
 	Os           string `json:"os" gorm:"column:os;type:varchar(32) not null;default:''"`

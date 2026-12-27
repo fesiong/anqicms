@@ -21,11 +21,15 @@ type Guestbook struct {
 	// 不信任客户端提交的归因字段；全部可为空（统计关闭或无事件时）。
 	VisitorHash  string `json:"visitor_hash" gorm:"column:visitor_hash;type:char(64) not null;default:''"`
 	SessionId    string `json:"session_id" gorm:"column:session_id;type:varchar(64) not null;default:''"`
-	ClickId      string `json:"click_id" gorm:"column:click_id;type:varchar(255) not null;default:''"`
+	ClickId      string `json:"click_id" gorm:"column:click_id;type:varchar(1024) not null;default:''"`
 	LandingUrl   string `json:"landing_url" gorm:"column:landing_url;type:varchar(1000) not null;default:''"`
 	UtmJson      string `json:"utm_json" gorm:"column:utm_json;type:text"`
 	ConsentState string `json:"consent_state" gorm:"column:consent_state;type:varchar(16) not null;default:''"`
 	LeadStage    string `json:"lead_stage" gorm:"column:lead_stage;type:varchar(20) not null;default:''"`
+	// 人工线索判定（P2 §8 P1「后台留言审核有效/无效」）：lead_stage=qualified|disqualified 时写入，
+	// 作为 qualify_lead / disqualify_lead 转化事件与负向回传的数据源；不改 Status 反垃圾语义。
+	InvalidReason string `json:"invalid_reason" gorm:"column:invalid_reason;type:varchar(200) not null;default:''"`
+	ValidatedAt   int64  `json:"validated_at" gorm:"column:validated_at;type:bigint(20) not null;default:0"`
 }
 
 type ExtraData map[string]interface{}
