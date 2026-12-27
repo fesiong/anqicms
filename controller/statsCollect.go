@@ -375,6 +375,68 @@ const statTrackerJS = `(function () {
       pvVisitorId = '';
       pvSessionId = '';
     }
+    fillGuestbookHiddenFields();
+  }
+
+  // 表单隐藏字段透传（P2）：页面加载即写入 form.guestbook-form，
+  // 不依赖 submit 监听（默认模板 reCAPTCHA 分支直接 form.submit()）。
+  // consent_state 未 granted 时不落原始 click_id/UTM/落地页，避免未同意前留下可识别参数。
+  var aqClickParams = [
+    ['gclid', 'google'], ['gbraid', 'google'], ['wbraid', 'google'],
+    ['fbclid', 'meta'], ['ttclid', 'tiktok'], ['msclkid', 'microsoft'],
+    ['li_fat_id', 'linkedin'], ['bd_vid', 'baidu'], ['qz_gdt', 'tencent'],
+    ['gdt_vid', 'tencent'], ['clickid', 'other']
+  ];
+  var aqUtmParams = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'];
+  function setHiddenField(form, name, value, overwrite) {
+    var el = form.querySelector('input[type="hidden"][name="' + name + '"]');
+    if (!el) {
+      el = document.createElement('input');
+      el.type = 'hidden';
+      el.name = name;
+      form.appendChild(el);
+    }
+    if (overwrite || !el.value) { el.value = value || ''; }
+  }
+  function fillGuestbookHiddenFields() {
+    try {
+      var forms = document.querySelectorAll('form.guestbook-form');
+      if (!forms || !forms.length) { return; }
+      var search = String(location.search || '').split('#')[0];
+      if (search.charAt(0) === '?') { search = search.slice(1); }
+      var params = {};
+      var pairs = search.split('&');
+      for (var i = 0; i < pairs.length; i++) {
+        var kv = pairs[i].split('=');
+        if (!kv[0]) { continue; }
+        try {
+          params[decodeURIComponent(kv[0].replace(/\+/g, ' '))] = decodeURIComponent((kv[1] || '').replace(/\+/g, ' '));
+        } catch (e) {}
+      }
+      var granted = consentState === 'granted';
+      var clickId = '';
+      var platform = '';
+      if (granted) {
+        for (var j = 0; j < aqClickParams.length; j++) {
+          if (params[aqClickParams[j][0]]) {
+            clickId = params[aqClickParams[j][0]];
+            platform = aqClickParams[j][1];
+            break;
+          }
+        }
+      }
+      for (var k = 0; k < forms.length; k++) {
+        setHiddenField(forms[k], '_aq_consent', consentState, true);
+        setHiddenField(forms[k], '_aq_click_id', clickId, !granted);
+        setHiddenField(forms[k], '_aq_platform', platform, !granted);
+        setHiddenField(forms[k], '_aq_landing_url', granted ? currentURL() : '', !granted);
+        setHiddenField(forms[k], '_aq_visitor_id', granted && cookieMode ? visitorId : '', !granted);
+        setHiddenField(forms[k], '_aq_session_id', granted && cookieMode ? sessionId : '', !granted);
+        for (var u = 0; u < aqUtmParams.length; u++) {
+          setHiddenField(forms[k], '_aq_' + aqUtmParams[u], granted ? (params[aqUtmParams[u]] || '') : '', !granted);
+        }
+      }
+    } catch (e) {}
   }
 
   window._aq = window._aq || {};
@@ -464,6 +526,7 @@ const statTrackerJS = `(function () {
   if (collectEnabled) {
     sendPageView();
   }
+  fillGuestbookHiddenFields();
   // 默认关闭的极简横幅：仅在开启且未记录同意选择（既非 granted 也非已 denied）时显示，
   // 已明确拒绝过不自动重现。
   if (consentBannerEnabled && (requireConsent || requireCookieConsent) &&
@@ -490,6 +553,7 @@ const statTrackerJS = `(function () {
     pageType = '';
     pageId = 0;
     sendPageView();
+    fillGuestbookHiddenFields();
     flushNow();
   }
   try { window.addEventListener('popstate', onRouteChange, false); } catch (e) {}

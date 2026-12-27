@@ -36,6 +36,7 @@ const (
 	statMaxPath         = 500
 	statMaxReferer      = 1000
 	statMaxField        = 255
+	statMaxClickID      = 1024 // TikTok ttclid 最长 1000 字符，不可截断
 	statMaxExtra        = 1024
 	statClockSkewAhead  = 5 * time.Minute
 	statClockSkewBehind = 24 * time.Hour
@@ -211,7 +212,7 @@ func ResolveStatAttribution(rawURL, rawReferrer string, explicit request.StatCol
 		attr.UtmTerm = statTruncateRunes(strings.TrimSpace(query.Get("utm_term")), 120)
 		for _, item := range statClickIDParams {
 			if v := strings.TrimSpace(query.Get(item.Param)); v != "" {
-				attr.ClickId = statTruncateRunes(v, statMaxField)
+				attr.ClickId = statTruncateRunes(v, statMaxClickID)
 				attr.Platform = item.Platform
 				break
 			}
@@ -233,7 +234,7 @@ func ResolveStatAttribution(rawURL, rawReferrer string, explicit request.StatCol
 		attr.UtmTerm = statTruncateRunes(strings.TrimSpace(explicit.UtmTerm), 120)
 	}
 	if attr.ClickId == "" && strings.TrimSpace(explicit.ClickId) != "" {
-		attr.ClickId = statTruncateRunes(strings.TrimSpace(explicit.ClickId), statMaxField)
+		attr.ClickId = statTruncateRunes(strings.TrimSpace(explicit.ClickId), statMaxClickID)
 		attr.Platform = statTruncateRunes(strings.TrimSpace(explicit.Platform), 20)
 	}
 	if attr.Platform == "" {
@@ -417,6 +418,9 @@ type StatEventInput struct {
 	SiteHost  string
 	Now       time.Time
 	UserId    uint
+	// Form 是表单提交时的原始字段（模板留言/API 留言共用），
+	// 供隐藏字段透传 click_id/UTM/落地页/同意状态到归因列；不参与统计事件本身。
+	Form map[string]string
 }
 
 // BuildStatEvent 校验并归一化一条事件；返回 nil 表示该事件应被静默丢弃（合法但不可计）。
@@ -672,6 +676,11 @@ func (w *Website) applyStatEventSideEffects(rec *model.StatEvent, raw request.St
 	if rec.EventName != StatEventPageView {
 		return
 	}
+	// 转化归因（P2）：带 click ID/UTM 的 pageview 捕获触点；同意状态变化追加留痕。
+	// 两个 helper 均在转化总开关关闭/表缺失时安全 no-op，失败只记日志。
+	w.RecordConversionTouch(rec)
+	w.RecordConversionConsent(rec.VisitorHash, rec.SessionId, rec.ConsentState,
+		rec.Country, "", false, time.Unix(rec.CreatedTime, 0))
 	if w.StatisticLog != nil {
 		legacy := &Statistic{
 			CreatedTime:   rec.EventAt,

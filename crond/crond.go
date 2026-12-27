@@ -44,6 +44,8 @@ func Crond() {
 	// 每 30 秒扫描一次定时备份：独立 job，避免被 minutelyTask 中可能阻塞的同步任务
 	// 拖过分钟窗口（窗口一旦错过，daily/weekly/monthly 规则要再等一天/一周/一月）。
 	crontab.AddFunc("1,31 * * * * *", AutoBackup)
+	// 每 30 秒扫描一次广告转化回传队列（独立 job，避免被慢任务挤掉窗口）。
+	crontab.AddFunc("15,45 * * * * *", provider.ProcessConversionPostbacks)
 	cronLocation = loc
 	crontab.Start()
 }

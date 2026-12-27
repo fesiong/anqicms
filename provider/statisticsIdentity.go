@@ -573,7 +573,7 @@ func buildStatServerEvent(w *Website, in statServerEventInput) *model.StatEvent 
 		UtmContent:   statTruncateRunes(identity.UtmContent, 120),
 		UtmTerm:      statTruncateRunes(identity.UtmTerm, 120),
 		Platform:     statTruncateRunes(identity.Platform, 20),
-		ClickId:      statTruncateRunes(identity.ClickId, statMaxField),
+		ClickId:      statTruncateRunes(identity.ClickId, statMaxClickID),
 		Device:       device,
 		Browser:      browser,
 		Os:           osName,
@@ -619,11 +619,13 @@ func (w *Website) RecordStatGuestbook(gb *model.Guestbook, userId uint, visitorI
 	if gb == nil || w == nil || w.DB == nil {
 		return
 	}
-	if !w.statIdentityReady() {
+	// 表单隐藏字段（P2）：统计关闭时仍允许仅凭表单隐藏字段回填留言归因列。
+	form := conversionFormFields(in.Form)
+	if !w.statIdentityReady() && len(form) == 0 {
 		return
 	}
 	hasEvent, hasIdentity := w.statIdentityTables()
-	if !hasEvent && !hasIdentity {
+	if !hasEvent && !hasIdentity && len(form) == 0 {
 		return
 	}
 	now := in.Now
@@ -633,6 +635,7 @@ func (w *Website) RecordStatGuestbook(gb *model.Guestbook, userId uint, visitorI
 	visitorId = statIdentityTrim64(visitorId)
 	sessionId = statIdentityTrim64(sessionId)
 	identity := w.resolveStatIdentity(visitorId, sessionId, now)
+	applyConversionFormFields(&identity, form)
 	if sessionId != "" {
 		identity.SessionId = sessionId
 	}
@@ -674,6 +677,8 @@ func (w *Website) RecordStatGuestbook(gb *model.Guestbook, userId uint, visitorI
 			Identity:   identity,
 		})
 	}
+	// 转化归因（P2）：物化 generate_lead 并入队平台回传；失败只记日志。
+	w.SyncConversionLead(gb, userId, now)
 }
 
 // RecordStatOrder 在下单成功后写入访问归因：
@@ -686,11 +691,12 @@ func (w *Website) RecordStatOrder(order *model.Order, userId uint, visitorId, se
 	if order == nil || w == nil || w.DB == nil {
 		return
 	}
-	if !w.statIdentityReady() {
+	form := conversionFormFields(in.Form)
+	if !w.statIdentityReady() && len(form) == 0 {
 		return
 	}
 	hasEvent, hasIdentity := w.statIdentityTables()
-	if !hasEvent && !hasIdentity {
+	if !hasEvent && !hasIdentity && len(form) == 0 {
 		return
 	}
 	now := in.Now
@@ -700,6 +706,7 @@ func (w *Website) RecordStatOrder(order *model.Order, userId uint, visitorId, se
 	visitorId = statIdentityTrim64(visitorId)
 	sessionId = statIdentityTrim64(sessionId)
 	identity := w.resolveStatIdentity(visitorId, sessionId, now)
+	applyConversionFormFields(&identity, form)
 	if sessionId != "" {
 		identity.SessionId = sessionId
 	}
@@ -739,6 +746,8 @@ func (w *Website) RecordStatOrder(order *model.Order, userId uint, visitorId, se
 			Identity:   identity,
 		})
 	}
+	// 转化归因（P2）：物化 order_submit 并入队平台回传；失败只记日志。
+	w.SyncConversionOrder(order, userId, now)
 }
 
 // ===== 内容表现（文章/产品 → 浏览、线索、订单） =====

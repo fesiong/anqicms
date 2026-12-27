@@ -1401,12 +1401,19 @@ func ApiGuestbookForm(ctx iris.Context) {
 	}
 	// 访问统计身份关联（§5.3）：回填留言归因列 + stat_identity + generate_lead；
 	// helper 自带 no-op 保护，失败不影响留言提交。
+	form := make(map[string]string, len(req))
+	for k, v := range req {
+		if s, ok := v.(string); ok {
+			form[k] = s
+		}
+	}
 	currentSite.RecordStatGuestbook(guestbook, userId, ctx.GetCookie("_aq_id"), ctx.GetCookie("_aq_ses"), provider.StatEventInput{
 		Ip:        provider.ClientIP(ctx, currentSite),
 		UserAgent: ctx.Request().UserAgent(),
 		SiteHost:  ctx.Host(),
 		Now:       time.Now(),
 		UserId:    userId,
+		Form:      form,
 	})
 	// akismet 验证
 	go func() {
@@ -1414,6 +1421,10 @@ func ApiGuestbookForm(ctx iris.Context) {
 		spamStatus, isChecked := currentSite.AkismentCheck(ctx, provider.CheckTypeGuestbook, guestbook)
 		if isChecked {
 			currentSite.DB.Model(guestbook).UpdateColumn("status", spamStatus)
+		}
+		// 两段式转化回传：反垃圾检测完成后放行或取消 hold 的回传。
+		if enabled {
+			currentSite.ReleaseConversionLead(guestbook.Id, spamStatus != 2)
 		}
 		currentSite.ProcessGuestbook(guestbook, spamStatus)
 		outcome := provider.AkismetOutcomeNotConfigured

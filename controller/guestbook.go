@@ -170,6 +170,7 @@ func GuestbookForm(ctx iris.Context) {
 		SiteHost:  ctx.Host(),
 		Now:       time.Now(),
 		UserId:    userId,
+		Form:      req,
 	})
 	// akismet 验证
 	go func() {
@@ -177,6 +178,10 @@ func GuestbookForm(ctx iris.Context) {
 		spamStatus, isChecked := currentSite.AkismentCheck(ctx, provider.CheckTypeGuestbook, guestbook)
 		if isChecked {
 			currentSite.DB.Model(guestbook).UpdateColumn("status", spamStatus)
+		}
+		// 两段式转化回传：反垃圾检测完成后放行或取消 hold 的回传。
+		if enabled {
+			currentSite.ReleaseConversionLead(guestbook.Id, spamStatus != 2)
 		}
 		currentSite.ProcessGuestbook(guestbook, spamStatus)
 		outcome := provider.AkismetOutcomeNotConfigured
