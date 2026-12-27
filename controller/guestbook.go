@@ -164,13 +164,28 @@ func GuestbookForm(ctx iris.Context) {
 	_ = provider.TriggerHook(hookCtx)
 	// 访问统计身份关联（§5.3）：模板 POST 与 API 留言共用同一写入点；
 	// 只在保存成功后调用，helper 自带 no-op 保护，失败不影响留言结果。
+	// tracker 写入 form.guestbook-form 的隐藏字段不在自定义留言字段清单里，
+	// 需单独透传给 Form 兜底（同意状态仍由服务端账本判定，不接受客户端自报）。
+	form := make(map[string]string, len(req)+11)
+	for k, v := range req {
+		form[k] = v
+	}
+	for _, key := range []string{
+		"_aq_click_id", "_aq_platform", "_aq_landing_url", "_aq_visitor_id",
+		"_aq_session_id", "_aq_event_id", "_aq_utm_source", "_aq_utm_medium",
+		"_aq_utm_campaign", "_aq_utm_content", "_aq_utm_term",
+	} {
+		if v := ctx.PostValueTrim(key); v != "" {
+			form[key] = v
+		}
+	}
 	currentSite.RecordStatGuestbook(guestbook, userId, ctx.GetCookie("_aq_id"), ctx.GetCookie("_aq_ses"), provider.StatEventInput{
 		Ip:        provider.ClientIP(ctx, currentSite),
 		UserAgent: ctx.Request().UserAgent(),
 		SiteHost:  ctx.Host(),
 		Now:       time.Now(),
 		UserId:    userId,
-		Form:      req,
+		Form:      form,
 	})
 	// akismet 验证
 	go func() {
