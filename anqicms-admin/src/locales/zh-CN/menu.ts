@@ -145,6 +145,7 @@ export default {
   'menu.statistic.includes': '收录分析',
   'menu.statistic.includedetail': '收录记录',
   'menu.statistic.conversion': '转化率',
+  'menu.statistic.attribution': '转化归因',
   'menu.statistic.orders': '订单统计',
   'menu.statistic.products': '产品概况',
   'menu.statistic.customers': '顾客概况',

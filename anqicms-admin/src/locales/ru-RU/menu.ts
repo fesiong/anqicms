@@ -145,6 +145,7 @@ export default {
   'menu.statistic.includes': 'Анализ индексации',
   'menu.statistic.includedetail': 'Журнал индексации',
   'menu.statistic.conversion': 'Конверсия',
+  'menu.statistic.attribution': 'Атрибуция конверсий',
   'menu.statistic.orders': 'Статистика заказов',
   'menu.statistic.products': 'Обзор товаров',
   'menu.statistic.customers': 'Обзор клиентов',

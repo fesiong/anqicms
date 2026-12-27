@@ -489,3 +489,92 @@ export async function exportStatisticReport(
     options,
   });
 }
+
+// 广告转化归因与回传（P2）
+export async function getConversionSetting(
+  params?: any,
+  options?: { [key: string]: any },
+) {
+  return get({
+    url: '/conversion/setting',
+    params,
+    options,
+  });
+}
+
+export async function saveConversionSetting(
+  body?: any,
+  options?: { [key: string]: any },
+) {
+  return post({
+    url: '/conversion/setting',
+    body,
+    options,
+  });
+}
+
+export async function getConversionSummary(
+  params?: any,
+  options?: { [key: string]: any },
+) {
+  return get({
+    url: '/conversion/summary',
+    params,
+    options,
+  });
+}
+
+export async function getConversionAttribution(
+  params?: any,
+  options?: { [key: string]: any },
+) {
+  return get({
+    url: '/conversion/attribution',
+    params,
+    options,
+  });
+}
+
+export async function getConversionPostback(
+  params?: any,
+  options?: { [key: string]: any },
+) {
+  return get({
+    url: '/conversion/postback',
+    params,
+    options,
+  });
+}
+
+export async function retryConversionPostback(
+  body?: any,
+  options?: { [key: string]: any },
+) {
+  return post({
+    url: '/conversion/postback/retry',
+    body,
+    options,
+  });
+}
+
+export async function markConversionLead(
+  body?: any,
+  options?: { [key: string]: any },
+) {
+  return post({
+    url: '/conversion/lead/mark',
+    body,
+    options,
+  });
+}
+
+export async function getConversionConsent(
+  params?: any,
+  options?: { [key: string]: any },
+) {
+  return get({
+    url: '/conversion/consent',
+    params,
+    options,
+  });
+}

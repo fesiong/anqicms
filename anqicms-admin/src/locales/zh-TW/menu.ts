@@ -187,6 +187,7 @@ export default {
   'menu.customer.wishlist': '願望清單',
   'menu.customer.integral': '積分紀錄',
   'menu.statistic.conversion': '轉換率',
+  'menu.statistic.attribution': '轉化歸因',
   'menu.statistic.orders': '訂單統計',
   'menu.statistic.products': '產品概況',
   'menu.statistic.customers': '顧客概況',

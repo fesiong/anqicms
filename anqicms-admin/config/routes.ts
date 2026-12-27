@@ -949,6 +949,11 @@ export default [
         name: 'content',
         component: '@/pages/statistic/content',
       },
+      {
+        path: '/statistic/attribution',
+        name: 'attribution',
+        component: '@/pages/statistic/attribution',
+      },
     ],
   },
   {
