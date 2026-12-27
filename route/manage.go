@@ -275,6 +275,18 @@ func manageRoute(app *iris.Application, systemFiles embed.FS) {
 			statistic.Post("/visitor/delete", manageController.DeleteStatisticVisitor)
 			statistic.Post("/events/clear", manageController.ClearStatisticEvents)
 		}
+		// 广告转化归因与回传（P2）：与旧 /statistic/conversion 电商漏斗隔离。
+		conversion := manage.Party("/conversion", middleware.ParseAdminToken, middleware.AdminPermission)
+		{
+			conversion.Get("/setting", manageController.GetConversionSetting)
+			conversion.Post("/setting", manageController.SaveConversionSetting)
+			conversion.Get("/summary", manageController.GetConversionSummary)
+			conversion.Get("/attribution", manageController.GetConversionAttributionList)
+			conversion.Get("/postback", manageController.GetConversionPostbackList)
+			conversion.Post("/postback/retry", manageController.RetryConversionPostback)
+			conversion.Post("/lead/mark", manageController.MarkConversionLead)
+			conversion.Get("/consent", manageController.GetConversionConsentList)
+		}
 
 		design := manage.Party("/design", middleware.ParseAdminToken, middleware.AdminPermission)
 		{

@@ -641,6 +641,13 @@ var DefaultMenuGroups = []*MenuGroup{
 				Backend:     "/statistic/content",
 				SubBackends: []string{"/statistic/export"},
 			},
+			{
+				Path:        "/statistic/attribution",
+				GroupKey:    "statistic",
+				Name:        "转化归因",
+				Backend:     "/conversion/setting",
+				SubBackends: []string{"/conversion/summary", "/conversion/attribution", "/conversion/postback", "/conversion/lead/mark", "/conversion/consent"},
+			},
 		},
 	},
 	{

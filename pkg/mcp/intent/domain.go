@@ -19,6 +19,7 @@ var domainByNS = map[string]Domain{
 	"attachment": DomainMedia,
 	"setting":    DomainSystem,
 	"statistic":  DomainTraffic,
+	"conversion": DomainTraffic,
 	"siteinfo":   DomainTraffic,
 	"collector":  DomainContentOps,
 	"aigenerate": DomainContentOps,
