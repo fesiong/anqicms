@@ -254,63 +254,37 @@ const StatisticsRow = ({
               <InfoCircleOutlined />
             </Tooltip>
           }
-          contentHeight={68}
-        >
-          <div
-            style={{
-              height: 68,
-              display: 'grid',
-              gridTemplateColumns: '1fr 1fr',
-              alignItems: 'center',
-              columnGap: 12,
-            }}
-          >
-            <div style={{ minWidth: 0 }}>
-              <Statistic
-                title={
-                  <span style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
-                    {intl.formatMessage({
-                      id: 'dashboard.component.ai-crawl',
-                    })}
-                  </span>
-                }
-                value={aiObservation.crawl7d}
-                valueStyle={{
-                  fontSize: 22,
-                  lineHeight: '28px',
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                }}
-              />
-            </div>
-            <div
+          total={
+            <span
               style={{
-                minWidth: 0,
-                borderLeft: '1px solid #f0f0f0',
-                paddingLeft: 12,
+                display: 'inline-flex',
+                alignItems: 'baseline',
+                gap: 8,
               }}
             >
-              <Statistic
-                title={
-                  <span style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
-                    {intl.formatMessage({
-                      id: 'dashboard.component.ai-referrer',
-                    })}
-                  </span>
-                }
-                value={aiObservation.referrerToday}
-                valueStyle={{
-                  fontSize: 22,
-                  lineHeight: '28px',
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
+              <span>{aiObservation.crawl7d}</span>
+              <span
+                style={{
+                  fontSize: 14,
+                  fontWeight: 'normal',
+                  color: 'rgba(0, 0, 0, 0.45)',
                 }}
-              />
-            </div>
-          </div>
-        </ChartCard>
+              >
+                {intl.formatMessage({
+                  id: 'dashboard.component.ai-crawl',
+                })}
+              </span>
+            </span>
+          }
+          footer={
+            <Field
+              label={intl.formatMessage({
+                id: 'dashboard.component.ai-referrer',
+              })}
+              value={aiObservation.referrerToday}
+            />
+          }
+        ></ChartCard>
       </Col>
     </Row>
   );
