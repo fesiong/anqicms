@@ -254,6 +254,17 @@ export default {
   'statistic.runtime.events.match.event_match': '事件名稱比對',
   'statistic.runtime.events.match.url_match': '訪問路徑比對',
   'statistic.runtime.events.match.pageview_event': '頁面到達（pageview）',
+  'statistic.runtime.event.pageview': '頁面瀏覽',
+  'statistic.runtime.event.pageleave': '頁面離開',
+  'statistic.runtime.event.generate_lead': '產生線索',
+  'statistic.runtime.event.order_submit': '提交訂單',
+  'statistic.runtime.event.qualify_lead': '線索有效',
+  'statistic.runtime.event.disqualify_lead': '線索無效',
+  'statistic.runtime.event.form_submit': '提交表單',
+  'statistic.runtime.event.view_item': '瀏覽商品',
+  'statistic.runtime.event.add_to_cart': '加入購物車',
+  'statistic.runtime.event.begin_checkout': '發起結算',
+  'statistic.runtime.event.purchase': '支付成功',
   'statistic.runtime.realtime.tips':
     '即時顯示所選時間窗口內的線上會話與最近事件流水，自動輪詢更新。',
   'statistic.runtime.realtime.ip-mask-note':

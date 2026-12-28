@@ -22,6 +22,7 @@ import {
   buildStatisticRangeQuery,
   displayDash,
   formatRate,
+  statEventLabel,
 } from './runtimeHelpers';
 
 type FunnelStep = {
@@ -120,7 +121,7 @@ const StatisticFunnel: React.FC = () => {
         <Space>
           <span>{displayDash(v)}</span>
           <span style={{ color: '#999', fontSize: 12 }}>
-            {displayDash(r.event_name)}
+            {statEventLabel(r.event_name, t)}
           </span>
         </Space>
       ),

@@ -27,6 +27,7 @@ import {
   buildOverviewTrend,
   formatDuration,
   formatRate,
+  statEventLabel,
 } from './runtimeHelpers';
 
 type OverviewSummary = {
@@ -211,7 +212,9 @@ const StatisticOverview: React.FC = () => {
       title: t('statistic.runtime.realtime.event'),
       dataIndex: 'event_name',
       width: 120,
-      render: (value: any) => value || '-',
+      render: (value: any) => (
+        <span title={value || undefined}>{statEventLabel(value, t)}</span>
+      ),
     },
     {
       title: t('statistic.runtime.realtime.url'),

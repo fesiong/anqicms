@@ -205,6 +205,66 @@ export function displayDash(value: any): string {
   return text ? text : EMPTY_CELL;
 }
 
+// Built-in event names emitted by the tracker / server -> i18n label keys.
+// Custom events reported via _aq.push() have no mapping and keep their raw name.
+export const STAT_EVENT_LABEL_KEYS: Record<string, string> = {
+  pageview: 'statistic.runtime.event.pageview',
+  pageleave: 'statistic.runtime.event.pageleave',
+  generate_lead: 'statistic.runtime.event.generate_lead',
+  order_submit: 'statistic.runtime.event.order_submit',
+  qualify_lead: 'statistic.runtime.event.qualify_lead',
+  disqualify_lead: 'statistic.runtime.event.disqualify_lead',
+  form_submit: 'statistic.runtime.event.form_submit',
+  view_item: 'statistic.runtime.event.view_item',
+  add_to_cart: 'statistic.runtime.event.add_to_cart',
+  begin_checkout: 'statistic.runtime.event.begin_checkout',
+  purchase: 'statistic.runtime.event.purchase',
+};
+
+// Resolves the i18n key for a built-in event name; '' when the name is custom.
+export function statEventLabelKey(eventName?: string | null): string {
+  const name = String(eventName === null || eventName === undefined ? '' : eventName)
+    .trim()
+    .toLowerCase();
+  return STAT_EVENT_LABEL_KEYS[name] || '';
+}
+
+// Readable label for an event name: built-in events are translated, custom
+// events keep their raw name, blank values fall back to "-".
+export function statEventLabel(
+  eventName: any,
+  translate?: (id: string, defaultMessage?: string) => string,
+): string {
+  if (eventName === null || eventName === undefined) {
+    return EMPTY_CELL;
+  }
+  const raw = String(eventName).trim();
+  if (!raw) {
+    return EMPTY_CELL;
+  }
+  const key = statEventLabelKey(raw);
+  if (!key || typeof translate !== 'function') {
+    return raw;
+  }
+  return translate(key, raw);
+}
+
+// Event name cell text: readable label for built-in events followed by the raw
+// event name ("<label> (<raw>)") so the raw identifier stays visible; custom
+// events and unknown names show just the raw name.
+export function statEventDisplay(
+  eventName: any,
+  translate?: (id: string, defaultMessage?: string) => string,
+): string {
+  const raw =
+    eventName === null || eventName === undefined ? '' : String(eventName).trim();
+  if (!raw) {
+    return EMPTY_CELL;
+  }
+  const label = statEventLabel(raw, translate);
+  return label === raw ? raw : `${label} (${raw})`;
+}
+
 export type StatisticRangeQuery = {
   start_date: string;
   end_date: string;
@@ -371,9 +431,13 @@ export function mergeGoalReport(
 }
 
 // CSV body rows for the event detail table (event name, count, visitors, value).
-export function buildEventCsvRows(rows: any[] | null | undefined): any[][] {
+// An optional labeler localizes the event name column; default keeps the raw name.
+export function buildEventCsvRows(
+  rows: any[] | null | undefined,
+  labeler: (value: any) => string = displayDash,
+): any[][] {
   return (Array.isArray(rows) ? rows : []).map((row) => [
-    displayDash(row?.event_name),
+    labeler(row?.event_name),
     Number(row?.count) || 0,
     Number(row?.visitors) || 0,
     Number(row?.value_sum) || 0,

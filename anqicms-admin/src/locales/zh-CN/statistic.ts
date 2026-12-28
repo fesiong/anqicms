@@ -254,6 +254,17 @@ export default {
   'statistic.runtime.events.match.event_match': '事件名匹配',
   'statistic.runtime.events.match.url_match': '访问路径匹配',
   'statistic.runtime.events.match.pageview_event': '页面到达（pageview）',
+  'statistic.runtime.event.pageview': '页面浏览',
+  'statistic.runtime.event.pageleave': '页面离开',
+  'statistic.runtime.event.generate_lead': '产生线索',
+  'statistic.runtime.event.order_submit': '提交订单',
+  'statistic.runtime.event.qualify_lead': '线索有效',
+  'statistic.runtime.event.disqualify_lead': '线索无效',
+  'statistic.runtime.event.form_submit': '提交表单',
+  'statistic.runtime.event.view_item': '浏览商品',
+  'statistic.runtime.event.add_to_cart': '加入购物车',
+  'statistic.runtime.event.begin_checkout': '发起结算',
+  'statistic.runtime.event.purchase': '支付成功',
   'statistic.runtime.realtime.tips':
     '实时展示所选时间窗口内的在线会话与最近事件流水，自动轮询刷新。',
   'statistic.runtime.realtime.ip-mask-note':

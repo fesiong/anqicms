@@ -264,6 +264,17 @@ export default {
   'statistic.runtime.events.match.url_match': 'Совпадение пути URL',
   'statistic.runtime.events.match.pageview_event':
     'Просмотр страницы (pageview)',
+  'statistic.runtime.event.pageview': 'Просмотр страницы',
+  'statistic.runtime.event.pageleave': 'Уход со страницы',
+  'statistic.runtime.event.generate_lead': 'Лид создан',
+  'statistic.runtime.event.order_submit': 'Заказ оформлен',
+  'statistic.runtime.event.qualify_lead': 'Лид подтверждён',
+  'statistic.runtime.event.disqualify_lead': 'Лид отклонён',
+  'statistic.runtime.event.form_submit': 'Форма отправлена',
+  'statistic.runtime.event.view_item': 'Просмотр товара',
+  'statistic.runtime.event.add_to_cart': 'Добавление в корзину',
+  'statistic.runtime.event.begin_checkout': 'Начало оформления',
+  'statistic.runtime.event.purchase': 'Покупка',
   'statistic.runtime.realtime.tips':
     'Показывает активные сессии и последний поток событий за выбранное окно с автообновлением.',
   'statistic.runtime.realtime.ip-mask-note':

@@ -262,6 +262,17 @@ export default {
   'statistic.runtime.events.match.event_match': 'Event name match',
   'statistic.runtime.events.match.url_match': 'URL path match',
   'statistic.runtime.events.match.pageview_event': 'Page view (pageview)',
+  'statistic.runtime.event.pageview': 'Page view',
+  'statistic.runtime.event.pageleave': 'Page leave',
+  'statistic.runtime.event.generate_lead': 'Lead generated',
+  'statistic.runtime.event.order_submit': 'Order submitted',
+  'statistic.runtime.event.qualify_lead': 'Lead qualified',
+  'statistic.runtime.event.disqualify_lead': 'Lead disqualified',
+  'statistic.runtime.event.form_submit': 'Form submitted',
+  'statistic.runtime.event.view_item': 'Product viewed',
+  'statistic.runtime.event.add_to_cart': 'Added to cart',
+  'statistic.runtime.event.begin_checkout': 'Checkout started',
+  'statistic.runtime.event.purchase': 'Purchase',
   'statistic.runtime.realtime.tips':
     'Shows online sessions and the latest event stream for the selected window, refreshed automatically.',
   'statistic.runtime.realtime.ip-mask-note':

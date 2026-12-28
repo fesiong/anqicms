@@ -204,6 +204,17 @@ test('all message ids used by the new pages exist in all four locales', () => {
     'statistic.runtime.events.match.event_match',
     'statistic.runtime.events.match.url_match',
     'statistic.runtime.events.match.pageview_event',
+    'statistic.runtime.event.pageview',
+    'statistic.runtime.event.pageleave',
+    'statistic.runtime.event.generate_lead',
+    'statistic.runtime.event.order_submit',
+    'statistic.runtime.event.qualify_lead',
+    'statistic.runtime.event.disqualify_lead',
+    'statistic.runtime.event.form_submit',
+    'statistic.runtime.event.view_item',
+    'statistic.runtime.event.add_to_cart',
+    'statistic.runtime.event.begin_checkout',
+    'statistic.runtime.event.purchase',
     'statistic.runtime.funnel.template.lead',
     'statistic.runtime.funnel.template.shop',
   ];
@@ -644,6 +655,8 @@ test('the four statistic locales share the exact same key set with no duplicates
     'statistic.runtime.events.match.event_match',
     'statistic.runtime.events.match.url_match',
     'statistic.runtime.events.match.pageview_event',
+    'statistic.runtime.event.pageview',
+    'statistic.runtime.event.pageleave',
     'statistic.runtime.realtime.pause',
     'statistic.runtime.realtime.ip-mask-note',
     'statistic.runtime.content.page-id',
@@ -1032,4 +1045,68 @@ test('P1 pages expose expected UI wiring and realtime polling cleans up', () => 
   assert.ok(content.includes('exportStatisticReport'));
   assert.ok(content.includes('downloadCsv'));
   assert.ok(content.includes('showSizeChanger: true'));
+});
+
+test('built-in events map to localized readable labels', () => {
+  const {
+    STAT_EVENT_LABEL_KEYS,
+    statEventLabelKey,
+    statEventLabel,
+    statEventDisplay,
+    buildEventCsvRows,
+  } = helpers;
+  // 每个内置事件在四种语言里都有非空可读名，且不等于原始事件名。
+  const localeContents = {};
+  for (const locale of LOCALES) {
+    localeContents[locale] = read(`src/locales/${locale}/statistic.ts`);
+  }
+  for (const [eventName, key] of Object.entries(STAT_EVENT_LABEL_KEYS)) {
+    assert.equal(statEventLabelKey(eventName), key);
+    for (const locale of LOCALES) {
+      const match = localeContents[locale].match(
+        new RegExp(`'${key}':\\s*'([^']+)'`),
+      );
+      assert.ok(match, `${locale} missing label for ${eventName}`);
+      assert.notEqual(
+        match[1].trim(),
+        eventName,
+        `${locale} label for ${eventName} must differ from the raw name`,
+      );
+    }
+  }
+  const zh = localeContents['zh-CN'];
+  const zhLabel = (key, fallback) => {
+    const match = zh.match(new RegExp(`'${key}':\\s*'([^']+)'`));
+    return match ? match[1] : fallback;
+  };
+  // pageview / pageleave 不再原样展示（用户截图里的两个事件）。
+  assert.equal(statEventLabelKey(' PageLeave '), 'statistic.runtime.event.pageleave');
+  assert.equal(statEventLabel('pageview', zhLabel), '页面浏览');
+  assert.equal(statEventLabel('pageleave', zhLabel), '页面离开');
+  assert.equal(statEventDisplay('pageview', zhLabel), '页面浏览 (pageview)');
+  // 自定义事件保留原名。
+  assert.equal(statEventLabelKey('signup'), '');
+  assert.equal(statEventLabel('signup', zhLabel), 'signup');
+  assert.equal(statEventDisplay('signup', zhLabel), 'signup');
+  // 空值仍显示 "-"。
+  assert.equal(statEventLabel('', zhLabel), '-');
+  assert.equal(statEventDisplay(null, zhLabel), '-');
+  // 反向对照：未映射的事件名绝不会被翻译成可读名。
+  assert.notEqual(statEventLabel('pageview', zhLabel), 'pageview');
+  assert.equal(statEventLabel('custom_click', () => 'SHOULD_NOT_APPLY'), 'custom_click');
+  // CSV 可按映射输出，默认仍保留原始事件名。
+  assert.deepEqual(
+    buildEventCsvRows(
+      [{ event_name: 'pageview', count: 1, visitors: 1, value_sum: 0 }],
+      (value) => statEventDisplay(value, zhLabel),
+    ),
+    [['页面浏览 (pageview)', 1, 1, 0]],
+  );
+  // 页面接线：实时表 / 事件明细 / 漏斗均走映射 helper，不再直接渲染原始 event_name。
+  assert.ok(pages['overview.tsx'].includes('statEventLabel('));
+  assert.ok(pages['realtime.tsx'].includes('statEventLabel('));
+  assert.ok(pages['events.tsx'].includes('statEventDisplay('));
+  assert.ok(pages['funnel.tsx'].includes('statEventLabel('));
+  assert.ok(!pages['realtime.tsx'].includes('displayDash(row?.event_name)'));
+  assert.ok(!pages['events.tsx'].includes('displayDash(row?.event_name)'));
 });

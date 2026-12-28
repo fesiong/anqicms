@@ -42,6 +42,7 @@ import {
   downloadCsv,
   mergeGoalReport,
   normalizeGoalMatchType,
+  statEventDisplay,
 } from './runtimeHelpers';
 
 type EventRow = {
@@ -253,7 +254,9 @@ const StatisticEvents: React.FC = () => {
   };
 
   const handleExportEvents = () => {
-    const rows = buildEventCsvRows(events);
+    const rows = buildEventCsvRows(events, (value) =>
+      statEventDisplay(value, t),
+    );
     if (!rows.length) {
       message.info(t('statistic.runtime.empty'));
       return;
@@ -307,7 +310,7 @@ const StatisticEvents: React.FC = () => {
       title: t('statistic.runtime.events.event-name'),
       dataIndex: 'event_name',
       ellipsis: true,
-      render: (_: any, row: EventRow) => displayDash(row?.event_name),
+      render: (_: any, row: EventRow) => statEventDisplay(row?.event_name, t),
     },
     {
       title: t('statistic.runtime.events.count'),

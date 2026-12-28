@@ -26,6 +26,7 @@ import {
   REALTIME_MINUTE_OPTIONS,
   buildRealtimeQuery,
   displayDash,
+  statEventLabel,
 } from './runtimeHelpers';
 
 type RealtimeRow = {
@@ -141,7 +142,11 @@ const StatisticRealtime: React.FC = () => {
       dataIndex: 'event_name',
       width: 130,
       ellipsis: true,
-      render: (_: any, row: RealtimeRow) => displayDash(row?.event_name),
+      render: (_: any, row: RealtimeRow) => (
+        <span title={row?.event_name || undefined}>
+          {statEventLabel(row?.event_name, t)}
+        </span>
+      ),
     },
     {
       title: t('statistic.runtime.realtime.url'),
