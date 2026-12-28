@@ -414,12 +414,13 @@ func (w *Website) GetStatFunnelReport(template string, startDay, endDay uint) *S
 	return report
 }
 
-// statRoundRate 保留 4 位小数的转化率（分母为 0 时返回 0）。
+// statRoundRate 返回 0..1 区间的转化率，保留 4 位小数（分母为 0 时返回 0）。
+// 与 statBounceRate / 首步 StepRate=1 及前端 formatRate 的 0..1 比例口径保持一致。
 func statRoundRate(num, den float64) float64 {
 	if den <= 0 {
 		return 0
 	}
-	v := num / den * 100
+	v := num / den
 	return float64(int64(v*10000+0.5)) / 10000
 }
 

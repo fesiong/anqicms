@@ -295,6 +295,23 @@ func TestStatFunnelAdvancePrefixCountsReachedPrefix(t *testing.T) {
 	}
 }
 
+// 漏斗 step_rate / conversion 与 bounce_rate、首步 StepRate=1 同样是 0..1 比例，
+// 前端 formatRate 会再乘 100；若后端返回 0..100 百分比，首行总转化率会变成 10000.0%。
+func TestStatRoundRateReturnsRatio(t *testing.T) {
+	if got := statRoundRate(1, 1); got != 1 {
+		t.Fatalf("100%% 转化率应返回比例 1，实得 %v（前端 ×100 会显示 %.1f%%）", got, got*100)
+	}
+	if got := statRoundRate(1, 2); got != 0.5 {
+		t.Fatalf("50%% 转化率应返回比例 0.5，实得 %v", got)
+	}
+	if got := statRoundRate(1, 3); got != 0.3333 {
+		t.Fatalf("1/3 应四舍五入保留 4 位得 0.3333，实得 %v", got)
+	}
+	if got := statRoundRate(5, 0); got != 0 {
+		t.Fatalf("分母为 0 应返回 0，实得 %v", got)
+	}
+}
+
 // ===== P3 跨域属性输出转义（XSS 反向对照） =====
 
 func TestBuildStatLinkerAttrsEscapesHtml(t *testing.T) {
