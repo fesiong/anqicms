@@ -3,6 +3,7 @@ package provider
 import (
 	"fmt"
 	"math"
+	"strings"
 
 	"kandaoni.com/anqicms/config"
 	"kandaoni.com/anqicms/model"
@@ -209,4 +210,54 @@ func FormatShippingInfo(weight float64, volume float64, volWeight float64, unit 
 	}
 
 	return fmt.Sprintf("[%s]", parts[0])
+}
+
+// NormalizeSaleCountries 归一化可售国家/地区白名单：去空 code、code 转大写去空白、按 code 去重（保留先出现的项）。
+func NormalizeSaleCountries(items []config.PlaceItem) []config.PlaceItem {
+	if len(items) == 0 {
+		return []config.PlaceItem{}
+	}
+	out := make([]config.PlaceItem, 0, len(items))
+	seen := make(map[string]struct{}, len(items))
+	for _, item := range items {
+		code := strings.ToUpper(strings.TrimSpace(item.CountryCode))
+		if code == "" {
+			continue
+		}
+		if _, ok := seen[code]; ok {
+			continue
+		}
+		seen[code] = struct{}{}
+		out = append(out, config.PlaceItem{
+			CountryCode: code,
+			Country:     strings.TrimSpace(item.Country),
+		})
+	}
+	return out
+}
+
+// countryAllowedForSale 判断国家/地区是否在白名单内。
+// 白名单为空 = 不限制；非空时先按 ISO2 代码（trim+大写）匹配，未命中或代码为空时按名称（trim+小写）匹配；
+// 两者都为空则拒绝。
+func (w *Website) countryAllowedForSale(countryCode, country string) bool {
+	if w.Shipping == nil || len(w.Shipping.SaleCountries) == 0 {
+		return true
+	}
+	code := strings.ToUpper(strings.TrimSpace(countryCode))
+	name := strings.ToLower(strings.TrimSpace(country))
+	if code != "" {
+		for _, item := range w.Shipping.SaleCountries {
+			if strings.ToUpper(strings.TrimSpace(item.CountryCode)) == code {
+				return true
+			}
+		}
+	}
+	if name != "" {
+		for _, item := range w.Shipping.SaleCountries {
+			if strings.ToLower(strings.TrimSpace(item.Country)) == name {
+				return true
+			}
+		}
+	}
+	return false
 }

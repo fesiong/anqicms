@@ -176,6 +176,8 @@ export default {
   'setting.safe.captcha': '登入／留言／評論驗證碼',
   'setting.safe.captcha.description':
     '如需開啟驗證碼，請參考驗證碼標籤使用 js 呼叫刷新驗證碼並送出驗證資料。開啟後，前台使用者登入、留言、評論都需要驗證碼',
+  'setting.safe.subscriber-captcha': '郵件訂閱驗證碼',
+  'setting.safe.subscriber-captcha.description': '開啟後，前台郵件訂閱介面（/api/subscription）必須提交圖形驗證碼；預設關閉以相容舊主題。',
   'setting.safe.daily-limit': '同 IP 每日送出限制',
   'setting.safe.daily-limit.suffix': '次',
   'setting.safe.daily-limit.description': '0 表示不限制',
@@ -418,6 +420,12 @@ export default {
   'setting.shipping.volumetric-divisor-placeholder': '請輸入換算係數',
   'setting.shipping.volumetric-divisor-description':
     '體積重(kg) = 體積(cm³) / 換算係數，0表示禁用體積重。國內快遞常用6000，國際物流常用5000',
+  'setting.shipping.sale-countries':
+    '可售國家/地區',
+  'setting.shipping.sale-countries-placeholder':
+    '請選擇可售國家/地區',
+  'setting.shipping.sale-countries-description':
+    '留空表示不限制（所有國家/地區均可儲存地址和下单）；選擇後僅列表內的國家/地區可儲存地址與下單',
   'setting.system.shop-mode': '站點模式',
   'setting.system.shop-mode-description':
     '普通模式僅保留內容站功能，商城選單與前台商城介面全部關閉；商城模式開啟全部商城功能。切換不影響已有資料。',

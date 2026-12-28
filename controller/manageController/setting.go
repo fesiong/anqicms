@@ -675,6 +675,7 @@ func SettingSafeForm(ctx iris.Context) {
 	}
 
 	currentSite.Safe.Captcha = req.Captcha
+	currentSite.Safe.SubscriberCaptcha = req.SubscriberCaptcha
 	currentSite.Safe.DailyLimit = req.DailyLimit
 	currentSite.Safe.ContentLimit = req.ContentLimit
 	currentSite.Safe.IntervalLimit = req.IntervalLimit

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -448,48 +449,35 @@ func (w *Website) refundPaypalWithClient(ctx context.Context, client *paypal.Cli
 	}
 
 	if refund.TerraceId != ppRsp.Response.Id && ppRsp.Response.Id != "" {
+		// 不在这里直接写库：外层可能在事务里（持有退款单/订单行锁），由调用方统一持久化。
 		refund.TerraceId = ppRsp.Response.Id
-		if refund.Id > 0 && w.DB != nil {
-			w.DB.Model(&model.OrderRefund{}).Where("id = ?", refund.Id).UpdateColumn("terrace_id", refund.TerraceId)
-		}
 	}
 	library.DebugLog(w.CachePath, "paypal_refund", ppRsp.Response.Id, ppRsp.Response.Status)
 
 	if ppRsp.Response.Status == "PENDING" {
 		// 让后台看到「PayPal 还在处理」，而不是一条莫名的待处理记录
 		refund.Remark = truncateRunes("PayPal refund "+ppRsp.Response.Id+" pending", 255)
-		if refund.Id > 0 && w.DB != nil {
-			w.DB.Model(&model.OrderRefund{}).Where("id = ?", refund.Id).UpdateColumn("remark", refund.Remark)
-		}
 		return false, nil
 	}
 	return true, nil
 }
 
-// ensureOrderRefund 取退款单，没有就补一张（后台直接退款、PayPal 后台发起退款都可能没有申请单）。
-func (w *Website) ensureOrderRefund(order *model.Order, amount int64) (*model.OrderRefund, error) {
-	refund, err := w.GetOrderRefundByOrderId(order.OrderId)
-	if err == nil {
-		// 已有退款单：金额只增不减，别把用户申请的部分退款覆盖成全额判断依据
-		if refund.Amount <= 0 {
-			refund.Amount = amount
-			w.DB.Model(&model.OrderRefund{}).Where("id = ?", refund.Id).UpdateColumn("amount", refund.Amount)
-		}
-		return refund, nil
+// ensureOrderRefund 按作用域（detailId=0 整单 / >0 明细）取退款单，没有就补一张。
+// 已有记录金额 <=0 时补金额，不覆盖已有部分金额。
+func (w *Website) ensureOrderRefund(order *model.Order, detailId uint, amount int64) (*model.OrderRefund, error) {
+	if order == nil {
+		return nil, errors.New("order is nil")
 	}
-	if !errors.Is(err, gorm.ErrRecordNotFound) {
+	tx := w.DB.Begin()
+	if tx.Error != nil {
+		return nil, tx.Error
+	}
+	refund, err := w.ensureOrderRefundTx(tx, order, detailId, amount)
+	if err != nil {
+		tx.Rollback()
 		return nil, err
 	}
-	if amount <= 0 {
-		amount = order.Amount
-	}
-	refund = &model.OrderRefund{
-		OrderId: order.OrderId,
-		UserId:  order.UserId,
-		Amount:  amount,
-		Status:  config.OrderRefundStatusWaiting,
-	}
-	if err = w.DB.Save(refund).Error; err != nil {
+	if err = tx.Commit().Error; err != nil {
 		return nil, err
 	}
 	return refund, nil
@@ -497,9 +485,10 @@ func (w *Website) ensureOrderRefund(order *model.Order, amount int64) (*model.Or
 
 // CompleteGatewayRefund 把「网关已退款」落到本地（PayPal / Stripe 的退款通知都走这里）。
 //
-// 后台退款（SetOrderRefund）和 PAYMENT.CAPTURE.REFUNDED 通知都会走到这里，
-// 幂等由 SuccessRefundOrder 的条件更新保证：只有把订单推进到「已退款」的那一次
-// 才会写退款流水，另一次直接空转。
+// 匹配规则（fail closed）：
+//   - 优先按 terrace_id 精确匹配本地退款单；
+//   - 无 terrace_id 时按 order_id + amount + status IN (Waiting, Done) 匹配唯一记录；
+//   - 匹配不到或不唯一时记录日志并返回错误，不得回落到「订单第一条退款单」。
 func (w *Website) CompleteGatewayRefund(payment *model.Payment, amount int64, terraceRefundId string) error {
 	if payment == nil {
 		return errors.New("payment is nil")
@@ -508,23 +497,95 @@ func (w *Website) CompleteGatewayRefund(payment *model.Payment, amount int64, te
 	if err != nil {
 		return err
 	}
-	refund, err := w.ensureOrderRefund(order, amount)
-	if err != nil {
-		return err
-	}
-	if refund.Status == config.OrderRefundStatusFailed {
-		// 网关改口说这笔退成了（之前 Stripe 报 failed 后来又 succeeded、或通知晚于人工处理）：
-		// 以网关为准，否则 SuccessRefundOrder 会拒绝推进，通知被无限重投。
-		refund.Status = config.OrderRefundStatusWaiting
-		if refund.Id > 0 && w.DB != nil {
-			w.DB.Model(&model.OrderRefund{}).Where("id = ?", refund.Id).UpdateColumn("status", refund.Status)
+	terraceRefundId = strings.TrimSpace(terraceRefundId)
+	var refund *model.OrderRefund
+	if terraceRefundId != "" {
+		r, tErr := w.GetOrderRefundByTerraceId(terraceRefundId)
+		if tErr == nil {
+			refund = r
+		} else if !errors.Is(tErr, gorm.ErrRecordNotFound) {
+			return tErr
 		}
 	}
-	if terraceRefundId != "" && refund.TerraceId == "" {
-		refund.TerraceId = terraceRefundId
-		w.DB.Model(&model.OrderRefund{}).Where("id = ?", refund.Id).UpdateColumn("terrace_id", terraceRefundId)
+	if refund == nil {
+		var list []*model.OrderRefund
+		if err = w.DB.Where(dialect.Q(w.DB, "`order_id` = ? AND `amount` = ? AND `status` IN ?"),
+			payment.OrderId, amount, []int{config.OrderRefundStatusWaiting, config.OrderRefundStatusDone}).
+			Order("id asc").Limit(3).Find(&list).Error; err != nil {
+			return err
+		}
+		switch len(list) {
+		case 1:
+			refund = list[0]
+		case 0:
+			// 本地没有申请单：商家在网关后台直接发起的退款（如 PayPal 面板）。
+			// 补一张整单退款单再走结算闸门，避免通知被无限重投。
+			createAmount := amount
+			if createAmount <= 0 {
+				createAmount = order.Amount
+			}
+			if createAmount <= 0 {
+				log.Printf("refund notify: cannot create refund for order %s (terrace_id=%q amount=%d)", payment.OrderId, terraceRefundId, amount)
+				return fmt.Errorf("refund not found for order %s", payment.OrderId)
+			}
+			refund = &model.OrderRefund{
+				OrderId:   payment.OrderId,
+				DetailId:  0,
+				UserId:    order.UserId,
+				Amount:    createAmount,
+				Status:    config.OrderRefundStatusWaiting,
+				TerraceId: terraceRefundId,
+			}
+			if err = w.DB.Create(refund).Error; err != nil {
+				return err
+			}
+		default:
+			log.Printf("refund notify: ambiguous refund match for order %s amount=%d count=%d", payment.OrderId, amount, len(list))
+			return fmt.Errorf("cannot uniquely match refund for order %s amount=%d (found %d)", payment.OrderId, amount, len(list))
+		}
 	}
-	return w.SuccessRefundOrder(refund, order)
+	if refund.OrderId != payment.OrderId {
+		log.Printf("refund notify: refund %s belongs to order %s, payment order %s", refund.RefundId, refund.OrderId, payment.OrderId)
+		return fmt.Errorf("refund %s does not belong to order %s", refund.RefundId, payment.OrderId)
+	}
+	if refund.Status == config.OrderRefundStatusDone {
+		// 本地已记账：直接返回成功（不重复记账、不让 webhook 重试）
+		return nil
+	}
+	if refund.Status == config.OrderRefundStatusFailed {
+		// 网关改口说这笔退成了：以网关为准，恢复为待处理再由闸门推进
+		refund.Status = config.OrderRefundStatusWaiting
+		if refund.Id > 0 {
+			if err = w.DB.Model(&model.OrderRefund{}).Where(dialect.Q(w.DB, "`id` = ?"), refund.Id).
+				UpdateColumn("status", refund.Status).Error; err != nil {
+				return err
+			}
+		}
+	}
+	return w.ApplyRefundGatewayState(refund, order, refundSettleDone, terraceRefundId, "网关退款通知")
+}
+
+// CompleteStripeRefund 处理 Stripe 单笔退款（charge.refunded 的 refunds.data 项）。
+// 优先按 terrace_id (= refund.id) 精确匹配；已 Done 直接返回成功；匹配失败 fail closed。
+func (w *Website) CompleteStripeRefund(payment *model.Payment, refundId string, amount int64) error {
+	if payment == nil {
+		return errors.New("payment is nil")
+	}
+	refundId = strings.TrimSpace(refundId)
+	if refundId == "" {
+		return errors.New("stripe refund id is empty")
+	}
+	if r, err := w.GetOrderRefundByTerraceId(refundId); err == nil {
+		if r.OrderId != payment.OrderId {
+			return fmt.Errorf("stripe refund %s belongs to order %s, payment order %s", refundId, r.OrderId, payment.OrderId)
+		}
+		if r.Status == config.OrderRefundStatusDone {
+			return nil
+		}
+	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return err
+	}
+	return w.CompleteGatewayRefund(payment, amount, refundId)
 }
 
 // handlePaypalCaptureRefunded 处理 PAYMENT.CAPTURE.REFUNDED。
@@ -546,12 +607,6 @@ func (w *Website) handlePaypalCaptureRefunded(payment *model.Payment, res *Paypa
 	if amount <= 0 {
 		if fen, ok := yuanToFen(res.Amount.Total); ok {
 			amount = fen
-		}
-	}
-	if amount <= 0 {
-		// 部分退款时拿不到金额，宁可回落到本地退款单金额
-		if refund, err := w.GetOrderRefundByOrderId(payment.OrderId); err == nil {
-			amount = refund.Amount
 		}
 	}
 	// 退款单号只有 refund 对象才有；capture 形态（带 related_ids）不能把它当退款单号写库

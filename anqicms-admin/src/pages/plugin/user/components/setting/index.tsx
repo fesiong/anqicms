@@ -1,4 +1,5 @@
 import {
+  getCategories,
   pluginDeleteUserField,
   pluginGetUserFieldsSetting,
   pluginGetUserGroups,
@@ -134,6 +135,27 @@ const UserFieldSetting: React.FC<UserFieldSettingProps> = (props) => {
   const handleSetEmailUniqueLogin = (checked: boolean) => {
     setting.email_unique_login = checked;
     setSetting(setting);
+  };
+
+  const handleSetRegisterAgreementOpen = (checked: boolean) => {
+    setSetting((prev: any) => ({
+      ...prev,
+      register_agreement_open: checked,
+    }));
+  };
+
+  const handleSetRegisterAgreementPageId = (value: any) => {
+    setSetting((prev: any) => ({
+      ...prev,
+      register_agreement_page_id: Number(value) || 0,
+    }));
+  };
+
+  const handleSetRegisterAgreementVersion = (e: any) => {
+    setSetting((prev: any) => ({
+      ...prev,
+      register_agreement_version: e?.target?.value ?? '',
+    }));
   };
 
   // 注册赠送积分：与 switch 一样直接写进 setting，保存时随整包提交。
@@ -296,6 +318,57 @@ const UserFieldSetting: React.FC<UserFieldSettingProps> = (props) => {
           extra={intl.formatMessage({
             id: 'plugin.user.email_unique_login.description',
           })}
+        />
+        <ProFormSwitch
+          label={intl.formatMessage({
+            id: 'plugin.user.register_agreement_open',
+          })}
+          fieldProps={{
+            checked: setting.register_agreement_open || false,
+            onChange: handleSetRegisterAgreementOpen,
+          }}
+          extra={intl.formatMessage({
+            id: 'plugin.user.register_agreement_open.description',
+          })}
+        />
+        <ProFormSelect
+          name="register_agreement_page_id"
+          label={intl.formatMessage({
+            id: 'plugin.user.register_agreement_page_id',
+          })}
+          extra={intl.formatMessage({
+            id: 'plugin.user.register_agreement_page_id.description',
+          })}
+          request={async () => {
+            const res = await getCategories({ type: 3 });
+            return (res.data || []).map((item: any) => ({
+              label: item.title,
+              value: item.id,
+            }));
+          }}
+          fieldProps={{
+            allowClear: true,
+            showSearch: true,
+            optionFilterProp: 'label',
+            value: Number(setting.register_agreement_page_id) || undefined,
+            onChange: handleSetRegisterAgreementPageId,
+          }}
+        />
+        <ProFormText
+          name="register_agreement_version"
+          label={intl.formatMessage({
+            id: 'plugin.user.register_agreement_version',
+          })}
+          extra={intl.formatMessage({
+            id: 'plugin.user.register_agreement_version.description',
+          })}
+          fieldProps={{
+            value: setting.register_agreement_version || '',
+            onChange: handleSetRegisterAgreementVersion,
+            placeholder: intl.formatMessage({
+              id: 'plugin.user.register_agreement_version.placeholder',
+            }),
+          }}
         />
         <ProFormDigit
           name="register_integral"

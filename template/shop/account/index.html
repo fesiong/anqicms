@@ -120,6 +120,9 @@
               <button type="button" class="btn btn-outline-dark btn-sm" data-aftersales-type="exchange">Exchange</button>
             </div>
             <div class="small text-muted text-center" id="aftersalesStatus"></div>
+            <div class="text-center mt-2">
+              <button type="button" class="btn btn-outline-secondary btn-sm d-none" id="aftersalesCancelBtn">Cancel request</button>
+            </div>
             <div class="d-none" id="aftersalesReturn">
               <h6 class="fw-bold small text-uppercase mt-3">Return address</h6>
               <div class="small text-muted" id="aftersalesReturnAddress"></div>
@@ -287,7 +290,7 @@
   // --- Returns & Exchanges (需求 #30) ---
   const aftersalesStatusText = {
     0: 'Pending review', 1: 'Approved - please ship back',
-    2: 'Return shipment recorded', 3: 'Completed', '-1': 'Rejected'
+    2: 'Return shipment recorded', 3: 'Completed', '-1': 'Rejected', '-2': 'Canceled'
   };
   let aftersalesCurrent = null;
   const aftersalesModal = new bootstrap.Modal(document.getElementById('aftersalesModal'));
@@ -297,6 +300,7 @@
       aftersalesCurrent = res.data || null;
       $('#aftersalesEntry').addClass('d-none');
       $('#aftersalesReturn').addClass('d-none');
+      $('#aftersalesCancelBtn').addClass('d-none');
       if (!aftersalesCurrent) {
         $('#aftersalesStatus').text('');
         // 只有已发货/已完成订单能申请，后端会再校验一遍。
@@ -307,6 +311,10 @@
       }
       const kind = aftersalesCurrent.type === 'exchange' ? 'Exchange' : 'Return';
       $('#aftersalesStatus').text(kind + ': ' + (aftersalesStatusText[aftersalesCurrent.status] || aftersalesCurrent.status));
+      // 待审核(0)与已同意待寄回(1)可撤销，撤销后可重新申请。
+      if (aftersalesCurrent.status === 0 || aftersalesCurrent.status === 1) {
+        $('#aftersalesCancelBtn').removeClass('d-none');
+      }
       // 审核同意后才展示退货地址与寄回表单。
       if (aftersalesCurrent.status === 1) {
         $('#aftersalesReturnAddress').text(aftersalesCurrent.return_address || '');
@@ -359,6 +367,20 @@
     } catch (err) {
       $('#aftersalesError').text(err.msg || err.message || 'Request failed').removeClass('d-none');
     }
+  });
+
+  $('#aftersalesCancelBtn').on('click', function () {
+    if (!aftersalesCurrent) return;
+    if (!confirm('Cancel this request?')) return;
+    $.ajax({
+      url: '/api/order/aftersales/cancel', type: 'POST',
+      contentType: 'application/json',
+      data: JSON.stringify({ id: aftersalesCurrent.id }),
+      success: function (res) {
+        if (res.code !== 0) { alert(res.msg); return; }
+        loadAftersales($('#modalOrderId').text().replace('#', ''), 3);
+      }
+    });
   });
 
   $('#aftersalesShipBtn').on('click', function () {

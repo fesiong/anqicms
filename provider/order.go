@@ -655,328 +655,6 @@ func (w *Website) SetOrderCanceled(order *model.Order) error {
 	return tx.Commit().Error
 }
 
-func (w *Website) SetOrderRefund(order *model.Order, status int) error {
-	// 积分充值订单退款前先核对用户积分余额：扣回按到账积分数，余额不足直接拒绝，
-	// 避免钱已经从网关退出去、本地却因积分不足无法收尾的中间态。
-	if status == 1 && order != nil && order.Type == config.OrderTypeIntegral && order.IntegralAmount > 0 {
-		if err := w.checkIntegralRefundable(order); err != nil {
-			return err
-		}
-	}
-	// 后台可能在没有「用户申请」的情况下直接退款（PayPal 后台发起退款再回站点操作也一样），
-	// 缺申请单就补一张，别在第一步就 record not found。
-	refund, err := w.ensureOrderRefund(order, order.Amount)
-	if err != nil {
-		return err
-	}
-	// refundSettled 表示某个渠道分支已经自己完成了订单/流水的收尾，跳过公共收尾，
-	// 否则会给同一笔退款再记一次账。
-	refundSettled := false
-	// todo 金钱原路退回
-	if status == 1 {
-		payment, err := w.GetPaymentInfoByPaymentId(order.PaymentId)
-		if err != nil {
-			return err
-		}
-		if payment.PayWay == config.PayWayWechat || payment.PayWay == config.PayWayWeapp {
-			// 公众号/小程序支付共用一条退款链路：微信 V2 退款是**异步**的，
-			// 接口返回 SUCCESS 只代表受理，真实结果要回查 refund_status / 退款通知。
-			// RefundWechatPayment 内部用 out_refund_no=refund.RefundId 保证重试幂等，
-			// total_fee 用实付金额（不是 order.Amount，订单改价后两者不等会报金额不符）。
-			state, rErr := w.RefundWechatPayment(context.Background(), payment, refund)
-			if rErr != nil {
-				refund.Status = config.OrderRefundStatusFailed
-				refund.Remark = truncateRunes(rErr.Error(), 255)
-				w.DB.Model(refund).UpdateColumns(map[string]interface{}{
-					"status": refund.Status,
-					"remark": refund.Remark,
-				})
-				return rErr
-			}
-			refundSettled = true
-			if aErr := w.ApplyRefundGatewayState(refund, order, state, refund.TerraceId, wxRefundRemark(state)); aErr != nil {
-				return aErr
-			}
-			if state != refundSettleDone {
-				// 受理成功但还在退：保持待处理，等通知或 SyncPendingRefunds 收尾
-				return nil
-			}
-		} else if payment.PayWay == config.PayWayAlipay {
-			// 支付宝支付
-			if refund.Amount <= 0 || refund.Amount > payment.Amount {
-				return fmt.Errorf("退款金额 %d 非法（支付金额 %d）", refund.Amount, payment.Amount)
-			}
-			account, err := w.GetPaymentAccountById(payment.PaymentAccountId)
-			if err != nil {
-				return err
-			}
-			client, err := alipay.NewClient(account.PayConfig.AppId, account.PayConfig.AppSecret, !account.PayConfig.Sandbox)
-			if err != nil {
-				refund.Remark = err.Error()
-				w.DB.Model(refund).UpdateColumn("remark", refund.Remark)
-				return err
-			}
-			//配置公共参数
-			client.SetCharset("utf-8").
-				SetSignType(alipay.RSA2).
-				SetNotifyUrl(w.System.BaseUrl + "/notify/alipay/pay")
-
-			// 自动同步验签（只支持证书模式）
-			certPath := w.DataPath + "cert/" + account.PayConfig.CertPath
-			rootCertPath := w.DataPath + "cert/" + account.PayConfig.RootCertPath
-			publicCertPath := w.DataPath + "cert/" + account.PayConfig.PublicCertPath
-			publicKey, err := os.ReadFile(publicCertPath)
-			if err != nil {
-				refund.Remark = err.Error()
-				w.DB.Model(refund).UpdateColumn("remark", refund.Remark)
-				return err
-			}
-			client.AutoVerifySign(publicKey)
-
-			// 传入证书内容
-			err = client.SetCertSnByPath(certPath, rootCertPath, publicCertPath)
-			if err != nil {
-				refund.Remark = err.Error()
-				w.DB.Model(refund).UpdateColumn("remark", refund.Remark)
-				return err
-			}
-			//请求参数
-			bm := make(gopay.BodyMap)
-			// out_trade_no 必须是下单时传给支付宝的那个号（= payment.PaymentId），
-			// 不是 order.PaymentId：两者在「支付单已建、订单还没回写」的窗口里不相等。
-			bm.Set("out_trade_no", payment.PaymentId)
-			// out_request_no 是支付宝的退款幂等键：同一次重试必须传同一个值，否则会重复出金
-			bm.Set("out_request_no", refund.RefundId)
-			bm.Set("refund_amount", fmt.Sprintf("%.2f", float64(refund.Amount)/100))
-
-			//创建订单
-			resp, err := client.TradeRefund(context.Background(), bm)
-
-			if err != nil {
-				refund.Remark = err.Error()
-				w.DB.Model(refund).UpdateColumn("remark", refund.Remark)
-				return err
-			}
-			refund.Remark = resp.Response.Msg
-			if resp.Response.SubCode != "" {
-				refund.Remark = resp.Response.SubMsg
-			}
-			w.DB.Model(refund).UpdateColumn("remark", refund.Remark)
-
-			if resp.Response.Code != "10000" || resp.Response.SubCode != "" {
-				refund.Status = config.OrderRefundStatusFailed
-				w.DB.Model(refund).UpdateColumn("status", refund.Status)
-				return errors.New(refund.Remark)
-			}
-			// fund_change=N 表示本次没有资金变动（同一个 out_request_no 重试时的正常返回），
-			// 对本地来说就是「已退款」，不用当成失败。
-		} else if payment.PayWay == config.PayWayPaypal {
-			// PayPal 退款：/v2/payments/captures/{capture_id}/refund 只认 capture id，
-			// 而 payment.terrace_id 存的是下单时的 order id（createPaypalPayment 写入）。
-			// 直接把它当 capture id 传过去，PayPal 会报 404 "The specified resource does not exist"。
-			// capture id 的解析、幂等键、PENDING 状态都收在 RefundPaypalPayment 里。
-			completed, pErr := w.RefundPaypalPayment(context.Background(), payment, refund)
-			if pErr != nil {
-				refund.Status = config.OrderRefundStatusFailed
-				w.DB.Model(refund).UpdateColumn("status", refund.Status)
-				refund.Remark = truncateRunes(pErr.Error(), 255)
-				w.DB.Model(refund).UpdateColumn("remark", refund.Remark)
-				return pErr
-			}
-			if !completed {
-				// PayPal 已受理但仍在 PENDING：保持「待处理」，等 PAYMENT.CAPTURE.REFUNDED
-				// 通知或下次重试来收尾。这里绝不能往下走标成已退款。
-				return nil
-			}
-			// 已完成：走统一入口（内部有条件更新闸门，通知同时到达也只记一笔流水）
-			refund.Status = config.OrderRefundStatusDone
-			if err = w.SuccessRefundOrder(refund, order); err != nil {
-				return err
-			}
-			refundSettled = true
-		} else if payment.PayWay == config.PayWayStripe {
-			// Stripe 退款：部分退款必须显式带 amount、必须用幂等键、必须落退款单 id。
-			// 原来 Amount 是注释掉的（永远全额退）、没有幂等键（超时重试退第二笔）、
-			// 也没有回写 refund.TerraceId（事后无法对账）。
-			state, sErr := w.RefundStripePayment(context.Background(), payment, refund)
-			if sErr != nil {
-				refund.Status = config.OrderRefundStatusFailed
-				refund.Remark = truncateRunes(sErr.Error(), 255)
-				w.DB.Model(refund).UpdateColumns(map[string]interface{}{
-					"status": refund.Status,
-					"remark": refund.Remark,
-				})
-				return sErr
-			}
-			refundSettled = true
-			if aErr := w.ApplyRefundGatewayState(refund, order, state, refund.TerraceId, stripeRefundRemark(state)); aErr != nil {
-				return aErr
-			}
-			if state != refundSettleDone {
-				return nil
-			}
-		} else if payment.PayWay == config.PayWayXunhupay {
-			account, err := w.GetPaymentAccountById(payment.PaymentAccountId)
-			if err != nil {
-				return err
-			}
-			if refund.Amount <= 0 || refund.Amount > payment.Amount {
-				return fmt.Errorf("退款金额 %d 非法（支付金额 %d）", refund.Amount, payment.Amount)
-			}
-			state, xErr := w.RefundXunhupayPayment(payment, account, refund.Amount, refund.Remark)
-			if xErr != nil {
-				refund.Status = config.OrderRefundStatusFailed
-				refund.Remark = truncateRunes(xErr.Error(), 255)
-				w.DB.Model(refund).UpdateColumns(map[string]interface{}{
-					"status": refund.Status,
-					"remark": refund.Remark,
-				})
-				return xErr
-			}
-			refundSettled = true
-			if aErr := w.ApplyRefundGatewayState(refund, order, state, refund.TerraceId, ""); aErr != nil {
-				return aErr
-			}
-			if state != refundSettleDone {
-				// RD 退款中：保持待处理，等虎皮椒的退款通知
-				return nil
-			}
-		} else if payment.PayWay == config.PayWayWaffo {
-			// Waffo 退款：refundRequestId 用本地 refund.RefundId 作幂等键，acquiringOrderId 用下单
-			// 返回的 payment.TerraceId；REFUND_IN_PROGRESS 只算受理，等通知或 SyncPendingRefunds 收尾。
-			account, aErr := w.GetPaymentAccountById(payment.PaymentAccountId)
-			if aErr != nil {
-				return aErr
-			}
-			notifyUrl := ""
-			if w.System != nil {
-				notifyUrl = strings.TrimRight(w.System.BaseUrl, "/") + "/notify/waffo/pay"
-			}
-			state, wErr := w.RefundWaffoPayment(account, payment, refund, notifyUrl)
-			if wErr != nil {
-				refund.Status = config.OrderRefundStatusFailed
-				refund.Remark = truncateRunes(wErr.Error(), 255)
-				w.DB.Model(refund).UpdateColumns(map[string]interface{}{
-					"status": refund.Status,
-					"remark": refund.Remark,
-				})
-				return wErr
-			}
-			refundSettled = true
-			if aErr := w.ApplyRefundGatewayState(refund, order, state, refund.TerraceId, waffoRefundRemark(state)); aErr != nil {
-				return aErr
-			}
-			if state != refundSettleDone {
-				return nil
-			}
-		} else if payment.PayWay == config.PayWayNowpayment {
-			// NOWPayments 没有退款 API（退款只能走 payout 手动出金），这里**不能**静默通过：
-			// 空分支会一路把 refund 标成「已退款」、订单算成退款完成，实际一分钱没退。
-			return errors.New("nowpayment does not support automatic refund, please refund manually in NOWPayments dashboard")
-		} else {
-			// 线下支付，的退款流程
-			// 不用处理
-		}
-
-		if !refundSettled {
-			// PayPal 分支已完成自己的收尾（见上），其余渠道走公共收尾
-			refund.Status = config.OrderRefundStatusDone
-			err = w.SuccessRefundOrder(refund, order)
-			if err != nil {
-				return err
-			}
-		}
-	} else {
-		// 不同意
-		order.RefundStatus = 0
-		order.FinishedTime = time.Now().Unix()
-		w.DB.Save(order)
-		refund.Status = config.OrderStatusCanceled
-		w.DB.Save(refund)
-	}
-
-	// 推送事件
-	w.CreateEvent(EventOrderRefund, map[string]interface{}{
-		"order_id":      order.OrderId,
-		"amount":        float64(order.Amount) / 100,
-		"refund_amount": float64(refund.Amount) / 100,
-		"refund_reason": refund.Remark,
-		"status":        "refunded",
-	}, &model.User{Id: uint(order.UserId)})
-
-	return nil
-}
-
-func (w *Website) ApplyOrderRefund(order *model.Order) error {
-	if order == nil {
-		return errors.New("order is nil")
-	}
-	// ⚠️ 只有「钱已经收到」的订单能申请退款。待支付/已取消/已退款一律拒绝：
-	// 客户实测未付款、已取消、已退款订单调用 /api/order/refund 都能建出退款申请，
-	// 后续一旦有人点「同意」，就会给没付过钱的订单退出一笔真金白银。
-	if !intInSlice(order.Status, refundableOrderStatuses) {
-		return errors.New(w.Tr("TheOrderIsNotOperational"))
-	}
-	// 用户申请退款
-	refund, err := w.GetOrderRefundByOrderId(order.OrderId)
-	if err == nil {
-		return nil
-	}
-
-	refund = &model.OrderRefund{
-		OrderId:  order.OrderId,
-		DetailId: 0,
-		UserId:   order.UserId,
-		Amount:   order.Amount,
-		Status:   0,
-		Remark:   w.Tr("UserAppliesForARefund"),
-	}
-	w.DB.Save(refund)
-
-	//order.Status = config.OrderStatusRefunding
-	order.RefundStatus = config.OrderStatusRefunding
-	w.DB.Save(order)
-
-	// 推送事件
-	if order.UserId > 0 {
-		user, err := w.GetUserInfoById(order.UserId)
-		if err == nil {
-			w.CreateEvent(EventOrderRefund, map[string]interface{}{
-				"order_id":      order.OrderId,
-				"amount":        float64(order.Amount) / 100,
-				"refund_amount": float64(refund.Amount) / 100,
-				"refund_reason": refund.Remark,
-				"status":        "request",
-			}, user)
-			// 退款状态邮件只在退款完成时发（SuccessRefundOrder）。
-			// 这里只是申请，不能再发一封，否则买家会在几秒内收到两封。
-		}
-	}
-
-	return nil
-}
-
-func (w *Website) GetOrderRefundByOrderId(orderId string) (*model.OrderRefund, error) {
-	var order model.OrderRefund
-	if err := w.DB.Model(&model.OrderRefund{}).Where(dialect.Q(w.DB, "`order_id` = ?"), orderId).First(&order).Error; err != nil {
-		return nil, err
-	}
-
-	return &order, nil
-}
-
-// GetOrderRefundByRefundId 按本地退款单号定位退款单（Waffo 退款通知的 refundRequestId 就是它）。
-func (w *Website) GetOrderRefundByRefundId(refundId string) (*model.OrderRefund, error) {
-	if strings.TrimSpace(refundId) == "" {
-		return nil, errors.New("refund id is empty")
-	}
-	var refund model.OrderRefund
-	if err := w.DB.Model(&model.OrderRefund{}).Where(dialect.Q(w.DB, "`refund_id` = ?"), refundId).Take(&refund).Error; err != nil {
-		return nil, err
-	}
-	return &refund, nil
-}
-
 func (w *Website) SuccessPaidOrder(order *model.Order, payment *model.Payment) error {
 	// 统计payment账号
 	if payment.PaymentAccountId > 0 {
@@ -1142,33 +820,26 @@ func (w *Website) SuccessPaidOrder(order *model.Order, payment *model.Payment) e
 	return nil
 }
 
-// markRefundRecordSettled 只收尾退款单（状态/时间），不写财务流水。
-// 并发里落败的那一次用它，保证退款单最终也是「已完成」，但不会重复记账。
-func (w *Website) markRefundRecordSettled(refund *model.OrderRefund) {
-	if refund == nil || refund.Id == 0 {
-		return
-	}
-	updates := map[string]interface{}{"status": config.OrderRefundStatusDone}
-	if refund.RefundTime == 0 {
-		refund.RefundTime = time.Now().Unix()
-		updates["refund_time"] = refund.RefundTime
-	}
-	refund.Status = config.OrderRefundStatusDone
-	w.DB.Model(&model.OrderRefund{}).Where("id = ?", refund.Id).Updates(updates)
-}
-
 // checkIntegralRefundable 退款前核对积分充值订单的积分余额是否足够扣回。
 // 真正的扣回仍在 SuccessRefundOrder 的事务里用条件更新完成，这里只是提前拦截，
 // 避免网关已出金却因积分不足无法落本地账。
 func (w *Website) checkIntegralRefundable(order *model.Order) error {
+	return w.checkIntegralRefundableTx(w.DB, order)
+}
+
+// checkIntegralRefundableTx 在给定连接/事务上核对可用积分（integral - frozen_integral）。
+func (w *Website) checkIntegralRefundableTx(tx *gorm.DB, order *model.Order) error {
 	if order == nil || order.IntegralAmount <= 0 {
 		return nil
 	}
+	if tx == nil {
+		tx = w.DB
+	}
 	var integral, frozenIntegral int64
-	if err := w.DB.Model(&model.User{}).Where(dialect.Q(w.DB, "`id` = ?"), order.UserId).Pluck("integral", &integral).Error; err != nil {
+	if err := tx.Model(&model.User{}).Where(dialect.Q(tx, "`id` = ?"), order.UserId).Pluck("integral", &integral).Error; err != nil {
 		return err
 	}
-	if err := w.DB.Model(&model.User{}).Where(dialect.Q(w.DB, "`id` = ?"), order.UserId).Pluck("frozen_integral", &frozenIntegral).Error; err != nil {
+	if err := tx.Model(&model.User{}).Where(dialect.Q(tx, "`id` = ?"), order.UserId).Pluck("frozen_integral", &frozenIntegral).Error; err != nil {
 		return err
 	}
 	// 冻结部分不可用于扣回，以可用积分（integral - frozen_integral）判断。
@@ -1176,159 +847,6 @@ func (w *Website) checkIntegralRefundable(order *model.Order) error {
 		return errors.New(w.Tr("IntegralRefundInsufficient"))
 	}
 	return nil
-}
-
-// SuccessRefundOrder 把订单推进到「已退款」并写退款流水。
-//
-// 幂等：后台退款（SetOrderRefund）与 PAYMENT.CAPTURE.REFUNDED 通知会并发调用这里，
-// 原来用 `if order.Status == 已退款 { return }` 做检查，两次调用都能读到「未退款」而都往下写，
-// 结果同一笔退款记两条 finance。这里改成条件 UPDATE 抢闸门：只有把 status 真正推到
-// 「已退款」的那一次（RowsAffected > 0）才写流水，另一次只把退款单收尾。
-func (w *Website) SuccessRefundOrder(refund *model.OrderRefund, order *model.Order) error {
-	if refund == nil {
-		return errors.New("refund is nil")
-	}
-	if refund.Status == config.OrderRefundStatusFailed {
-		// 网关明确拒绝/关闭了退款：绝不能因为「调用方忘了判断」就把订单算成已退款。
-		// 虎皮椒 UD、Stripe failed 都曾经直接落到这里，一笔没退成功的单也记了退款流水。
-		return fmt.Errorf("refund %s status failed, refuse to mark order refunded", refund.RefundId)
-	}
-	var err error
-	if order == nil {
-		order, err = w.GetOrderInfoByOrderId(refund.OrderId)
-		if err != nil {
-			return err
-		}
-	}
-
-	tx := w.DB.Begin()
-	if tx.Error != nil {
-		return tx.Error
-	}
-	//退款成功，则标记订单完成
-	res := tx.Model(&model.Order{}).
-		Where(dialect.Q(tx, "`id` = ? AND `status` <> ?"), order.Id, config.OrderStatusRefunded).
-		UpdateColumn("status", config.OrderStatusRefunded)
-	if res.Error != nil {
-		tx.Rollback()
-		return res.Error
-	}
-	if res.RowsAffected == 0 {
-		// 已经有人完成了这次迁移：不再记流水、不再退库存，只把退款单状态收尾（幂等）
-		tx.Rollback()
-		w.markRefundRecordSettled(refund)
-		return nil
-	}
-	order.Status = config.OrderStatusRefunded
-	// 积分充值订单退款：扣回已发放的积分。扣回数量按订单落库的到账积分 IntegralAmount，
-	// 不是 refund.Amount（那是分，单位不同）。扣回与订单/退款流水在同一事务：
-	// 用户积分已被消费、余额不足时整笔回滚并拒绝退款，绝不把积分扣成负数。
-	if order.Type == config.OrderTypeIntegral {
-		deductAmount := order.IntegralAmount
-		if deductAmount <= 0 {
-			var stored int64
-			if qErr := tx.Model(&model.Order{}).Where(dialect.Q(tx, "`id` = ?"), order.Id).Pluck("integral_amount", &stored).Error; qErr == nil {
-				deductAmount = stored
-				order.IntegralAmount = stored
-			}
-		}
-		if deductAmount > 0 {
-			if _, iErr := w.ChangeUserIntegralTx(tx, order.UserId, -deductAmount, config.IntegralLogTypeRefund, order.OrderId, w.Tr("IntegralRechargeRefundDeduct")); iErr != nil {
-				tx.Rollback()
-				if errors.Is(iErr, ErrIntegralInsufficient) {
-					return errors.New(w.Tr("IntegralRefundInsufficient"))
-				}
-				return iErr
-			}
-		}
-	}
-	//refund
-	if refund.Status == config.OrderRefundStatusWaiting {
-		refund.Status = config.OrderRefundStatusDone
-	}
-	if refund.RefundTime == 0 {
-		refund.RefundTime = time.Now().Unix()
-	}
-	tx.Updates(refund)
-	// todo 如果订单已成功的退款，需要额外处理佣金问题
-	// 退款后，如果有赠送佣金，要扣除
-	var userCommission model.Commission
-	err1 := tx.Where("order_id = ?", order.OrderId).Take(&userCommission).Error
-	if err1 == nil {
-		// 有记录
-		if userCommission.Status == config.CommissionStatusWait {
-			// 未提现，退款
-			userCommission.Status = config.CommissionStatusCancel
-			tx.Save(&userCommission)
-			//生成用户支付记录
-			var userBalance int64
-			err = tx.Model(&model.User{}).Where(dialect.Q(tx, "`id` = ?"), userCommission.UserId).Pluck("balance", &userBalance).Error
-			//状态更改了，增加一条记录到用户
-			finance := model.Finance{
-				UserId:      userCommission.UserId,
-				Direction:   config.FinanceOutput,
-				Amount:      userCommission.Amount,
-				AfterAmount: userBalance,
-				Action:      config.FinanceActionRefund,
-				OrderId:     order.OrderId,
-				Status:      1,
-			}
-			err = tx.Create(&finance).Error
-			if err != nil {
-				//
-			}
-		}
-	}
-	//生成用户支付记录
-	var userBalance int64
-	err = tx.Model(&model.User{}).Where(dialect.Q(tx, "`id` = ?"), order.UserId).Pluck("balance", &userBalance).Error
-	//状态更改了，增加一条记录到用户
-	finance := model.Finance{
-		UserId:      order.UserId,
-		Direction:   config.FinanceOutput,
-		Amount:      refund.Amount,
-		AfterAmount: userBalance,
-		Action:      config.FinanceActionRefund,
-		OrderId:     order.OrderId,
-		Status:      1,
-	}
-	err = tx.Create(&finance).Error
-	if err != nil {
-		//
-	}
-	// 退还库存（积分充值订单是虚拟商品，没有库存可回补）
-	if order.Type != config.OrderTypeVip && order.Type != config.OrderTypeIntegral {
-		var details []*model.OrderDetail
-		w.DB.Where("order_id = ?", order.OrderId).Find(&details)
-		for _, detail := range details {
-			if detail.GoodsSkuId > 0 {
-				w.DB.Model(&model.ArchiveSku{}).Where("id = ?", detail.GoodsSkuId).UpdateColumn("stock", gorm.Expr("stock + ?", detail.Quantity))
-			}
-			if detail.GoodsId > 0 {
-				w.DB.Model(&model.Archive{}).Where("id = ?", detail.GoodsId).UpdateColumn("stock", gorm.Expr("stock + ?", detail.Quantity))
-			}
-			// 退回属性值扣减的库存
-			var records []*model.OrderOptionStock
-			w.DB.Where("order_detail_id = ?", detail.Id).Find(&records)
-			for _, record := range records {
-				w.DB.Model(&model.ArchiveOptionValue{}).Where("id = ?", record.OptionValueId).UpdateColumn("stock", gorm.Expr("stock + ?", record.Quantity))
-			}
-		}
-	}
-
-	if err = tx.Commit().Error; err != nil {
-		return err
-	}
-
-	// 发送邮件（退款完成只发这一封）
-	if order.UserId > 0 {
-		user, err := w.GetUserInfoById(order.UserId)
-		if err == nil {
-			w.SendRefundOrderEmail(user, order, refund)
-		}
-	}
-
-	return err
 }
 
 // checkCreateOrderAddress 校验实物订单的收货地址。
@@ -1350,11 +868,17 @@ func (w *Website) checkCreateOrderAddress(userId uint, req *request.OrderRequest
 		if err != nil || addr == nil || addr.UserId != userId {
 			return errors.New(w.Tr("AddressDoesNotExist"))
 		}
+		if !w.countryAllowedForSale(addr.CountryCode, addr.Country) {
+			return errors.New(w.Tr("CountryNotSupportedForDelivery"))
+		}
 		return nil
 	}
 	// 没有可复用的已有地址：内联地址必须填全，否则会存出一条无法投递的半成品地址
 	if !addressIsDeliverable(req.Address) {
 		return errors.New(w.Tr("IncorrectRecipientAddress"))
+	}
+	if !w.countryAllowedForSale(req.Address.CountryCode, req.Address.Country) {
+		return errors.New(w.Tr("CountryNotSupportedForDelivery"))
 	}
 
 	return nil
@@ -2334,6 +1858,9 @@ func (w *Website) SaveOrderAddress(tx *gorm.DB, userId uint, req *request.OrderA
 	if req == nil {
 		return nil, nil
 	}
+	if !w.countryAllowedForSale(req.CountryCode, req.Country) {
+		return nil, errors.New(w.Tr("CountryNotSupportedForDelivery"))
+	}
 	var orderAddress model.OrderAddress
 	var err error
 	if req.Id > 0 {
@@ -2901,11 +2428,14 @@ func (w *Website) CheckCartAndOrders() {
 		closeStamp := currentStamp - template.Delay
 		// check the order that was paid or not
 		var userIds []int64
-		w.DB.Model(&model.Cart{}).Where("created_time >= ? and created_time < ?", config.OrderStatusWaiting, closeStamp-3600, closeStamp).Group("user_id").Pluck("user_id", &userIds)
+		if err := w.DB.Model(&model.Cart{}).Where("created_time >= ? and created_time < ?", closeStamp-3600, closeStamp).Group("user_id").Pluck("user_id", &userIds).Error; err != nil {
+			log.Printf("CheckCartAndOrders: query abandoned cart users failed: %v", err)
+			return
+		}
 		for _, userId := range userIds {
 			if userId > 0 {
-				user, _ := w.GetUserInfoById(uint(userId))
-				if user.Email != "" {
+				user, err := w.GetUserInfoById(uint(userId))
+				if err != nil || user == nil || strings.TrimSpace(user.Email) == "" {
 					continue
 				}
 				items, _ := w.GetCartList(userId, "", 1, 100)
@@ -2926,7 +2456,6 @@ func (w *Website) CheckCartAndOrders() {
 					},
 					"url": w.System.BaseUrl,
 				}
-				var err error
 				template2, err := w.RenderEmailTemplate(template, data)
 				if err != nil {
 					continue
@@ -2964,10 +2493,7 @@ func (w *Website) RecoverPurchase() {
 		w.DB.Model(&model.Order{}).Where("created_time >= ? and created_time < ?", checkStamp, checkStamp+86400).Group("user_id").Pluck("user_id", &userIds)
 		for _, userId := range userIds {
 			user, err := w.GetUserInfoById(uint(userId))
-			if err != nil {
-				continue
-			}
-			if user.Email != "" {
+			if err != nil || user == nil || strings.TrimSpace(user.Email) == "" {
 				continue
 			}
 			data := map[string]interface{}{
@@ -2994,10 +2520,7 @@ func (w *Website) RecoverPurchase() {
 		w.DB.Model(&model.User{}).Where("last_login >= ? and last_login < ?", checkStamp, checkStamp+86400).Pluck("id", &userIds)
 		for _, userId := range userIds {
 			user, err := w.GetUserInfoById(uint(userId))
-			if err != nil {
-				continue
-			}
-			if user.Email != "" {
+			if err != nil || user == nil || strings.TrimSpace(user.Email) == "" {
 				continue
 			}
 			data := map[string]interface{}{

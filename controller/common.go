@@ -1165,6 +1165,11 @@ func NewDriver() *captcha.DriverString {
 	return driver
 }
 
+// captchaEnabled 判断是否需要下发图形验证码：全局验证码开启，或仅开启订阅验证码（S-11）。
+func captchaEnabled(safeSetting *config.SafeConfig) bool {
+	return safeSetting != nil && (safeSetting.Captcha == 1 || safeSetting.SubscriberCaptcha == 1)
+}
+
 func GenerateCaptcha(ctx iris.Context) {
 	currentSite := provider.CurrentSite(ctx)
 	safeSetting := currentSite.Safe
@@ -1173,7 +1178,7 @@ func GenerateCaptcha(ctx iris.Context) {
 	ctx.Header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
 	ctx.Header("Pragma", "no-cache")                       // HTTP 1.0 兼容
 	ctx.Header("Expires", "Thu, 01 Jan 1970 00:00:00 GMT") // 过期时间设为过去
-	if safeSetting == nil || safeSetting.Captcha != 1 {
+	if !captchaEnabled(safeSetting) {
 		ctx.JSON(iris.Map{
 			"code": config.StatusOK,
 			"msg":  "",

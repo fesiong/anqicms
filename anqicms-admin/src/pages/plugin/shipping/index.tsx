@@ -4,6 +4,7 @@ import {
   pluginGetShippingSetting,
   pluginSaveShippingSetting,
 } from '@/services';
+import { pluginPlaceGetCountries } from '@/services/plugin/place';
 import { MinusCircleOutlined, PlusOutlined } from '@ant-design/icons';
 import {
   ProForm,
@@ -77,7 +78,28 @@ const PluginShipping: React.FC = () => {
   const [isFreeShipping, setIsFreeShipping] = useState<boolean>(false);
   const [currentType, setCurrentType] = useState<any>(1);
   const [newKey, setNewKey] = useState<string>('');
+  const [countryOptions, setCountryOptions] = useState<any[]>([]);
+  const [countriesLoading, setCountriesLoading] = useState<boolean>(false);
   const intl = useIntl();
+
+  const getCountries = async () => {
+    setCountriesLoading(true);
+    try {
+      const res = await pluginPlaceGetCountries();
+      const list = res?.data || [];
+      setCountryOptions(
+        list.map((item: any) => ({
+          label: item.name,
+          value: item.iso2,
+          name: item.name,
+        })),
+      );
+    } catch (err) {
+      console.log(err);
+    } finally {
+      setCountriesLoading(false);
+    }
+  };
 
   const getSetting = async () => {
     setFetched(false);
@@ -104,6 +126,10 @@ const PluginShipping: React.FC = () => {
     if (!settingData.type) {
       settingData.type = 1;
     }
+    // 可售国家白名单：表单里用 ISO 代码数组，提交时映射回 [{country_code, country}]
+    settingData.sale_country_codes = (settingData.sale_countries || []).map(
+      (item: any) => String(item?.country_code || '').toUpperCase(),
+    );
     setSetting(settingData);
     setCurrentType(settingData.type);
     setIsFreeShipping(settingData.is_free_shipping || false);
@@ -118,6 +144,7 @@ const PluginShipping: React.FC = () => {
 
   useEffect(() => {
     getSetting();
+    getCountries();
   }, []);
 
   const getTypeNumName = () => {
@@ -160,7 +187,19 @@ const PluginShipping: React.FC = () => {
         type: Number(values.free_shipping_rule?.type) || 1,
         threshold: Number(values.free_shipping_rule?.threshold) || 0,
       },
+      sale_countries: (values.sale_country_codes || []).map((code: string) => ({
+        country_code: String(code).trim().toUpperCase(),
+        country:
+          countryOptions.find((opt) => opt.value === code)?.name ||
+          (setting?.sale_countries || []).find(
+            (item: any) =>
+              String(item?.country_code || '').toUpperCase() ===
+              String(code).toUpperCase(),
+          )?.country ||
+          '',
+      })),
     };
+    delete postData.sale_country_codes;
     const hide = message.loading(
       intl.formatMessage({ id: 'setting.system.submitting' }),
       0,
@@ -416,6 +455,27 @@ const PluginShipping: React.FC = () => {
                 onChange: (e) => {
                   setIsFreeShipping(e.target.value);
                 },
+              }}
+            />
+            <ProFormSelect
+              name="sale_country_codes"
+              label={intl.formatMessage({
+                id: 'setting.shipping.sale-countries',
+              })}
+              extra={intl.formatMessage({
+                id: 'setting.shipping.sale-countries-description',
+              })}
+              fieldProps={{
+                mode: 'multiple',
+                allowClear: true,
+                showSearch: true,
+                optionFilterProp: 'label',
+                loading: countriesLoading,
+                placeholder: intl.formatMessage({
+                  id: 'setting.shipping.sale-countries-placeholder',
+                }),
+                options: countryOptions,
+                style: { width: '100%', maxWidth: 720 },
               }}
             />
             {!isFreeShipping && (

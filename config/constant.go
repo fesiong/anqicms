@@ -114,6 +114,7 @@ const (
 	OrderAftersalesStatusShipped  = 2  // 买家已填写寄回单号
 	OrderAftersalesStatusDone     = 3  // 后台确认收货，流程结束
 	OrderAftersalesStatusRejected = -1 // 驳回
+	OrderAftersalesStatusCanceled = -2 // 买家已撤销
 
 	CommissionStatusWait   = 0 //未提现
 	CommissionStatusPaid   = 1 //已提现

@@ -273,6 +273,8 @@ type SubscriberRequest struct {
 	Remark     string `json:"remark"`      // 备注信息
 	CategoryId int64  `json:"category_id"` // 订阅用户分类 ID
 	Status     int    `json:"status"`      // 用户状态：1=有效，0=无效
+	CaptchaId  string `json:"captcha_id"`  // 图形验证码 ID（Safe.SubscriberCaptcha=1 时必填）
+	Captcha    string `json:"captcha"`     // 图形验证码答案
 }
 
 type SubscriberDeleteRequest struct {

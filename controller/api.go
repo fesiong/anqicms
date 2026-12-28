@@ -946,6 +946,26 @@ func ApiAddSubscriber(ctx iris.Context) {
 		})
 		return
 	}
+	// S-11：开启订阅验证码后，先校验图形验证码（在邮箱校验/查重/写库之前）。
+	// 注意 Verify 对空 id/answer 直接返回 false 且不删除，因此空值需提前拒绝并消费。
+	if currentSite.Safe != nil && currentSite.Safe.SubscriberCaptcha == 1 {
+		captchaId := strings.TrimSpace(req.CaptchaId)
+		captchaAnswer := strings.TrimSpace(req.Captcha)
+		if captchaId == "" || captchaAnswer == "" {
+			ctx.JSON(iris.Map{
+				"code": config.StatusFailed,
+				"msg":  ctx.Tr("VerificationCodeIsIncorrect"),
+			})
+			return
+		}
+		if ok := Store.Verify(captchaId, captchaAnswer, true); !ok {
+			ctx.JSON(iris.Map{
+				"code": config.StatusFailed,
+				"msg":  ctx.Tr("VerificationCodeIsIncorrect"),
+			})
+			return
+		}
+	}
 	if req.Email == "" || !currentSite.VerifyEmailFormat(req.Email) {
 		ctx.JSON(iris.Map{
 			"code": config.StatusFailed,

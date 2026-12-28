@@ -82,6 +82,7 @@ const OrderAftersales: React.FC = () => {
         2: { text: intl.formatMessage({ id: 'plugin.aftersales.status.shipped' }) },
         3: { text: intl.formatMessage({ id: 'plugin.aftersales.status.done' }) },
         '-1': { text: intl.formatMessage({ id: 'plugin.aftersales.status.rejected' }) },
+        '-2': { text: intl.formatMessage({ id: 'plugin.aftersales.status.canceled' }) },
       },
     },
     {

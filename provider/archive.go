@@ -695,6 +695,14 @@ func (w *Website) SaveArchive(req *request.Archive) (*model.Archive, error) {
 		req.ModuleId = category.ModuleId
 	}
 
+	// 关联产品分类（G#8）：仅当显式传入指针时处理；>0 必须存在、已启用且属于产品模型。
+	if req.RelatedCategoryId != nil && *req.RelatedCategoryId > 0 {
+		related, err := w.GetCategoryById(*req.RelatedCategoryId)
+		if err != nil || related == nil || related.Status != config.ContentStatusOK || !w.IsProductModule(related.ModuleId) {
+			return nil, errors.New(w.Tr("InvalidRelatedProductCategory"))
+		}
+	}
+
 	var category *model.Category
 	var module *model.Module
 	var draft *model.ArchiveDraft
@@ -814,6 +822,9 @@ func (w *Website) SaveArchive(req *request.Archive) (*model.Archive, error) {
 		if req.CategoryId > 0 {
 			draft.CategoryId = req.CategoryId
 		}
+		if req.RelatedCategoryId != nil {
+			draft.RelatedCategoryId = *req.RelatedCategoryId
+		}
 		if req.Images != nil {
 			draft.Images = *req.Images
 		}
@@ -923,6 +934,9 @@ func (w *Website) SaveArchive(req *request.Archive) (*model.Archive, error) {
 	}
 	if req.UpdateAll || req.CategoryId > 0 {
 		draft.CategoryId = req.CategoryId
+	}
+	if req.RelatedCategoryId != nil {
+		draft.RelatedCategoryId = *req.RelatedCategoryId
 	}
 	if req.Images != nil {
 		draft.Images = *req.Images

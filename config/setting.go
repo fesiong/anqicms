@@ -97,16 +97,17 @@ type ContactConfig struct {
 }
 
 type SafeConfig struct {
-	Captcha          int    `json:"captcha"`           // 是否启用登陆/留言/评论验证码：0=否，1=是
-	DailyLimit       int    `json:"daily_limit"`       // 留言/评论同IP每日提交限制次数
-	ContentLimit     int    `json:"content_limit"`     // 提交留言内容至少字数
-	IntervalLimit    int    `json:"interval_limit"`    // 留言/评论间隔限制秒数
-	ContentForbidden string `json:"content_forbidden"` // 留言敏感词过滤，包含这些敏感词将禁止提交
-	IPForbidden      string `json:"ip_forbidden"`      // 这些IP访问的将会被拒绝，一行一个IP，支持IP段
-	UAForbidden      string `json:"ua_forbidden"`      // 这些UA将会被拒绝，一行一个UA关键词
-	APIOpen          int    `json:"api_open"`          // 是否启用API：0=否，1=是
-	APIPublish       int    `json:"api_publish"`       // 是否启用API发布：0=否，1=是
-	AdminCaptchaOff  int    `json:"admin_captcha_off"` // 是否关闭管理员验证码：0=否，1=是
+	Captcha           int    `json:"captcha"`            // 是否启用登陆/留言/评论验证码：0=否，1=是
+	SubscriberCaptcha int    `json:"subscriber_captcha"` // 邮件订阅是否强制图形验证码：0=否（默认，兼容旧主题），1=是
+	DailyLimit        int    `json:"daily_limit"`        // 留言/评论同IP每日提交限制次数
+	ContentLimit      int    `json:"content_limit"`      // 提交留言内容至少字数
+	IntervalLimit     int    `json:"interval_limit"`     // 留言/评论间隔限制秒数
+	ContentForbidden  string `json:"content_forbidden"`  // 留言敏感词过滤，包含这些敏感词将禁止提交
+	IPForbidden       string `json:"ip_forbidden"`       // 这些IP访问的将会被拒绝，一行一个IP，支持IP段
+	UAForbidden       string `json:"ua_forbidden"`       // 这些UA将会被拒绝，一行一个UA关键词
+	APIOpen           int    `json:"api_open"`           // 是否启用API：0=否，1=是
+	APIPublish        int    `json:"api_publish"`        // 是否启用API发布：0=否，1=是
+	AdminCaptchaOff   int    `json:"admin_captcha_off"`  // 是否关闭管理员验证码：0=否，1=是
 	// TrustedProxies 是可信反向代理 / CDN 回源网段（IP 或 CIDR，如 "1.2.3.4"、
 	// "2408:4001::/32"）。站点前面挂 CDN/反代时填回源网段，访问日志统计、IP 封禁与
 	// 短信 IP 限额才会严格按可信对端校验转发头；空（默认）= 保持原有行为，沿用
@@ -198,6 +199,8 @@ type ShippingConfig struct {
 	DefaultRule ShippingRule `json:"default_rule"` // 默认运费规则
 	// 自定义地区运费规则
 	RegionRules []ShippingRule `json:"region_rules"` // 自定义地区运费规则
+	// 可售国家/地区白名单：空列表 = 不限制（默认）；非空 = 仅列表内国家/地区可保存地址与下单。
+	SaleCountries []PlaceItem `json:"sale_countries"`
 }
 
 type ShippingRule struct {

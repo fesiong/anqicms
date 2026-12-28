@@ -158,7 +158,7 @@ func (w *Website) createUserWithPhoneGuard(user *model.User) error {
 				}
 			}
 		}
-		return SaveUserWithoutIntegral(tx, user).Error
+		return mapUserEmailUniqueErr(w, SaveUserWithoutIntegral(tx, user).Error)
 	})
 }
 
@@ -211,21 +211,23 @@ func (w *Website) SaveUserInfo(req *request.UserRequest) (*model.User, error) {
 			// 用户不存在
 			return nil, err
 		}
-		// 改名也不能撞上别人（与 UpdateUserInfo 同一口径）。
-		if req.UserName != "" && w.userNameTaken(req.UserName, user.Id) {
+		// 改名也不能撞上别人（与 UpdateUserInfo 同一口径）；开启「邮箱唯一登录」后允许重名。
+		if req.UserName != "" && !w.PluginUser.EmailUniqueLogin && w.userNameTaken(req.UserName, user.Id) {
 			return nil, errors.New(w.Tr("TheUsernameHasBeenRegistered"))
 		}
 	} else {
 		if req.UserName == "" {
 			return nil, errors.New(w.Tr("PleaseEnterUsername"))
 		}
-		if w.userNameTaken(req.UserName, 0) {
+		if !w.PluginUser.EmailUniqueLogin && w.userNameTaken(req.UserName, 0) {
 			return nil, errors.New(w.Tr("TheUsernameHasBeenRegistered"))
 		}
 		user = &model.User{}
 	}
 	oldGroupId := user.GroupId
 	oldPhone, oldPhoneCountry := user.Phone, user.PhoneCountry
+	oldEmail := user.Email
+	oldEmailVerified := user.EmailVerified
 
 	// 指针字段的归一：nil 表示调用方没提这个字段，保持库里原值；
 	// UpdateAll（表单全量提交）时才把「没提」当成「清空」。
@@ -281,6 +283,13 @@ func (w *Website) SaveUserInfo(req *request.UserRequest) (*model.User, error) {
 		user.PhoneVerified = false
 	}
 	library.Assign(&user.Email, req.Email, req.UpdateAll)
+	// 管理员改了邮箱：原已验证状态不能继承，必须由用户重新验证新邮箱归属。
+	// 未改邮箱时保留原状态（管理员只改备注/用户组不应把已验证邮箱打回未验证）。
+	if user.Email != oldEmail {
+		user.EmailVerified = false
+	} else {
+		user.EmailVerified = oldEmailVerified
+	}
 	library.Assign(&user.InviteCode, req.InviteCode, req.UpdateAll)
 	library.Assign(&user.Birthday, req.Birthday, req.UpdateAll)
 	if req.AvatarURL != nil {
@@ -308,6 +317,9 @@ func (w *Website) SaveUserInfo(req *request.UserRequest) (*model.User, error) {
 	// 积分只能走 ChangeUserIntegral / FreezeUserIntegral 记账入口：Omit("integral", "frozen_integral")
 	// 防止整行保存用请求开始时的旧值覆盖并发调整后的积分/冻结积分（新建用户则由列默认值 0 落库）。
 	err = SaveUserWithoutIntegral(w.DB, user).Error
+	if err != nil {
+		return nil, mapUserEmailUniqueErr(w, err)
+	}
 	if req.Id == 0 {
 		w.ProcessNewUser(user)
 	}
@@ -753,20 +765,22 @@ func (w *Website) RegisterUser(req *request.ApiRegisterRequest) (*model.User, er
 	// 用真实区号比对/落库，而不是留空回落 86。空值路径（邮箱注册）由 GORM
 	// default:'86' + R55 规范化保持既有行为一字不变。
 	user := model.User{
-		UserName:      req.UserName,
-		RealName:      req.RealName,
-		AvatarURL:     req.AvatarURL,
-		ParentId:      req.InviteId,
-		FirstName:     req.FirstName,
-		LastName:      req.LastName,
-		Birthday:      req.Birthday,
-		Introduce:     req.Introduce,
-		Phone:         req.Phone,
-		PhoneCountry:  req.PhoneCountry,
-		PhoneVerified: req.PhoneVerified && req.Phone != "",
-		Email:         req.Email,
-		GroupId:       w.PluginUser.DefaultGroupId,
-		Status:        w.PluginUser.GetDefaultStatus(),
+		UserName:           req.UserName,
+		RealName:           req.RealName,
+		AvatarURL:          req.AvatarURL,
+		ParentId:           req.InviteId,
+		FirstName:          req.FirstName,
+		LastName:           req.LastName,
+		Birthday:           req.Birthday,
+		Introduce:          req.Introduce,
+		Phone:              req.Phone,
+		PhoneCountry:       req.PhoneCountry,
+		PhoneVerified:      req.PhoneVerified && req.Phone != "",
+		Email:              req.Email,
+		GroupId:            w.PluginUser.DefaultGroupId,
+		Status:             w.PluginUser.GetDefaultStatus(),
+		AgreedTermsAt:      req.AgreedTermsAt,
+		AgreedTermsVersion: req.AgreedTermsVersion,
 	}
 	user.AvatarURL = strings.TrimPrefix(user.AvatarURL, w.PluginStorage.StorageUrl)
 	req.Password = strings.TrimSpace(req.Password)
@@ -909,7 +923,7 @@ func (w *Website) LoginViaWeapp(req *request.ApiLoginRequest) (*model.User, erro
 
 		err = SaveUserWithoutIntegral(w.DB, user).Error
 		if err != nil {
-			return nil, err
+			return nil, mapUserEmailUniqueErr(w, err)
 		}
 
 		userWechat = &model.UserWechat{
@@ -944,7 +958,7 @@ func (w *Website) LoginViaWeapp(req *request.ApiLoginRequest) (*model.User, erro
 			user.AvatarURL = wecahtUserInfo.Avatar
 			err = SaveUserWithoutIntegral(w.DB, user).Error
 			if err != nil {
-				return nil, err
+				return nil, mapUserEmailUniqueErr(w, err)
 			}
 
 			userWechat.Nickname = wecahtUserInfo.Nickname
@@ -983,7 +997,9 @@ func (w *Website) LoginViaWechat(req *request.ApiLoginRequest) (*model.User, err
 			ResetPassword: true,
 			Status:        w.PluginUser.GetDefaultStatus(),
 		}
-		SaveUserWithoutIntegral(w.DB, user)
+		if err := SaveUserWithoutIntegral(w.DB, user).Error; err != nil {
+			return nil, mapUserEmailUniqueErr(w, err)
+		}
 		userWechat.UserId = user.Id
 		w.DB.Save(userWechat)
 
@@ -996,7 +1012,9 @@ func (w *Website) LoginViaWechat(req *request.ApiLoginRequest) (*model.User, err
 	}
 	if req.InviteId > 0 && user.ParentId == 0 {
 		user.ParentId = req.InviteId
-		SaveUserWithoutIntegral(w.DB, user)
+		if err := SaveUserWithoutIntegral(w.DB, user).Error; err != nil {
+			return nil, mapUserEmailUniqueErr(w, err)
+		}
 	}
 
 	user.Token = w.GetUserAuthToken(user.Id, true)
@@ -1054,7 +1072,9 @@ func (w *Website) LoginViaGoogle(req *request.ApiLoginRequest) (*model.User, err
 		if googleUser.GivenName != "" {
 			user.RealName = googleUser.GivenName + " " + googleUser.FamilyName
 		}
-		SaveUserWithoutIntegral(w.DB, user)
+		if err := SaveUserWithoutIntegral(w.DB, user).Error; err != nil {
+			return nil, mapUserEmailUniqueErr(w, err)
+		}
 		w.ProcessNewUser(user)
 	} else {
 		user.GoogleId = googleUser.Sub
@@ -1068,11 +1088,15 @@ func (w *Website) LoginViaGoogle(req *request.ApiLoginRequest) (*model.User, err
 		if user.AvatarURL == "" {
 			user.AvatarURL = googleUser.Picture
 		}
-		SaveUserWithoutIntegral(w.DB, user)
+		if err := SaveUserWithoutIntegral(w.DB, user).Error; err != nil {
+			return nil, mapUserEmailUniqueErr(w, err)
+		}
 	}
 	if req.InviteId > 0 && user.ParentId == 0 {
 		user.ParentId = req.InviteId
-		SaveUserWithoutIntegral(w.DB, user)
+		if err := SaveUserWithoutIntegral(w.DB, user).Error; err != nil {
+			return nil, mapUserEmailUniqueErr(w, err)
+		}
 	}
 
 	user.Token = w.GetUserAuthToken(user.Id, true)
@@ -1236,18 +1260,14 @@ func (w *Website) UpdateUserInfo(userId uint, req *request.UserRequest) error {
 		}
 		user.PhoneCountry = *req.PhoneCountry
 	}
+	// 已填写邮箱不允许通过资料接口直接改绑或清空：换绑必须走「发验证码 -> 确认」两步
+	// （POST /api/user/email/code、POST /api/user/email/confirm），新邮箱验证通过后
+	// email_verified 才会置 true。比较统一用 normalizeEmail 归一化，兼容存量未归一化数据。
 	if req.Email != nil {
 		email := normalizeEmail(*req.Email)
-		if email != "" {
-			if !w.VerifyEmailFormat(email) {
-				return errors.New(w.Tr("IncorrectEmail"))
-			}
-			exist, err := w.GetUserInfoByEmail(email)
-			if err == nil && exist.Id != user.Id {
-				return errors.New(w.Tr("TheEmailHasBeenRegistered"))
-			}
+		if email != normalizeEmail(user.Email) {
+			return errors.New(w.Tr("EmailChangeRequiresVerification"))
 		}
-		user.Email = email
 	}
 	if req.UserName != "" {
 		user.UserName = req.UserName
@@ -1278,7 +1298,7 @@ func (w *Website) UpdateUserInfo(userId uint, req *request.UserRequest) error {
 
 	// 同 SaveUserInfo：积分/冻结积分不在资料更新里写，避免整行保存覆盖管理员的积分调整。
 	if err := SaveUserWithoutIntegral(w.DB, user).Error; err != nil {
-		return err
+		return mapUserEmailUniqueErr(w, err)
 	}
 
 	return nil

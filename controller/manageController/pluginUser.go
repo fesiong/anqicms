@@ -109,6 +109,9 @@ func PluginUserFieldsSettingForm(ctx iris.Context) {
 	currentSite.PluginUser.RegisterIntegral = req.RegisterIntegral
 	currentSite.PluginUser.IntegralMax = req.IntegralMax
 	currentSite.PluginUser.IntegralExpireDays = req.IntegralExpireDays
+	currentSite.PluginUser.RegisterAgreementOpen = req.RegisterAgreementOpen
+	currentSite.PluginUser.RegisterAgreementPageId = req.RegisterAgreementPageId
+	currentSite.PluginUser.RegisterAgreementVersion = req.RegisterAgreementVersion
 	currentSite.PluginUser.Fields = fields
 
 	err = currentSite.SaveSettingValue(provider.UserSettingKey, currentSite.PluginUser)

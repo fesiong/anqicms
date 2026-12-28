@@ -58,7 +58,7 @@ func TestRefundOrderEmailRendersRefundRecord(t *testing.T) {
 // （退款真正完成、条件更新抢到闸门的那一次）才允许发。
 func TestRefundEmailOnlySentOnceWhenCompleted(t *testing.T) {
 	fset := token.NewFileSet()
-	file, err := parser.ParseFile(fset, "order.go", nil, 0)
+	file, err := parser.ParseFile(fset, "orderRefund.go", nil, 0)
 	if err != nil {
 		t.Fatalf("解析 order.go 失败: %v", err)
 	}
@@ -83,8 +83,8 @@ func TestRefundEmailOnlySentOnceWhenCompleted(t *testing.T) {
 	if n := countSelectorCalls(apply.Body, "CreateEvent"); n == 0 {
 		t.Fatal("断言空转：ApplyOrderRefund 里连 CreateEvent 都没有")
 	}
-	if n := countSelectorCalls(settle.Body, "UpdateColumn"); n == 0 {
-		t.Fatal("断言空转：SuccessRefundOrder 里连状态更新都没有")
+	if n := countSelectorCalls(settle.Body, "Begin"); n == 0 {
+		t.Fatal("断言空转：SuccessRefundOrder 里连事务开启都没有")
 	}
 }
 

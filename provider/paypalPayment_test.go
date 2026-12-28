@@ -488,20 +488,20 @@ func TestMarkPaymentPaidSkipsRefundedOrder(t *testing.T) {
 
 // TestSetOrderRefundUsesPaypalHelper 禁止 SetOrderRefund 再直接拿 payment.TerraceId 调退款接口。
 func TestSetOrderRefundUsesPaypalHelper(t *testing.T) {
-	src, err := os.ReadFile("order.go")
+	src, err := os.ReadFile("orderRefund.go")
 	if err != nil {
-		t.Fatalf("读取 order.go 失败: %v", err)
+		t.Fatalf("读取 orderRefund.go 失败: %v", err)
 	}
 	text := string(src)
 	if strings.Contains(text, "PaymentCaptureRefund(") && !strings.Contains(text, "captureId") {
-		t.Fatal("order.go 里不能直接调 PaymentCaptureRefund，必须走 RefundPaypalPayment（内部解析 capture id）")
+		t.Fatal("orderRefund.go 里不能直接调 PaymentCaptureRefund，必须走 RefundPaypalPayment（内部解析 capture id）")
 	}
 	if !strings.Contains(text, "w.RefundPaypalPayment(") {
 		t.Fatal("SetOrderRefund 的 PayPal 分支必须调用 RefundPaypalPayment")
 	}
 	// 反向对照：确认这两条断言盯的文件确实包含退款主流程（而不是读错文件后的空转）
 	if !strings.Contains(text, "func (w *Website) SetOrderRefund(") {
-		t.Fatal("断言空转：order.go 里找不到 SetOrderRefund")
+		t.Fatal("断言空转：orderRefund.go 里找不到 SetOrderRefund")
 	}
 }
 

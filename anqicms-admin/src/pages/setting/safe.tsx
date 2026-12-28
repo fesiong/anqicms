@@ -72,6 +72,7 @@ const SettingSafeFrom: React.FC<any> = () => {
       allValues.trusted_proxies = proxies;
     }
     allValues.captcha = Number(allValues.captcha);
+    allValues.subscriber_captcha = Number(allValues.subscriber_captcha);
     allValues.admin_captcha_off = Number(allValues.admin_captcha_off);
     allValues.daily_limit = Number(allValues.daily_limit);
     allValues.content_limit = Number(allValues.content_limit);
@@ -207,6 +208,25 @@ const SettingSafeFrom: React.FC<any> = () => {
           ]}
           extra={intl.formatMessage({
             id: 'setting.safe.captcha.description',
+          })}
+        />
+        <ProFormRadio.Group
+          name="subscriber_captcha"
+          label={intl.formatMessage({ id: 'setting.safe.subscriber-captcha' })}
+          options={[
+            {
+              value: 0,
+              label: intl.formatMessage({
+                id: 'setting.content.notenable',
+              }),
+            },
+            {
+              value: 1,
+              label: intl.formatMessage({ id: 'setting.content.enable' }),
+            },
+          ]}
+          extra={intl.formatMessage({
+            id: 'setting.safe.subscriber-captcha.description',
           })}
         />
         <ProFormText

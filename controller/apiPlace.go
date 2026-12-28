@@ -2,6 +2,8 @@ package controller
 
 import (
 	"encoding/json"
+	"log"
+	"strings"
 
 	"github.com/kataras/iris/v12"
 	"kandaoni.com/anqicms/config"
@@ -26,11 +28,81 @@ func ApiPlaceCountries(ctx iris.Context) {
 	var countries []interface{}
 	_ = json.Unmarshal([]byte(resp.Body), &countries)
 
+	// 仅前台路径按可售国家白名单过滤；后台运费设置页必须拿到全量列表，否则白名单保存后无法再添加新国家（自锁）。
+	isFront := ctx.Path() == "/api/place/countries" || ctx.URLParam("sale_filter") == "1"
+	if isFront && currentSite.Shipping != nil && len(currentSite.Shipping.SaleCountries) > 0 {
+		filtered, err := filterCountriesBySaleWhitelist([]byte(resp.Body), currentSite.Shipping.SaleCountries)
+		if err != nil {
+			log.Printf("filter countries by sale whitelist failed: %v", err)
+			ctx.JSON(iris.Map{
+				"code": config.StatusFailed,
+				"msg":  err.Error(),
+			})
+			return
+		}
+		var parsed []interface{}
+		if err = json.Unmarshal(filtered, &parsed); err != nil {
+			log.Printf("filter countries result decode failed: %v", err)
+			ctx.JSON(iris.Map{
+				"code": config.StatusFailed,
+				"msg":  err.Error(),
+			})
+			return
+		}
+		countries = parsed
+	}
+
 	ctx.JSON(iris.Map{
 		"code": config.StatusOK,
 		"msg":  "",
 		"data": countries,
 	})
+}
+
+// filterCountriesBySaleWhitelist 按可售国家/地区白名单过滤 /countries 的原始 JSON 响应。
+// 白名单为空返回原始响应；解析失败返回错误（调用方必须 fail closed，不得静默返回全量）。
+// 上游字段：iso2（ISO2 代码）、name（国家名称）。
+func filterCountriesBySaleWhitelist(raw []byte, allowed []config.PlaceItem) ([]byte, error) {
+	if len(allowed) == 0 {
+		return raw, nil
+	}
+	var items []json.RawMessage
+	if err := json.Unmarshal(raw, &items); err != nil {
+		return nil, err
+	}
+	allowedCodes := make(map[string]struct{}, len(allowed))
+	allowedNames := make(map[string]struct{}, len(allowed))
+	for _, item := range allowed {
+		if code := strings.ToUpper(strings.TrimSpace(item.CountryCode)); code != "" {
+			allowedCodes[code] = struct{}{}
+		}
+		if name := strings.ToLower(strings.TrimSpace(item.Country)); name != "" {
+			allowedNames[name] = struct{}{}
+		}
+	}
+	kept := make([]json.RawMessage, 0, len(items))
+	for _, item := range items {
+		var meta struct {
+			Iso2 string `json:"iso2"`
+			Name string `json:"name"`
+		}
+		if err := json.Unmarshal(item, &meta); err != nil {
+			return nil, err
+		}
+		code := strings.ToUpper(strings.TrimSpace(meta.Iso2))
+		name := strings.ToLower(strings.TrimSpace(meta.Name))
+		matched := false
+		if code != "" {
+			_, matched = allowedCodes[code]
+		}
+		if !matched && name != "" {
+			_, matched = allowedNames[name]
+		}
+		if matched {
+			kept = append(kept, item)
+		}
+	}
+	return json.Marshal(kept)
 }
 
 // ApiPlaceCountryStates 按国家获取州/省列表。

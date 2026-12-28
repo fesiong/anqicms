@@ -185,6 +185,8 @@ export default {
   'setting.safe.captcha': 'CAPTCHA for login, guestbook and comments',
   'setting.safe.captcha.description':
     'To enable the CAPTCHA, use the CAPTCHA tag with JS to refresh the CAPTCHA and submit verification data. Once enabled, frontend users must pass the CAPTCHA to log in, leave messages, or comment',
+  'setting.safe.subscriber-captcha': 'Subscription Captcha',
+  'setting.safe.subscriber-captcha.description': 'When enabled, the subscription endpoint (/api/subscription) requires a graphic captcha. Disabled by default for legacy themes.',
   'setting.safe.daily-limit': 'Daily submission limit per IP',
   'setting.safe.daily-limit.suffix': 'times',
   'setting.safe.daily-limit.description': '0 means no limit',
@@ -444,6 +446,12 @@ export default {
   'setting.shipping.volumetric-divisor-placeholder': 'Please enter divisor',
   'setting.shipping.volumetric-divisor-description':
     'Volumetric Weight (kg) = Volume (cm³) / Divisor. 0 means disabled. Common values: 6000 for domestic express, 5000 for international logistics.',
+  'setting.shipping.sale-countries':
+    'Sellable Countries/Regions',
+  'setting.shipping.sale-countries-placeholder':
+    'Select sellable countries/regions',
+  'setting.shipping.sale-countries-description':
+    'Leave empty for no restriction (all countries/regions can save addresses and place orders). Once selected, only listed countries/regions are allowed.',
   'setting.system.shop-mode': 'Site Mode',
   'setting.system.shop-mode-description':
     'Content mode keeps only CMS features and disables all mall menus and shop APIs; Shop mode enables all shop features. Switching does not affect existing data.',

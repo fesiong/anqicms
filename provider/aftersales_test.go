@@ -16,11 +16,11 @@ func TestAftersalesApplyValidation(t *testing.T) {
 		media  []string
 		want   bool
 	}{
-		{"delivery with reason and media", config.OrderStatusDelivering, "broken", []string{"a.jpg"}, true},
-		{"finished with reason and video", config.OrderStatusCompleted, "wrong size", []string{"a.mp4"}, true},
+		{"delivery with reason and media", config.OrderStatusDelivering, "broken", []string{"https://cdn.example.com/a.jpg"}, true},
+		{"finished with reason and video", config.OrderStatusCompleted, "wrong size", []string{"/uploads/2026/a.mp4"}, true},
 		{"waiting order rejected", config.OrderStatusWaiting, "broken", []string{"a.jpg"}, false},
 		{"paid order rejected", config.OrderStatusPaid, "broken", []string{"a.jpg"}, false},
-		{"missing reason", config.OrderStatusDelivering, "", []string{"a.jpg"}, false},
+		{"missing reason", config.OrderStatusDelivering, "", []string{"https://cdn.example.com/a.jpg"}, false},
 		{"missing media", config.OrderStatusDelivering, "broken", nil, false},
 		{"empty media", config.OrderStatusDelivering, "broken", []string{}, false},
 	}

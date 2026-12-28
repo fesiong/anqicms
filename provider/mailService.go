@@ -2,6 +2,7 @@ package provider
 
 import (
 	"fmt"
+	"log"
 	"net/textproto"
 	"os"
 	"path/filepath"
@@ -25,6 +26,10 @@ type MailService struct {
 	w          *Website
 	ErrorTimes int
 	MailQueue  []TinyMailplan
+
+	// 测试替身：为空时走真实发送/取消（w.CancelMailPlan / ms.SendPlan）
+	cancelPlanHook func(identifier string) error
+	sendPlanHook   func(plan TinyMailplan) error
 }
 
 func (w *Website) NewMailService() *MailService {
@@ -66,43 +71,92 @@ func (ms *MailService) Add(plan *model.MailPlan) error {
 	return nil
 }
 
+// removeQueueAtLocked 在持锁状态下移除指定下标（带边界检查，避免并发改动队列后越界）
+func (ms *MailService) removeQueueAtLocked(i int) bool {
+	if i < 0 || i >= len(ms.MailQueue) {
+		return false
+	}
+	ms.MailQueue = append(ms.MailQueue[:i], ms.MailQueue[i+1:]...)
+	return true
+}
+
+// removeQueueByIdLocked 按计划 Id 移除（并发场景下下标可能已漂移）
+func (ms *MailService) removeQueueByIdLocked(id int64) bool {
+	for i := range ms.MailQueue {
+		if ms.MailQueue[i].Id == id {
+			ms.removeQueueAtLocked(i)
+			return true
+		}
+	}
+	return false
+}
+
+func (ms *MailService) cancelPlan(identifier string) error {
+	if ms.cancelPlanHook != nil {
+		return ms.cancelPlanHook(identifier)
+	}
+	return ms.w.CancelMailPlan(identifier, false)
+}
+
+func (ms *MailService) sendPlan(plan TinyMailplan) error {
+	if ms.sendPlanHook != nil {
+		return ms.sendPlanHook(plan)
+	}
+	return ms.SendPlan(plan)
+}
+
 func (ms *MailService) Send() {
 	currentTime := time.Now().Unix()
-	for i := 0; i < len(ms.MailQueue); i++ {
-		ms.mu.Lock()
-		plan := ms.MailQueue[i]
-		ms.mu.Unlock()
+	// 快照当前队列，避免在遍历期间持锁
+	ms.mu.Lock()
+	queue := append([]TinyMailplan(nil), ms.MailQueue...)
+	ms.mu.Unlock()
+
+	for _, plan := range queue {
 		if plan.SendTime > currentTime {
 			// 时间不到的，跳过
 			continue
 		}
-		// 已经过时超过1小时的，不再下发
+		// 已经过时超过1小时的，不再下发：先出队，再在锁外取消计划
 		if plan.SendTime < currentTime-3600 {
-			ms.w.CancelMailPlan(plan.Identifier, false)
-			i--
+			ms.mu.Lock()
+			ms.removeQueueByIdLocked(plan.Id)
+			ms.mu.Unlock()
+			if err := ms.cancelPlan(plan.Identifier); err != nil {
+				log.Printf("cancel expired mail plan %s failed: %v", plan.Identifier, err)
+			}
 			continue
 		}
-		err := ms.SendPlan(plan)
+		err := ms.sendPlan(plan)
 
+		var cancelIdentifier string
 		ms.mu.Lock()
 		if err != nil {
 			// 发送失败，记录错误次数
 			plan.ErrorTimes++
 			if plan.ErrorTimes >= 3 {
 				// 错误次数超过3次，则删除计划
-				ms.MailQueue = append(ms.MailQueue[:i], ms.MailQueue[i+1:]...)
-				ms.w.CancelMailPlan(plan.Identifier, false)
-				i--
+				ms.removeQueueByIdLocked(plan.Id)
+				cancelIdentifier = plan.Identifier
 			} else {
 				// 错误次数小于3次，则更新计划
-				ms.MailQueue[i] = plan
+				for i := range ms.MailQueue {
+					if ms.MailQueue[i].Id == plan.Id {
+						ms.MailQueue[i] = plan
+						break
+					}
+				}
 			}
 		} else {
 			// 发送成功，删除计划
-			ms.MailQueue = append(ms.MailQueue[:i], ms.MailQueue[i+1:]...)
-			i--
+			ms.removeQueueByIdLocked(plan.Id)
 		}
 		ms.mu.Unlock()
+		if cancelIdentifier != "" {
+			if cErr := ms.cancelPlan(cancelIdentifier); cErr != nil {
+				log.Printf("cancel failed mail plan %s failed: %v", cancelIdentifier, cErr)
+			}
+		}
 	}
 }
 

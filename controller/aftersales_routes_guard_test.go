@@ -20,6 +20,7 @@ func TestAftersalesEndpointsRegistered(t *testing.T) {
 		`api.Post("/order/aftersales/apply"`,
 		`api.Get("/order/aftersales/detail"`,
 		`api.Post("/order/aftersales/ship"`,
+		`api.Post("/order/aftersales/cancel"`,
 	} {
 		if !strings.Contains(string(base), want) {
 			t.Errorf("route/base.go 缺少 %s", want)

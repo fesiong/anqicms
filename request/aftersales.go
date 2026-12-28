@@ -27,3 +27,8 @@ type AftersalesAuditRequest struct {
 type AftersalesReceiveRequest struct {
 	Id uint `json:"id"`
 }
+
+// AftersalesCancelRequest 买家撤销自己的售后申请（仅待审核/已同意待寄回可撤销）。
+type AftersalesCancelRequest struct {
+	Id uint `json:"id"` // 售后单 ID
+}

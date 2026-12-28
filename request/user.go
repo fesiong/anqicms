@@ -107,6 +107,17 @@ type UserGroupDeleteRequest struct {
 	Id uint `json:"id"` // 用户组 ID
 }
 
+// UserEmailCodeRequest 发送改绑邮箱验证码请求（POST /api/user/email/code）。
+type UserEmailCodeRequest struct {
+	Email string `json:"email"` // 新邮箱地址
+}
+
+// UserEmailConfirmRequest 确认改绑邮箱请求（POST /api/user/email/confirm）。
+type UserEmailConfirmRequest struct {
+	Email string `json:"email"` // 新邮箱地址
+	Code  string `json:"code"`  // 新邮箱收到的验证码
+}
+
 type ApiRegisterRequest struct {
 	InviteId      uint   `json:"invite_id"` // 邀请用户ID
 	UserName      string `json:"user_name"`
@@ -125,6 +136,7 @@ type ApiRegisterRequest struct {
 	Code          string `json:"code"`  // 本期真正承载短信验证码（register 场景，规格 §7.1）
 	State         string `json:"state"` // 注册状态
 	ResetPassword bool   `json:"reset_password"`
+	AgreeTerms    bool   `json:"agree_terms"` // 是否同意注册协议（开启协议开关时必填 true）
 
 	Extra map[string]interface{} `json:"extra"`
 
@@ -133,6 +145,10 @@ type ApiRegisterRequest struct {
 	// 时跳过历史 VerifyCellphoneFormat 老正则——该老正则只服务邮箱/密码注册路径，
 	// 会误拒国际本地号，而规格 §6.2 六道闸门已由 sms.NormalizePhone 严格校验。
 	PhoneNormalized bool `json:"-"`
+	// AgreedTermsAt / AgreedTermsVersion 为内部字段（json:"-"）：由 ApiRegister 在协议校验通过后写入，
+	// 其它入口（短信登录自动注册等）不写同意记录。
+	AgreedTermsAt      int64  `json:"-"`
+	AgreedTermsVersion string `json:"-"`
 	// PhoneVerified 是内部标记（json:"-"）：仅当注册请求的手机号已通过短信验证码校验
 	// （短信登录自动注册，或开启短信渠道的注册接口验码成功后）才由服务端置 true。
 	PhoneVerified bool `json:"-"`

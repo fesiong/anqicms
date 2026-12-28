@@ -3,6 +3,7 @@ package controller
 import (
 	"crypto/subtle"
 	"kandaoni.com/anqicms/library/dialect"
+	"log"
 	"strconv"
 	"strings"
 	"time"
@@ -50,6 +51,27 @@ func ApiRegister(ctx iris.Context) {
 	}
 	if req.UserName == "" && req.Email != "" {
 		req.UserName = strings.Split(req.Email, "@")[0]
+	}
+	// S-10：注册必勾电子协议。检查顺序在短信验证码校验与任何建号/发信动作之前。
+	if currentSite.PluginUser != nil && currentSite.PluginUser.RegisterAgreementOpen {
+		info, err := currentSite.GetRegisterAgreement()
+		if err != nil {
+			log.Printf("register agreement invalid: %v", err)
+			ctx.JSON(iris.Map{
+				"code": config.StatusFailed,
+				"msg":  err.Error(),
+			})
+			return
+		}
+		if !req.AgreeTerms {
+			ctx.JSON(iris.Map{
+				"code": config.StatusFailed,
+				"msg":  ctx.Tr("PleaseAgreeToTheRegistrationAgreement"),
+			})
+			return
+		}
+		req.AgreedTermsAt = time.Now().Unix()
+		req.AgreedTermsVersion = info.Version
 	}
 	// R90：传了 phone 就必须先按 §6.2 六道闸门归一化校验（含 ITU 区号成员），
 	// 拒绝伪造区号；成功后回填已校验的区号/号码并置内部标记 PhoneNormalized。
@@ -655,6 +677,60 @@ func ApiUpdateUserDetail(ctx iris.Context) {
 	ctx.JSON(iris.Map{
 		"code": config.StatusOK,
 		"msg":  currentSite.TplTr("SaveSuccessfully"),
+	})
+}
+
+// ApiSendChangeEmailCode 向新邮箱发送改绑验证码（登录态）。
+// 请求体：{"email":"new@example.com"}；同一用户 60 秒内最多发送一次。
+func ApiSendChangeEmailCode(ctx iris.Context) {
+	currentSite := provider.CurrentSite(ctx)
+	var req request.UserEmailCodeRequest
+	if err := ctx.ReadJSON(&req); err != nil {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  err.Error(),
+		})
+		return
+	}
+	userId := ctx.Values().GetUintDefault("userId", 0)
+	if err := currentSite.SendChangeEmailCode(userId, req.Email); err != nil {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  err.Error(),
+		})
+		return
+	}
+	ctx.JSON(iris.Map{
+		"code": config.StatusOK,
+		"msg":  currentSite.TplTr("PleaseVerifyEmail"),
+	})
+}
+
+// ApiConfirmChangeEmail 校验改绑验证码并完成邮箱换绑（登录态）。
+// 请求体：{"email":"new@example.com","code":"123456"}；错误 5 次后验证码作废需重新发码。
+func ApiConfirmChangeEmail(ctx iris.Context) {
+	currentSite := provider.CurrentSite(ctx)
+	var req request.UserEmailConfirmRequest
+	if err := ctx.ReadJSON(&req); err != nil {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  err.Error(),
+		})
+		return
+	}
+	userId := ctx.Values().GetUintDefault("userId", 0)
+	user, err := currentSite.ConfirmChangeEmail(userId, req.Email, req.Code)
+	if err != nil {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  err.Error(),
+		})
+		return
+	}
+	ctx.JSON(iris.Map{
+		"code": config.StatusOK,
+		"msg":  currentSite.TplTr("SaveSuccessfully"),
+		"data": user,
 	})
 }
 

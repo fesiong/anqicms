@@ -100,6 +100,9 @@ func Register(app *iris.Application, systemFiles embed.FS) {
 		api.Post("/password/reset", controller.ApiResetUserPassword)
 		api.Get("/user/detail", middleware.UserAuth, controller.ApiGetUserDetail)
 		api.Post("/user/detail", middleware.UserAuth, controller.ApiUpdateUserDetail)
+		// 改绑邮箱两步验证（已填写邮箱不允许清空/直接改绑）
+		api.Post("/user/email/code", middleware.UserAuth, controller.ApiSendChangeEmailCode)
+		api.Post("/user/email/confirm", middleware.UserAuth, controller.ApiConfirmChangeEmail)
 		api.Post("/user/avatar", middleware.UserAuth, controller.ApiUpdateUserAvatar)
 		api.Get("/user/groups", controller.ApiGetUserGroups)
 		api.Get("/user/group/detail", controller.ApiGetUserGroupDetail)
@@ -120,6 +123,7 @@ func Register(app *iris.Application, systemFiles embed.FS) {
 		api.Post("/order/aftersales/apply", middleware.ShopModeGuard, middleware.UserAuth, controller.ApiApplyAftersales)
 		api.Get("/order/aftersales/detail", middleware.ShopModeGuard, middleware.UserAuth, controller.ApiGetAftersales)
 		api.Post("/order/aftersales/ship", middleware.ShopModeGuard, middleware.UserAuth, controller.ApiShipAftersales)
+		api.Post("/order/aftersales/cancel", middleware.ShopModeGuard, middleware.UserAuth, controller.ApiCancelAftersales)
 		api.Post("/order/finish", middleware.UserAuth, controller.ApiFinishedOrder)
 		api.Post("/order/payment", controller.ApiCreateOrderPayment)
 		api.Get("/order/custom_form", middleware.ShopModeGuard, controller.ApiGetOrderCustomForm)

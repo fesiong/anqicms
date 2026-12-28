@@ -95,3 +95,33 @@ func ApiShipAftersales(ctx iris.Context) {
 		"data": item,
 	})
 }
+
+// ApiCancelAftersales 买家撤销自己的售后申请（仅待审核/审核同意待寄回可撤销）。
+//
+// 参数说明：
+//   - 请求体 "id": 售后单 ID。
+func ApiCancelAftersales(ctx iris.Context) {
+	currentSite := provider.CurrentSite(ctx)
+	var req request.AftersalesCancelRequest
+	if err := ctx.ReadJSON(&req); err != nil {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  err.Error(),
+		})
+		return
+	}
+	userId := ctx.Values().GetUintDefault("userId", 0)
+	item, err := currentSite.CancelAftersales(req.Id, userId)
+	if err != nil {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  err.Error(),
+		})
+		return
+	}
+	ctx.JSON(iris.Map{
+		"code": config.StatusOK,
+		"msg":  currentSite.TplTr("OperationSuccessful"),
+		"data": item,
+	})
+}

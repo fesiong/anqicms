@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"kandaoni.com/anqicms/library/dialect"
+	"log"
 	"mime/multipart"
 	"net/url"
 	"os"
@@ -516,7 +517,6 @@ func ApiContact(ctx iris.Context) {
 			settings[setting.ExtraFields[i].Name] = setting.ExtraFields[i].Value
 		}
 	}
-
 	ctx.JSON(iris.Map{
 		"code": config.StatusOK,
 		"msg":  "",
@@ -541,6 +541,13 @@ func ApiSystem(ctx iris.Context) {
 			settings[setting.ExtraFields[i].Name] = setting.ExtraFields[i].Value
 		}
 	}
+	// S-10：始终返回 register_agreement（关闭或配置无效时 open=false，不返回伪造标题/链接）。
+	agreement, err := currentSite.GetRegisterAgreement()
+	if err != nil {
+		log.Printf("register agreement invalid: %v", err)
+		agreement = provider.RegisterAgreementInfo{}
+	}
+	settings["register_agreement"] = agreement
 
 	ctx.JSON(iris.Map{
 		"code": config.StatusOK,

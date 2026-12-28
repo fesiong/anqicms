@@ -64,8 +64,11 @@ type User struct {
 	ExpireTime     int64  `json:"expire_time" gorm:"column:expire_time;type:bigint(20);default:0"`
 	BrevoId        int64  `json:"brevo_id" gorm:"column:brevo_id;type:bigint(20);defaul:0;index"` // brevo contact's id
 	// 是否订阅
-	Subscribed bool  `json:"subscribed" gorm:"column:subscribed;type:tinyint(1) not null;default:0"`
-	OrderCount int64 `json:"order_count" gorm:"column:order_count;type:bigint(20) not null;default:0"`
+	Subscribed bool `json:"subscribed" gorm:"column:subscribed;type:tinyint(1) not null;default:0"`
+	// 注册协议同意记录（G#6）：同意时间 Unix 秒（0=未同意/历史用户）与当时协议版本。
+	AgreedTermsAt      int64  `json:"agreed_terms_at" gorm:"column:agreed_terms_at;type:bigint(20) not null;default:0"`
+	AgreedTermsVersion string `json:"agreed_terms_version" gorm:"column:agreed_terms_version;type:varchar(64) not null;default:''"`
+	OrderCount         int64  `json:"order_count" gorm:"column:order_count;type:bigint(20) not null;default:0"`
 	// RecycledAt 为回收站软删时间，0 表示未删除。不用 gorm.DeletedAt，
 	// 也不叫 deleted_at（迁移清领会删掉所有模型的 deleted_at 列）：
 	// 它会给所有查询自动加条件，导致登录/注册查重看不到软删账号，无法「禁重注册」。

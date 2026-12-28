@@ -98,7 +98,8 @@ func TestEmailTemplateRecoveryDefaults(t *testing.T) {
 			tmpl := emailDefault(t, key)
 			data := map[string]interface{}{"order": order, "user": &model.User{UserName: "Buyer"}, "url": "https://front.example/order/detail?order_id=ORDER-42"}
 			if key == "recover_abandoned_cart" {
-				data["cart"] = map[string]interface{}{"Items": []map[string]interface{}{{"Title": "Fixture product", "Quantity": 2, "Price": int64(12345)}}, "Amount": int64(24690)}
+				// 使用真实 model.Cart 结构：商品标题位于 item.Archive.Title，不是 item.Title
+				data["cart"] = map[string]interface{}{"Items": []*model.Cart{{Quantity: 2, Price: int64(12345), Archive: &model.Archive{Title: "Fixture product"}}}, "Amount": int64(24690)}
 			}
 			got, err := w.RenderEmailTemplate(&tmpl, data)
 			if err != nil {

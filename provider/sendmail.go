@@ -378,7 +378,7 @@ It looks like you were interested in some products but didn't complete your purc
 
 Items in Cart:
 {% for item in cart.Items %}
-- {{item.Title}} x{{item.Quantity}} ({{priceFormat(item.Price)}} each)
+- {{item.Archive.Title}} x{{item.Quantity}} ({{priceFormat(item.Price)}} each)
 {% endfor %}
 
 Total: {{priceFormat(cart.Amount)}}
@@ -850,6 +850,9 @@ func (w *Website) GetLastSendmailList(currentPage, pageSize int) ([]*MailLog, in
 }
 
 func (w *Website) SendMail(subject, content string, attach *library.Attachment, recipients ...string) error {
+	if w.sendMailHook != nil {
+		return w.sendMailHook(subject, content, attach, recipients...)
+	}
 	setting := w.PluginSendmail
 	if setting.Account == "" {
 		//成功配置，则跳过
@@ -1172,7 +1175,7 @@ func (w *Website) CancelMailPlan(identifier string, isDel bool) error {
 		if isDel {
 			return w.DB.Where(dialect.Q(w.DB, "`identifier` = ?"), identifier).Delete(&model.MailPlan{}).Error
 		} else {
-			w.DB.Model(&model.MailPlan{}).Where(dialect.Q(w.DB, "`identifier` = ?"), identifier).UpdateColumn("status", -1)
+			return w.DB.Model(&model.MailPlan{}).Where(dialect.Q(w.DB, "`identifier` = ?"), identifier).UpdateColumn("status", -1).Error
 		}
 	}
 	return nil
@@ -1217,7 +1220,7 @@ func (w *Website) SendInvoiceMail(user *model.User, order *model.Order, invoiceP
 
 func (w *Website) SendCommunicationSummitedEmail(order *model.CommunicationOrder) error {
 	user, err := w.GetUserInfoById(uint(order.UserId))
-	if err != nil || user.Email != "" {
+	if err != nil || user == nil || strings.TrimSpace(user.Email) == "" {
 		return errors.New("no user")
 	}
 
@@ -1249,7 +1252,7 @@ func (w *Website) SendCommunicationSummitedEmail(order *model.CommunicationOrder
 
 func (w *Website) SendCommunicationQuoteEmail(order *model.CommunicationOrder) error {
 	user, err := w.GetUserInfoById(uint(order.UserId))
-	if err != nil || user.Email != "" {
+	if err != nil || user == nil || strings.TrimSpace(user.Email) == "" {
 		return errors.New("no user")
 	}
 
@@ -1285,7 +1288,7 @@ func (w *Website) SendCommunicationNewMessageEmail(message *model.CommunicationM
 		return err
 	}
 	user, err := w.GetUserInfoById(uint(order.UserId))
-	if err != nil || user.Email != "" {
+	if err != nil || user == nil || strings.TrimSpace(user.Email) == "" {
 		return errors.New("no user")
 	}
 

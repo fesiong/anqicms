@@ -9,6 +9,11 @@ type PluginUserConfig struct {
 	RegisterIntegral   int64          `json:"register_integral"`    // 新用户注册赠送积分数量，0 表示不赠送
 	IntegralMax        int64          `json:"integral_max"`         // 用户积分余额上限，0 表示不限制（仅限制非充值来源的正数增加）
 	IntegralExpireDays int64          `json:"integral_expire_days"` // 积分有效期天数，0 表示永不过期（自最近一次获得积分起算）
+
+	// 注册协议（G#6）：协议只绑定单页（categories.type=3）。
+	RegisterAgreementOpen    bool   `json:"register_agreement_open"`    // 注册时是否必须勾选同意协议（默认关闭）
+	RegisterAgreementPageId  uint   `json:"register_agreement_page_id"` // 协议绑定的单页 ID（categories.id，type=3）
+	RegisterAgreementVersion string `json:"register_agreement_version"` // 协议版本号（手填；留空时回退 page:{id}:{updated_time}）
 }
 
 func (p *PluginUserConfig) GetDefaultStatus() int {

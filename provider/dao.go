@@ -317,6 +317,17 @@ func AutoMigrateDB(db *gorm.DB, force bool) error {
 			log.Println("migrate ai_article_plans schema error ", err)
 			return err
 		}
+		// users.email_key 生成列 + 唯一索引（并发注册/改绑同邮箱的数据库级兜底）。
+		// 生成列无法用 gorm tag 表达，按 ensureAiArticlePlanSchema 先例在 AutoMigrate 后幂等补齐。
+		if err := ensureUserEmailKeySchema(db); err != nil {
+			log.Println("migrate users email_key schema error ", err)
+			return err
+		}
+		// 旧版默认「购物车召回」模板引用 item.Title（实际字段为 item.Archive.Title），
+		// 已保存旧默认模板的站点升级时幂等替换为新默认内容；自定义模板不改写。
+		if err := migrateStoredRecoverCartTemplate(db); err != nil {
+			log.Println("migrate stored recover_abandoned_cart template error ", err)
+		}
 		// 下面两项是只跑一次的历史数据回填，AutoMigrate 只加列不回填数据。
 		if !hadUserPhoneVerified {
 			if err := backfillUserPhoneVerified(db); err != nil {

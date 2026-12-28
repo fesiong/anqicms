@@ -5,12 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"kandaoni.com/anqicms/library/dialect"
+	"log"
 	"strings"
 	"time"
 
 	"github.com/go-pay/gopay"
 	"github.com/go-pay/gopay/wechat"
 	"github.com/stripe/stripe-go/v82"
+	"gorm.io/gorm"
 	"kandaoni.com/anqicms/config"
 	"kandaoni.com/anqicms/library"
 	"kandaoni.com/anqicms/model"
@@ -103,52 +105,109 @@ func stripeRefundState(status stripe.RefundStatus) refundSettleState {
 
 // ApplyRefundGatewayState 把网关侧的退款状态落到本地退款单。
 //
-// 只有 refundSettleDone 才会推进订单与退款流水；Pending/Failed 只更新退款单本身，
-// 这样「后台点退款」和「网关通知」谁先到都不会算出两笔账（SuccessRefundOrder 里还有条件更新闸门）。
+// 只有 refundSettleDone 才会推进订单与退款流水；Pending/Failed 只更新退款单本身。
 func (w *Website) ApplyRefundGatewayState(refund *model.OrderRefund, order *model.Order, state refundSettleState, terraceRefundId, remark string) error {
 	if refund == nil {
 		return errors.New("refund is nil")
 	}
+	tx := w.DB.Begin()
+	if tx.Error != nil {
+		return tx.Error
+	}
+	settled, err := w.applyRefundGatewayStateTx(tx, refund, order, state, terraceRefundId, remark)
+	if err != nil {
+		tx.Rollback()
+		return err
+	}
+	if state == refundSettleDone {
+		if err = w.advanceShippedReturnAftersalesTx(tx, refund); err != nil {
+			tx.Rollback()
+			return err
+		}
+	}
+	if err = tx.Commit().Error; err != nil {
+		return err
+	}
+	if settled {
+		if order == nil {
+			if o, oErr := w.GetOrderInfoByOrderId(refund.OrderId); oErr == nil {
+				order = o
+			}
+		}
+		if order != nil {
+			w.sendRefundEmailAfterSettle(order, refund)
+		}
+	}
+	return nil
+}
+
+// applyRefundGatewayStateTx 在给定事务内落网关状态。
+// state=Done 时不在此处写 refund.status=Done，而是交给 successRefundOrderTx 的条件更新闸门，
+// 保证「非 Done→Done」只命中一次，重复通知不重复记账。
+func (w *Website) applyRefundGatewayStateTx(tx *gorm.DB, refund *model.OrderRefund, order *model.Order, state refundSettleState, terraceRefundId, remark string) (bool, error) {
+	if refund == nil {
+		return false, errors.New("refund is nil")
+	}
 	updates := make(map[string]interface{}, 4)
-	if terraceRefundId != "" && refund.TerraceId != terraceRefundId {
+	// 不比较内存中的 refund 字段：网关函数可能已就地改写内存（如 Paypal/Stripe 回填 TerraceId），
+	// 此时库里仍是旧值，按内存值跳过更新会导致 terrace_id 永远不落库。
+	if terraceRefundId = strings.TrimSpace(terraceRefundId); terraceRefundId != "" {
 		refund.TerraceId = terraceRefundId
 		updates["terrace_id"] = terraceRefundId
 	}
-	if remark = truncateRunes(strings.TrimSpace(remark), 255); remark != "" && remark != refund.Remark {
+	if remark = truncateRunes(strings.TrimSpace(remark), 255); remark != "" {
 		refund.Remark = remark
 		updates["remark"] = remark
 	}
-	switch state {
-	case refundSettleDone:
-		refund.Status = config.OrderRefundStatusDone
-		if refund.RefundTime == 0 {
-			refund.RefundTime = time.Now().Unix()
-			updates["refund_time"] = refund.RefundTime
+	if state == refundSettleDone {
+		if len(updates) > 0 && refund.Id > 0 {
+			if err := tx.Model(&model.OrderRefund{}).Where(dialect.Q(tx, "`id` = ?"), refund.Id).Updates(updates).Error; err != nil {
+				return false, err
+			}
 		}
-		updates["status"] = refund.Status
-	case refundSettleFailed:
+		if order == nil {
+			var o model.Order
+			if err := tx.Where(dialect.Q(tx, "`order_id` = ?"), refund.OrderId).Take(&o).Error; err != nil {
+				return false, err
+			}
+			order = &o
+		}
+		return w.successRefundOrderTx(tx, refund, order)
+	}
+	if state == refundSettleFailed {
 		refund.Status = config.OrderRefundStatusFailed
-		updates["status"] = refund.Status
-	default:
+	} else {
 		refund.Status = config.OrderRefundStatusWaiting
-		updates["status"] = refund.Status
 	}
-	if len(updates) > 0 && refund.Id > 0 && w.DB != nil {
-		if err := w.DB.Model(&model.OrderRefund{}).Where("id = ?", refund.Id).Updates(updates).Error; err != nil {
-			return err
+	updates["status"] = refund.Status
+	if len(updates) > 0 && refund.Id > 0 {
+		// 不得把已结算的 Done 退款单降级回 Waiting/Failed（重复/迟到通知、并发派发失败）
+		res := tx.Model(&model.OrderRefund{}).
+			Where(dialect.Q(tx, "`id` = ? AND `status` <> ?"), refund.Id, config.OrderRefundStatusDone).
+			Updates(updates)
+		if res.Error != nil {
+			return false, res.Error
+		}
+		if res.RowsAffected == 0 {
+			latest, err := func() (*model.OrderRefund, error) {
+				var r model.OrderRefund
+				if qErr := tx.Model(&model.OrderRefund{}).Where(dialect.Q(tx, "`id` = ?"), refund.Id).Take(&r).Error; qErr != nil {
+					return nil, qErr
+				}
+				return &r, nil
+			}()
+			if err != nil {
+				return false, err
+			}
+			refund.Status = latest.Status
+			if latest.Status == config.OrderRefundStatusDone {
+				refund.Remark = latest.Remark
+				refund.TerraceId = latest.TerraceId
+				return false, nil
+			}
 		}
 	}
-	if state != refundSettleDone {
-		return nil
-	}
-	if order == nil {
-		o, err := w.GetOrderInfoByOrderId(refund.OrderId)
-		if err != nil {
-			return err
-		}
-		order = o
-	}
-	return w.SuccessRefundOrder(refund, order)
+	return false, nil
 }
 
 // wechatPayClient 按支付账号构造带证书的微信客户端。
@@ -424,21 +483,28 @@ func (w *Website) syncStripeRefundState(ctx context.Context, payment *model.Paym
 
 // HandleAlipayRefundNotify 处理支付宝的退款到账通知。
 //
-// 注意 refund_status 的取值是 REFUND_SUCCESS（不是 SUCCESS）：原来拿 "SUCCESS" 去比，
-// 一笔真实成功的退款会被写成「退款失败」，而失败状态又不会再被任何东西纠正。
+// out_biz_no 是我们发起退款时传的 out_request_no（= refund.RefundId），
+// 用它精确匹配本地退款单，绝不回落到整单退款单。
 func (w *Website) HandleAlipayRefundNotify(outTradeNo, refundStatus, outBizNo, gmtRefund string) error {
 	if outTradeNo == "" {
 		return errors.New("alipay refund notify: out_trade_no is empty")
+	}
+	outBizNo = strings.TrimSpace(outBizNo)
+	if outBizNo == "" {
+		return errors.New("alipay refund notify: out_biz_no is empty")
 	}
 	payment, err := w.GetPaymentInfoByPaymentId(outTradeNo)
 	if err != nil {
 		return err
 	}
-	order, err := w.GetOrderInfoByOrderId(payment.OrderId)
+	refund, err := w.GetOrderRefundByRefundId(outBizNo)
 	if err != nil {
 		return err
 	}
-	refund, err := w.ensureOrderRefund(order, payment.Amount)
+	if refund.OrderId != payment.OrderId {
+		return fmt.Errorf("alipay refund notify: refund %s belongs to order %s, payment order %s", refund.RefundId, refund.OrderId, payment.OrderId)
+	}
+	order, err := w.GetOrderInfoByOrderId(refund.OrderId)
 	if err != nil {
 		return err
 	}
@@ -447,16 +513,19 @@ func (w *Website) HandleAlipayRefundNotify(outTradeNo, refundStatus, outBizNo, g
 			refund.RefundTime = t.Unix()
 		}
 	}
-	// out_biz_no 是我们自己传的 out_request_no（= refund.RefundId），不是网关退款单号，
-	// 不能写进 terrace_id（那一列存网关侧 id）。支付宝退款是同步的，不需要它回查。
-	_ = outBizNo
 	return w.ApplyRefundGatewayState(refund, order, alipayRefundState(refundStatus), "", "支付宝退款通知："+refundStatus)
 }
 
 // HandleXunhupayRefundNotify 处理虎皮椒的退款状态通知（CD/RD/UD）。
 //
-// 原来这里不分状态一律调 SuccessRefundOrder：RD（退款中）和 UD（退款失败）
-// 都会把订单改成「已退款」并记一笔退款流水，钱没退出去账上先退了一笔。
+// 通知只有订单号没有退款单号：
+//   - 恰好一条 Waiting：匹配它并应用状态；
+//   - 多条 Waiting：fail closed 并记录日志，绝不猜测；
+//   - 没有 Waiting 且恰好一条 Done：视为已结算（同步 CD 已置 Done、重复 CD 通知、迟到的 RD/UD），
+//     幂等返回 nil，绝不把已 Done 的退款单降级回 Waiting/Failed；
+//   - 没有 Waiting/Done 且只有唯一一条 Failed：非成功终态通知（UD 重推、迟到 RD）幂等返回 nil
+//     且保持 Failed；CD 仍然 fail closed（网关声称成功但本地是失败单，需要人工核实）；
+//   - 其余（无任何退款单 / 多条 Failed / 多条 Done）：fail closed 返回错误。
 func (w *Website) HandleXunhupayRefundNotify(outTradeNo, status string) error {
 	if outTradeNo == "" {
 		return errors.New("xunhupay refund notify: trade_order_id is empty")
@@ -469,11 +538,48 @@ func (w *Website) HandleXunhupayRefundNotify(outTradeNo, status string) error {
 	if err != nil {
 		return err
 	}
-	refund, err := w.ensureOrderRefund(order, payment.Amount)
-	if err != nil {
+	var all []*model.OrderRefund
+	if err = w.DB.Where(dialect.Q(w.DB, "`order_id` = ?"), payment.OrderId).
+		Order("id asc").Limit(10).Find(&all).Error; err != nil {
 		return err
 	}
-	return w.ApplyRefundGatewayState(refund, order, xunhupayRefundState(status), refund.TerraceId, "虎皮椒退款通知："+status)
+	var waiting, done, failed []*model.OrderRefund
+	for _, r := range all {
+		switch r.Status {
+		case config.OrderRefundStatusWaiting:
+			waiting = append(waiting, r)
+		case config.OrderRefundStatusDone:
+			done = append(done, r)
+		case config.OrderRefundStatusFailed:
+			failed = append(failed, r)
+		}
+	}
+	if len(waiting) > 1 {
+		log.Printf("xunhupay refund notify: expected at most one waiting refund for order %s, found %d", payment.OrderId, len(waiting))
+		return fmt.Errorf("xunhupay refund notify: cannot uniquely match waiting refund for order %s (found %d)", payment.OrderId, len(waiting))
+	}
+	if len(waiting) == 1 {
+		refund := waiting[0]
+		return w.ApplyRefundGatewayState(refund, order, xunhupayRefundState(status), refund.TerraceId, "虎皮椒退款通知："+status)
+	}
+	if len(done) == 1 {
+		// 已结算后的重复/迟到通知：幂等成功，避免网关无限重推
+		log.Printf("xunhupay refund notify: order %s already settled by refund %s, ignore %s notify", payment.OrderId, done[0].RefundId, status)
+		return nil
+	}
+	if len(done) == 0 && len(failed) == 1 && len(all) == 1 {
+		st := xunhupayRefundState(status)
+		if st == refundSettleFailed || st == refundSettlePending {
+			// 失败单的 UD 重推 / 迟到 RD：已处理过，幂等返回 nil，保持 Failed
+			log.Printf("xunhupay refund notify: order %s refund %s already failed, ignore %s notify", payment.OrderId, failed[0].RefundId, status)
+			return nil
+		}
+		// 唯一记录是 Failed 却收到 CD（成功）通知：本地与网关矛盾，fail closed 待人工核实
+		log.Printf("xunhupay refund notify: order %s has only failed refund %s but notified %s", payment.OrderId, failed[0].RefundId, status)
+		return fmt.Errorf("xunhupay refund notify: order %s refund is failed but notified %s", payment.OrderId, status)
+	}
+	log.Printf("xunhupay refund notify: no waiting refund for order %s (total=%d done=%d failed=%d status=%s)", payment.OrderId, len(all), len(done), len(failed), status)
+	return fmt.Errorf("xunhupay refund notify: cannot uniquely match waiting refund for order %s (waiting=0, done=%d, total=%d)", payment.OrderId, len(done), len(all))
 }
 
 // debugRefund 把退款同步过程写进站点的 cache 日志，方便运营对账。

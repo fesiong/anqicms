@@ -73,6 +73,9 @@ type Website struct {
 	googleAuthConfig        *oauth2.Config
 	googleMerchantConfig    *oauth2.Config
 
+	// sendMailHook 测试替身：仅测试注入，非空时 SendMail 走该函数而不发真实邮件
+	sendMailHook func(subject, content string, attach *library.Attachment, recipients ...string) error
+
 	System   *config.SystemConfig
 	Content  *config.ContentConfig
 	Index    *config.IndexConfig

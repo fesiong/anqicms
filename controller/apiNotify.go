@@ -82,7 +82,7 @@ func NotifyWechatPay(ctx iris.Context) {
 			return
 		}
 		library.DebugLog(currentSite.CachePath, "wechat.log", "refund-notify", info)
-		if err = currentSite.HandleWechatRefundNotify(info["out_trade_no"], info["refund_status"], info["refund_id"], info["success_time"]); err != nil {
+		if err = currentSite.HandleWechatRefundNotify(info["out_trade_no"], info["out_refund_no"], info["refund_status"], info["refund_id"], info["success_time"]); err != nil {
 			library.DebugLog(currentSite.CachePath, "wechat.log", "refund-notify-failed", err)
 			rsp.ReturnCode = gopay.FAIL
 			rsp.ReturnMsg = ctx.Tr("PaymentFailed")
@@ -552,22 +552,28 @@ func NotifyStripe(ctx iris.Context) {
 		}
 
 	case "charge.refunded":
-		// Stripe 的退款结果。原来这个分支根本没实现，退款完全靠后台那次同步返回，
-		// 一旦返回 pending（银行处理中）就再没有任何东西会把它推成已完成。
+		// Stripe 的退款结果。charge.amount_refunded 是累计已退金额，不能拿来按金额匹配退款单；
+		// 逐笔遍历 ch.Refunds.Data，按单笔 refund 的 id（terrace_id）+ amount 精确处理。
+		// 已 Done 的退款单直接返回成功，避免 webhook 被重复重试。
 		var ch stripe.Charge
 		if err = json.Unmarshal(event.Data.Raw, &ch); err != nil {
 			log.Printf("Error parsing charge: %v", err)
 			ctx.StatusCode(http.StatusBadRequest)
 			return
 		}
-		amount := ch.AmountRefunded
-		if amount <= 0 {
-			amount = payment.Amount
-		}
-		if err = currentSite.CompleteGatewayRefund(payment, amount, ""); err != nil {
-			log.Printf("stripe refund complete failed: %v", err)
-			ctx.StatusCode(http.StatusInternalServerError)
-			return
+		if ch.Refunds == nil || len(ch.Refunds.Data) == 0 {
+			log.Printf("stripe charge.refunded: charge %s has no refund items", ch.ID)
+		} else {
+			for _, item := range ch.Refunds.Data {
+				if item == nil || item.ID == "" {
+					continue
+				}
+				if err = currentSite.CompleteStripeRefund(payment, item.ID, item.Amount); err != nil {
+					log.Printf("stripe refund complete failed (refund %s): %v", item.ID, err)
+					ctx.StatusCode(http.StatusInternalServerError)
+					return
+				}
+			}
 		}
 
 	default:

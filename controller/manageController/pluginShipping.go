@@ -45,6 +45,7 @@ func PluginSaveShippingSetting(ctx iris.Context) {
 	currentSite.Shipping.FreeShippingRule = req.FreeShippingRule
 	currentSite.Shipping.DefaultRule = req.DefaultRule
 	currentSite.Shipping.RegionRules = req.RegionRules
+	currentSite.Shipping.SaleCountries = provider.NormalizeSaleCountries(req.SaleCountries)
 
 	if err := currentSite.SaveSettingValue(provider.ShippingSettingKey, currentSite.Shipping); err != nil {
 		ctx.JSON(iris.Map{

@@ -176,6 +176,8 @@ export default {
   'setting.safe.captcha': 'Код подтверждения для входа / сообщений / комментариев',
   'setting.safe.captcha.description':
     'Чтобы включить проверочный код, используйте тег CAPTCHA и JS-код для обновления картинки и отправки проверочных данных. После включения код потребуется пользователям при входе, отправке сообщений и комментариев.',
+  'setting.safe.subscriber-captcha': 'Капча для подписки',
+  'setting.safe.subscriber-captcha.description': 'При включении эндпоинт подписки (/api/subscription) требует графическую капчу. По умолчанию отключено для совместимости со старыми темами.',
   'setting.safe.daily-limit': 'Дневной лимит отправок с одного IP',
   'setting.safe.daily-limit.suffix': 'раз',
   'setting.safe.daily-limit.description': '0 — без ограничений',
@@ -423,6 +425,12 @@ export default {
   'setting.shipping.volumetric-divisor-placeholder': 'Введите коэффициент перевода',
   'setting.shipping.volumetric-divisor-description':
     'Объёмный вес (кг) = объём (см³) / коэффициент; 0 отключает объёмный вес. Для внутренней доставки обычно 6000, для международной — 5000',
+  'setting.shipping.sale-countries':
+    'Страны/регионы продаж',
+  'setting.shipping.sale-countries-placeholder':
+    'Выберите страны/регионы продаж',
+  'setting.shipping.sale-countries-description':
+    'Оставьте пустым без ограничений (все страны/регионы могут сохранять адреса и оформлять заказы). После выбора разрешены только указанные страны/регионы.',
   'setting.system.shop-mode': 'Режим сайта',
   'setting.system.shop-mode-description':
     'В обычном режиме доступны только функции контентного сайта: меню магазина и магазинный API на сайте отключаются. В режиме магазина включаются все функции магазина. Переключение не затрагивает существующие данные.',

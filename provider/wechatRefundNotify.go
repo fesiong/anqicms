@@ -129,23 +129,39 @@ func (w *Website) DecryptWechatRefundNotifyWithAccount(reqInfo string) (map[stri
 
 // HandleWechatRefundNotify 把解密出来的退款结果落到本地。
 //
-// 微信退款是异步的，这条通知才是「钱到底退没退」的第一手结论；
-// 拿不到通知时由 SyncPendingRefunds 主动回查兜底。
-func (w *Website) HandleWechatRefundNotify(outTradeNo, refundStatus, refundId, successTime string) error {
-	if outTradeNo == "" {
-		return errors.New("wechat refund notify: out_trade_no is empty")
+// 退款通知里带 out_refund_no（= 本地 refund.RefundId）：优先精确匹配该退款单；
+// 匹配不到再按 refund_id（网关退款单号 = terrace_id）匹配；不得回落到整单作用域。
+func (w *Website) HandleWechatRefundNotify(outTradeNo, outRefundNo, refundStatus, refundId, successTime string) error {
+	var refund *model.OrderRefund
+	if strings.TrimSpace(outRefundNo) != "" {
+		if r, err := w.GetOrderRefundByRefundId(outRefundNo); err == nil {
+			refund = r
+		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return err
+		}
 	}
-	payment, err := w.GetPaymentInfoByPaymentId(outTradeNo)
+	if refund == nil && strings.TrimSpace(refundId) != "" {
+		if r, err := w.GetOrderRefundByTerraceId(refundId); err == nil {
+			refund = r
+		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return err
+		}
+	}
+	if refund == nil {
+		return fmt.Errorf("wechat refund notify: refund not found (out_refund_no=%s, refund_id=%s)", outRefundNo, refundId)
+	}
+	order, err := w.GetOrderInfoByOrderId(refund.OrderId)
 	if err != nil {
 		return err
 	}
-	order, err := w.GetOrderInfoByOrderId(payment.OrderId)
-	if err != nil {
-		return err
-	}
-	refund, err := w.ensureOrderRefund(order, payment.Amount)
-	if err != nil {
-		return err
+	if strings.TrimSpace(outTradeNo) != "" {
+		payment, pErr := w.GetPaymentInfoByPaymentId(outTradeNo)
+		if pErr != nil {
+			return pErr
+		}
+		if payment.OrderId != refund.OrderId {
+			return fmt.Errorf("wechat refund notify: refund %s belongs to order %s, payment order %s", refund.RefundId, refund.OrderId, payment.OrderId)
+		}
 	}
 	state := wechatRefundState(refundStatus)
 	if state == refundSettleDone && refund.RefundTime == 0 && successTime != "" {
