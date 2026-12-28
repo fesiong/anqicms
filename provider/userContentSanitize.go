@@ -63,8 +63,11 @@ func SanitizeMemberHTML(input string) string {
 		if dropTag != "" {
 			switch tt {
 			case html.StartTagToken, html.SelfClosingTagToken:
+				// 普通元素的同名开标签（含自闭合写法）在浏览器里都要等对应结束标签。
+				// rawtext 元素（script/iframe）内部不会再产生标签 token，
+				// 但自闭合写法同样会进入 rawtext 状态，所以入口处也必须进入丢弃状态。
 				tok := z.Token()
-				if tt == html.StartTagToken && tok.Data == dropTag {
+				if tok.Data == dropTag {
 					dropDepth++
 				}
 			case html.EndTagToken:
@@ -88,17 +91,19 @@ func SanitizeMemberHTML(input string) string {
 			tok := z.Token()
 			tag := tok.Data
 			if memberDroppedTags[tag] {
-				if tt == html.StartTagToken {
+				// void 元素没有结束标签（embed/meta/link/base），只删除标签本身；
+				// 进入丢弃等待状态会一直等到 EOF，把后面的正常正文全部吞掉。
+				if !isVoidHTMLElement(tag) {
 					dropTag = tag
 					dropDepth = 1
 				}
 				continue
 			}
 			if tag == "iframe" && !isSafeMemberIframeSrc(attrValueOf(tok, "src")) {
-				if tt == html.StartTagToken {
-					dropTag = tag
-					dropDepth = 1
-				}
+				// 自闭合的 <iframe .../> 在浏览器里仍按非自闭合解析并进入 rawtext，
+				// 必须连同其后 rawtext 内容一起丢弃，否则后续内容会作为原始文本漏出。
+				dropTag = tag
+				dropDepth = 1
 				continue
 			}
 			attrs, changed := sanitizeMemberAttrs(tag, tok.Attr)
@@ -109,9 +114,22 @@ func SanitizeMemberHTML(input string) string {
 				b.Write(raw)
 			}
 		case html.EndTagToken:
+			tok := z.Token()
+			if memberDroppedTags[tok.Data] {
+				continue
+			}
 			b.Write(z.Raw())
 		}
 	}
+}
+
+// isVoidHTMLElement 判断是否为没有结束标签的 void 元素。
+func isVoidHTMLElement(tag string) bool {
+	switch tag {
+	case "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr":
+		return true
+	}
+	return false
 }
 
 func attrValueOf(tok html.Token, key string) string {

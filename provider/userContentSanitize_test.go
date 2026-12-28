@@ -65,6 +65,48 @@ func TestSanitizeMemberHTMLRemovesActiveContent(t *testing.T) {
 			exact: `<p>a</p><p>b</p>`,
 		},
 		{
+			name:    "自闭合 javascript iframe 不绕过，后续危险属性不泄漏",
+			in:      `<iframe src="javascript:alert(1)"/><img src=x onerror=alert(1)>`,
+			mustNot: []string{"<iframe", "onerror", "javascript:", "alert(1)"},
+		},
+		{
+			name:    "自闭合 javascript iframe 后的 rawtext 标记不再原样漏出",
+			in:      `<p>a</p><iframe src="javascript:alert(1)"/><script>alert(2)</script><p>b</p>`,
+			exact:   `<p>a</p>`,
+			mustNot: []string{"<script", "alert(2)", "onerror"},
+		},
+		{
+			name:    "自闭合 script 标签同样丢弃 rawtext 内容",
+			in:      `<p>a</p><script/>alert(1)</script><p>b</p>`,
+			exact:   `<p>a</p><p>b</p>`,
+			mustNot: []string{"<script", "alert(1)"},
+		},
+		{
+			name:  "自闭合 data iframe 不绕过",
+			in:    `<p>a</p><iframe src="data:text/html,<script>alert(1)</script>"/><p>b</p>`,
+			exact: `<p>a</p>`,
+		},
+		{
+			name:  "丢弃 embed 只删标签，不吞掉后续正文",
+			in:    `<p>before</p><embed src="https://player.example/x"><p>after</p>`,
+			exact: `<p>before</p><p>after</p>`,
+		},
+		{
+			name:  "丢弃自闭合 embed 不吞掉后续正文",
+			in:    `<p>a</p><embed src="https://player.example/x"/><p>b</p>`,
+			exact: `<p>a</p><p>b</p>`,
+		},
+		{
+			name:  "丢弃 meta/link/base 只删标签，不吞掉后续正文",
+			in:    `<p>a</p><meta charset="utf-8"><link rel="stylesheet" href="https://x.test/a.css"><base href="https://x.test/"><p>b</p>`,
+			exact: `<p>a</p><p>b</p>`,
+		},
+		{
+			name:  "自闭合 object 仍按成对元素丢弃内容",
+			in:    `<p>a</p><object data="x"/>fallback<script>alert(1)</script></object><p>b</p>`,
+			exact: `<p>a</p><p>b</p>`,
+		},
+		{
 			name:     "javascript href 被删除（含实体编码）",
 			in:       `<a href="java&#x73;cript:alert(1)">x</a>`,
 			mustNot:  []string{"javascript", "alert(1)"},
