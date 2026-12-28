@@ -124,6 +124,8 @@ export default {
     '在文章建立時，會自動匹配標籤庫',
   'setting.content.img-alt-auto': '圖片Alt優化',
   'setting.content.img-alt-auto.description': '開啟後，保存文件時自動為正文裡沒有 alt 的圖片填充文件標題（多圖自動加序號），已有 alt 的不覆蓋。存量內容可在工具裡執行一次批量回填。',
+  'setting.content.geo-lint-open': '啟用 GEO 發布檢查',
+  'setting.content.geo-lint-open.description': '開啟後，儲存文章時會在儲存成功彈窗裡給出 GEO 結構建議（答案塊、問句小標題、來源連結、署名等），只提示不攔截發布。預設關閉。',
   'setting.content.use-webp': '啟用 Webp 圖片格式',
   'setting.content.use-webp.description':
     '如果你希望上傳的 jpg、png 等圖片全部轉為 webp 圖片格式（可減少體積），則選擇啟用。僅對修改後上傳的圖片生效。',

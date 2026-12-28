@@ -316,6 +316,7 @@ func SettingContentForm(ctx iris.Context) {
 	currentSite.Content.MultiCategory = req.MultiCategory
 	currentSite.Content.UseSort = req.UseSort
 	currentSite.Content.ImgAltAuto = req.ImgAltAuto
+	currentSite.Content.GeoLintOpen = req.GeoLintOpen
 	currentSite.Content.UseWebp = req.UseWebp
 	currentSite.Content.MatchTag = req.MatchTag
 	currentSite.Content.ConvertGif = req.ConvertGif

@@ -541,6 +541,15 @@ func ArchiveDetail(ctx iris.Context) {
 	})
 }
 
+// shouldLintArchiveGeo 判断这次文章保存是否要做 GEO 发布检查。
+//
+// 抽成纯函数是为了让「站点开关默认关闭」这件事有行为级测试：
+// 开关漏接或默认值写反，保存端点不会报错，只会静默不再弹（或一直弹）建议。
+func shouldLintArchiveGeo(content *config.ContentConfig, draft bool, body string) bool {
+	return !draft && strings.TrimSpace(body) != "" &&
+		content != nil && content.GeoLintOpen == 1
+}
+
 // ArchiveDetailForm 新建或更新文档，含标题、正文与自定义字段。
 func ArchiveDetailForm(ctx iris.Context) {
 	currentSite := provider.CurrentSubSite(ctx)
@@ -636,12 +645,14 @@ func ArchiveDetailForm(ctx iris.Context) {
 	// 在那里跑会让每次列表操作都解析一遍正文。
 	//
 	// 草稿不检查：草稿允许半成品，每次中断保存都弹一次警告只会让人关掉提示。
+	// 站点未开启 GEO 发布检查（默认关闭）也不检查：并非所有站点都需要这套建议，
+	// 返回空切片而不是 nil，前端 geo_warnings 判断与开启时保持一致。
 	//
 	// 正文可能是 Markdown（markdown 编辑器站点），转换与渲染的判定都收在
 	// LintArchiveGeoForEditor 里，这里不再自己判断格式 —— 否则加一个调用点
 	// 就会漏一次转换，而漏了不会报错，只会静默错判成「没有小标题」。
 	geoWarnings := make([]provider.GeoLintWarning, 0)
-	if !req.Draft && strings.TrimSpace(req.Content) != "" {
+	if shouldLintArchiveGeo(currentSite.Content, req.Draft, req.Content) {
 		geoWarnings = currentSite.LintArchiveGeoForEditor(archive.Title, req.Content, archive.UserId > 0)
 	}
 	// 如果开启了多语言，则自动同步文章,分类

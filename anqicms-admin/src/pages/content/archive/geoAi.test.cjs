@@ -65,6 +65,10 @@ test('archive save returns geo warnings', () => {
     controller.includes('req.Draft'),
     '草稿也应跳过检查，否则草稿一保存就弹窗',
   );
+  assert.ok(
+    controller.includes('shouldLintArchiveGeo'),
+    '保存链路缺少站点级 GEO 发布检查开关门控',
+  );
 });
 
 // 4) AI 端点必须注册，否则编辑器按钮全 404。
@@ -94,4 +98,34 @@ test('banned phrases use geo list, not sensitive words', () => {
     cfg.includes('`json:"geo_banned_phrases"`'),
     '配置字段 json key 必须是 geo_banned_phrases',
   );
+});
+
+// 6) GEO 发布检查开关：配置、保存白名单、设置页与四语文案必须接通。
+test('geo lint switch is wired end to end', () => {
+  const cfg = readBackend('config/setting.go');
+  const settingHandler = readBackend('controller/manageController/setting.go');
+  const settingPage = read('src/pages/setting/content.tsx');
+  assert.ok(
+    cfg.includes('`json:"geo_lint_open"`'),
+    'ContentConfig 缺少 geo_lint_open 字段',
+  );
+  assert.ok(
+    settingHandler.includes('currentSite.Content.GeoLintOpen = req.GeoLintOpen'),
+    'SettingContentForm 白名单缺少 GeoLintOpen，保存会被吞',
+  );
+  assert.ok(
+    settingPage.includes('name="geo_lint_open"'),
+    '内容设置页缺少 GEO 发布检查开关',
+  );
+  ['zh-CN', 'zh-TW', 'en-US', 'ru-RU'].forEach((lang) => {
+    const settingLocale = read(`src/locales/${lang}/setting.ts`);
+    assert.ok(
+      settingLocale.includes("'setting.content.geo-lint-open':"),
+      `${lang} setting.ts 缺少开关标题`,
+    );
+    assert.ok(
+      settingLocale.includes("'setting.content.geo-lint-open.description':"),
+      `${lang} setting.ts 缺少开关说明`,
+    );
+  });
 });

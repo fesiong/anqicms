@@ -132,6 +132,8 @@ export default {
     'When a post is created, tags are automatically matched from the tag library',
   'setting.content.img-alt-auto': 'Image ALT optimization',
   'setting.content.img-alt-auto.description': 'When enabled, images without an alt attribute in the content are automatically filled with the document title on save (numbered for multiple images). Existing alt values are never overwritten.',
+  'setting.content.geo-lint-open': 'Enable GEO publishing check',
+  'setting.content.geo-lint-open.description': 'When enabled, saving an article shows GEO structure suggestions (answer block, question headings, source links, author, etc.) after a successful save. Suggestions never block publishing. Off by default.',
   'setting.content.use-webp': 'Enable WebP image format',
   'setting.content.use-webp.description':
     'If you want all uploaded jpg, png and other images to be converted to WebP (to reduce file size), enable this. It only applies to images uploaded after the change.',

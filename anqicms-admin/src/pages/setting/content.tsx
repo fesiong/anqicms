@@ -38,6 +38,10 @@ const SettingContentFrom: React.FC<any> = () => {
     setDefaultThumbType(setting?.default_thumb_type || 0);
     setResizeImage(setting?.resize_image || 0);
     setUseWebp(setting?.use_webp || 0);
+    // 存量站点缺该键时明确回落到「不启用」，避免表单留空、提交时漏字段
+    if (setting) {
+      setting.geo_lint_open = setting.geo_lint_open || 0;
+    }
     setSetting(setting);
     formRef.current?.setFieldsValue(setting);
   };
@@ -224,6 +228,25 @@ const SettingContentFrom: React.FC<any> = () => {
               }),
             },
           ]}
+        />
+        <ProFormRadio.Group
+          name="geo_lint_open"
+          label={intl.formatMessage({ id: 'setting.content.geo-lint-open' })}
+          options={[
+            {
+              value: 0,
+              label: intl.formatMessage({
+                id: 'setting.content.notenable',
+              }),
+            },
+            {
+              value: 1,
+              label: intl.formatMessage({ id: 'setting.content.enable' }),
+            },
+          ]}
+          extra={intl.formatMessage({
+            id: 'setting.content.geo-lint-open.description',
+          })}
         />
       </div>
     ),
