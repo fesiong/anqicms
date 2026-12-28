@@ -2,9 +2,13 @@ package provider
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/binary"
 	"encoding/csv"
+	"encoding/hex"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,6 +17,11 @@ import (
 
 	"kandaoni.com/anqicms/config"
 )
+
+func init() {
+	// 单元测试不得因缺失文件触发真实外网下载。
+	statGeoAutoDownloadOnMiss = false
+}
 
 // ===== ip2region region 解析 =====
 
@@ -36,6 +45,12 @@ func TestStatParseIp2RegionRegion(t *testing.T) {
 		// 首尾空白与空字段。
 		{" 中国 | 0 | 广东省 | 深圳市 | 电信 ", "中国", "广东省", "深圳市"},
 		{"中国||广东省||电信", "中国", "广东省", ""},
+		// 新版 v3 自带数据：国家|省份|城市|ISP|iso-alpha2（取 0/1/2）。
+		{"中国|北京市|北京市|0|CN", "中国", "北京市", "北京市"},
+		{"中国|江苏省|南京市|南京新锋信息|CN", "中国", "江苏省", "南京市"},
+		{"United States|California|Mountain View|Google LLC|US", "United States", "California", "Mountain View"},
+		{"美国|0|0|Level3|US", "美国", "", ""},
+		{"澳大利亚|Queensland|Brisbane|0|AU", "澳大利亚", "Queensland", "Brisbane"},
 	}
 	for _, tc := range cases {
 		country, region, city := statParseIp2RegionRegion(tc.raw)
@@ -218,6 +233,48 @@ func TestStatIp2RegionSyntheticLookup(t *testing.T) {
 			}
 		}
 	})
+}
+
+// TestStatIp2RegionNewFormatLookup 验证 ip2region v3 自带 xdb 字段格式
+// （国家|省份|城市|ISP|iso2）能正确解析；反向对照见 TestStatIp2RegionSyntheticLookup
+// 里同样 v3 头但使用旧格式的用例（不能仅按 header 版本切换字段位置）。
+func TestStatIp2RegionNewFormatLookup(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "ip2region_v4.xdb")
+	regions := []statTestXDBRegion{
+		{start: statTestIP("1.2.4.0"), end: statTestIP("1.2.4.255"), region: "中国|北京市|北京市|0|CN"},
+		{start: statTestIP("8.8.8.0"), end: statTestIP("8.8.8.255"), region: "United States|California|Mountain View|Google LLC|US"},
+		{start: statTestIP("114.114.114.0"), end: statTestIP("114.114.114.255"), region: "中国|江苏省|南京市|南京新锋信息|CN"},
+		{start: statTestIP("1.1.1.0"), end: statTestIP("1.1.1.255"), region: "澳大利亚|0|0|0|AU"},
+	}
+	if err := os.WriteFile(path, statTestBuildXDB(t, binary.LittleEndian, statIp2StructWithIP, statIp2IPv4Version, regions), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	db, err := statIp2RegionLoad(path)
+	if err != nil {
+		t.Fatalf("load xdb: %v", err)
+	}
+	if !db.newFormat {
+		t.Fatal("新版格式的 xdb 应被识别为 newFormat")
+	}
+	cases := []struct {
+		ip      string
+		country string
+		region  string
+		city    string
+	}{
+		{"1.2.4.8", "中国", "北京市", "北京市"},
+		{"8.8.8.8", "United States", "California", "Mountain View"},
+		{"114.114.114.114", "中国", "江苏省", "南京市"},
+		{"1.1.1.1", "澳大利亚", "", ""},
+	}
+	for _, tc := range cases {
+		country, region, city := db.LookupV4(maskStatIPTestParse(tc.ip))
+		if country != tc.country || region != tc.region || city != tc.city {
+			t.Errorf("new-format %s = (%q, %q, %q), want (%q, %q, %q)",
+				tc.ip, country, region, city, tc.country, tc.region, tc.city)
+		}
+	}
 }
 
 func TestStatIp2RegionDegradeOnMissingOrBadFile(t *testing.T) {
@@ -588,5 +645,130 @@ func TestBuildStatEventPopulatesGeo(t *testing.T) {
 	}
 	if gotOff.Country != "" || gotOff.Region != "" || gotOff.City != "" {
 		t.Fatalf("GeoIP 关闭时地域应为空: (%q, %q, %q)", gotOff.Country, gotOff.Region, gotOff.City)
+	}
+}
+
+// ===== ip2region xdb 自动下载 =====
+
+func statTestServeXDB(t *testing.T, payload []byte) (url, sha string) {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/octet-stream")
+		_, _ = w.Write(payload)
+	}))
+	t.Cleanup(srv.Close)
+	sum := sha256.Sum256(payload)
+	return srv.URL, hex.EncodeToString(sum[:])
+}
+
+func statTestUseDownloadServer(t *testing.T, url, sha string) {
+	t.Helper()
+	oldURL, oldSHA := statGeoIp2RegionDownloadURL, statGeoIp2RegionDownloadSHA256
+	statGeoIp2RegionDownloadURL, statGeoIp2RegionDownloadSHA256 = url, sha
+	t.Cleanup(func() {
+		statGeoIp2RegionDownloadURL, statGeoIp2RegionDownloadSHA256 = oldURL, oldSHA
+	})
+}
+
+func TestStatGeoIPDownloadAndLookup(t *testing.T) {
+	payload := statTestBuildXDB(t, binary.LittleEndian, statIp2StructWithIP, statIp2IPv4Version, []statTestXDBRegion{
+		{start: statTestIP("1.2.4.0"), end: statTestIP("1.2.4.255"), region: "中国|北京市|北京市|0|CN"},
+	})
+	url, sha := statTestServeXDB(t, payload)
+	statTestUseDownloadServer(t, url, sha)
+
+	target := filepath.Join(t.TempDir(), "nested", "ip2region.xdb")
+	w := newStatTestWebsite(&config.PluginStatisticConfig{
+		Open: true, IpMode: config.StatisticIpModeMask, RetentionDays: 90,
+		GeoIPBackend: config.StatisticGeoIPBackendIp2Region, GeoIPPath: target,
+	})
+	if c, r, city := w.lookupStatGeo("1.2.4.8"); c != "" || r != "" || city != "" {
+		t.Fatalf("下载前应降级为空，实得 (%q, %q, %q)", c, r, city)
+	}
+	if st := StatGeoIPStatus(target); st.Available || st.Downloading || st.Path != target {
+		t.Fatalf("下载前状态异常: %+v", st)
+	}
+
+	res, err := StatGeoIPDownload(target, false)
+	if err != nil {
+		t.Fatalf("下载失败: %v", err)
+	}
+	if !res.Downloaded || !res.Available || res.Size != int64(len(payload)) || res.SHA256 != sha {
+		t.Fatalf("下载回执异常: %+v", res)
+	}
+	if st := StatGeoIPStatus(target); !st.Available || st.Version != statIp2StructWithIP {
+		t.Fatalf("下载后状态异常: %+v", st)
+	}
+	// 文件落盘后，statGeoFileSig 变化应触发缓存重载，并正确解析新版 xdb 字段。
+	if c, r, city := w.lookupStatGeo("1.2.4.8"); c != "中国" || r != "北京市" || city != "北京市" {
+		t.Fatalf("下载后查询 = (%q, %q, %q)，want (中国, 北京市, 北京市)", c, r, city)
+	}
+	// 不强制时不覆盖已有文件。
+	res2, err := StatGeoIPDownload(target, false)
+	if err != nil || res2.Downloaded {
+		t.Fatalf("已有文件不应重复下载: res=%+v err=%v", res2, err)
+	}
+	// 强制更新应重新原子替换。
+	res3, err := StatGeoIPDownload(target, true)
+	if err != nil || !res3.Downloaded {
+		t.Fatalf("强制更新失败: res=%+v err=%v", res3, err)
+	}
+}
+
+func TestStatGeoIPDownloadRejectsBadChecksum(t *testing.T) {
+	payload := statTestBuildXDB(t, binary.LittleEndian, statIp2StructIPv4Only, 4, []statTestXDBRegion{
+		{start: statTestIP("1.2.3.0"), end: statTestIP("1.2.3.255"), region: "中国|0|广东省|深圳市|电信"},
+	})
+	url, sha := statTestServeXDB(t, payload)
+	// 反向对照：把期望 sha256 改坏，必须拒绝落盘；随后恢复正确值必须成功。
+	statTestUseDownloadServer(t, url, sha)
+	statGeoIp2RegionDownloadSHA256 = strings.Repeat("0", 64)
+
+	dir := t.TempDir()
+	target := filepath.Join(dir, "ip2region.xdb")
+	if _, err := StatGeoIPDownload(target, false); err == nil {
+		t.Fatal("sha256 不符应拒绝下载")
+	}
+	if _, err := os.Stat(target); !os.IsNotExist(err) {
+		t.Fatal("校验失败不应留下目标文件")
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("校验失败应清理临时文件，实得 %v (%v)", entries, err)
+	}
+
+	statGeoIp2RegionDownloadSHA256 = sha
+	if _, err := StatGeoIPDownload(target, false); err != nil {
+		t.Fatalf("恢复正确 sha256 后应下载成功: %v", err)
+	}
+}
+
+func TestStatGeoAutoDownloadAsync(t *testing.T) {
+	payload := statTestBuildXDB(t, binary.LittleEndian, statIp2StructWithIP, statIp2IPv4Version, []statTestXDBRegion{
+		{start: statTestIP("1.2.4.0"), end: statTestIP("1.2.4.255"), region: "中国|北京市|北京市|0|CN"},
+	})
+	url, sha := statTestServeXDB(t, payload)
+	statTestUseDownloadServer(t, url, sha)
+	old := statGeoAutoDownloadOnMiss
+	statGeoAutoDownloadOnMiss = true
+	t.Cleanup(func() { statGeoAutoDownloadOnMiss = old })
+
+	target := filepath.Join(t.TempDir(), "ip2region.xdb")
+	w := newStatTestWebsite(&config.PluginStatisticConfig{
+		Open: true, IpMode: config.StatisticIpModeMask, RetentionDays: 90,
+		GeoIPBackend: config.StatisticGeoIPBackendIp2Region, GeoIPPath: target,
+	})
+	if c, r, city := w.lookupStatGeo("1.2.4.8"); c != "" || r != "" || city != "" {
+		t.Fatal("首次缺失应降级为空且不阻塞")
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if _, err := os.Stat(target); err == nil {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if c, r, city := w.lookupStatGeo("1.2.4.8"); c != "中国" || r != "北京市" || city != "北京市" {
+		t.Fatalf("异步下载完成后应能查到地域，实得 (%q, %q, %q)", c, r, city)
 	}
 }

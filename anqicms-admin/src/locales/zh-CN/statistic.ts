@@ -292,7 +292,19 @@ export default {
     '选择解析访客 IP 归属地的数据库；关闭后地域报表为空。GeoIP 数据文件缺失时地域自动降级为空，不影响事件采集。',
   'statistic.runtime.setting.geo-ip-path': 'GeoIP 数据路径',
   'statistic.runtime.setting.geo-ip-path-hint':
-    'ip2region 指向 xdb 文件（相对 ExecPath 或绝对路径，留空默认 data/ip2region.xdb）；geolite2 指向包含 GeoLite2-City-Blocks-IPv4.csv 与 GeoLite2-City-Locations-en.csv 的目录。留空使用默认路径。',
+    'ip2region 指向 xdb 文件（相对 ExecPath 或绝对路径，留空默认 data/ip2region.xdb），数据缺失时会自动下载官方 v3 IPv4 库（约 11 MB，无需密钥）；geolite2 指向包含 GeoLite2-City-Blocks-IPv4.csv 与 GeoLite2-City-Locations-en.csv 的目录，需自行用 MaxMind 许可证下载。留空使用默认路径。',
+  'statistic.runtime.setting.geo-ip-status-ready':
+    'ip2region 数据已就绪（{size} MB）',
+  'statistic.runtime.setting.geo-ip-status-missing':
+    'ip2region 数据缺失，地域报表暂为空；可点击下方按钮自动下载。',
+  'statistic.runtime.setting.geo-ip-status-downloading':
+    '正在下载 ip2region 数据…',
+  'statistic.runtime.setting.geo-ip-download': '下载 ip2region 数据',
+  'statistic.runtime.setting.geo-ip-update': '更新数据',
+  'statistic.runtime.setting.geo-ip-download-success':
+    'ip2region 数据已下载（{size} MB）',
+  'statistic.runtime.setting.geo-ip-download-failed':
+    'ip2region 数据下载失败',
   'statistic.runtime.setting.geo-ip-path-placeholder':
     '例如 data/ip2region.xdb 或 /data/geoip',
   'statistic.runtime.setting.geo-ip-backend.off': '关闭',

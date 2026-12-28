@@ -253,6 +253,8 @@ func manageRoute(app *iris.Application, systemFiles embed.FS) {
 			// 运行时事件统计：设置与归因/页面报表。
 			statistic.Get("/setting", manageController.GetStatisticSetting)
 			statistic.Post("/setting", manageController.SaveStatisticSetting)
+			statistic.Get("/geoip/status", manageController.GetStatisticGeoIPStatus)
+			statistic.Post("/geoip/download", manageController.DownloadStatisticGeoIP)
 			statistic.Get("/overview", manageController.GetStatisticOverview)
 			// 概览页实时区块专用别名：/statistic/overview 前缀映射到 overview 菜单，
 			// 避免只有 overview 权限的非超管调 /statistic/realtime 被 403。

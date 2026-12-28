@@ -275,6 +275,28 @@ export async function saveStatisticSetting(
   });
 }
 
+export async function getStatisticGeoIPStatus(
+  params?: any,
+  options?: { [key: string]: any },
+) {
+  return get({
+    url: '/statistic/geoip/status',
+    params,
+    options,
+  });
+}
+
+export async function downloadStatisticGeoIP(
+  body?: any,
+  options?: { [key: string]: any },
+) {
+  return post({
+    url: '/statistic/geoip/download',
+    body,
+    options,
+  });
+}
+
 export async function getStatisticOverview(
   params?: any,
   options?: { [key: string]: any },

@@ -306,7 +306,19 @@ export default {
     'База для определения региона посетителей по IP; при отключении отчёт по регионам пуст. При отсутствии файлов GeoIP регион становится пустым без влияния на сбор событий.',
   'statistic.runtime.setting.geo-ip-path': 'Путь к данным GeoIP',
   'statistic.runtime.setting.geo-ip-path-hint':
-    'Для ip2region укажите файл xdb (относительно ExecPath или абсолютный; по умолчанию data/ip2region.xdb). Для geolite2 укажите каталог с GeoLite2-City-Blocks-IPv4.csv и GeoLite2-City-Locations-en.csv. Пустое значение использует путь по умолчанию.',
+    'Для ip2region укажите файл xdb (относительно ExecPath или абсолютный; по умолчанию data/ip2region.xdb); при отсутствии файла официальная база v3 IPv4 (~11 МБ, без ключа) загружается автоматически. Для geolite2 укажите каталог с GeoLite2-City-Blocks-IPv4.csv и GeoLite2-City-Locations-en.csv (требуется собственная лицензия MaxMind). Пустое значение использует путь по умолчанию.',
+  'statistic.runtime.setting.geo-ip-status-ready':
+    'Данные ip2region готовы ({size} МБ)',
+  'statistic.runtime.setting.geo-ip-status-missing':
+    'Данные ip2region отсутствуют; отчёт по регионам пуст, пока они не будут загружены.',
+  'statistic.runtime.setting.geo-ip-status-downloading':
+    'Загрузка данных ip2region…',
+  'statistic.runtime.setting.geo-ip-download': 'Загрузить данные ip2region',
+  'statistic.runtime.setting.geo-ip-update': 'Обновить данные',
+  'statistic.runtime.setting.geo-ip-download-success':
+    'Данные ip2region загружены ({size} МБ)',
+  'statistic.runtime.setting.geo-ip-download-failed':
+    'Не удалось загрузить данные ip2region',
   'statistic.runtime.setting.geo-ip-path-placeholder':
     'например data/ip2region.xdb или /data/geoip',
   'statistic.runtime.setting.geo-ip-backend.off': 'Выключено',

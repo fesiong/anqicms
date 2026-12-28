@@ -47,6 +47,8 @@ test('service functions point at the runtime statistic endpoints', () => {
   const cases = [
     ['getStatisticSetting', '/statistic/setting', 'get'],
     ['saveStatisticSetting', '/statistic/setting', 'post'],
+    ['getStatisticGeoIPStatus', '/statistic/geoip/status', 'get'],
+    ['downloadStatisticGeoIP', '/statistic/geoip/download', 'post'],
     ['getStatisticOverview', '/statistic/overview', 'get'],
     ['getStatisticPageReport', '/statistic/page', 'get'],
     ['getStatisticSourceReport', '/statistic/source', 'get'],

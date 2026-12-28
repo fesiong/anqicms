@@ -1,12 +1,15 @@
 package manageController
 
 import (
+	"bytes"
 	"encoding/json"
+	"io"
 
 	"github.com/kataras/iris/v12"
 	"kandaoni.com/anqicms/config"
 	"kandaoni.com/anqicms/library"
 	"kandaoni.com/anqicms/provider"
+	"kandaoni.com/anqicms/request"
 )
 
 // GetStatisticSetting 获取站点访问统计配置。
@@ -75,6 +78,10 @@ func SaveStatisticSetting(ctx iris.Context) {
 			"msg":  err.Error(),
 		})
 		return
+	}
+	if req.GeoIPBackend == config.StatisticGeoIPBackendIp2Region {
+		// 启用 ip2region 后若数据文件缺失，后台异步拉取；不阻塞配置保存。
+		provider.StatGeoIPAutoDownload(req.GeoIPPath)
 	}
 	if req.Open {
 		// 开启统计后，已缓存的静态 HTML / 内存页面缓存里还没有新 tracker 脚本，
@@ -198,5 +205,50 @@ func GetStatisticRealtimeReport(ctx iris.Context) {
 		"code": config.StatusOK,
 		"msg":  "",
 		"data": currentSite.GetStatRealtimeReport(minutes, limit),
+	})
+}
+
+// statisticGeoIPPath 返回站点 ip2region 数据路径；非 ip2region 后端时取默认路径。
+func statisticGeoIPPath(ctx iris.Context) string {
+	cfg := provider.CurrentSubSite(ctx).GetStatisticSetting()
+	if cfg == nil || cfg.GeoIPBackend != config.StatisticGeoIPBackendIp2Region {
+		return ""
+	}
+	return cfg.GeoIPPath
+}
+
+// GetStatisticGeoIPStatus 返回 ip2region 离线数据文件的就绪状态。
+func GetStatisticGeoIPStatus(ctx iris.Context) {
+	ctx.JSON(iris.Map{
+		"code": config.StatusOK,
+		"msg":  "",
+		"data": provider.StatGeoIPStatus(statisticGeoIPPath(ctx)),
+	})
+}
+
+// DownloadStatisticGeoIP 下载/更新 ip2region 离线数据文件（固定版本 + sha256 校验）。
+func DownloadStatisticGeoIP(ctx iris.Context) {
+	var req request.StatGeoIPDownloadRequest
+	body, err := ctx.GetBody()
+	if err != nil {
+		ctx.JSON(iris.Map{"code": config.StatusFailed, "msg": err.Error()})
+		return
+	}
+	if len(bytes.TrimSpace(body)) > 0 {
+		ctx.Request().Body = io.NopCloser(bytes.NewReader(body))
+		if err := ctx.ReadJSON(&req); err != nil {
+			ctx.JSON(iris.Map{"code": config.StatusFailed, "msg": err.Error()})
+			return
+		}
+	}
+	result, err := provider.StatGeoIPDownload(statisticGeoIPPath(ctx), req.Force)
+	if err != nil {
+		ctx.JSON(iris.Map{"code": config.StatusFailed, "msg": err.Error()})
+		return
+	}
+	ctx.JSON(iris.Map{
+		"code": config.StatusOK,
+		"msg":  "",
+		"data": result,
 	})
 }

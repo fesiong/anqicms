@@ -1,18 +1,22 @@
 package provider
 
 import (
+	"crypto/sha256"
 	"encoding/binary"
 	"encoding/csv"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"log"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"kandaoni.com/anqicms/config"
 )
@@ -192,7 +196,10 @@ func statGeoBuildSource(key statGeoCacheKey, backend, resolved, sig string, comp
 	src := &statGeoSource{sig: sig}
 	if !complete {
 		reason := "数据文件不存在"
-		if backend == config.StatisticGeoIPBackendGeoLite2 {
+		if backend == config.StatisticGeoIPBackendIp2Region {
+			// 首次命中缺文件时异步自动下载；不阻塞采集，落盘后由 statGeoFileSig 变更自动重载。
+			StatGeoIPAutoDownload(resolved)
+		} else if backend == config.StatisticGeoIPBackendGeoLite2 {
 			reason = "目录缺少 " + statGeoLite2BlocksFile + " 或 " + statGeoLite2LocationsFile
 		}
 		statGeoWarnOnce(statGeoWarnKey(key, "missing"),
@@ -293,7 +300,8 @@ const (
 )
 
 type statIp2RegionDB struct {
-	data []byte
+	data      []byte
+	newFormat bool // true：国家|省份|城市|ISP|iso2；false：国家|区域|省份|城市|ISP
 }
 
 // statIp2RegionLoad 读取并校验 xdb 文件（整文件加载；仅接受 IPv4 版本）。
@@ -315,12 +323,70 @@ func statIp2RegionLoad(path string) (*statIp2RegionDB, error) {
 	default:
 		return nil, fmt.Errorf("不支持的 xdb 结构版本 %d", version)
 	}
-	return &statIp2RegionDB{data: data}, nil
+	return &statIp2RegionDB{data: data, newFormat: statIp2RegionDetectNewFormat(data)}, nil
+}
+
+// statIp2RegionIsNewFormat 判断单条 region 是否为新版 v3 自带数据格式：
+// 国家|省份|城市|ISP|iso-alpha2-code（末段为两字母大写国家码）。
+func statIp2RegionIsNewFormat(region string) bool {
+	parts := strings.Split(region, "|")
+	if len(parts) != 5 {
+		return false
+	}
+	code := strings.TrimSpace(parts[4])
+	if len(code) != 2 {
+		return false
+	}
+	return code[0] >= 'A' && code[0] <= 'Z' && code[1] >= 'A' && code[1] <= 'Z'
+}
+
+// statIp2RegionDetectNewFormat 抽样 xdb 中的 region 字符串识别字段格式，
+// 不依赖 header 版本号（自定义 v3 xdb 仍可能使用旧格式）。
+func statIp2RegionDetectNewFormat(data []byte) bool {
+	const maxSamples = 32
+	checked, matched := 0, 0
+	for slot := 0; slot < statIp2VectorRows*statIp2VectorCols && checked < maxSamples; slot++ {
+		idx := statIp2HeaderLen + slot*statIp2VectorSize
+		sPtr := binary.LittleEndian.Uint32(data[idx : idx+4])
+		ePtr := binary.LittleEndian.Uint32(data[idx+4 : idx+8])
+		if sPtr == 0 || ePtr <= sPtr {
+			continue
+		}
+		count := uint64(ePtr-sPtr) / statIp2SegmentLen
+		if count == 0 {
+			continue
+		}
+		step := (count + 3) / 4
+		if step == 0 {
+			step = 1
+		}
+		for i := uint64(0); i < count && checked < maxSamples; i += step {
+			off := uint64(sPtr) + i*statIp2SegmentLen
+			if off+statIp2SegmentLen > uint64(len(data)) {
+				break
+			}
+			dlen := int(binary.LittleEndian.Uint16(data[off+8 : off+10]))
+			dptr := binary.LittleEndian.Uint32(data[off+10 : off+14])
+			if dlen == 0 || uint64(dptr)+uint64(dlen) > uint64(len(data)) {
+				continue
+			}
+			checked++
+			if statIp2RegionIsNewFormat(string(data[dptr : dptr+uint32(dlen)])) {
+				matched++
+			}
+		}
+	}
+	return checked > 0 && matched*2 >= checked
 }
 
 // statParseIp2RegionRegion 把 region 字符串解析为 country/region/city。
-// ip2region IPv4 格式为「国家|区域|省份|城市|ISP」，「0」段视为空。
+// 兼容两种格式：「国家|区域|省份|城市|ISP」（取 0/2/3）与
+// 新版「国家|省份|城市|ISP|iso2」（取 0/1/2），「0」段视为空。
 func statParseIp2RegionRegion(region string) (country, regionName, city string) {
+	return statParseIp2RegionRegionEx(region, statIp2RegionIsNewFormat(region))
+}
+
+func statParseIp2RegionRegionEx(region string, newFormat bool) (country, regionName, city string) {
 	region = strings.TrimSpace(region)
 	if region == "" {
 		return "", "", ""
@@ -336,6 +402,9 @@ func statParseIp2RegionRegion(region string) (country, regionName, city string) 
 		}
 		return v
 	}
+	if newFormat {
+		return pick(0), pick(1), pick(2)
+	}
 	return pick(0), pick(2), pick(3)
 }
 
@@ -345,7 +414,7 @@ func (db *statIp2RegionDB) LookupV4(ip []byte) (country, region, city string) {
 	if raw == "" {
 		return "", "", ""
 	}
-	return statParseIp2RegionRegion(raw)
+	return statParseIp2RegionRegionEx(raw, db.newFormat)
 }
 
 func (db *statIp2RegionDB) segmentAt(offset uint32) ([]byte, bool) {
@@ -677,4 +746,202 @@ func (db *statGeoLite2DB) LookupV4(ip []byte) (country, region, city string) {
 		return "", "", ""
 	}
 	return loc.country, loc.region, loc.city
+}
+
+// ===== ip2region xdb 自动下载 =====
+
+const (
+	statGeoIp2RegionMaxBytes        = 32 << 20 // 32 MiB 上限，防异常响应占满磁盘
+	statGeoIp2RegionDownloadTimeout = 30 * time.Second
+	statGeoIp2RegionRetryInterval   = 10 * time.Minute
+)
+
+var (
+	// 锁定上游 tag + sha256：v3.19.0 自带 IPv4 xdb（Apache-2.0，无需账号/密钥）。
+	// jsDelivr CDN 优先（raw.githubusercontent.com 在国内常不可达）。
+	statGeoIp2RegionDownloadURL    = "https://cdn.jsdelivr.net/gh/lionsoul2014/ip2region@v3.19.0/data/ip2region_v4.xdb"
+	statGeoIp2RegionDownloadSHA256 = "a12ad5aca1277d67e525efcda531a20cc0d654ff4f087150d45bc17fca4bc260"
+
+	// 单元测试里关闭「按缺失自动触发」，避免测试进程访问外网。
+	statGeoAutoDownloadOnMiss = true
+
+	statGeoDownloadMu       sync.Mutex
+	statGeoDownloading      = map[string]bool{}
+	statGeoDownloadFailedAt = map[string]time.Time{}
+)
+
+// StatGeoIPStatusInfo 是后台展示的 ip2region 数据文件状态。
+type StatGeoIPStatusInfo struct {
+	Available   bool   `json:"available"`
+	Downloading bool   `json:"downloading"`
+	Path        string `json:"path"`
+	Size        int64  `json:"size"`
+	Version     uint16 `json:"version,omitempty"`
+	URL         string `json:"url"`
+	SHA256      string `json:"sha256"`
+}
+
+// StatGeoIPDownloadResult 是手动下载的结果回执。
+type StatGeoIPDownloadResult struct {
+	Path       string `json:"path"`
+	Size       int64  `json:"size"`
+	SHA256     string `json:"sha256"`
+	Downloaded bool   `json:"downloaded"`
+	Available  bool   `json:"available"`
+}
+
+// StatGeoIPResolvePath 供管理端解析 ip2region 数据文件路径。
+func StatGeoIPResolvePath(raw string) string {
+	return statGeoResolvePath(raw, statGeoDefaultIp2RegionPath)
+}
+
+// StatGeoIPStatus 返回 ip2region 数据文件的当前状态（不读整文件）。
+func StatGeoIPStatus(rawPath string) StatGeoIPStatusInfo {
+	resolved := StatGeoIPResolvePath(rawPath)
+	st := StatGeoIPStatusInfo{
+		Path:   resolved,
+		URL:    statGeoIp2RegionDownloadURL,
+		SHA256: statGeoIp2RegionDownloadSHA256,
+	}
+	statGeoDownloadMu.Lock()
+	st.Downloading = statGeoDownloading[resolved]
+	statGeoDownloadMu.Unlock()
+	info, err := os.Stat(resolved)
+	if err != nil || info.IsDir() {
+		return st
+	}
+	st.Available = true
+	st.Size = info.Size()
+	if f, err := os.Open(resolved); err == nil {
+		var hdr [18]byte
+		if n, err := f.Read(hdr[:]); err == nil && n >= 18 {
+			st.Version = binary.LittleEndian.Uint16(hdr[0:2])
+		}
+		f.Close()
+	}
+	return st
+}
+
+// StatGeoIPAutoDownload 在文件缺失时异步触发下载（单飞 + 失败退避，不阻塞调用方）。
+func StatGeoIPAutoDownload(rawPath string) {
+	if !statGeoAutoDownloadOnMiss {
+		return
+	}
+	resolved := StatGeoIPResolvePath(rawPath)
+	statGeoDownloadMu.Lock()
+	if statGeoDownloading[resolved] {
+		statGeoDownloadMu.Unlock()
+		return
+	}
+	if last, ok := statGeoDownloadFailedAt[resolved]; ok && time.Since(last) < statGeoIp2RegionRetryInterval {
+		statGeoDownloadMu.Unlock()
+		return
+	}
+	if _, err := os.Stat(resolved); err == nil {
+		statGeoDownloadMu.Unlock()
+		return
+	}
+	statGeoDownloading[resolved] = true
+	statGeoDownloadMu.Unlock()
+	go func() {
+		defer func() {
+			statGeoDownloadMu.Lock()
+			delete(statGeoDownloading, resolved)
+			statGeoDownloadMu.Unlock()
+		}()
+		_, _ = statGeoDownloadFile(resolved, false)
+	}()
+}
+
+// StatGeoIPDownload 同步下载/更新 ip2region 数据文件；force=true 时覆盖已有文件。
+func StatGeoIPDownload(rawPath string, force bool) (StatGeoIPDownloadResult, error) {
+	resolved := StatGeoIPResolvePath(rawPath)
+	if !force {
+		if info, err := os.Stat(resolved); err == nil && !info.IsDir() {
+			return StatGeoIPDownloadResult{Path: resolved, Size: info.Size(), Available: true}, nil
+		}
+	}
+	statGeoDownloadMu.Lock()
+	if statGeoDownloading[resolved] {
+		statGeoDownloadMu.Unlock()
+		return StatGeoIPDownloadResult{Path: resolved}, fmt.Errorf("GeoIP 数据正在下载中，请稍后")
+	}
+	statGeoDownloading[resolved] = true
+	statGeoDownloadMu.Unlock()
+	defer func() {
+		statGeoDownloadMu.Lock()
+		delete(statGeoDownloading, resolved)
+		statGeoDownloadMu.Unlock()
+	}()
+	return statGeoDownloadFile(resolved, force)
+}
+
+func statGeoDownloadFile(resolved string, force bool) (StatGeoIPDownloadResult, error) {
+	result := StatGeoIPDownloadResult{Path: resolved}
+	if !force {
+		if info, err := os.Stat(resolved); err == nil && !info.IsDir() {
+			result.Size, result.Available = info.Size(), true
+			return result, nil
+		}
+	}
+	client := &http.Client{Timeout: statGeoIp2RegionDownloadTimeout}
+	resp, err := client.Get(statGeoIp2RegionDownloadURL)
+	if err != nil {
+		return result, statGeoDownloadRecordFailure(resolved, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return result, statGeoDownloadRecordFailure(resolved, fmt.Errorf("HTTP %d", resp.StatusCode))
+	}
+	dir := filepath.Dir(resolved)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return result, statGeoDownloadRecordFailure(resolved, err)
+	}
+	tmp, err := os.CreateTemp(dir, ".ip2region-*.tmp")
+	if err != nil {
+		return result, statGeoDownloadRecordFailure(resolved, err)
+	}
+	tmpName := tmp.Name()
+	defer os.Remove(tmpName)
+
+	h := sha256.New()
+	n, copyErr := io.Copy(io.MultiWriter(tmp, h), io.LimitReader(resp.Body, statGeoIp2RegionMaxBytes+1))
+	if copyErr == nil && n > statGeoIp2RegionMaxBytes {
+		copyErr = fmt.Errorf("下载文件超过 %d 字节上限", statGeoIp2RegionMaxBytes)
+	}
+	sum := hex.EncodeToString(h.Sum(nil))
+	if copyErr == nil && sum != statGeoIp2RegionDownloadSHA256 {
+		copyErr = fmt.Errorf("sha256 校验失败（期望 %s，实得 %s）", statGeoIp2RegionDownloadSHA256, sum)
+	}
+	if copyErr == nil {
+		if err := tmp.Close(); err != nil {
+			copyErr = err
+		} else if _, err := statIp2RegionLoad(tmpName); err != nil {
+			copyErr = fmt.Errorf("xdb 结构校验失败：%w", err)
+		}
+	} else {
+		tmp.Close()
+	}
+	if copyErr != nil {
+		return result, statGeoDownloadRecordFailure(resolved, copyErr)
+	}
+	if err := os.Rename(tmpName, resolved); err != nil {
+		return result, statGeoDownloadRecordFailure(resolved, err)
+	}
+	statGeoDownloadMu.Lock()
+	delete(statGeoDownloadFailedAt, resolved)
+	statGeoDownloadMu.Unlock()
+	statGeoWarnOnce(statGeoWarnKey(statGeoCacheKey{backend: config.StatisticGeoIPBackendIp2Region, path: resolved}, "downloaded"),
+		"GeoIP(ip2region) 已下载数据文件：%s（%d 字节，sha256 %s）", resolved, n, sum)
+	result.Size, result.SHA256, result.Downloaded, result.Available = n, sum, true, true
+	return result, nil
+}
+
+func statGeoDownloadRecordFailure(resolved string, err error) error {
+	statGeoDownloadMu.Lock()
+	statGeoDownloadFailedAt[resolved] = time.Now()
+	statGeoDownloadMu.Unlock()
+	statGeoWarnOnce(statGeoWarnKey(statGeoCacheKey{backend: config.StatisticGeoIPBackendIp2Region, path: resolved}, "download"),
+		"GeoIP(ip2region) 自动下载失败：%s（%v），地域统计降级为空", resolved, err)
+	return err
 }

@@ -2,12 +2,14 @@ import NewContainer from '@/components/NewContainer';
 import {
   clearStatisticEvents,
   deleteStatisticVisitor,
+  downloadStatisticGeoIP,
   exportStatisticVisitor,
+  getStatisticGeoIPStatus,
   getStatisticSetting,
   importStatisticCdnLog,
   saveStatisticSetting,
 } from '@/services/statistic';
-import { ReloadOutlined } from '@ant-design/icons';
+import { DownloadOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useIntl } from '@umijs/max';
 import {
   Alert,
@@ -54,6 +56,8 @@ const StatisticSettingPage: React.FC = () => {
   const [cdnContent, setCdnContent] = useState<string>('');
   const [cdnBusy, setCdnBusy] = useState<'' | 'preview' | 'commit'>('');
   const [cdnResult, setCdnResult] = useState<any>(null);
+  const [geoStatus, setGeoStatus] = useState<any>(null);
+  const [geoDownloading, setGeoDownloading] = useState<boolean>(false);
   const [selfExcluded, setSelfExcluded] = useState<boolean>(false);
   const openValue = Form.useWatch('open', form);
   const consentBannerValue = Form.useWatch('consent_banner', form);
@@ -123,8 +127,20 @@ const StatisticSettingPage: React.FC = () => {
     }
   }, [intl]);
 
+  const loadGeoStatus = useCallback(async () => {
+    try {
+      const res = await getStatisticGeoIPStatus();
+      if (res?.code === 0) {
+        setGeoStatus(res?.data || null);
+      }
+    } catch (e) {
+      console.log('load geoip status failed', e);
+    }
+  }, []);
+
   useEffect(() => {
     loadSetting();
+    loadGeoStatus();
   }, []);
 
   // Always submits all 11 fields; the form is standalone (not tab-conditional),
@@ -140,6 +156,7 @@ const StatisticSettingPage: React.FC = () => {
       if (res?.code === 0) {
         message.success(t('statistic.runtime.setting.saved'));
         form.setFieldsValue(normalizeStatisticSetting(res?.data || payload));
+        loadGeoStatus();
       } else {
         message.error(
           res?.msg || t('statistic.runtime.setting.save-failed'),
@@ -165,6 +182,32 @@ const StatisticSettingPage: React.FC = () => {
       backend || 'off',
     ),
   }));
+
+  const handleGeoDownload = async (force: boolean) => {
+    setGeoDownloading(true);
+    try {
+      const res = await downloadStatisticGeoIP(force ? { force: true } : {});
+      if (res?.code === 0) {
+        const size = Number(res?.data?.size || 0) / 1048576;
+        message.success(
+          intl.formatMessage(
+            { id: 'statistic.runtime.setting.geo-ip-download-success' },
+            { size: size.toFixed(1) },
+          ),
+        );
+      } else {
+        message.error(
+          res?.msg || t('statistic.runtime.setting.geo-ip-download-failed'),
+        );
+      }
+    } catch (e) {
+      console.log('download geoip failed', e);
+      message.error(t('statistic.runtime.setting.geo-ip-download-failed'));
+    } finally {
+      setGeoDownloading(false);
+      loadGeoStatus();
+    }
+  };
 
   const handleClearEvents = () => {
     Modal.confirm({
@@ -603,6 +646,42 @@ const StatisticSettingPage: React.FC = () => {
                 style={{ maxWidth: 560 }}
               />
             </Form.Item>
+
+            <Space direction="vertical" size={8} style={{ marginBottom: 16 }}>
+              <Typography.Text type="secondary">
+                {geoStatus?.downloading || geoDownloading
+                  ? t('statistic.runtime.setting.geo-ip-status-downloading')
+                  : geoStatus?.available
+                    ? intl.formatMessage(
+                        { id: 'statistic.runtime.setting.geo-ip-status-ready' },
+                        {
+                          size: (
+                            Number(geoStatus.size || 0) / 1048576
+                          ).toFixed(1),
+                        },
+                      )
+                    : t('statistic.runtime.setting.geo-ip-status-missing')}
+              </Typography.Text>
+              <Space>
+                <Button
+                  icon={<DownloadOutlined />}
+                  loading={geoDownloading}
+                  disabled={geoDownloading || geoStatus?.downloading}
+                  onClick={() => handleGeoDownload(false)}
+                >
+                  {t('statistic.runtime.setting.geo-ip-download')}
+                </Button>
+                {geoStatus?.available && (
+                  <Button
+                    loading={geoDownloading}
+                    disabled={geoDownloading || geoStatus?.downloading}
+                    onClick={() => handleGeoDownload(true)}
+                  >
+                    {t('statistic.runtime.setting.geo-ip-update')}
+                  </Button>
+                )}
+              </Space>
+            </Space>
 
             <Form.Item style={{ marginBottom: 0 }}>
               <Space>

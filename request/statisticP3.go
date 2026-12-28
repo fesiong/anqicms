@@ -35,3 +35,9 @@ type StatCdnImportRequest struct {
 	// Content 是日志正文（多行）。单次上限由 handler 预读限制。
 	Content string `json:"content"`
 }
+
+// StatGeoIPDownloadRequest 是 ip2region 数据下载请求。
+type StatGeoIPDownloadRequest struct {
+	// Force 为 true 时覆盖已有文件以更新到锁定版本；默认仅缺失时下载。
+	Force bool `json:"force"`
+}

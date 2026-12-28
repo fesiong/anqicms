@@ -303,7 +303,19 @@ export default {
     'Database used to resolve visitor IP regions; when off, region reports stay empty. Missing GeoIP files degrade to empty regions without affecting event collection.',
   'statistic.runtime.setting.geo-ip-path': 'GeoIP data path',
   'statistic.runtime.setting.geo-ip-path-hint':
-    'For ip2region, point to the xdb file (relative to ExecPath or absolute; defaults to data/ip2region.xdb). For geolite2, point to the directory containing GeoLite2-City-Blocks-IPv4.csv and GeoLite2-City-Locations-en.csv. Leave blank to use the default path.',
+    'For ip2region, point to the xdb file (relative to ExecPath or absolute; defaults to data/ip2region.xdb); when missing, the official v3 IPv4 database (~11 MB, no key required) is downloaded automatically. For geolite2, point to the directory containing GeoLite2-City-Blocks-IPv4.csv and GeoLite2-City-Locations-en.csv (requires your own MaxMind license). Leave blank to use the default path.',
+  'statistic.runtime.setting.geo-ip-status-ready':
+    'ip2region data is ready ({size} MB)',
+  'statistic.runtime.setting.geo-ip-status-missing':
+    'ip2region data is missing; region reports stay empty until downloaded.',
+  'statistic.runtime.setting.geo-ip-status-downloading':
+    'Downloading ip2region data…',
+  'statistic.runtime.setting.geo-ip-download': 'Download ip2region data',
+  'statistic.runtime.setting.geo-ip-update': 'Update data',
+  'statistic.runtime.setting.geo-ip-download-success':
+    'ip2region data downloaded ({size} MB)',
+  'statistic.runtime.setting.geo-ip-download-failed':
+    'Failed to download ip2region data',
   'statistic.runtime.setting.geo-ip-path-placeholder':
     'e.g. data/ip2region.xdb or /data/geoip',
   'statistic.runtime.setting.geo-ip-backend.off': 'Off',
