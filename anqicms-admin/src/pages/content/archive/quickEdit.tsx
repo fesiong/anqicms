@@ -42,7 +42,10 @@ const QuickEditForm: React.FC<QuickEditFormProps> = (props) => {
     });
     const data = res.data || { extra: {}, flag: null };
     data.flag = data.flag?.split(',') || [];
-    data.created_moment = dayjs(data.created_time * 1000);
+    data.created_moment =
+      Number(data.created_time) > 0
+        ? dayjs(Number(data.created_time) * 1000)
+        : null;
     data.tags = data.tags?.map((tag: any) => tag.title);
     data.category_ids = data.category_ids.filter(
       (catid: number) => catid !== data.category_id,

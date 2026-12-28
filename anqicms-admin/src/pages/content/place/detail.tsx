@@ -175,6 +175,10 @@ const PlaceDetail: React.FC = () => {
 
   const onSubmit = async (values: any) => {
     let placeInfo = Object.assign(place, values);
+    // 清空 ProFormDateTimePicker 时 transform 不会运行，需显式归零，
+    // 否则 Object.assign 会保留 place 里的旧时间戳，清空不生效。
+    placeInfo.published_at = values.published_at ?? 0;
+    placeInfo.expire_at = values.expire_at ?? 0;
     placeInfo.content = content;
     placeInfo.logo = placeLogo;
     if (placeInfo.title === '') {

@@ -58,6 +58,9 @@ const CouponForm: React.FC<CouponFormProps> = (props) => {
     );
 
     let coupon = Object.assign(props.coupon, values);
+    // 清空日期选择器时 transform 不运行，显式归零才能清掉生效/结束时间。
+    coupon.start_time = values.start_time ?? 0;
+    coupon.end_time = values.end_time ?? 0;
     coupon.money = Number((coupon.money * 100).toFixed(0));
     coupon.max_money = Number((coupon.max_money * 100).toFixed(0));
     if (coupon.has_minimum) {

@@ -427,7 +427,10 @@ class ProductForm extends React.Component<intlProps> {
     }
     let content = archive.data?.content || '';
     archive.flag = archive.flag?.split(',') || [];
-    archive.created_moment = dayjs(archive.created_time * 1000);
+    archive.created_moment =
+      Number(archive.created_time) > 0
+        ? dayjs(Number(archive.created_time) * 1000)
+        : null;
     archive.tags = archive.tags?.map((tag: any) => tag.title);
     this.defaultContent = content;
     const module = await this.getModule(archive.module_id);

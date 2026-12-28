@@ -90,6 +90,9 @@ const ActivityForm: React.FC<ActivityFormProps> = (props) => {
     );
 
     let postData = Object.assign({ ...activity }, values);
+    // 清空日期选择器时 transform 不运行，显式归零才能清掉开始/结束时间。
+    postData.start_time = values.start_time ?? 0;
+    postData.end_time = values.end_time ?? 0;
     postData.images = activityImages;
     postData.price = Number((postData.price * 100).toFixed(0));
     if (selectedArchive.skus) {

@@ -191,12 +191,15 @@ const PluginCouponSales: React.FC = () => {
       sorter: true,
       dataIndex: 'start_time',
       render: (_, record) => {
-        return (
-          <div>
-            {dayjs(record.start_time * 1000).format('YYYY-MM-DD')} -
-            {dayjs(record.end_time * 1000).format('YYYY-MM-DD')}
-          </div>
-        );
+        const start =
+          record.start_time > 0
+            ? dayjs(record.start_time * 1000).format('YYYY-MM-DD')
+            : '-';
+        const end =
+          record.end_time > 0
+            ? dayjs(record.end_time * 1000).format('YYYY-MM-DD')
+            : '-';
+        return <div>{start} - {end}</div>;
       },
     },
     {

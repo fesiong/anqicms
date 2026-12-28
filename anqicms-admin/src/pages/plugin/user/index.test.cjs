@@ -111,6 +111,25 @@ test('date fields normalize cleared values to unix seconds', () => {
   assert.match(formSrc, /Object\.assign\(\{\}, user, values\)/, '不应直接改写 user state 或漏掉覆盖');
 });
 
+// 2026-12-28 现场：ProFormDatePicker 的 transform 已经把 dayjs 转成 Unix 秒，
+// 提交时的 toUnixSeconds 再 dayjs(秒数) 会把秒当毫秒，写回 1970-01-21，
+// 反复保存收敛到 1970-01-01；同时 0 作为 initialValues 会被 DatePicker 解析成 dayjs(0) 显示 1970-01-01。
+// 反向对照：把 typeof value === 'number' 分支删掉 / 把 0 直接交给 DatePicker 都会让本用例变红。
+test('expire_time avoids epoch display and double unix-second conversion', () => {
+  const formSrc = fs.readFileSync(
+    path.join(__dirname, 'components/userForm/index.tsx'),
+    'utf8',
+  );
+  const toUnix = formSrc.match(/const toUnixSeconds = \(value: any\): number => \{[\s\S]*?\n  \};/);
+  assert.ok(toUnix, '找不到 toUnixSeconds 定义');
+  assert.match(toUnix[0], /typeof value === 'number'/, '数字（transform 已转成 Unix 秒）必须单独处理');
+  assert.match(toUnix[0], /Math\.trunc\(value\)/, '已是 Unix 秒的数字应原样保留，不得再 dayjs(value)');
+  assert.match(formSrc, /if \(data\.expire_time > 0\)/, '只有大于 0 才转 dayjs');
+  assert.match(formSrc, /data\.expire_time = undefined/, '0=未设置时 DatePicker 应为空，不能显示 1970-01-01');
+  assert.match(formSrc, /if \(data\.birthday > 0\)/, '生日同样按大于 0 判断');
+  assert.match(formSrc, /data\.birthday = undefined/, '生日未设置时 DatePicker 应为空');
+});
+
 // ---------- 用户积分（P0-7 / P0-8 / P0-9）----------
 
 const adminRoot = path.join(__dirname, '../../../..');

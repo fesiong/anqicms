@@ -86,11 +86,17 @@ const UserForm: React.FC<UserFormProps> = (props) => {
         if (typeof data.extra === 'undefined' || data.extra === null) {
           data.extra = {};
         }
-        if (data.expire_time) {
+        // 0=未设置，必须转成 undefined：DatePicker 会把数字 0 解析成 dayjs(0)，
+        // 直接显示成 1970-01-01，看起来像是用户组已设了过期时间。
+        if (data.expire_time > 0) {
           data.expire_time = dayjs(data.expire_time * 1000);
+        } else {
+          data.expire_time = undefined;
         }
-        if (data.birthday) {
+        if (data.birthday > 0) {
           data.birthday = dayjs(data.birthday * 1000);
+        } else {
+          data.birthday = undefined;
         }
         // 老数据/未设置区号时与前端口径一致，默认展示 86，避免输入框为空看不出当前区号。
         if (!data.phone_country) {
@@ -130,12 +136,18 @@ const UserForm: React.FC<UserFormProps> = (props) => {
     initData();
   }, []);
 
-  // 日期字段统一归一为 Unix 秒：清空后表单值可能是 undefined/NaN，
+  // 日期字段统一归一为 Unix 秒（0=清空）：清空后表单值可能是 undefined/NaN，
   // 而 user state 里仍留着初始化时的 dayjs 对象——直接并入请求体会被
   // JSON.stringify 序列化成 ISO 字符串，后端按 int64 解析直接报错。
+  // ProFormDatePicker 的 transform 已经把日期转成 Unix 秒，这里对数字必须原样保留：
+  // 若再 dayjs(秒数) 一次会被当成毫秒，2027-xx-xx 变成 1970-01-21，
+  // 反复保存后一路收敛到 1970-01-01。
   const toUnixSeconds = (value: any): number => {
-    if (!value) {
+    if (value === null || value === undefined || value === '') {
       return 0;
+    }
+    if (typeof value === 'number') {
+      return Number.isFinite(value) ? Math.trunc(value) : 0;
     }
     if (dayjs.isDayjs(value)) {
       return value.isValid() ? value.unix() : 0;

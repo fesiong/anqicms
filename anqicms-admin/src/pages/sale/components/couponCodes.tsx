@@ -192,7 +192,13 @@ const CouponCodesModal: React.FC<CouponCodesProps> = (props) => {
       sorter: true,
       dataIndex: 'end_time',
       render: (_, record) => {
-        return <div>{dayjs(record.end_time * 1000).format('YYYY-MM-DD')}</div>;
+        return (
+          <div>
+            {record.end_time > 0
+              ? dayjs(record.end_time * 1000).format('YYYY-MM-DD')
+              : '-'}
+          </div>
+        );
       },
     },
     {

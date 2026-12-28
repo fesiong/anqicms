@@ -369,7 +369,11 @@ class ArchiveForm extends React.Component<intlProps> {
     }
     let content = archive.data?.content || '';
     archive.flag = archive.flag?.split(',') || [];
-    archive.created_moment = dayjs(archive.created_time * 1000);
+    // 复制/新建时 created_time=0，直接 dayjs(0) 会让日期框显示 1970-01-01。
+    archive.created_moment =
+      Number(archive.created_time) > 0
+        ? dayjs(Number(archive.created_time) * 1000)
+        : null;
     archive.tags = archive.tags?.map((tag: any) => tag.title);
     this.defaultContent = content;
     const module = await this.getModule(archive.module_id);
