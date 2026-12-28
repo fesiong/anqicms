@@ -309,9 +309,215 @@ func TestUpdateArchiveStatusMovesRowsAtomically(t *testing.T) {
 	assertSingleArchiveRow(t, w, created.Id, 0, 1, "批量发布")
 }
 
+// TestConcurrentPublishDifferentDraftsBothSucceed 锁住 gap 锁死锁的重试：
+// REPEATABLE-READ 下，两篇新草稿（ID 都落在 archives 的同一个 supremum gap）
+// 同时发布时，各自对缺失的 archives 行 FOR UPDATE 拿到 gap 锁，再各自 INSERT
+// 会触发 InnoDB 1213 死锁。搬行事务必须整段重试，最终两篇都成功且两表各一行。
+func TestConcurrentPublishDifferentDraftsBothSucceed(t *testing.T) {
+	w, catId := newArchiveMoveTestSite(t)
+	suffix := time.Now().UnixNano()
+	createDraft := func(label string) *model.ArchiveDraft {
+		arc, err := w.SaveArchive(&request.Archive{
+			Title:       fmt.Sprintf("并发发布-%s-%d", label, suffix),
+			CategoryId:  catId,
+			CategoryIds: library.Ptr([]uint{catId}),
+			Draft:       true,
+		})
+		if err != nil {
+			t.Fatalf("新建草稿 %s 失败：%v", label, err)
+		}
+		t.Cleanup(func() { cleanupArchiveMoveRows(t, w, arc.Id) })
+		draft, err := w.GetArchiveDraftById(arc.Id)
+		if err != nil {
+			t.Fatalf("读取草稿 %s 失败：%v", label, err)
+		}
+		return draft
+	}
+	d1 := createDraft("一")
+	d2 := createDraft("二")
+
+	var maxArchiveId int64
+	if err := w.DB.Model(&model.Archive{}).Select("COALESCE(MAX(id), 0)").Scan(&maxArchiveId).Error; err != nil {
+		t.Fatalf("读取 archives 最大 ID 失败：%v", err)
+	}
+	if d1.Id <= maxArchiveId || d2.Id <= maxArchiveId {
+		t.Fatalf("测试前提不成立：新草稿 ID 应大于 archives 最大 ID（%d），实际 d1=%d d2=%d", maxArchiveId, d1.Id, d2.Id)
+	}
+
+	// 调度点：两个事务都拿到行锁（含 archives 同一缺口 gap 锁）后再同时写目标表。
+	// 每个 ID 只拦第一次尝试，重试不再等待（否则重试会等不到第二个参与者）。
+	var seen sync.Map
+	ready := make(chan int64, 2)
+	release := make(chan struct{})
+	var releaseOnce sync.Once
+	closeRelease := func() { releaseOnce.Do(func() { close(release) }) }
+	t.Cleanup(closeRelease)
+	prevHook := archiveRowMoveLockedHook
+	archiveRowMoveLockedHook = func(id int64) {
+		if id != d1.Id && id != d2.Id {
+			return
+		}
+		if _, loaded := seen.LoadOrStore(id, true); loaded {
+			return
+		}
+		ready <- id
+		<-release
+	}
+	t.Cleanup(func() { archiveRowMoveLockedHook = prevHook })
+
+	errs := make(chan error, 2)
+	publish := func(d *model.ArchiveDraft) {
+		errs <- w.PublishPlanArchive(d)
+	}
+	go publish(d1)
+	go publish(d2)
+
+	for i := 0; i < 2; i++ {
+		select {
+		case <-ready:
+		case <-time.After(5 * time.Second):
+			closeRelease()
+			t.Fatal("并发发布未走到事务加锁后的调度点")
+		}
+	}
+	closeRelease()
+	for i := 0; i < 2; i++ {
+		select {
+		case err := <-errs:
+			if err != nil {
+				t.Fatalf("并发发布应通过重试成功，实际 err=%v", err)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("并发发布未返回")
+		}
+	}
+	assertSingleArchiveRow(t, w, d1.Id, 0, 1, "并发发布草稿一")
+	assertSingleArchiveRow(t, w, d2.Id, 0, 1, "并发发布草稿二")
+}
+
+// TestArchiveMoveRefreshesUpdatedTime 锁住换表写入的 updated_time：
+// 旧实现 Save 会走 autoUpdateTime 刷新为当前时间；改用 Create 后 GORM 只在
+// 零值补时间，源行携带的旧 updated_time 会原样落库，导致 sitemap lastmod 变旧。
+func TestArchiveMoveRefreshesUpdatedTime(t *testing.T) {
+	w, catId := newArchiveMoveTestSite(t)
+	oldTime := time.Now().AddDate(0, 0, -10).Unix()
+
+	backdateDraft := func(id int64) {
+		t.Helper()
+		if err := w.DB.Model(&model.ArchiveDraft{}).Where("`id` = ?", id).
+			UpdateColumn("updated_time", oldTime).Error; err != nil {
+			t.Fatalf("回退草稿 updated_time 失败：%v", err)
+		}
+	}
+	assertRecent := func(label string, archiveId int64, inMemory int64) {
+		t.Helper()
+		before := time.Now().Add(-5 * time.Second).Unix()
+		if inMemory < before {
+			t.Fatalf("%s：返回对象 UpdatedTime=%d 未刷新（旧值 %d）", label, inMemory, oldTime)
+		}
+		var row model.Archive
+		if err := w.DB.Where("`id` = ?", archiveId).Take(&row).Error; err != nil {
+			t.Fatalf("%s：读取正式行失败：%v", label, err)
+		}
+		if row.UpdatedTime < before {
+			t.Fatalf("%s：archives.updated_time=%d 未刷新（旧值 %d）", label, row.UpdatedTime, oldTime)
+		}
+	}
+
+	// 路径一：编辑草稿后经 SaveArchive 发布（跨表 Create 写入 archives）
+	created, err := w.SaveArchive(&request.Archive{
+		Title:       fmt.Sprintf("刷新时间保存发布-%d", time.Now().UnixNano()),
+		CategoryId:  catId,
+		CategoryIds: library.Ptr([]uint{catId}),
+		Draft:       true,
+	})
+	if err != nil {
+		t.Fatalf("新建草稿失败：%v", err)
+	}
+	t.Cleanup(func() { cleanupArchiveMoveRows(t, w, created.Id) })
+	backdateDraft(created.Id)
+	published, err := w.SaveArchive(&request.Archive{Id: created.Id, Draft: false})
+	if err != nil {
+		t.Fatalf("SaveArchive 发布失败：%v", err)
+	}
+	assertRecent("SaveArchive 发布", created.Id, published.UpdatedTime)
+
+	// 路径二：定时发布 / 后台发布 / 回收站恢复共用的 PublishPlanArchive
+	created2, err := w.SaveArchive(&request.Archive{
+		Title:       fmt.Sprintf("刷新时间计划发布-%d", time.Now().UnixNano()),
+		CategoryId:  catId,
+		CategoryIds: library.Ptr([]uint{catId}),
+		Draft:       true,
+	})
+	if err != nil {
+		t.Fatalf("新建第二篇草稿失败：%v", err)
+	}
+	t.Cleanup(func() { cleanupArchiveMoveRows(t, w, created2.Id) })
+	backdateDraft(created2.Id)
+	loaded, err := w.GetArchiveDraftById(created2.Id)
+	if err != nil {
+		t.Fatalf("读取第二篇草稿失败：%v", err)
+	}
+	if err := w.PublishPlanArchive(loaded); err != nil {
+		t.Fatalf("PublishPlanArchive 发布失败：%v", err)
+	}
+	assertRecent("PublishPlanArchive 发布", created2.Id, loaded.UpdatedTime)
+
+	// 路径三：撤回/移入回收站（换表 Create 写入 archive_drafts）同样刷新时间，
+	// 避免回收站 30 天清理拿旧时间提前永久删除刚撤回的文章。
+	t.Cleanup(func() { cleanupArchiveMoveRows(t, w, created.Id) })
+	var archived model.Archive
+	if err := w.DB.Where("`id` = ?", created.Id).Take(&archived).Error; err != nil {
+		t.Fatalf("读取待删除正式行失败：%v", err)
+	}
+	w.DB.Model(&model.Archive{}).Where("`id` = ?", created.Id).UpdateColumn("updated_time", oldTime)
+	if err := w.DeleteArchive(&archived); err != nil {
+		t.Fatalf("DeleteArchive 失败：%v", err)
+	}
+	var draftRow model.ArchiveDraft
+	if err := w.DB.Where("`id` = ?", created.Id).Take(&draftRow).Error; err != nil {
+		t.Fatalf("读取回收站草稿失败：%v", err)
+	}
+	if draftRow.UpdatedTime < time.Now().Add(-5*time.Second).Unix() {
+		t.Fatalf("DeleteArchive 后 archive_drafts.updated_time=%d 未刷新（旧值 %d）", draftRow.UpdatedTime, oldTime)
+	}
+}
+
 func TestTimeReleaseArchivesMovesRowAtomically(t *testing.T) {
 	w, catId := newArchiveMoveTestSite(t)
 	title := fmt.Sprintf("时间因子发布-%d", time.Now().UnixNano())
+
+	// 隔离候选：TimeReleaseArchives 按 status=0、module_id IN (1)、id asc 取前
+	// limit（最多 200）条。开发库里的真实草稿不能被测试误发布，所以：
+	// 1) 本测试目标用独立分类，并通过 CategoryIds 排除其它所有分类（含 0）；
+	// 2) 预插一条 id 更小、位于被排除分类的草稿作反向对照，确认它保持原状；
+	// 3) 若仍有匹配筛选的孤儿行，临时移出候选并在测试结束恢复。
+	decoyCat := model.Category{
+		Title:    fmt.Sprintf("时间因子隔离分类-%d", time.Now().UnixNano()),
+		UrlToken: fmt.Sprintf("trf-decoy-%d", time.Now().UnixNano()),
+		ModuleId: 1,
+		Type:     config.CategoryTypeArchive,
+		Status:   config.ContentStatusOK,
+	}
+	if err := w.DB.Create(&decoyCat).Error; err != nil {
+		t.Fatalf("创建反向对照分类失败：%v", err)
+	}
+	w.DeleteCacheCategories()
+	t.Cleanup(func() {
+		w.DB.Unscoped().Delete(&model.Category{}, decoyCat.Id)
+		w.DeleteCacheCategories()
+	})
+
+	decoy, err := w.SaveArchive(&request.Archive{
+		Title:       fmt.Sprintf("时间因子反向对照-%d", time.Now().UnixNano()),
+		CategoryId:  decoyCat.Id,
+		CategoryIds: library.Ptr([]uint{decoyCat.Id}),
+		Draft:       true,
+	})
+	if err != nil {
+		t.Fatalf("新建反向对照草稿失败：%v", err)
+	}
+	t.Cleanup(func() { cleanupArchiveMoveRows(t, w, decoy.Id) })
 
 	created, err := w.SaveArchive(&request.Archive{
 		Title:       title,
@@ -323,6 +529,42 @@ func TestTimeReleaseArchivesMovesRowAtomically(t *testing.T) {
 		t.Fatalf("新建草稿失败：%v", err)
 	}
 	t.Cleanup(func() { cleanupArchiveMoveRows(t, w, created.Id) })
+
+	var excludedCats []int64
+	if err := w.DB.Model(&model.Category{}).Where("`id` <> ?", catId).Pluck("id", &excludedCats).Error; err != nil {
+		t.Fatalf("读取待排除分类失败：%v", err)
+	}
+	excludedCats = append(excludedCats, 0)
+
+	var strays []struct {
+		Id     int64 `gorm:"column:id"`
+		Status uint  `gorm:"column:status"`
+	}
+	if err := w.DB.Model(&model.ArchiveDraft{}).
+		Select("id", "status").
+		Where("`status` = ? and `id` <> ?", config.ContentStatusDraft, created.Id).
+		Where("`module_id` IN (?)", []int64{1}).
+		Where("`category_id` NOT IN (?)", excludedCats).
+		Find(&strays).Error; err != nil {
+		t.Fatalf("读取干扰草稿失败：%v", err)
+	}
+	if len(strays) > 0 {
+		strayIds := make([]int64, 0, len(strays))
+		for _, s := range strays {
+			strayIds = append(strayIds, s.Id)
+		}
+		if err := w.DB.Model(&model.ArchiveDraft{}).Where("`id` IN (?)", strayIds).
+			Update("status", config.ContentStatusPlan).Error; err != nil {
+			t.Fatalf("临时移出干扰草稿失败：%v", err)
+		}
+		t.Cleanup(func() {
+			for _, s := range strays {
+				w.DB.Model(&model.ArchiveDraft{}).Where("`id` = ?", s.Id).
+					UpdateColumn("status", s.Status)
+			}
+		})
+	}
+
 	var oldSetting model.Setting
 	hadSetting := w.DB.Where("`key` = ?", TimeFactorKey).Take(&oldSetting).Error == nil
 	t.Cleanup(func() {
@@ -337,8 +579,18 @@ func TestTimeReleaseArchivesMovesRowAtomically(t *testing.T) {
 		ReleaseOpen: true,
 		DailyLimit:  100,
 		ModuleIds:   []int64{1},
+		CategoryIds: excludedCats,
 		EndTime:     23,
 		Random:      false,
 	})
 	assertSingleArchiveRow(t, w, created.Id, 0, 1, "时间因子自动发布")
+	// 反向对照：id 更小但被 CategoryIds 排除的草稿不能被发布，保持原状。
+	assertSingleArchiveRow(t, w, decoy.Id, 1, 0, "被排除分类的草稿")
+	decoyDraft, err := w.GetArchiveDraftById(decoy.Id)
+	if err != nil {
+		t.Fatalf("读取被排除草稿失败：%v", err)
+	}
+	if decoyDraft.Status != config.ContentStatusDraft {
+		t.Errorf("被排除草稿 status = %d，期望保持 %d", decoyDraft.Status, config.ContentStatusDraft)
+	}
 }

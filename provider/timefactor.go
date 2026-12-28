@@ -265,7 +265,9 @@ func (w *Website) TimeReleaseArchives(setting *config.PluginTimeFactor) {
 		// 事务内锁草稿行并搬表：草稿已被并发发布/改状态时跳过，
 		// 写正式表或删草稿任一步失败都整体回滚，不留下两表同 ID 的重复行。
 		released := false
-		txErr := w.DB.Transaction(func(tx *gorm.DB) error {
+		txErr := runArchiveRowMoveTx(w.DB, func(tx *gorm.DB) error {
+			// 重试时重新开始：结果只反映最后一次提交成功的尝试。
+			released = false
 			state, err := lockArchiveRowState(tx, draft.Id)
 			if err != nil {
 				return err
@@ -273,7 +275,7 @@ func (w *Website) TimeReleaseArchives(setting *config.PluginTimeFactor) {
 			if !state.draftExists || state.draftStatus != config.ContentStatusDraft {
 				return nil
 			}
-			if err := writeArchiveRow(tx, archive, state.archiveExists); err != nil {
+			if err := writeArchiveRow(tx, archive, state.archiveExists, curStamp); err != nil {
 				return err
 			}
 			if err := deleteArchiveDraftRow(tx, draft.Id); err != nil {

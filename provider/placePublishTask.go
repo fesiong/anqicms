@@ -312,11 +312,17 @@ func (w *Website) ExecutePlacePublishTask(task *model.PlacePublishTask, now time
 			log.Printf("定量发布质检拒收：task_id=%d draft_id=%d reason=%s", task.Id, draft.Id, reason)
 			continue
 		}
-		if err := w.publishPlaceDraft(draft, place); err != nil {
+		moved, err := w.publishPlaceDraft(draft, place)
+		if err != nil {
 			rejected++
 			reasons["publish_error"]++
 			task.ErrorCount++
 			log.Printf("定量发布失败：task_id=%d draft_id=%d place_id=%d error=%v", task.Id, draft.Id, place.Id, err)
+			continue
+		}
+		if !moved {
+			// 草稿行在加载候选列表后被并发发布/删除：本次没有搬行，不占当日配额，
+			// 也不能推进轮转分站（否则会把未发布当成已发布）。
 			continue
 		}
 		published++
@@ -377,11 +383,17 @@ func (w *Website) persistPlacePublishTask(task *model.PlacePublishTask) {
 	}
 }
 
+// placePublishBeforeMoveHook 仅供回归测试在 publishPlaceDraft「读到草稿之后、
+// 搬行事务之前」插入确定性调度点；生产环境恒为 nil。
+var placePublishBeforeMoveHook func(draft *model.ArchiveDraft)
+
 // publishPlaceDraft 把草稿绑定到分站并发布为正式文档（R-811）。
+// 返回是否真的完成了搬行：草稿行已被并发发布/删除时返回 (false, nil)，
+// 调用方不得计为已发布，也不得触发后续副作用。
 // 发布只推进该分站 ContentVersion（R-625②），不改 FrozenAt。
-func (w *Website) publishPlaceDraft(draft *model.ArchiveDraft, place *model.Place) error {
+func (w *Website) publishPlaceDraft(draft *model.ArchiveDraft, place *model.Place) (bool, error) {
 	if draft == nil || place == nil {
-		return errors.New("参数为空")
+		return false, errors.New("参数为空")
 	}
 	hookCtx := &HookContext{
 		Point: BeforeArchiveRelease,
@@ -389,11 +401,16 @@ func (w *Website) publishPlaceDraft(draft *model.ArchiveDraft, place *model.Plac
 		Data:  draft,
 	}
 	if err := TriggerHook(hookCtx); err != nil {
-		return err
+		return false, err
 	}
 	draft.PlaceId = place.Id
+	if placePublishBeforeMoveHook != nil {
+		placePublishBeforeMoveHook(draft)
+	}
 	published := false
-	err := w.DB.Transaction(func(tx *gorm.DB) error {
+	err := runArchiveRowMoveTx(w.DB, func(tx *gorm.DB) error {
+		// 重试时重新开始：结果只反映最后一次提交成功的尝试。
+		published = false
 		ok, err := w.publishDraftRowTx(tx, draft)
 		if err != nil {
 			return err
@@ -402,11 +419,11 @@ func (w *Website) publishPlaceDraft(draft *model.ArchiveDraft, place *model.Plac
 		return nil
 	})
 	if err != nil {
-		return err
+		return false, err
 	}
 	if !published {
 		// 草稿行已被并发发布/删除：幂等返回，不重复推送
-		return nil
+		return false, nil
 	}
 	totalArchive := w.GetExplainCount("SELECT id FROM archives")
 	if totalArchive < 1000000 {
@@ -417,5 +434,5 @@ func (w *Website) publishPlaceDraft(draft *model.ArchiveDraft, place *model.Plac
 		slog.Error("定量发布绑定分站后推进内容版本失败", "place_id", place.Id, "error", err)
 	}
 	_ = w.SuccessReleaseArchive(&draft.Archive, true)
-	return nil
+	return true, nil
 }

@@ -2,6 +2,9 @@ package provider
 
 import (
 	"errors"
+	"log"
+	"math/rand"
+	"time"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -31,6 +34,55 @@ var errArchiveRowStateChanged = errors.New("文档状态已发生变化，请刷
 // archiveSaveReadHook 仅供回归测试在 SaveArchive「读完初始行之后、写库之前」
 // 插入确定性调度点；生产环境恒为 nil。
 var archiveSaveReadHook func(id int64)
+
+// archiveRowMoveLockedHook 仅供回归测试在搬行事务「拿到行锁之后、写目标表之前」
+// 插入确定性调度点；生产环境恒为 nil。
+var archiveRowMoveLockedHook func(id int64)
+
+// 搬行事务遇到可重试的并发冲突（MySQL 1213 死锁 / 1205 锁等待 / 1020 读一致性，
+// PG 40P01/55P03/40001）时整段重跑的次数上限。
+//
+// 根因：REPEATABLE-READ 下「对缺失行 SELECT ... FOR UPDATE」拿到的是 gap 锁，
+// 同一缺口里的并发搬行各自持 gap 锁再各自 INSERT，会触发 InnoDB 1213 死锁
+// （两篇不同草稿同时发布、两篇已发布文档同时撤回/删除都会命中）。死锁是瞬时
+// 冲突，整段事务重跑即可（同 provider/smsRetry.go 的模式）。
+const archiveRowMoveMaxAttempts = 3
+
+var archiveRowMoveRetryDelays = [...]time.Duration{20 * time.Millisecond, 60 * time.Millisecond}
+
+func archiveRowMoveBackoff(attempt int) time.Duration {
+	base := archiveRowMoveRetryDelays[len(archiveRowMoveRetryDelays)-1]
+	if attempt >= 1 && attempt <= len(archiveRowMoveRetryDelays) {
+		base = archiveRowMoveRetryDelays[attempt-1]
+	}
+	return base + time.Duration(rand.Int63n(int64(20*time.Millisecond)))
+}
+
+// runArchiveRowMoveTx 执行搬行事务；仅对可重试的数据库并发冲突重跑整段事务。
+// fn 每次尝试都必须重置自己的结果变量（如 published/moved），保证重跑后
+// 返回值只反映最后一次提交成功的那次尝试。
+func runArchiveRowMoveTx(db *gorm.DB, fn func(tx *gorm.DB) error) error {
+	var lastErr error
+	for attempt := 1; attempt <= archiveRowMoveMaxAttempts; attempt++ {
+		lastErr = db.Transaction(fn)
+		if lastErr == nil {
+			if attempt > 1 {
+				log.Printf("文档搬行事务重试成功（第 %d 次尝试）", attempt)
+			}
+			return nil
+		}
+		if !dialect.IsRetryableTxError(lastErr) {
+			return lastErr
+		}
+		if attempt == archiveRowMoveMaxAttempts {
+			log.Printf("文档搬行事务重试 %d 次仍失败：%v", attempt, lastErr)
+			return lastErr
+		}
+		log.Printf("文档搬行事务遇到可重试错误（第 %d 次尝试），退避后重试：%v", attempt, lastErr)
+		time.Sleep(archiveRowMoveBackoff(attempt))
+	}
+	return lastErr
+}
 
 type archiveRowState struct {
 	draftExists   bool
@@ -76,11 +128,27 @@ func lockArchiveRowState(tx *gorm.DB, id int64) (archiveRowState, error) {
 	return state, nil
 }
 
+// archiveWriteUpdatedTime 决定写入时使用的 updated_time：updatedTime<=0 表示
+// 「当前时间」，与旧实现 Save 的 autoUpdateTime 语义一致；时间因子发布需要按
+// 间隔错峰时显式传入 curStamp。同时回写内存对象，确保提交后的增量 sitemap 等
+// 副作用拿到的是新时间。
+//
+// ⚠️ exists=false 分支必须显式赋值：GORM 的 Create 只在字段为零值时补时间，
+// 搬行时源行带着旧的 updated_time，不赋值会原样落库（sitemap lastmod 变旧）。
+func archiveWriteUpdatedTime(archive *model.Archive, updatedTime int64) int64 {
+	if updatedTime <= 0 {
+		updatedTime = time.Now().Unix()
+	}
+	archive.UpdatedTime = updatedTime
+	return updatedTime
+}
+
 // writeArchiveRow 写入正式表：不存在才 Create，存在只 UPDATE。
 //
 // ⚠️ 不能改用 Save：GORM 的 Save 在主键非零时先 UPDATE，影响 0 行时会补一条
 // INSERT ... ON CONFLICT（SkipHooks），正是草稿行/正式行被复活的根源。
-func writeArchiveRow(tx *gorm.DB, archive *model.Archive, exists bool) error {
+func writeArchiveRow(tx *gorm.DB, archive *model.Archive, exists bool, updatedTime int64) error {
+	archiveWriteUpdatedTime(archive, updatedTime)
 	if !exists {
 		return tx.Create(archive).Error
 	}
@@ -89,7 +157,8 @@ func writeArchiveRow(tx *gorm.DB, archive *model.Archive, exists bool) error {
 
 // writeArchiveDraftRow 写入草稿表：exists=false 用 Create（触发 BeforeCreate
 // 分配 ID），exists=true 只 UPDATE（同样避免 Save 的反插）。
-func writeArchiveDraftRow(tx *gorm.DB, draft *model.ArchiveDraft, exists bool) error {
+func writeArchiveDraftRow(tx *gorm.DB, draft *model.ArchiveDraft, exists bool, updatedTime int64) error {
+	archiveWriteUpdatedTime(&draft.Archive, updatedTime)
 	if !exists {
 		return tx.Create(draft).Error
 	}
@@ -129,7 +198,7 @@ type archiveSavePosition struct {
 // 返回最终是否处于已发布状态。
 func (w *Website) persistArchiveSaveRows(draft *model.ArchiveDraft, pos archiveSavePosition) (bool, error) {
 	publish := draft.Status == config.ContentStatusOK
-	err := w.DB.Transaction(func(tx *gorm.DB) error {
+	err := runArchiveRowMoveTx(w.DB, func(tx *gorm.DB) error {
 		if pos.isNewRow {
 			if publish {
 				if draft.Id == 0 {
@@ -153,7 +222,7 @@ func (w *Website) persistArchiveSaveRows(draft *model.ArchiveDraft, pos archiveS
 			return errArchiveRowStateChanged
 		}
 		if publish {
-			if err := writeArchiveRow(tx, &draft.Archive, state.archiveExists); err != nil {
+			if err := writeArchiveRow(tx, &draft.Archive, state.archiveExists, 0); err != nil {
 				return err
 			}
 			if state.draftExists {
@@ -167,7 +236,7 @@ func (w *Website) persistArchiveSaveRows(draft *model.ArchiveDraft, pos archiveS
 				return err
 			}
 		}
-		return writeArchiveDraftRow(tx, draft, state.draftExists)
+		return writeArchiveDraftRow(tx, draft, state.draftExists, 0)
 	})
 	if err != nil {
 		return false, err
@@ -182,10 +251,13 @@ func (w *Website) publishDraftRowTx(tx *gorm.DB, draft *model.ArchiveDraft) (boo
 	if err != nil {
 		return false, err
 	}
+	if archiveRowMoveLockedHook != nil {
+		archiveRowMoveLockedHook(draft.Id)
+	}
 	if !state.draftExists {
 		return false, nil
 	}
-	if err := writeArchiveRow(tx, &draft.Archive, state.archiveExists); err != nil {
+	if err := writeArchiveRow(tx, &draft.Archive, state.archiveExists, 0); err != nil {
 		return false, err
 	}
 	if err := deleteArchiveDraftRow(tx, draft.Id); err != nil {
@@ -202,7 +274,9 @@ func (w *Website) persistRetractedArchive(archive *model.Archive, status uint) (
 		Status:  status,
 	}
 	moved := false
-	err := w.DB.Transaction(func(tx *gorm.DB) error {
+	err := runArchiveRowMoveTx(w.DB, func(tx *gorm.DB) error {
+		// 重试时重新开始：结果只反映最后一次提交成功的尝试。
+		moved = false
 		state, err := lockArchiveRowState(tx, archive.Id)
 		if err != nil {
 			return err
@@ -211,7 +285,7 @@ func (w *Website) persistRetractedArchive(archive *model.Archive, status uint) (
 			// 已被并发撤回/删除：幂等跳过，不能再凭空造一条草稿
 			return nil
 		}
-		if err := writeArchiveDraftRow(tx, draft, state.draftExists); err != nil {
+		if err := writeArchiveDraftRow(tx, draft, state.draftExists, 0); err != nil {
 			return err
 		}
 		if err := deleteArchiveRow(tx, archive.Id); err != nil {

@@ -819,7 +819,7 @@ func (w *Website) SaveArchive(req *request.Archive) (*model.Archive, error) {
 		}
 		// 保存主表：快速保存不换表，但不能用 Save 直接写（行已被并发发布搬走时
 		// Save 会反插把另一张表的行复活），按初始状态在事务内只更新/创建原表。
-		saveErr := w.DB.Transaction(func(tx *gorm.DB) error {
+		saveErr := runArchiveRowMoveTx(w.DB, func(tx *gorm.DB) error {
 			if isReleased {
 				state, err := lockArchiveRowState(tx, draft.Id)
 				if err != nil {
@@ -828,10 +828,10 @@ func (w *Website) SaveArchive(req *request.Archive) (*model.Archive, error) {
 				if !state.archiveExists {
 					return errArchiveRowStateChanged
 				}
-				return writeArchiveRow(tx, &draft.Archive, true)
+				return writeArchiveRow(tx, &draft.Archive, true, 0)
 			}
 			if newPost {
-				return writeArchiveDraftRow(tx, draft, false)
+				return writeArchiveDraftRow(tx, draft, false, 0)
 			}
 			state, err := lockArchiveRowState(tx, draft.Id)
 			if err != nil {
@@ -840,7 +840,7 @@ func (w *Website) SaveArchive(req *request.Archive) (*model.Archive, error) {
 			if !state.draftExists {
 				return errArchiveRowStateChanged
 			}
-			return writeArchiveDraftRow(tx, draft, true)
+			return writeArchiveDraftRow(tx, draft, true, 0)
 		})
 		if saveErr != nil {
 			return nil, saveErr
@@ -2034,7 +2034,9 @@ func (w *Website) PublishPlanArchive(archiveDraft *model.ArchiveDraft) error {
 	}
 	// 发布的步骤：事务内锁定草稿行，写正式表 + 删草稿行，任一失败整体回滚。
 	published := false
-	err := w.DB.Transaction(func(tx *gorm.DB) error {
+	err := runArchiveRowMoveTx(w.DB, func(tx *gorm.DB) error {
+		// 重试时重新开始：结果只反映最后一次提交成功的尝试。
+		published = false
 		ok, err := w.publishDraftRowTx(tx, archiveDraft)
 		if err != nil {
 			return err

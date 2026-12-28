@@ -402,3 +402,51 @@ func TestPlacePublishTaskSkipLogAndCRUD(t *testing.T) {
 		t.Fatalf("删除后不应再查到任务：%#v", got)
 	}
 }
+
+// TestPlacePublishTaskSkipsDraftMovedConcurrently 锁住「候选草稿在发布前被
+// 并发发布/删除」：publishPlaceDraft 幂等返回未搬行，任务不能把它计成已发布，
+// 不能推进 LastPlaceId，也不能占用当日配额。
+func TestPlacePublishTaskSkipsDraftMovedConcurrently(t *testing.T) {
+	env := setupPlacePublishTestEnv(t, 1)
+	suffix := time.Now().UnixNano()
+	task := env.createTask(t, &request.PlacePublishTaskRequest{
+		Name:        library.Ptr("并发搬走跳过测试"),
+		PublishTime: library.Ptr("09:00"),
+		DailyCount:  library.Ptr(uint(1)),
+	})
+	draft := env.createDraft(t, fmt.Sprintf("并发搬走草稿-%d", suffix),
+		"<p>企业官网设计流程包括需求沟通、原型确认、视觉设计与上线验收，适合制造业客户了解建站步骤与交付物。</p>")
+
+	// 模拟候选列表加载后、搬行前草稿被并发删除。
+	prevHook := placePublishBeforeMoveHook
+	placePublishBeforeMoveHook = func(d *model.ArchiveDraft) {
+		if d == nil || d.Id != draft.Id {
+			return
+		}
+		_ = env.w.DB.Unscoped().Where("`id` = ?", d.Id).Delete(&model.ArchiveDraft{}).Error
+	}
+	t.Cleanup(func() { placePublishBeforeMoveHook = prevHook })
+
+	env.w.RunPlacePublishTasksAt(time.Date(2026, 12, 16, 9, 0, 5, 0, time.Local))
+
+	got := env.w.GetPlacePublishTaskById(task.Id)
+	if got.TotalPublished != 0 || got.LastPlaceId != 0 || got.ErrorCount != 0 {
+		t.Fatalf("未真正搬行不应计发布/推进分站/报错：total=%d last_place=%d error=%d",
+			got.TotalPublished, got.LastPlaceId, got.ErrorCount)
+	}
+	if got.QualityChecked != 1 || got.QualityRejected != 0 {
+		t.Fatalf("候选已被检查但未发布：checked=%d rejected=%d", got.QualityChecked, got.QualityRejected)
+	}
+	var p model.Place
+	if err := env.w.DB.Where("`id` = ?", env.places[0].Id).Take(&p).Error; err != nil {
+		t.Fatalf("读取分站失败：%v", err)
+	}
+	if p.ContentVersion != 0 {
+		t.Fatalf("未发布不得推进分站 ContentVersion，实际 %d", p.ContentVersion)
+	}
+	var archives int64
+	env.w.DB.Model(&model.Archive{}).Where("`id` = ?", draft.Id).Count(&archives)
+	if archives != 0 {
+		t.Fatalf("草稿行已消失时不得反插正式行，实际 %d", archives)
+	}
+}
