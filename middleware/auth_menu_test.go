@@ -46,6 +46,7 @@ func TestProductionMenuMapsTabEndpointsToPagePermission(t *testing.T) {
 		"/plugin/subscriber/list": "/plugin/channel/subscription",
 		"/admin/group/detail":     "/account/group/list",
 		"/admin/group/delete":     "/account/group/list",
+		"/admin/delete":           "/account/list",
 	}
 	for uri, want := range cases {
 		got, ok := AdminMenuPathForURI(uri, config.MenuGroups())

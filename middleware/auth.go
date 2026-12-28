@@ -213,11 +213,31 @@ func adminGroupAllows(currentSite *provider.Website, adminId uint, front string)
 		return false
 	}
 	for _, permission := range config.NormalizeMenuPermissions(admin.Group.Setting.Permissions) {
-		if strings.HasPrefix(front, permission) {
+		if permission != "" && strings.HasPrefix(front, permission) {
 			return true
 		}
 	}
 	return false
+}
+
+// AdminHasMenuPermission 判断管理员是否拥有 front 对应菜单的权限。超管恒为 true。
+func AdminHasMenuPermission(currentSite *provider.Website, adminId uint, front string) bool {
+	if adminId == 1 {
+		return true
+	}
+	return adminGroupAllows(currentSite, adminId, front)
+}
+
+// AdminCanManageAccounts 判断管理员是否具备「管理员列表」权限，可管理其它管理员账号。
+func AdminCanManageAccounts(currentSite *provider.Website, adminId uint) bool {
+	if currentSite == nil || adminId == 0 {
+		return false
+	}
+	front, mapped := AdminMenuPathForURI("/admin/list", config.MenuGroups())
+	if !mapped {
+		return false
+	}
+	return AdminHasMenuPermission(currentSite, adminId, front)
 }
 
 func AdminPermission(ctx iris.Context) {

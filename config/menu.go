@@ -687,6 +687,9 @@ var DefaultMenuGroups = []*MenuGroup{
 				GroupKey: "account",
 				Name:     "管理员列表",
 				Backend:  "/admin/list",
+				// 删除账号与列表同属管理员管理权限（详情另见 AdminDetailForm 的本人分流：
+				// 普通管理员仍可读取/更新自己的资料，但不能越权创建或修改其它账号）。
+				SubBackends: []string{"/admin/delete"},
 			},
 			{
 				// 分组详情/保存/删除都在分组列表页的弹窗里完成，没有独立路由，

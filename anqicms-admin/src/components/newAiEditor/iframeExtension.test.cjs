@@ -180,3 +180,84 @@ test('embed helpers', async () => {
     await browser.close();
   }
 });
+
+test('stored javascript: iframe is dropped when the editor loads content', async () => {
+  const browser = await chromium.launch({ headless: true, channel: 'chrome' });
+  try {
+    const page = await browser.newPage();
+    await page.setContent('<div id="editor"></div>');
+    await page.addScriptTag({ content: bundle });
+    const result = await page.evaluate(() => {
+      const payload =
+        '<p>start</p><iframe src="javascript:parent.document.body.setAttribute(\'data-pwn\',\'1\')"></iframe><p>end</p>';
+      const editor = window.createEditor(payload, true);
+      return {
+        html: editor.getHTML(),
+        json: editor.getJSON(),
+        pwn: document.body.getAttribute('data-pwn'),
+      };
+    });
+
+    assert.equal(
+      nodesOfType(result.json, 'iframe').length,
+      0,
+      'javascript: iframe 不能在载入时变成 iframe 节点',
+    );
+    assert.equal(result.pwn, null, 'javascript: 地址不能被执行');
+    assert.doesNotMatch(result.html, /javascript:/i);
+    assert.match(result.html, /<p>start<\/p>/);
+    assert.match(result.html, /<p>end<\/p>/);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('iframe node view never assigns an unsafe src to the real frame', async () => {
+  const browser = await chromium.launch({ headless: true, channel: 'chrome' });
+  try {
+    const page = await browser.newPage();
+    await page.setContent('<div id="editor"></div>');
+    await page.addScriptTag({ content: bundle });
+    const result = await page.evaluate(() => {
+      const editor = window.createEditor('<p>start</p>', true);
+      // 绕过 parseHTML 直接插入节点，验证 NodeView 的兜底分支
+      editor.editor.commands.insertContent({
+        type: 'iframe',
+        attrs: { src: "javascript:parent.document.body.setAttribute('data-pwn','1')" },
+      });
+      const frame = editor.editor.view.dom.querySelector('iframe');
+      return {
+        src: frame ? frame.getAttribute('src') : null,
+        pwn: document.body.getAttribute('data-pwn'),
+      };
+    });
+
+    assert.equal(result.src, 'about:blank');
+    assert.equal(result.pwn, null);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('srcdoc-only iframe is not parsed as an iframe node', async () => {
+  const browser = await chromium.launch({ headless: true, channel: 'chrome' });
+  try {
+    const page = await browser.newPage();
+    await page.setContent('<div id="editor"></div>');
+    await page.addScriptTag({ content: bundle });
+    const result = await page.evaluate(() => {
+      const payload =
+        '<iframe srcdoc="<script>parent.document.body.setAttribute(\'data-pwn\',\'1\')</script>"></iframe><p>keep</p>';
+      const editor = window.createEditor(payload, true);
+      return {
+        json: editor.getJSON(),
+        pwn: document.body.getAttribute('data-pwn'),
+      };
+    });
+
+    assert.equal(nodesOfType(result.json, 'iframe').length, 0);
+    assert.equal(result.pwn, null);
+  } finally {
+    await browser.close();
+  }
+});

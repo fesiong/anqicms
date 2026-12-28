@@ -15,6 +15,7 @@ import (
 	"kandaoni.com/anqicms/config"
 	"kandaoni.com/anqicms/controller"
 	"kandaoni.com/anqicms/library"
+	"kandaoni.com/anqicms/middleware"
 	"kandaoni.com/anqicms/model"
 	"kandaoni.com/anqicms/provider"
 	"kandaoni.com/anqicms/request"
@@ -317,6 +318,40 @@ func AdminList(ctx iris.Context) {
 	})
 }
 
+// adminAccountForbidden 是管理员账号管理权限不足的统一回执。
+func adminAccountForbidden(ctx iris.Context) {
+	ctx.JSON(iris.Map{
+		"code": config.StatusNoAccess,
+		"msg":  "权限不足。Permission denied.",
+	})
+}
+
+// adminCanManageAccounts 判断当前管理员是否有权管理其它管理员账号。
+func adminCanManageAccounts(currentSite *provider.Website, adminId uint) bool {
+	return middleware.AdminCanManageAccounts(currentSite, adminId)
+}
+
+// adminSaveTargetAllowed 判断当前管理员能否保存 req 指向的账号。
+//
+// 没有管理员管理权限的账号只能改自己（req.Id 必须等于当前登录 id）；
+// 新建账号（req.Id == 0）和修改他人都必须失败。
+func adminSaveTargetAllowed(callerId uint, targetId uint, canManage bool) bool {
+	if canManage || callerId == 1 {
+		return true
+	}
+	return targetId > 0 && targetId == callerId
+}
+
+// applySelfAdminUpdateGuard 限制普通账号的自助改资料不能顺带改用户组/状态，
+// 否则 POST /admin/detail 传自己的 id + group_id=1 就能把自己提成超管。
+func applySelfAdminUpdateGuard(callerId uint, target *model.Admin, req *request.AdminInfoRequest, canManage bool) {
+	if canManage || callerId == 1 || target == nil || target.Id == 0 || target.Id != callerId {
+		return
+	}
+	req.GroupId = target.GroupId
+	req.Status = 1
+}
+
 // AdminDetail 获取指定管理员的详细信息，未指定 ID 时返回当前登录管理员的信息。
 //
 // 参数说明：
@@ -328,6 +363,10 @@ func AdminDetail(ctx iris.Context) {
 	queryId := uint(ctx.URLParamIntDefault("id", 0))
 	if queryId == 0 {
 		queryId = adminId
+	}
+	if queryId != adminId && !adminCanManageAccounts(currentSite, adminId) {
+		adminAccountForbidden(ctx)
+		return
 	}
 
 	admin, err := currentSite.GetAdminInfoById(queryId)
@@ -361,6 +400,11 @@ func AdminDetailForm(ctx iris.Context) {
 	}
 
 	adminId := ctx.Values().GetUintDefault("adminId", 0)
+	canManage := adminCanManageAccounts(currentSite, adminId)
+	if !adminSaveTargetAllowed(adminId, req.Id, canManage) {
+		adminAccountForbidden(ctx)
+		return
+	}
 	var admin *model.Admin
 	var err error
 
@@ -387,6 +431,7 @@ func AdminDetailForm(ctx iris.Context) {
 		}
 		admin = &model.Admin{}
 	}
+	applySelfAdminUpdateGuard(adminId, admin, &req, canManage)
 	if req.UserName == "" {
 		ctx.JSON(iris.Map{
 			"code": config.StatusFailed,
@@ -437,6 +482,10 @@ func AdminDetailDelete(ctx iris.Context) {
 		return
 	}
 	adminId := ctx.Values().GetUintDefault("adminId", 0)
+	if !adminCanManageAccounts(currentSite, adminId) {
+		adminAccountForbidden(ctx)
+		return
+	}
 	// 不能删除自己，不能删除id = 1 的管理员
 	if adminId == 1 || req.Id == adminId {
 		ctx.JSON(iris.Map{

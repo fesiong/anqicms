@@ -83,7 +83,17 @@ export const Iframe = Node.create({
 
   parseHTML() {
     // 只认 src；youtube / twitch 的嵌入节点是独立节点名，不会走到这里
-    return [{ tag: 'iframe[src]' }];
+    return [
+      {
+        tag: 'iframe[src]',
+        // 库里存的正文不可信（会员投稿也会进后台编辑器）：
+        // javascript: / data: 等地址直接拒绝解析成 iframe 节点。
+        getAttrs: (el) =>
+          isSafeEmbedSrc((el as HTMLElement).getAttribute('src') ?? '')
+            ? null
+            : false,
+      },
+    ];
   },
 
   renderHTML({ HTMLAttributes }) {
@@ -116,7 +126,11 @@ export const Iframe = Node.create({
       frame.setAttribute('allowfullscreen', 'true');
       frame.setAttribute('loading', 'lazy');
       const syncFrame = (attrs: Record<string, any>) => {
-        frame.src = attrs.src ?? '';
+        // 解析阶段已经拦过一次；这里再兜底，避免绕过 parseHTML 写入的节点
+        // 把 javascript: 地址塞进真实 iframe。
+        frame.src = isSafeEmbedSrc(attrs.src ?? '')
+          ? attrs.src
+          : 'about:blank';
         if (attrs.title) frame.title = attrs.title;
         else frame.removeAttribute('title');
         if (attrs.allow) frame.setAttribute('allow', attrs.allow);

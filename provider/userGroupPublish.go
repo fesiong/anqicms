@@ -246,6 +246,26 @@ func CollectPublishCategoryIds(req *request.Archive) []uint {
 	return nil
 }
 
+// CollectUserPublishTargets 汇总本次会员投稿会触及的全部栏目，用于授权校验。
+//
+// CollectPublishCategoryIds 只看「请求声明的目标」；但 SaveArchive 在
+// category_ids 显式为空数组时仍会使用 category_id，且 id 指向已有文档时
+// 还可能保留文档原有栏目。校验必须覆盖所有会被写入的栏目，不能只看其中一条。
+func CollectUserPublishTargets(req *request.Archive, existingCategoryIds []uint) []uint {
+	if req == nil {
+		return nil
+	}
+	targets := CollectPublishCategoryIds(req)
+	if req.CategoryId > 0 {
+		targets = append(targets, req.CategoryId)
+	}
+	if len(existingCategoryIds) > 0 {
+		targets = append(targets, existingCategoryIds...)
+	}
+
+	return NormalizePublishCategoryIds(targets)
+}
+
 // GetArchiveCategoryIds 文档当前所属的全部栏目。
 // 多分类表为空（老数据只写了 archives.category_id）时回落到主分类。
 func (w *Website) GetArchiveCategoryIds(archiveId int64) []uint {
@@ -297,8 +317,8 @@ func (w *Website) checkUserPublishCategories(group *model.UserGroup, categoryIds
 // 所有「以普通用户身份投稿」的路径都必须走这里，不要直接调 SaveArchive ——
 // 后台 / MCP / 采集器走 SaveArchive（它们本来就该能写任意栏目）。
 //
-// 更新已有文档时如果请求没带栏目，按库里的现有栏目校验：
-// 否则「先投到授权栏目、再原地改内容」就能绕开后来被撤销的授权。
+// 更新已有文档时，请求声明的栏目与库里原有栏目都纳入校验：否则「先投到授权栏目、
+// 再原地改内容」或「把已有文档改挂到别的栏目」都能绕开后来被撤销的授权。
 func (w *Website) PublishArchiveAsUser(req *request.Archive, group *model.UserGroup) (*model.Archive, error) {
 	if req == nil {
 		return nil, errors.New("no archive")
@@ -306,9 +326,19 @@ func (w *Website) PublishArchiveAsUser(req *request.Archive, group *model.UserGr
 	// 自定义 JSON-LD 会整页替换站点输出的结构化数据，只允许后台文档编辑设置。
 	// 前台投稿透传等于让用户自己声明品牌/评价/FAQ，且不会报错。
 	req.JsonLd = nil
-	targets := CollectPublishCategoryIds(req)
-	if len(targets) == 0 && req != nil && req.Id > 0 {
-		targets = w.GetArchiveCategoryIds(req.Id)
+	// 会员正文是不可信输入：后台编辑器、回收站预览都会以管理员页面渲染它。
+	// 服务端先清掉 javascript: iframe / srcdoc / 事件属性等主动内容。
+	req.Content = SanitizeMemberHTML(req.Content)
+
+	var existingCategoryIds []uint
+	if req.Id > 0 {
+		existingCategoryIds = w.GetArchiveCategoryIds(req.Id)
+	}
+	targets := CollectUserPublishTargets(req, existingCategoryIds)
+	if len(targets) == 0 {
+		// 空目标绝不能放行：SaveArchive 在 id 指向不存在文档、category_ids 为空时
+		// 仍可能新建文档，checkUserPublishCategories 对空列表也会返回 nil。
+		return nil, errors.New(w.Tr("PleaseSelectAColumn"))
 	}
 
 	if err := w.checkUserPublishCategories(group, targets); err != nil {
