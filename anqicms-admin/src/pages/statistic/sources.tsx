@@ -373,6 +373,16 @@ const StatisticSources: React.FC = () => {
     );
   };
 
+  const handleExport = () => {
+    if (activeTab === 'channels') {
+      handleExportChannels();
+    } else if (activeTab === 'referrers') {
+      handleExportReferrers();
+    } else {
+      handleExportCampaigns();
+    }
+  };
+
   return (
     <NewContainer onTabChange={() => fetchData(range)}>
       <Alert
@@ -403,81 +413,65 @@ const StatisticSources: React.FC = () => {
         <Tabs
           activeKey={activeTab}
           onChange={(key) => setActiveTab(key as SourceTabKey)}
+          tabBarExtraContent={
+            <Button onClick={handleExport}>
+              {t('statistic.runtime.export-csv')}
+            </Button>
+          }
           items={[
             {
               key: 'channels',
               label: t('statistic.runtime.channels'),
               children: (
-                <>
-                  <Space style={{ marginBottom: 12 }}>
-                    <Button onClick={handleExportChannels}>
-                      {t('statistic.runtime.export-csv')}
-                    </Button>
-                  </Space>
-                  <Table<ChannelRow>
-                    rowKey={(row) => row.channel || 'unknown'}
-                    size="small"
-                    loading={loading}
-                    columns={channelColumns}
-                    dataSource={channels}
-                    pagination={{ pageSize: 10, showSizeChanger: true }}
-                    locale={emptyLocale}
-                  />
-                </>
+                <Table<ChannelRow>
+                  rowKey={(row) => row.channel || 'unknown'}
+                  size="small"
+                  loading={loading}
+                  columns={channelColumns}
+                  dataSource={channels}
+                  pagination={{ pageSize: 10, showSizeChanger: true }}
+                  locale={emptyLocale}
+                />
               ),
             },
             {
               key: 'referrers',
               label: t('statistic.runtime.referrers'),
               children: (
-                <>
-                  <Space style={{ marginBottom: 12 }}>
-                    <Button onClick={handleExportReferrers}>
-                      {t('statistic.runtime.export-csv')}
-                    </Button>
-                  </Space>
-                  <Table<ReferrerRow>
-                    rowKey={(row) => `${row.channel || ''}-${row.referrer_host || ''}`}
-                    size="small"
-                    loading={loading}
-                    columns={referrerColumns}
-                    dataSource={referrers}
-                    pagination={{ pageSize: 10, showSizeChanger: true }}
-                    locale={emptyLocale}
-                  />
-                </>
+                <Table<ReferrerRow>
+                  rowKey={(row) => `${row.channel || ''}-${row.referrer_host || ''}`}
+                  size="small"
+                  loading={loading}
+                  columns={referrerColumns}
+                  dataSource={referrers}
+                  pagination={{ pageSize: 10, showSizeChanger: true }}
+                  locale={emptyLocale}
+                />
               ),
             },
             {
               key: 'campaigns',
               label: t('statistic.runtime.campaigns'),
               children: (
-                <>
-                  <Space style={{ marginBottom: 12 }}>
-                    <Button onClick={handleExportCampaigns}>
-                      {t('statistic.runtime.export-csv')}
-                    </Button>
-                  </Space>
-                  <Table<CampaignRow>
-                    rowKey={(row) =>
-                      [
-                        row.platform,
-                        row.source,
-                        row.medium,
-                        row.campaign,
-                        row.content,
-                        row.term,
-                      ].join('|')
-                    }
-                    size="small"
-                    loading={loading}
-                    columns={campaignColumns}
-                    dataSource={campaigns}
-                    pagination={{ pageSize: 10, showSizeChanger: true }}
-                    scroll={{ x: 1200 }}
-                    locale={emptyLocale}
-                  />
-                </>
+                <Table<CampaignRow>
+                  rowKey={(row) =>
+                    [
+                      row.platform,
+                      row.source,
+                      row.medium,
+                      row.campaign,
+                      row.content,
+                      row.term,
+                    ].join('|')
+                  }
+                  size="small"
+                  loading={loading}
+                  columns={campaignColumns}
+                  dataSource={campaigns}
+                  pagination={{ pageSize: 10, showSizeChanger: true }}
+                  scroll={{ x: 1200 }}
+                  locale={emptyLocale}
+                />
               ),
             },
           ]}

@@ -227,19 +227,14 @@ const StatisticAudience: React.FC = () => {
     />
   );
 
-  const renderPanel = (
-    rows: any[],
-    columns: any[],
-    keyPrefix: string,
-    onExport: () => void,
-  ) => (
-    <>
-      <Space style={{ marginBottom: 12 }}>
-        <Button onClick={onExport}>{t('statistic.runtime.export-csv')}</Button>
-      </Space>
-      {renderTable(rows, columns, keyPrefix)}
-    </>
-  );
+  const exportHandlers: Record<AudienceTabKey, () => void> = {
+    devices: handleExportDevices,
+    browsers: handleExportBrowsers,
+    os: handleExportOs,
+    countries: handleExportCountries,
+    regions: handleExportRegions,
+    cities: handleExportCities,
+  };
 
   return (
     <NewContainer onTabChange={() => fetchData(range)}>
@@ -271,80 +266,79 @@ const StatisticAudience: React.FC = () => {
         <Tabs
           activeKey={activeTab}
           onChange={(key) => setActiveTab(key as AudienceTabKey)}
+          tabBarExtraContent={
+            <Button onClick={exportHandlers[activeTab]}>
+              {t('statistic.runtime.export-csv')}
+            </Button>
+          }
           items={[
             {
               key: 'devices',
               label: t('statistic.runtime.audience.devices'),
-              children: renderPanel(
+              children: renderTable(
                 devices,
                 buildMetricColumns(
                   t('statistic.runtime.audience.device'),
                   'device',
                 ),
                 'device',
-                handleExportDevices,
               ),
             },
             {
               key: 'browsers',
               label: t('statistic.runtime.audience.browsers'),
-              children: renderPanel(
+              children: renderTable(
                 browsers,
                 buildMetricColumns(
                   t('statistic.runtime.audience.browser'),
                   'browser',
                 ),
                 'browser',
-                handleExportBrowsers,
               ),
             },
             {
               key: 'os',
               label: t('statistic.runtime.audience.os'),
-              children: renderPanel(
+              children: renderTable(
                 osList,
                 buildMetricColumns(t('statistic.runtime.audience.os'), 'os'),
                 'os',
-                handleExportOs,
               ),
             },
             {
               key: 'countries',
               label: t('statistic.runtime.audience.geo-countries'),
-              children: renderPanel(
+              children: renderTable(
                 countries,
                 buildMetricColumns(
                   t('statistic.runtime.audience.country'),
                   'country',
                 ),
                 'country',
-                handleExportCountries,
               ),
             },
             {
               key: 'regions',
               label: t('statistic.runtime.audience.geo-regions'),
-              children: renderPanel(
+              children: renderTable(
                 regions,
                 buildMetricColumns(
                   t('statistic.runtime.audience.region'),
                   'region',
                 ),
                 'region',
-                handleExportRegions,
               ),
             },
             {
               key: 'cities',
               label: t('statistic.runtime.audience.geo-cities'),
-              children: renderPanel(
+              children: renderTable(
                 cities,
                 buildMetricColumns(
                   t('statistic.runtime.audience.city'),
                   'city',
                 ),
                 'city',
-                handleExportCities,
               ),
             },
           ]}
