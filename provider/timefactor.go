@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"gorm.io/gorm"
 	"kandaoni.com/anqicms/config"
 	"kandaoni.com/anqicms/model"
 )
@@ -261,13 +262,34 @@ func (w *Website) TimeReleaseArchives(setting *config.PluginTimeFactor) {
 		curStamp := (nowStamp + diffSecond*int64(i)) / 1000
 		archive.CreatedTime = curStamp
 		archive.UpdatedTime = curStamp
-		err = w.DB.Save(archive).Error
-		if err != nil {
-			// err
+		// 事务内锁草稿行并搬表：草稿已被并发发布/改状态时跳过，
+		// 写正式表或删草稿任一步失败都整体回滚，不留下两表同 ID 的重复行。
+		released := false
+		txErr := w.DB.Transaction(func(tx *gorm.DB) error {
+			state, err := lockArchiveRowState(tx, draft.Id)
+			if err != nil {
+				return err
+			}
+			if !state.draftExists || state.draftStatus != config.ContentStatusDraft {
+				return nil
+			}
+			if err := writeArchiveRow(tx, archive, state.archiveExists); err != nil {
+				return err
+			}
+			if err := deleteArchiveDraftRow(tx, draft.Id); err != nil {
+				return err
+			}
+			released = true
+			return nil
+		})
+		if txErr != nil {
+			log.Printf("site %d: 时间因子发布文档 %d 失败: %v", w.Id, draft.Id, txErr)
 			continue
 		}
-		// 删除草稿
-		w.DB.Delete(draft)
+		if !released {
+			continue
+		}
+		// 副作用（推送/缓存/计数）只在事务提交后执行
 		archive.Link = w.GetUrl("archive", archive, 0)
 		_ = w.SuccessReleaseArchive(archive, true)
 		// 清除缓存

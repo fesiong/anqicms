@@ -701,6 +701,8 @@ func (w *Website) SaveArchive(req *request.Archive) (*model.Archive, error) {
 	var err error
 	newPost := false
 	isReleased := false
+	initialDraftExists := false
+	initialArchiveExists := false
 	if req.Id > 0 {
 		// 先读草稿
 		draft, err = w.GetArchiveDraftById(req.Id)
@@ -717,7 +719,10 @@ func (w *Website) SaveArchive(req *request.Archive) (*model.Archive, error) {
 					Status:  config.ContentStatusOK,
 				}
 				isReleased = true
+				initialArchiveExists = true
 			}
+		} else {
+			initialDraftExists = true
 		}
 	} else {
 		newPost = true
@@ -739,6 +744,9 @@ func (w *Website) SaveArchive(req *request.Archive) (*model.Archive, error) {
 		}
 		req.ModuleId = module.Id
 		req.UrlToken = w.VerifyArchiveUrlToken(req.UrlToken, req.Title, draft.Id)
+	}
+	if archiveSaveReadHook != nil {
+		archiveSaveReadHook(req.Id)
 	}
 	// 写路径自己保证商品属性读到了：读闸门关掉时（内容模式 / 文章模型）上面拿到的
 	// 现值里商品字段全是零值，PATCH 未传的字段会被零值覆盖，侧表行随后被删。
@@ -809,17 +817,33 @@ func (w *Website) SaveArchive(req *request.Archive) (*model.Archive, error) {
 		if req.Images != nil {
 			draft.Images = *req.Images
 		}
-		// 保存主表
-		if isReleased {
-			// 已发布的，quickSave 就保存到正式表
-			if err = w.DB.Save(&draft.Archive).Error; err != nil {
-				return nil, err
+		// 保存主表：快速保存不换表，但不能用 Save 直接写（行已被并发发布搬走时
+		// Save 会反插把另一张表的行复活），按初始状态在事务内只更新/创建原表。
+		saveErr := w.DB.Transaction(func(tx *gorm.DB) error {
+			if isReleased {
+				state, err := lockArchiveRowState(tx, draft.Id)
+				if err != nil {
+					return err
+				}
+				if !state.archiveExists {
+					return errArchiveRowStateChanged
+				}
+				return writeArchiveRow(tx, &draft.Archive, true)
 			}
-		} else {
-			// 否则保存到草稿表
-			if err = w.DB.Save(&draft).Error; err != nil {
-				return nil, err
+			if newPost {
+				return writeArchiveDraftRow(tx, draft, false)
 			}
+			state, err := lockArchiveRowState(tx, draft.Id)
+			if err != nil {
+				return err
+			}
+			if !state.draftExists {
+				return errArchiveRowStateChanged
+			}
+			return writeArchiveDraftRow(tx, draft, true)
+		})
+		if saveErr != nil {
+			return nil, saveErr
 		}
 		if req.Content != "" {
 			// 保存内容表
@@ -1235,36 +1259,17 @@ func (w *Website) SaveArchive(req *request.Archive) (*model.Archive, error) {
 	for i, v := range draft.Images {
 		draft.Images[i] = strings.TrimPrefix(v, w.PluginStorage.StorageUrl)
 	}
-	// 如果是 已经发布了的，则保存到正式表
-	if isReleased {
-		err = w.DB.Save(&draft.Archive).Error
-		if err != nil {
-			return nil, err
-		}
-		// 如果status 不是 1，则删除正式表内容，保存到草稿
-		if draft.Status != config.ContentStatusOK {
-			isReleased = false
-			// 从 archives 表删除
-			if err = w.DB.Delete(&draft.Archive).Error; err != nil {
-				return nil, err
-			}
-			// 数据移到 archiveDraft 表
-			w.DB.Save(draft)
-		}
-	} else {
-		// 保存到草稿
-		err = w.DB.Save(draft).Error
-		if err != nil {
-			return nil, err
-		}
-		// 如果是正式发布，则删除草稿，并保存到正式表
-		if draft.Status == config.ContentStatusOK {
-			isReleased = true
-			// 保存到正式表
-			w.DB.Save(&draft.Archive)
-			// 并删除草稿
-			w.DB.Delete(draft)
-		}
+	// 换表（archives ↔ archive_drafts）统一进事务并用行锁串行化：
+	// 写目标表 + 删源表要么一起成功，要么一起回滚；Delete 失败会让整个保存报错
+	// 而不是把文档留在两张表里。提交前若发现草稿已被并发发布，直接报状态变化，
+	// 不复活草稿行（见 provider/archiveRowMove.go）。
+	isReleased, err = w.persistArchiveSaveRows(draft, archiveSavePosition{
+		isNewRow:             newPost,
+		initialDraftExists:   initialDraftExists,
+		initialArchiveExists: initialArchiveExists,
+	})
+	if err != nil {
+		return nil, err
 	}
 	archiveData := model.ArchiveData{}
 	archiveData.Id = draft.Id
@@ -1636,7 +1641,9 @@ func (w *Website) UpdateArchiveUrlToken(archive *model.Archive) error {
 }
 
 func (w *Website) RecoverArchive(draft *model.ArchiveDraft) error {
-	w.PublishPlanArchive(draft)
+	if err := w.PublishPlanArchive(draft); err != nil {
+		return err
+	}
 	go func() {
 		var doc fulltext.TinyArchive
 		w.DB.Table(dialect.Q(w.DB, "`archives` as archives")).Joins(dialect.Q(w.DB, "left join `archive_data` as d on archives.id=d.id")).Select(dialect.Q(w.DB, "archives.id,archives.title,archives.keywords,archives.description,archives.module_id,archives.category_id,d.content,'archive' as `type`")).Where(dialect.Q(w.DB, "archives.`id` > ?"), draft.Id).Take(&doc)
@@ -1648,18 +1655,14 @@ func (w *Website) RecoverArchive(draft *model.ArchiveDraft) error {
 }
 
 func (w *Website) DeleteArchive(archive *model.Archive) error {
-	// 数据移到 archiveDraft 表
-	draft := &model.ArchiveDraft{
-		Archive: *archive,
-	}
-	draft.Status = config.ContentStatusDelete
-	err := w.DB.Model(&model.ArchiveDraft{}).Where(dialect.Q(w.DB, "`id` = ?"), draft.Id).Save(draft).Error
+	// 数据移到 archiveDraft 表：与删正式行同事务，避免出现两表同时存在或只剩空档。
+	moved, err := w.persistRetractedArchive(archive, config.ContentStatusDelete)
 	if err != nil {
 		return err
 	}
-	// 从 archives 表删除
-	if err = w.DB.Unscoped().Delete(archive).Error; err != nil {
-		return err
+	if !moved {
+		// 已被并发删除/撤回：幂等返回
+		return nil
 	}
 	// 如果文档数量大于100万，则不自动计数
 	totalArchive := w.GetExplainCount("SELECT id FROM archives")
@@ -1734,7 +1737,9 @@ func (w *Website) UpdateArchiveStatus(req *request.ArchiveStatusRequest) error {
 		for _, draft := range drafts {
 			draft.CreatedTime = time.Now().Unix()
 			draft.UpdatedTime = time.Now().Unix()
-			w.PublishPlanArchive(draft)
+			if err := w.PublishPlanArchive(draft); err != nil {
+				return err
+			}
 		}
 	} else {
 		// 从正式表移到草稿表
@@ -1742,19 +1747,13 @@ func (w *Website) UpdateArchiveStatus(req *request.ArchiveStatusRequest) error {
 		var archives []*model.Archive
 		w.DB.Model(&model.Archive{}).Where(dialect.Q(w.DB, "`id` IN (?)"), req.Ids).Find(&archives)
 		for _, archive := range archives {
-			// 转为草稿
-			// 数据移到 archiveDraft 表
-			draft := &model.ArchiveDraft{
-				Archive: *archive,
-			}
-			draft.Status = config.ContentStatusDraft
-			err := w.DB.Model(&model.ArchiveDraft{}).Where(dialect.Q(w.DB, "`id` = ?"), draft.Id).Save(draft).Error
+			// 转为草稿：搬行进单事务（写草稿表 + 删正式表）；已被并发撤回则跳过
+			moved, err := w.persistRetractedArchive(archive, config.ContentStatusDraft)
 			if err != nil {
 				return err
 			}
-			// 从 archives 表删除
-			if err := w.DB.Unscoped().Delete(archive).Error; err != nil {
-				return err
+			if !moved {
+				continue
 			}
 			if archive.FixedLink != "" {
 				hasFixedLink = true
@@ -2014,27 +2013,44 @@ func (w *Website) PublishPlanArchives() {
 	w.DB.Model(&model.ArchiveDraft{}).Where(dialect.Q(w.DB, "`status` = ? and created_time < ?"), config.ContentStatusPlan, timeStamp).Limit(100).Find(&drafts)
 	if len(drafts) > 0 {
 		for _, draft := range drafts {
-			w.PublishPlanArchive(draft)
+			if err := w.PublishPlanArchive(draft); err != nil {
+				log.Printf("site %d: publish planned archive %d failed: %v", w.Id, draft.Id, err)
+			}
 		}
 	}
 }
 
-func (w *Website) PublishPlanArchive(archiveDraft *model.ArchiveDraft) {
+func (w *Website) PublishPlanArchive(archiveDraft *model.ArchiveDraft) error {
+	if archiveDraft == nil {
+		return errors.New("参数为空")
+	}
 	hookCtx := &HookContext{
 		Point: BeforeArchiveRelease,
 		Site:  w,
 		Data:  archiveDraft,
 	}
 	if err := TriggerHook(hookCtx); err != nil {
-		return
+		return err
 	}
-	// 发布的步骤：将草稿转移到正式表，删除草稿
-	err := w.DB.Save(&archiveDraft.Archive).Error
+	// 发布的步骤：事务内锁定草稿行，写正式表 + 删草稿行，任一失败整体回滚。
+	published := false
+	err := w.DB.Transaction(func(tx *gorm.DB) error {
+		ok, err := w.publishDraftRowTx(tx, archiveDraft)
+		if err != nil {
+			return err
+		}
+		published = ok
+		return nil
+	})
 	if err != nil {
-		log.Println("写入文档正式表失败，可能表损坏或磁盘满了")
-		return
+		log.Printf("site %d: 发布文档 %d 失败: %v", w.Id, archiveDraft.Id, err)
+		return err
 	}
-	w.DB.Delete(archiveDraft)
+	if !published {
+		// 草稿行已被并发发布/删除：幂等返回，不重复推送
+		return nil
+	}
+	// 以下副作用一律放在事务提交之后：搬行失败时不会误推送。
 	// 更新文档计数
 	// 如果文档数量大于100万，则不自动计数
 	totalArchive := w.GetExplainCount("SELECT id FROM archives")
@@ -2043,6 +2059,7 @@ func (w *Website) PublishPlanArchive(archiveDraft *model.ArchiveDraft) {
 	}
 
 	_ = w.SuccessReleaseArchive(&archiveDraft.Archive, true)
+	return nil
 }
 
 // CleanArchives 计划任务删除存档，30天前被删除的

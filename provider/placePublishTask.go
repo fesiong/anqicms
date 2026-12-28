@@ -392,17 +392,21 @@ func (w *Website) publishPlaceDraft(draft *model.ArchiveDraft, place *model.Plac
 		return err
 	}
 	draft.PlaceId = place.Id
+	published := false
 	err := w.DB.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Save(&draft.Archive).Error; err != nil {
+		ok, err := w.publishDraftRowTx(tx, draft)
+		if err != nil {
 			return err
 		}
-		if err := tx.Delete(draft).Error; err != nil {
-			return err
-		}
+		published = ok
 		return nil
 	})
 	if err != nil {
 		return err
+	}
+	if !published {
+		// 草稿行已被并发发布/删除：幂等返回，不重复推送
+		return nil
 	}
 	totalArchive := w.GetExplainCount("SELECT id FROM archives")
 	if totalArchive < 1000000 {

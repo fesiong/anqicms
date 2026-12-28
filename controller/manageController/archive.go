@@ -806,7 +806,13 @@ func ArchiveRelease(ctx iris.Context) {
 	}
 
 	archive.CreatedTime = time.Now().Unix()
-	currentSite.PublishPlanArchive(archive)
+	if err := currentSite.PublishPlanArchive(archive); err != nil {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  err.Error(),
+		})
+		return
+	}
 	currentSite.TriggerNewProductNotify(archive.Id)
 	// 如果开启了多语言，则自动同步文章,分类
 	if currentSite.MultiLanguage.Open {
