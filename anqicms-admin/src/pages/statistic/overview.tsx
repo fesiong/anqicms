@@ -301,7 +301,7 @@ const StatisticOverview: React.FC = () => {
           >
             {t('statistic.runtime.refresh')}
           </Button>
-          <Button type="primary" onClick={() => history.push('/statistic/setting')}>
+          <Button type="primary" onClick={() => history.push('/setting/statistic')}>
             {t('statistic.runtime.overview.go-setting')}
           </Button>
         </Space>

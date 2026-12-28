@@ -78,6 +78,19 @@ var DefaultMenuGroups = []*MenuGroup{
 				Name:     "AI统一配置",
 				Backend:  "/setting/ai",
 			},
+			{
+				// 统计设置归口到「后台设置」分组；设置页只保留清空事件与 CDN
+				// 日志导入，访客导出/删除已归口到「隐私请求」页（P3 自助请求权），
+				// 避免两个菜单抢同一批 SubBackend。
+				Path:     "/setting/statistic",
+				GroupKey: "setting",
+				Name:     "统计设置",
+				Backend:  "/statistic/setting",
+				SubBackends: []string{
+					"/statistic/events/clear",
+					"/statistic/cdn/import",
+				},
+			},
 		},
 	},
 	{
@@ -595,18 +608,6 @@ var DefaultMenuGroups = []*MenuGroup{
 				Name:        "来源与活动",
 				Backend:     "/statistic/source",
 				SubBackends: []string{"/statistic/campaign"},
-			},
-			{
-				// 设置页只保留清空事件与 CDN 日志导入；访客导出/删除已归口到
-				// 「隐私请求」页（P3 自助请求权），避免两个菜单抢同一批 SubBackend。
-				Path:     "/statistic/setting",
-				GroupKey: "statistic",
-				Name:     "统计设置",
-				Backend:  "/statistic/setting",
-				SubBackends: []string{
-					"/statistic/events/clear",
-					"/statistic/cdn/import",
-				},
 			},
 			{
 				Path:        "/statistic/audience",

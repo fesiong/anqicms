@@ -90,12 +90,11 @@ test('service functions point at the runtime statistic endpoints', () => {
   }
 });
 
-test('routes.ts registers the eight runtime statistic pages under /statistic', () => {
+test('routes.ts registers runtime statistic pages under /statistic', () => {
   const names = [
     'overview',
     'pages',
     'sources',
-    'setting',
     'audience',
     'events',
     'realtime',
@@ -122,6 +121,17 @@ test('routes.ts registers the eight runtime statistic pages under /statistic', (
       `/statistic/${name} is not nested under /statistic`,
     );
   }
+  // 统计设置已移入「设置」分组，页面路径与权限 KEY 均为 /setting/statistic。
+  assert.ok(!statBlock.includes("path: '/statistic/setting'"));
+  const settingBlock = routes.slice(
+    routes.indexOf("path: '/setting',"),
+    routes.indexOf("path: '/order',"),
+  );
+  assert.match(
+    settingBlock,
+    /path: '\/setting\/statistic',\s*name: 'statistic',\s*component: '@\/pages\/statistic\/setting'/,
+    '统计设置应挂在 /setting 菜单分组下',
+  );
 });
 
 test('pages wire the matching service functions', () => {
@@ -224,7 +234,7 @@ test('menu labels exist in all four locales', () => {
       'menu.statistic.overview',
       'menu.statistic.pages',
       'menu.statistic.sources',
-      'menu.statistic.setting',
+      'menu.setting.statistic',
       'menu.statistic.audience',
       'menu.statistic.events',
       'menu.statistic.realtime',
@@ -240,7 +250,7 @@ test('menu labels exist in all four locales', () => {
 });
 
 test('overview note mentions legacy traffic source and settings link', () => {
-  assert.ok(pages['overview.tsx'].includes("history.push('/statistic/setting')"));
+  assert.ok(pages['overview.tsx'].includes("history.push('/setting/statistic')"));
   assert.ok(pages['overview.tsx'].includes('overview.tips'));
   const en = read('src/locales/en-US/statistic.ts');
   assert.match(en, /'statistic\.runtime\.overview\.tips':[\s\S]*?legacy Traffic analytics/);

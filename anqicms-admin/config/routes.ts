@@ -92,6 +92,11 @@ export default [
         name: 'pay',
         component: '@/pages/plugin/pay/index',
       },
+      {
+        path: '/setting/statistic',
+        name: 'statistic',
+        component: '@/pages/statistic/setting',
+      },
     ],
   },
   {
@@ -923,11 +928,6 @@ export default [
         path: '/statistic/sources',
         name: 'sources',
         component: '@/pages/statistic/sources',
-      },
-      {
-        path: '/statistic/setting',
-        name: 'setting',
-        component: '@/pages/statistic/setting',
       },
       {
         path: '/statistic/audience',
