@@ -310,7 +310,7 @@ export default {
   'statistic.runtime.setting.geo-ip-backend.off': '关闭',
   'statistic.runtime.setting.geo-ip-backend.ip2region': 'ip2region',
   'statistic.runtime.setting.geo-ip-backend.geolite2': 'geolite2',
-  'statistic.runtime.setting.privacy-ops': '隐私与数据请求',
+  'statistic.runtime.setting.data-cleanup': '数据清理',
   'statistic.runtime.setting.clear-events': '清空本站原始事件',
   'statistic.runtime.setting.clear-events-hint':
     '删除本站全部原始事件明细（不可恢复）；已按天汇总的报表数据保留。注意：当天尚未聚合的明细也会被清除，当天报表可能不完整。',
@@ -320,11 +320,7 @@ export default {
     '已清空 {count} 条原始事件，聚合报表保留',
   'statistic.runtime.setting.clear-events-failed':
     '清空原始事件失败，请稍后重试',
-  'statistic.runtime.setting.visitor-export-title': '按访客导出 / 删除',
-  'statistic.runtime.setting.visitor-export-hint':
-    '输入 visitor_id、session_id 或手机号（至少一项）；手机号会通过留言与订单反查关联的访问标识。导出会下载该访客的原始事件与身份关联 JSON，删除会移除对应记录且不可恢复。',
   'statistic.runtime.setting.visitor-placeholder': '填写后按该标识查找',
-  'statistic.runtime.setting.phone': '手机号',
   'statistic.runtime.setting.visitor-required':
     '请至少填写 visitor_id、session_id 或手机号中的一项',
   'statistic.runtime.setting.visitor-export': '导出 JSON',

@@ -1,9 +1,7 @@
 import NewContainer from '@/components/NewContainer';
 import {
   clearStatisticEvents,
-  deleteStatisticVisitor,
   downloadStatisticGeoIP,
-  exportStatisticVisitor,
   getStatisticGeoIPStatus,
   getStatisticSetting,
   importStatisticCdnLog,
@@ -26,7 +24,6 @@ import {
   Typography,
   message,
 } from 'antd';
-import dayjs from 'dayjs';
 import React, { useCallback, useEffect, useState } from 'react';
 import type { StatisticSetting } from './runtimeHelpers';
 import {
@@ -34,9 +31,6 @@ import {
   STATISTIC_IP_MODES,
   STATISTIC_SETTING_DEFAULTS,
   buildStatisticSettingPayload,
-  buildVisitorLookupPayload,
-  downloadJson,
-  hasVisitorLookup,
   normalizeStatisticSetting,
 } from './runtimeHelpers';
 
@@ -46,11 +40,9 @@ const StatisticSettingPage: React.FC = () => {
     intl.formatMessage({ id, defaultMessage });
 
   const [form] = Form.useForm<StatisticSetting>();
-  const [visitorForm] = Form.useForm();
   const [loading, setLoading] = useState<boolean>(false);
   const [saving, setSaving] = useState<boolean>(false);
   const [clearing, setClearing] = useState<boolean>(false);
-  const [visitorBusy, setVisitorBusy] = useState<'' | 'export' | 'delete'>('');
   // P3 CDN log import (preview -> commit).
   const [cdnFormat, setCdnFormat] = useState<string>('json');
   const [cdnContent, setCdnContent] = useState<string>('');
@@ -236,97 +228,6 @@ const StatisticSettingPage: React.FC = () => {
           message.error(t('statistic.runtime.setting.clear-events-failed'));
         } finally {
           setClearing(false);
-        }
-      },
-    });
-  };
-
-  const readVisitorPayload = () => {
-    const payload = buildVisitorLookupPayload(visitorForm.getFieldsValue());
-    if (!hasVisitorLookup(payload)) {
-      message.warning(t('statistic.runtime.setting.visitor-required'));
-      return null;
-    }
-    return payload;
-  };
-
-  const handleVisitorExport = async () => {
-    const payload = readVisitorPayload();
-    if (!payload) {
-      return;
-    }
-    setVisitorBusy('export');
-    try {
-      const res = await exportStatisticVisitor(payload);
-      if (res?.code !== 0) {
-        message.error(
-          res?.msg || t('statistic.runtime.setting.visitor-export-failed'),
-        );
-        return;
-      }
-      const data = res?.data || {};
-      const events =
-        data?.total_events !== undefined
-          ? Number(data.total_events) || 0
-          : Array.isArray(data?.events)
-            ? data.events.length
-            : 0;
-      const identities =
-        data?.total_identities !== undefined
-          ? Number(data.total_identities) || 0
-          : Array.isArray(data?.identities)
-            ? data.identities.length
-            : 0;
-      downloadJson(
-        `statistic-visitor-${dayjs().format('YYYYMMDDHHmmss')}.json`,
-        data,
-      );
-      message.success(
-        t('statistic.runtime.setting.visitor-export-success', undefined, {
-          events,
-          identities,
-        }),
-      );
-    } catch (e) {
-      console.log('export statistic visitor failed', e);
-      message.error(t('statistic.runtime.setting.visitor-export-failed'));
-    } finally {
-      setVisitorBusy('');
-    }
-  };
-
-  const handleVisitorDelete = () => {
-    const payload = readVisitorPayload();
-    if (!payload) {
-      return;
-    }
-    Modal.confirm({
-      title: t('statistic.runtime.setting.visitor-delete-confirm'),
-      okText: t('statistic.runtime.setting.visitor-delete'),
-      cancelText: t('statistic.runtime.cancel'),
-      okButtonProps: { danger: true },
-      onOk: async () => {
-        setVisitorBusy('delete');
-        try {
-          const res = await deleteStatisticVisitor(payload);
-          if (res?.code === 0) {
-            message.success(
-              t('statistic.runtime.setting.visitor-delete-success', undefined, {
-                events: Number(res?.data?.deleted_events) || 0,
-                identities: Number(res?.data?.deleted_identities) || 0,
-              }),
-            );
-          } else {
-            message.error(
-              res?.msg ||
-                t('statistic.runtime.setting.visitor-delete-failed'),
-            );
-          }
-        } catch (e) {
-          console.log('delete statistic visitor failed', e);
-          message.error(t('statistic.runtime.setting.visitor-delete-failed'));
-        } finally {
-          setVisitorBusy('');
         }
       },
     });
@@ -702,98 +603,22 @@ const StatisticSettingPage: React.FC = () => {
       </Card>
       <Card style={{ marginTop: 16 }}>
         <Typography.Title level={5} style={{ marginTop: 0 }}>
-          {t('statistic.runtime.setting.privacy-ops')}
+          {t('statistic.runtime.setting.data-cleanup')}
         </Typography.Title>
-        <Space direction="vertical" size={24} style={{ width: '100%' }}>
-          <Space direction="vertical" size={8} style={{ width: '100%' }}>
-            <Typography.Text strong>
+        <Space direction="vertical" size={8} style={{ width: '100%' }}>
+          <Typography.Text strong>
+            {t('statistic.runtime.setting.clear-events')}
+          </Typography.Text>
+          <Alert
+            type="warning"
+            showIcon
+            message={t('statistic.runtime.setting.clear-events-hint')}
+          />
+          <div>
+            <Button danger loading={clearing} onClick={handleClearEvents}>
               {t('statistic.runtime.setting.clear-events')}
-            </Typography.Text>
-            <Alert
-              type="warning"
-              showIcon
-              message={t('statistic.runtime.setting.clear-events-hint')}
-            />
-            <div>
-              <Button danger loading={clearing} onClick={handleClearEvents}>
-                {t('statistic.runtime.setting.clear-events')}
-              </Button>
-            </div>
-          </Space>
-
-          <Space direction="vertical" size={8} style={{ width: '100%' }}>
-            <Typography.Text strong>
-              {t('statistic.runtime.setting.visitor-export-title')}
-            </Typography.Text>
-            <Typography.Text type="secondary">
-              {t('statistic.runtime.setting.visitor-export-hint')}
-            </Typography.Text>
-            <Form
-              form={visitorForm}
-              layout="vertical"
-              style={{ maxWidth: 760 }}
-            >
-              <Space wrap size={12} align="start">
-                <Form.Item
-                  name="visitor_id"
-                  label="visitor_id"
-                  style={{ marginBottom: 8 }}
-                >
-                  <Input
-                    allowClear
-                    style={{ width: 200 }}
-                    placeholder={t(
-                      'statistic.runtime.setting.visitor-placeholder',
-                    )}
-                  />
-                </Form.Item>
-                <Form.Item
-                  name="session_id"
-                  label="session_id"
-                  style={{ marginBottom: 8 }}
-                >
-                  <Input
-                    allowClear
-                    style={{ width: 200 }}
-                    placeholder={t(
-                      'statistic.runtime.setting.visitor-placeholder',
-                    )}
-                  />
-                </Form.Item>
-                <Form.Item
-                  name="phone"
-                  label={t('statistic.runtime.setting.phone')}
-                  style={{ marginBottom: 8 }}
-                >
-                  <Input
-                    allowClear
-                    style={{ width: 200 }}
-                    placeholder={t(
-                      'statistic.runtime.setting.visitor-placeholder',
-                    )}
-                  />
-                </Form.Item>
-              </Space>
-              <Space wrap size={12}>
-                <Button
-                  type="primary"
-                  loading={visitorBusy === 'export'}
-                  disabled={!!visitorBusy}
-                  onClick={handleVisitorExport}
-                >
-                  {t('statistic.runtime.setting.visitor-export')}
-                </Button>
-                <Button
-                  danger
-                  loading={visitorBusy === 'delete'}
-                  disabled={!!visitorBusy}
-                  onClick={handleVisitorDelete}
-                >
-                  {t('statistic.runtime.setting.visitor-delete')}
-                </Button>
-              </Space>
-            </Form>
-          </Space>
+            </Button>
+          </div>
         </Space>
       </Card>
       {/* P3: CDN log import (backfill cache-hit pageviews) */}

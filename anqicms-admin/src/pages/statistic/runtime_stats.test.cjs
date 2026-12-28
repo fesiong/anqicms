@@ -145,8 +145,9 @@ test('pages wire the matching service functions', () => {
       'getStatisticSetting',
       'saveStatisticSetting',
       'clearStatisticEvents',
-      'exportStatisticVisitor',
-      'deleteStatisticVisitor',
+      'getStatisticGeoIPStatus',
+      'downloadStatisticGeoIP',
+      'importStatisticCdnLog',
     ],
     'audience.tsx': ['getStatisticDeviceReport', 'getStatisticGeoReport'],
     'events.tsx': [
@@ -326,18 +327,29 @@ test('setting page submits every field and explains legacy compatibility', () =>
   // consent banner text is bounded and the cache hint is always visible.
   assert.ok(source.includes('maxLength={200}'));
   assert.ok(source.includes('statistic.runtime.setting.html-cache-hint'));
-  // P1 privacy operations: clear raw events + export/delete by visitor.
+  // Setting page keeps only site-wide raw event cleanup; visitor export/delete
+  // belongs to the /statistic/privacy page and its SubBackends grant.
+  assert.ok(source.includes('clearStatisticEvents'));
+  assert.ok(source.includes('statistic.runtime.setting.data-cleanup'));
   for (const hook of [
-    'clearStatisticEvents',
     'exportStatisticVisitor',
     'deleteStatisticVisitor',
     'downloadJson',
     'hasVisitorLookup',
     'buildVisitorLookupPayload',
+    'visitorForm',
   ]) {
-    assert.ok(source.includes(hook), `setting page missing ${hook}`);
+    assert.ok(!source.includes(hook), `setting page still has ${hook}`);
   }
-  assert.ok(source.includes('visitor.export') || source.includes('visitor-export'));
+  const privacy = pages['privacy.tsx'];
+  for (const hook of [
+    'previewStatisticVisitor',
+    'exportStatisticVisitor',
+    'deleteStatisticVisitor',
+    'buildVisitorLookupPayload',
+  ]) {
+    assert.ok(privacy.includes(hook), `privacy page missing ${hook}`);
+  }
   const en = read('src/locales/en-US/statistic.ts');
   assert.match(en, /'statistic\.runtime\.setting\.open-off-warning':[\s\S]*?legacy Traffic analytics/);
 });
@@ -650,7 +662,7 @@ test('the four statistic locales share the exact same key set with no duplicates
     'statistic.runtime.setting.geo-ip-backend-hint',
     'statistic.runtime.setting.geo-ip-path',
     'statistic.runtime.setting.geo-ip-path-hint',
-    'statistic.runtime.setting.privacy-ops',
+    'statistic.runtime.setting.data-cleanup',
     'statistic.runtime.setting.visitor-export',
     'statistic.runtime.setting.visitor-delete',
     'statistic.runtime.audience.tips',

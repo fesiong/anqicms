@@ -324,8 +324,7 @@ export default {
   'statistic.runtime.setting.geo-ip-backend.off': 'Выключено',
   'statistic.runtime.setting.geo-ip-backend.ip2region': 'ip2region',
   'statistic.runtime.setting.geo-ip-backend.geolite2': 'geolite2',
-  'statistic.runtime.setting.privacy-ops':
-    'Конфиденциальность и запросы данных',
+  'statistic.runtime.setting.data-cleanup': 'Очистка данных',
   'statistic.runtime.setting.clear-events':
     'Очистить исходные события сайта',
   'statistic.runtime.setting.clear-events-hint':
@@ -336,13 +335,8 @@ export default {
     'Очищено {count} исходных событий; сводные отчёты сохранены',
   'statistic.runtime.setting.clear-events-failed':
     'Не удалось очистить исходные события, повторите попытку позже',
-  'statistic.runtime.setting.visitor-export-title':
-    'Экспорт / удаление по посетителю',
-  'statistic.runtime.setting.visitor-export-hint':
-    'Укажите visitor_id, session_id или телефон (хотя бы одно). Телефон сопоставляется через сообщения и заказы со связанными идентификаторами посетителя. Экспорт скачивает исходные события и связи идентификаторов в JSON; удаление безвозвратно удаляет записи.',
   'statistic.runtime.setting.visitor-placeholder':
     'Введите идентификатор для поиска',
-  'statistic.runtime.setting.phone': 'Телефон',
   'statistic.runtime.setting.visitor-required':
     'Укажите хотя бы одно из visitor_id, session_id или телефона',
   'statistic.runtime.setting.visitor-export': 'Экспорт JSON',

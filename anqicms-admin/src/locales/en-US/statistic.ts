@@ -321,7 +321,7 @@ export default {
   'statistic.runtime.setting.geo-ip-backend.off': 'Off',
   'statistic.runtime.setting.geo-ip-backend.ip2region': 'ip2region',
   'statistic.runtime.setting.geo-ip-backend.geolite2': 'geolite2',
-  'statistic.runtime.setting.privacy-ops': 'Privacy and data requests',
+  'statistic.runtime.setting.data-cleanup': 'Data cleanup',
   'statistic.runtime.setting.clear-events': 'Clear raw events for this site',
   'statistic.runtime.setting.clear-events-hint':
     "Deletes all raw event records for this site (irreversible); daily rollups are kept. Note: today's not-yet-rolled-up events are also removed, so today's report may be incomplete.",
@@ -331,13 +331,8 @@ export default {
     'Cleared {count} raw events; rollup reports are kept',
   'statistic.runtime.setting.clear-events-failed':
     'Failed to clear raw events, please try again later',
-  'statistic.runtime.setting.visitor-export-title':
-    'Export / delete by visitor',
-  'statistic.runtime.setting.visitor-export-hint':
-    "Enter visitor_id, session_id or phone (at least one). Phone is mapped through messages and orders to related visitor identifiers. Export downloads the visitor's raw events and identities as JSON; delete removes them permanently.",
   'statistic.runtime.setting.visitor-placeholder':
     'Enter an identifier to look up',
-  'statistic.runtime.setting.phone': 'Phone',
   'statistic.runtime.setting.visitor-required':
     'Enter at least one of visitor_id, session_id or phone',
   'statistic.runtime.setting.visitor-export': 'Export JSON',

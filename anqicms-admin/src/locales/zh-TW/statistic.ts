@@ -310,7 +310,7 @@ export default {
   'statistic.runtime.setting.geo-ip-backend.off': '關閉',
   'statistic.runtime.setting.geo-ip-backend.ip2region': 'ip2region',
   'statistic.runtime.setting.geo-ip-backend.geolite2': 'geolite2',
-  'statistic.runtime.setting.privacy-ops': '隱私與資料請求',
+  'statistic.runtime.setting.data-cleanup': '資料清理',
   'statistic.runtime.setting.clear-events': '清空本站原始事件',
   'statistic.runtime.setting.clear-events-hint':
     '刪除本站全部原始事件明細（不可復原）；已按天彙總的報表資料保留。注意：當天尚未彙總的明細也會被清除，當天報表可能不完整。',
@@ -320,11 +320,7 @@ export default {
     '已清空 {count} 筆原始事件，彙總報表保留',
   'statistic.runtime.setting.clear-events-failed':
     '清空原始事件失敗，請稍後再試',
-  'statistic.runtime.setting.visitor-export-title': '按訪客匯出 / 刪除',
-  'statistic.runtime.setting.visitor-export-hint':
-    '輸入 visitor_id、session_id 或手機號（至少一項）；手機號會透過留言與訂單反查關聯的訪問識別碼。匯出會下載該訪客的原始事件與身份關聯 JSON，刪除會移除對應記錄且不可復原。',
   'statistic.runtime.setting.visitor-placeholder': '填寫後按該識別碼查找',
-  'statistic.runtime.setting.phone': '手機號',
   'statistic.runtime.setting.visitor-required':
     '請至少填寫 visitor_id、session_id 或手機號中的一項',
   'statistic.runtime.setting.visitor-export': '匯出 JSON',
