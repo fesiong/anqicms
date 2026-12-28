@@ -405,4 +405,6 @@ export default {
   'statistic.runtime.setting.cdn-preview': 'Предпросмотр разбора',
   'statistic.runtime.setting.cdn-commit': 'Импортировать',
   'statistic.runtime.setting.cdn-result': 'Разобрано {parsed}, импортировано {imported}, дубликатов {duplicates}, пропущено {skipped}, ошибок {failed}',
+  'statistic.runtime.setting.vip-tip': 'Настройки статистики — VIP-функция, нажмите, чтобы узнать условия VIP',
+  'statistic.runtime.attribution.vip-tip': 'Атрибуция конверсий — VIP-функция, нажмите, чтобы узнать условия VIP',
 };

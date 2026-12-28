@@ -1,4 +1,5 @@
 import NewContainer from '@/components/NewContainer';
+import VipGate from '@/components/vipModal/VipGate';
 import {
   clearStatisticEvents,
   downloadStatisticGeoIP,
@@ -8,7 +9,7 @@ import {
   saveStatisticSetting,
 } from '@/services/statistic';
 import { DownloadOutlined, ReloadOutlined } from '@ant-design/icons';
-import { useIntl } from '@umijs/max';
+import { FormattedMessage, useIntl } from '@umijs/max';
 import {
   Alert,
   Button,
@@ -34,7 +35,7 @@ import {
   normalizeStatisticSetting,
 } from './runtimeHelpers';
 
-const StatisticSettingPage: React.FC = () => {
+const StatisticSettingContent: React.FC = () => {
   const intl = useIntl();
   const t = (id: string, defaultMessage?: string) =>
     intl.formatMessage({ id, defaultMessage });
@@ -688,5 +689,11 @@ const StatisticSettingPage: React.FC = () => {
     </NewContainer>
   );
 };
+
+const StatisticSettingPage: React.FC = () => (
+  <VipGate tip={<FormattedMessage id="statistic.runtime.setting.vip-tip" />}>
+    <StatisticSettingContent />
+  </VipGate>
+);
 
 export default StatisticSettingPage;

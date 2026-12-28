@@ -3051,6 +3051,7 @@ export default {
   'plugin.geo.audit.check_name': "檢查項名稱",
   'plugin.geo.audit.weight': "權重",
   'plugin.geo.audit.evidence': "證據",
+  'plugin.geo.vip-tip': 'GEO 就緒度為 VIP 功能，點擊檢視 VIP',
   'plugin.googlemerchant.open.name': 'Google Merchant Center',
   'plugin.googlemerchant.open.description': 'Google Merchant Center 是 Google 用來管理商品資訊並顯示於 Google 搜尋的平台。',
   'plugin.googlemerchant.open.false': '關閉',

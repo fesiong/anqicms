@@ -389,4 +389,6 @@ export default {
   'statistic.runtime.setting.cdn-preview': '預覽解析結果',
   'statistic.runtime.setting.cdn-commit': '確認匯入',
   'statistic.runtime.setting.cdn-result': '解析 {parsed} 條、匯入 {imported} 條、重複 {duplicates} 條、跳過 {skipped} 條、失敗 {failed} 條',
+  'statistic.runtime.setting.vip-tip': '統計設定為 VIP 功能，點擊檢視 VIP',
+  'statistic.runtime.attribution.vip-tip': '轉化歸因為 VIP 功能，點擊檢視 VIP',
 };

@@ -3089,6 +3089,7 @@ export default {
   'plugin.geo.audit.check_name': "Название проверки",
   'plugin.geo.audit.weight': "Вес",
   'plugin.geo.audit.evidence': "Доказательства",
+  'plugin.geo.vip-tip': 'GEO-готовность — VIP-функция, нажмите, чтобы узнать условия VIP',
   'plugin.coupon.edit': 'Редактировать купон',
   'plugin.order.communication.status.rejected': 'Отклонено',
   'plugin.directory.empty':

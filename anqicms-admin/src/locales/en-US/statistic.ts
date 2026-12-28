@@ -401,4 +401,6 @@ export default {
   'statistic.runtime.setting.cdn-preview': 'Preview parsing',
   'statistic.runtime.setting.cdn-commit': 'Import',
   'statistic.runtime.setting.cdn-result': 'Parsed {parsed}, imported {imported}, duplicates {duplicates}, skipped {skipped}, failed {failed}',
+  'statistic.runtime.setting.vip-tip': 'Statistics settings are a VIP feature. Click to view VIP.',
+  'statistic.runtime.attribution.vip-tip': 'Conversion attribution is a VIP feature. Click to view VIP.',
 };

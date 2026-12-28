@@ -389,4 +389,6 @@ export default {
   'statistic.runtime.setting.cdn-preview': '预览解析结果',
   'statistic.runtime.setting.cdn-commit': '确认导入',
   'statistic.runtime.setting.cdn-result': '解析 {parsed} 条、导入 {imported} 条、重复 {duplicates} 条、跳过 {skipped} 条、失败 {failed} 条',
+  'statistic.runtime.setting.vip-tip': '统计设置为VIP功能，点击查看VIP',
+  'statistic.runtime.attribution.vip-tip': '转化归因为VIP功能，点击查看VIP',
 };

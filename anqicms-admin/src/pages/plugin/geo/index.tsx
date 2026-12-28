@@ -1,3 +1,4 @@
+import VipGate from '@/components/vipModal/VipGate';
 import {
   applyGeoSeed,
   getGeoMonitorSetting,
@@ -18,7 +19,7 @@ import {
   type GeoSeedData,
   type GeoSetting,
 } from '@/services';
-import { useIntl, useSearchParams } from '@umijs/max';
+import { FormattedMessage, useIntl, useSearchParams } from '@umijs/max';
 import {
   Alert,
   Button,
@@ -63,7 +64,7 @@ const renderGeoStatus = (
   return <Tag color={hit.color}>{t(hit.labelKey)}</Tag>;
 };
 
-const GeoPage: React.FC<{ deepLinkTab?: string }> = (props) => {
+const GeoContent: React.FC<{ deepLinkTab?: string }> = (props) => {
   const intl = useIntl();
   const t = (id: string, defaultMessage?: string) =>
     intl.formatMessage({ id, defaultMessage });
@@ -903,5 +904,11 @@ const GeoAuditTab: React.FC<{
     </div>
   );
 };
+
+const GeoPage: React.FC<{ deepLinkTab?: string }> = (props) => (
+  <VipGate tip={<FormattedMessage id="plugin.geo.vip-tip" />}>
+    <GeoContent {...props} />
+  </VipGate>
+);
 
 export default GeoPage;

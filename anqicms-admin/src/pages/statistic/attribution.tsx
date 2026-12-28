@@ -1,4 +1,5 @@
 import NewContainer from '@/components/NewContainer';
+import VipGate from '@/components/vipModal/VipGate';
 import {
   getConversionAttribution,
   getConversionConsent,
@@ -10,7 +11,7 @@ import {
   saveConversionSetting,
 } from '@/services/statistic';
 import { ReloadOutlined } from '@ant-design/icons';
-import { useIntl } from '@umijs/max';
+import { FormattedMessage, useIntl } from '@umijs/max';
 import {
   Alert,
   Button,
@@ -123,7 +124,7 @@ function parseExtraText(text?: string): Record<string, string> | null {
   }
 }
 
-const StatisticAttribution: React.FC = () => {
+const StatisticAttributionContent: React.FC = () => {
   const intl = useIntl();
   const t = (id: string, defaultMessage?: string) =>
     intl.formatMessage({ id, defaultMessage });
@@ -698,5 +699,13 @@ const StatisticAttribution: React.FC = () => {
     </NewContainer>
   );
 };
+
+const StatisticAttribution: React.FC = () => (
+  <VipGate
+    tip={<FormattedMessage id="statistic.runtime.attribution.vip-tip" />}
+  >
+    <StatisticAttributionContent />
+  </VipGate>
+);
 
 export default StatisticAttribution;

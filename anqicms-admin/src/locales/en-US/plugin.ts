@@ -3218,6 +3218,7 @@ export default {
   'plugin.geo.audit.check_name': "Check name",
   'plugin.geo.audit.weight': "Weight",
   'plugin.geo.audit.evidence': "Evidence",
+  'plugin.geo.vip-tip': 'GEO readiness is a VIP feature. Click to view VIP.',
   'plugin.googlemerchant.open.name': 'Google Merchant Center',
   'plugin.googlemerchant.open.description': 'Google Merchant Center is a Google platform for managing product information and displaying it in Google Search.',
   'plugin.googlemerchant.open.false': 'Disabled',
