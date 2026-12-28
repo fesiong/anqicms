@@ -42,6 +42,7 @@
 - **后台建站引导与全局搜索**：新增内容站建站引导与后台全局搜索能力。
 - **ip2region 自动下载并兼容新版 xdb 格式**：GeoIP 库自动下载，兼容新版 xdb 数据格式。
 - **自建统计 P3（Matomo 替代）增强**：预设细分（来源/设备/页面组，**不提供任意 Segment SQL 构建器**）、固定模板漏斗（lead/shop）、事件口径定时邮件报表（复用现有报表邮件调度）、CDN 日志导入（缓存命中页 PV 回填，分钟桶幂等）、跨域名 linker + cookie `Domain` 作用域（tracker `?v=4`）、完整同意横幅管理与自助请求权页面（预览/导出/删除）、跨站汇总看板。**⚠️ 权限变更**：`/statistic/setting` 菜单的 SubBackends 收窄为 `/statistic/events/clear` + `/statistic/cdn/import`，访客导出/删除权限移至 `/statistic/privacy` 菜单；依赖旧映射的自定义管理员分组需到「管理员 → 分组」重新勾选保存。边界与细节见 `doc/自建统计替代Matomo方案.md` §10 P3。
+- **站点级 GEO 发布检查开关**：内容设置新增站点级 GEO 发布检查开关（默认关闭），开启后在文章 / 产品发布环节按 GEO 就绪度给出检查提示；不改变既有发布流程。
 
 ### ⚡ 功能优化
 
@@ -49,6 +50,7 @@
 - **三处 OSS 凭据实现收敛**：`config.PluginStorageCredentials` 抽出 33 个厂商凭据字段，由公开资源存储 / 静态缓存 / 备份私有桶匿名嵌入复用并保持 JSON 扁平；`library.MergeJSONPayload` 与 `provider/api_catalog.go` 支持递归展开匿名嵌入结构体；`AssignTo` 值拷贝替代两段 44 行的逐字段赋值白名单。修复静态缓存页保存的存储凭据被静默丢弃（此前 `err=nil`）、`/plugin/htmlcache/config` 参数表缺 33 项凭据的问题；密钥掩码与哨兵回写统一走 `config.StorageSecretJSONNames` / `MaskStorageSecrets` / `ApplyStorageSecretSentinels`，修复备份 OSS 把 `******` 当真密钥落库的缺陷。
 - **MCP 意图参数覆盖与按 action 收窄透传**：`content_article` 参数由 19 补到 78，对齐 `archive/list` / `detail` / `status` / `delete` 端点字段；新增 `switchComposeScoped` 按 action 白名单收窄 `content_manage` / `structure` 参数，避免跨动作字段被端点静默丢弃；`publish` 状态仅接受 `ok` / `draft`（含 `1` / `0`），`save` 非空 `status` 直接报错并提示改用 `draft`，不再静默下架。
 - **后台统计界面调整**：统计设置移入设置菜单并改用 `/setting/statistic` 路径；实时与明细事件名映射为可读名称；来源分析与设备与地域页导出按钮移至标题栏右侧；统一仪表盘 AI 观测卡与其余三张指标卡的格式；补齐各页 tab 栏与内容的间距。
+- **统计设置 / GEO 就绪度 / 转化归因改为整页 VIP 门禁**：三个页面由局部按钮拦截改为整页门禁提示，未开通对应 VIP 权限时整页展示解锁说明，避免进入页面后操作到一半才被拒。
 
 ### 🐛 问题修复
 
@@ -72,6 +74,10 @@
 - **定时备份统计与并发竞争**：用 `counter.written` 更新 `LastBackupSize`；进度写入统一走带锁 setter、配置读写用 `RWMutex` 返回副本；拒绝 `@every` 描述符避免配置通过却永不触发；改为先备份成功再清理旧自动备份（仅空间预判不足时预清理）；恢复接口异步 goroutine 不再复用已结束请求的 iris.Context。
 - **GEO 与测试**：审计内容抓取改用放行 UA，爬虫 403 单独探测并记入 `G-02` 证据；修复分站 sitemap 护栏测试在 PostgreSQL 库上的 fixture 与统计 SQL；Zip Slip 护栏路径归一化修复 Windows 误红。
 - **API 目录与 CI**：重新生成 API 目录并同步 `conversion/setting` 的 `require_ad_consent` 参数描述；移除 CI 与示例配置中的硬编码数据库口令。
+- **草稿 / 正式表搬行事务化**：文章 / 产品在草稿表与正式表之间的搬行改为同一事务内完成，防止并发下已发布内容被草稿覆盖或「已发布草稿被复活」；搬行死锁时自动重试并刷新 `updated_time`，同时修正定量发布任务对已搬行内容的误计数。
+- **后台列表筛选同步到 URL**：文章 / 产品列表的筛选、分页与排序写入 URL 查询参数，编辑草稿后返回列表仍保持原筛选状态，不再掉回已发布列表。
+- **用户组到期时间二次换算**：修复后台用户组到期时间被二次换算的问题，以及 Unix 秒 `0` 值被错误显示为 `1970-01-01` 的问题。
+- **3.9.0 代码审查整改**：统计事件入库对非重复键的数据库错误不再静默丢弃，改为记录日志并计入失败计数；站点统计配置改由站点级 `RWMutex` 保护，读取返回副本、读-改-写与站点密钥生成在同一临界区完成并单次落库；转化回传队列恢复 / 超时的数据库错误改为记录日志，查询失败不再继续后续步骤；去除转化配置保存时多余的二次整包写库；原生 S3 + HTTPS 下 `PutFile` 使用 `UNSIGNED-PAYLOAD` 避免整文件预读，并修复 `Get` / `Move` 先关闭响应体再读错误信息导致错误详情为空的问题。
 
 ## v3.9.0 `AnQiCMS` `2026-12-23`
 
