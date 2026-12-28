@@ -442,3 +442,109 @@ func TestGraphQLDoStillAcceptsNormalLiteral(t *testing.T) {
 	}
 	_ = graphql.NewObject
 }
+
+// ---------------------------------------------------------------------------
+// 守卫层：type-system 定义与变量类型嵌套（绕开值节点口径的两种形态）
+// ---------------------------------------------------------------------------
+
+// buildNestedListType 构造 depth 层 List 包装的类型，如 [[[Int]]]。
+func buildNestedListType(depth int) string {
+	return strings.Repeat("[", depth) + "Int" + strings.Repeat("]", depth)
+}
+
+// TestAnalyzeQueryRejectsTypeSystemDefinition 含 type-system 定义的文档必须被直接拒绝。
+//
+// graphql-go 的 parser.Parse 接受 SDL（input / type / schema 等定义），而它们不属于
+// OperationDefinition / FragmentDefinition，旧 analyzeQuery 的 switch 没有 default，
+// 于是定义里的深层默认值字面量完全不计入值节点口径，被放行到 graphql.Do 的
+// ValidateDocument 里走 O(D²) 路径（实测 16 KB / 4000 层约 0.94 秒、64 KB / 16000 层 18.6 秒）。
+//
+// 反向对照：去掉 analyzeQuery 里的 default 分支 → 本用例立刻变红（err 变回 nil）。
+func TestAnalyzeQueryRejectsTypeSystemDefinition(t *testing.T) {
+	shallow := "type Query { x: Int }\n{ __typename }"
+	if _, err := analyzeQuery(shallow); !errors.Is(err, ErrQueryUnsupportedDefinition) {
+		t.Fatalf("含 type-system 定义的文档应判为 %v，实际 err=%v", ErrQueryUnsupportedDefinition, err)
+	}
+
+	deep := "input X { a: String = " + buildNestedObjectLiteral(1000) + " }\n{ __typename }"
+	stats, err := analyzeQuery(deep)
+	if !errors.Is(err, ErrQueryUnsupportedDefinition) {
+		t.Fatalf("藏在 input 定义默认值里的深层字面量应判为 %v，实际 err=%v stats=%+v",
+			ErrQueryUnsupportedDefinition, err, stats)
+	}
+}
+
+// TestAnalyzeQueryRejectsDeepVariableType 变量类型包装过深必须被拒绝，边界不多不少。
+//
+// graphql-go 对嵌套 List 类型的校验同样是 O(D²)（实测 14 KB / 7000 层校验 278ms，
+// 60 KB / 30000 层执行阶段 6.46 秒），而类型不是值节点，旧守卫统计不到。
+//
+// 反向对照：去掉 analyzeQuery 里的 TypeDepth 分支 → 本用例立刻变红（err 变回 nil）。
+func TestAnalyzeQueryRejectsDeepVariableType(t *testing.T) {
+	allowed := "query($v: " + buildNestedListType(maxTypeNesting) + ") { __typename }"
+	if _, err := analyzeQuery(allowed); err != nil {
+		t.Fatalf("嵌套 %d 层的变量类型应放行，实际 err=%v", maxTypeNesting, err)
+	}
+
+	rejected := "query($v: " + buildNestedListType(maxTypeNesting+1) + ") { __typename }"
+	stats, err := analyzeQuery(rejected)
+	if !errors.Is(err, ErrQueryTooDeepType) {
+		t.Fatalf("嵌套 %d 层的变量类型应判为 %v，实际 err=%v", maxTypeNesting+1, ErrQueryTooDeepType, err)
+	}
+	if stats == nil || stats.TypeDepth != maxTypeNesting+1 {
+		t.Fatalf("TypeDepth 应记录为 %d，实际 %+v", maxTypeNesting+1, stats)
+	}
+
+	// NonNull 包装同样计入层数：maxTypeNesting-1 层 List + 1 层 NonNull = maxTypeNesting 放行，
+	// maxTypeNesting 层 List + 1 层 NonNull = maxTypeNesting+1 拒绝。
+	nnAllowed := "query($v: " + strings.Repeat("[", maxTypeNesting-1) + "Int!" +
+		strings.Repeat("]", maxTypeNesting-1) + ") { __typename }"
+	if _, err := analyzeQuery(nnAllowed); err != nil {
+		t.Fatalf("List+NonNull 合计 %d 层应放行，实际 err=%v", maxTypeNesting, err)
+	}
+	nnRejected := "query($v: " + strings.Repeat("[", maxTypeNesting) + "Int!" +
+		strings.Repeat("]", maxTypeNesting) + ") { __typename }"
+	if _, err := analyzeQuery(nnRejected); !errors.Is(err, ErrQueryTooDeepType) {
+		t.Fatalf("List+NonNull 合计 %d 层应判为 %v，实际 err=%v",
+			maxTypeNesting+1, ErrQueryTooDeepType, err)
+	}
+}
+
+// TestGraphQLHandlerRejectsDefinitionAndTypeBypass 端到端：两种绕过形态在 HTTP 链路
+// 上都必须被毫秒级拒绝，正常列表类型变量不被误伤。
+//
+// 反向对照：去掉 default 分支或 TypeDepth 分支 → 对应请求会放行到 graphql.Do，
+// 耗时从毫秒级涨到秒级（实测 SDL 4000 层约 0.94 秒、16000 层 18.6 秒，8000 层按 O(D²)
+// 约 4 秒；嵌套类型 30000 层约 6.5 秒）。
+func TestGraphQLHandlerRejectsDefinitionAndTypeBypass(t *testing.T) {
+	srv := graphqlTestServer(t)
+
+	// 对照组：正常的列表类型变量不能误伤
+	body, _ := postGraphQLRaw(t, srv, map[string]interface{}{
+		"query": "query($ids: [Int!]) { __typename }",
+	})
+	if strings.Contains(body, ErrQueryTooDeepType.Error()) ||
+		strings.Contains(body, ErrQueryUnsupportedDefinition.Error()) {
+		t.Fatalf("正常变量类型不应被守卫拒绝，实际 %s", body)
+	}
+
+	// type-system 定义里藏深层默认值字面量（约 32 KB / 8000 层）
+	sdl := "input X { a: String = " + buildNestedObjectLiteral(8000) + " }\n{ __typename }"
+	body, elapsed := postGraphQLRaw(t, srv, map[string]interface{}{"query": sdl})
+	if !strings.Contains(body, ErrQueryUnsupportedDefinition.Error()) {
+		t.Fatalf("含 type-system 定义的查询必须被拒绝，实际 %s", body)
+	}
+	if elapsed > time.Second {
+		t.Fatalf("拒绝 SDL 定义耗时过长：%v", elapsed)
+	}
+
+	// 超深嵌套变量类型（约 60 KB / 30000 层 List）
+	deepType := "query($v: " + buildNestedListType(30000) + ") { __typename }"
+	body, elapsed = postGraphQLRaw(t, srv, map[string]interface{}{"query": deepType})
+	if !strings.Contains(body, ErrQueryTooDeepType.Error()) {
+		t.Fatalf("超深变量类型必须被拒绝，实际 %s", body)
+	}
+	if elapsed > time.Second {
+		t.Fatalf("拒绝超深变量类型耗时过长：%v", elapsed)
+	}
+}

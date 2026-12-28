@@ -169,8 +169,10 @@ func resolveArchives(p graphql.ResolveParams) (interface{}, error) {
 
 	// page / limit 只有在真正分页时才有意义：provider 只在 Type=="page" 时处理 Page，
 	// 否则会把 req.Page 清零（provider/apiService.go:799）。
-	// 客户端显式传了 type（例如 "related"）就尊重它；没传时**一律**用分页模式 ——
-	// 只有分页模式才会做真实 COUNT，total 才是「匹配该筛选条件的记录总数」。
+	// 客户端显式传了 type（例如 "related" / "list"）就尊重它；没传时**一律**用分页模式 ——
+	// 只有分页模式才会做真实 COUNT，total 才是「匹配该筛选条件的记录总数」；
+	// 显式传了非 "page" 的 type 时走不分页分支、不 COUNT，total 是本次返回的条数
+	// （schema 的 ArchiveList.total 描述已按这两种模式分别写明）。
 	// 旧规则是「带了 limit/page 才切分页」，于是不带实参的 archives 走进了
 	// 不分页的列表分支：limit=0 → SQL 变成 LIMIT 0 → 一条都返回不了，
 	// 且 total 冷热两次还不一样（冷缓存 0、热缓存 len(items)）。
@@ -493,7 +495,8 @@ func resolveTags(p graphql.ResolveParams) (interface{}, error) {
 	// 与 archives 同理：provider 只在 Type=="page" 时按 Page 算 offset、
 	// 才做真实 COUNT（provider/apiService.go:1690、1701）。
 	// 客户端显式传了 type 就尊重它；没传时一律用分页模式，
-	// 这样 total 就是「匹配该筛选条件的记录总数」。
+	// 这样 total 就是「匹配该筛选条件的记录总数」；显式传非 "page" 的 type 时
+	// 走不分页分支，total 是本次返回的条数（见 schema 的 TagList.total 描述）。
 	if p.Args["type"] == nil {
 		listType = "page"
 	}

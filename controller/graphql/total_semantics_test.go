@@ -9,10 +9,13 @@ import (
 )
 
 // ---------------------------------------------------------------------------
-// B（P2）：total 语义统一 + archives 不带 limit 时返回空列表
+// B（P2）：total 语义明确 + archives 不带 limit 时返回空列表
 //
-// 目标口径：GraphQL 列表查询的 total = 匹配该筛选条件的记录总数（真实 COUNT）。
-// 实现方式：客户端没显式传 type 时一律走分页模式（provider 只在分页模式做 COUNT）。
+// 目标口径（与 schema 的 ArchiveList.total / TagList.total 描述一致）：
+//   - 客户端没显式传 type（或传 type:"page"）时一律走分页模式（provider 只在分页
+//     模式做 COUNT），total = 匹配该筛选条件的记录总数（真实 COUNT）；
+//   - 客户端显式传其它 type（如 "list" / "related"）时尊重原不分页语义、不做 COUNT，
+//     total = 本次返回的条数（冷热一致）。
 // ---------------------------------------------------------------------------
 
 // totalOf 取列表结果里的 total。
@@ -149,29 +152,72 @@ func TestArchivesLimitIsCappedToMaxLimit(t *testing.T) {
 	}
 }
 
-// TestArchivesTotalIsColdHotConsistent 冷热两次的 total 必须一致。
+// TestArchivesTotalIsColdHotConsistent 显式传 type 时 total = 本次返回条数，且冷热一致。
 //
 // 根因：provider 的不分页分支在冷缓存时 total 从没被赋值（=0），
 // 热缓存时却是 len(archives) —— 同一个查询冷热两次返回的 total 不一样。
-// 修复在 provider/apiService.go 的 ApiGetArchives（把 total 归一）。
+// 修复在 provider/apiService.go 的 ApiGetArchives（把 total 归一为不少于返回条数）。
+// 注意 limit 取 2（小于 fixture 的 4 条）：若 fixture 条数 <= limit，返回条数与
+// 匹配总数恰好相等，会把「total 其实是匹配总数」的实现错误掩盖掉。
 //
 // 反向对照：把 ApiGetArchives 里的归一语句
 // 「if total < int64(len(tmpResult)) { total = int64(len(tmpResult)) }」删掉 →
-// 冷缓存那次返回 0、热缓存那次返回 4 → 本用例立刻变红。
+// 冷缓存那次返回 0、热缓存那次返回 2 → 本用例立刻变红。
 func TestArchivesTotalIsColdHotConsistent(t *testing.T) {
 	site, _ := newListSite(t)
 
-	// type:"list" 走 provider 的不分页分支（那条分支的 total 冷热不一致）
-	cold := runGraphQL(t, site, `{archives(type:"list",limit:10){total items{id}}}`, 0)
-	hot := runGraphQL(t, site, `{archives(type:"list",limit:10){total items{id}}}`, 0)
+	// type:"list" 走 provider 的不分页分支（不分页、不 COUNT）
+	const query = `{archives(type:"list",limit:2){total items{id}}}`
+	cold := runGraphQL(t, site, query, 0)
+	hot := runGraphQL(t, site, query, 0)
 
 	coldTotal := totalOf(t, cold, "archives")
 	hotTotal := totalOf(t, hot, "archives")
 	if coldTotal != hotTotal {
 		t.Fatalf("冷热两次的 total 必须一致：冷 %d，热 %d", coldTotal, hotTotal)
 	}
-	if coldTotal != len(archivesFixture) {
-		t.Fatalf("total 应是匹配记录总数 %d，实际 %d", len(archivesFixture), coldTotal)
+	if ids := itemIDs(t, cold, "archives"); len(ids) != 2 {
+		t.Fatalf("limit:2 应返回 2 条，实际 %d 条：%v", len(ids), ids)
+	}
+	if coldTotal != 2 {
+		t.Fatalf("显式传非 page 的 type 时 total 应是本页返回条数 2，实际 %d", coldTotal)
+	}
+}
+
+// TestTagsPaginatedTotalIsRealCount tags 在默认分页模式下 limit 截断时 total 仍是匹配总数。
+func TestTagsPaginatedTotalIsRealCount(t *testing.T) {
+	site, _ := newListSite(t)
+
+	result := runGraphQL(t, site, `{tags(limit:2){total items{id}}}`, 0)
+	if ids := itemIDs(t, result, "tags"); len(ids) != 2 {
+		t.Fatalf("limit:2 应返回 2 条，实际 %d 条：%v", len(ids), ids)
+	}
+	if total := totalOf(t, result, "tags"); total != len(tagsFixture) {
+		t.Fatalf("tags 的 total 应是匹配记录总数 %d，实际 %d", len(tagsFixture), total)
+	}
+}
+
+// TestTagsExplicitTypeIsReturnedCount tags 显式传非 page 的 type 时走不分页分支，
+// total 是本页返回条数，且冷热一致（与 schema 的 TagList.total 描述一致）。
+//
+// 反向对照：去掉 provider 的 total 归一 → 冷缓存返回 0，本用例立刻变红。
+func TestTagsExplicitTypeIsReturnedCount(t *testing.T) {
+	site, _ := newListSite(t)
+
+	const query = `{tags(type:"list",limit:2){total items{id}}}`
+	cold := runGraphQL(t, site, query, 0)
+	hot := runGraphQL(t, site, query, 0)
+
+	coldTotal := totalOf(t, cold, "tags")
+	hotTotal := totalOf(t, hot, "tags")
+	if coldTotal != hotTotal {
+		t.Fatalf("冷热两次的 total 必须一致：冷 %d，热 %d", coldTotal, hotTotal)
+	}
+	if ids := itemIDs(t, cold, "tags"); len(ids) != 2 {
+		t.Fatalf("limit:2 应返回 2 条，实际 %d 条：%v", len(ids), ids)
+	}
+	if coldTotal != 2 {
+		t.Fatalf("显式传非 page 的 type 时 total 应是本页返回条数 2，实际 %d", coldTotal)
 	}
 }
 

@@ -192,7 +192,7 @@ func init() {
 		Fields: graphql.Fields{
 			"total": &graphql.Field{
 				Type:        graphql.Int,
-				Description: "匹配该筛选条件的记录总数（不是本次返回的条数）",
+				Description: "匹配该筛选条件的记录总数；显式传 type 且不是 \"page\" 时走不分页模式，此时为本次返回的条数",
 			},
 			"items": &graphql.Field{
 				Type: graphql.NewList(tagType),
@@ -710,7 +710,7 @@ func init() {
 		Fields: graphql.Fields{
 			"total": &graphql.Field{
 				Type:        graphql.Int,
-				Description: "匹配该筛选条件的记录总数（不是本次返回的条数）",
+				Description: "匹配该筛选条件的记录总数；显式传 type 且不是 \"page\" 时走不分页模式，此时为本次返回的条数",
 			},
 			"items": &graphql.Field{
 				Type: graphql.NewList(archiveType),

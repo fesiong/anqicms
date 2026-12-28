@@ -77,6 +77,13 @@ const (
 	// 查询语句本身受 maxQueryBytes（64 KB）限制，节点总数天然有界，
 	// 但仍然给一个显式上限，避免把校验时间交给攻击者控制。
 	maxLiteralNodes = 5000
+	// maxTypeNesting 变量类型里允许的最大包装层数（List / NonNull）。
+	//
+	// 变量类型不是「值节点」，但 graphql-go v0.8.1 的校验对嵌套 List 类型
+	// 同样会退化到 O(D²)：实测 query($v: [[[…Int…]]]) { __typename }
+	// 14 KB / 7000 层 → validate 278 ms，60 KB / 30000 层 → 6.46 s。
+	// 正常查询的变量类型只有几层，留 32 层足够宽松。
+	maxTypeNesting = 32
 )
 
 var (
@@ -94,6 +101,10 @@ var (
 	ErrQueryTooDeepLiteral = errors.New("Query literal nests too deeply")
 	// ErrQueryTooManyLiteralNodes 查询里的值节点总数超限
 	ErrQueryTooManyLiteralNodes = errors.New("Query has too many literal nodes")
+	// ErrQueryUnsupportedDefinition 文档里含有不可执行的 type-system 定义
+	ErrQueryUnsupportedDefinition = errors.New("Query contains unsupported definition")
+	// ErrQueryTooDeepType 变量类型的包装层数超限
+	ErrQueryTooDeepType = errors.New("Query type nests too deeply")
 	// ErrFragmentCycle 片段存在循环引用
 	ErrFragmentCycle = errors.New("Fragment cycle detected")
 	// ErrInvalidQuery 查询语句无法解析
@@ -119,6 +130,8 @@ type queryStats struct {
 	LiteralDepth int
 	// LiteralNodes 文档里的值节点总数（对象/列表/标量各计一个）
 	LiteralNodes int
+	// TypeDepth 变量类型里 List / NonNull 包装的最大层数
+	TypeDepth int
 }
 
 // queryCounter 负责把查询文档按片段展开后统计规模
@@ -182,6 +195,9 @@ func analyzeQuery(query string) (*queryStats, error) {
 					continue
 				}
 				c.countValue(vd.DefaultValue, 0)
+				if depth := typeNestingDepth(vd.Type); depth > c.stats.TypeDepth {
+					c.stats.TypeDepth = depth
+				}
 			}
 			if d.SelectionSet == nil {
 				continue
@@ -201,6 +217,15 @@ func analyzeQuery(query string) (*queryStats, error) {
 				continue
 			}
 			c.walk(d.SelectionSet)
+		default:
+			// graphql-go 的 parser.Parse 接受 type-system 定义（SDL，如
+			// input X { a: String = {a:{…}} }、type Query { … }），它们没有
+			// Operation/Fragment 也就不会被上面的选择集 / 值节点统计覆盖，
+			// 但 graphql.Do 的 ValidateDocument 仍会遍历里面的默认值字面量与
+			// 指令实参（对深层值同样是 O(D²)）。GraphQL 执行端点本来也不接受
+			// 这类文档（执行阶段才报 cannot execute a request containing ...），
+			// 这里直接拒绝，避免它们绕过值节点闸门。
+			return &c.stats, ErrQueryUnsupportedDefinition
 		}
 	}
 
@@ -220,6 +245,8 @@ func analyzeQuery(query string) (*queryStats, error) {
 		return &c.stats, ErrQueryTooDeepLiteral
 	case c.stats.LiteralNodes > maxLiteralNodes:
 		return &c.stats, ErrQueryTooManyLiteralNodes
+	case c.stats.TypeDepth > maxTypeNesting:
+		return &c.stats, ErrQueryTooDeepType
 	case c.stats.Depth > maxQueryDepth:
 		return &c.stats, ErrQueryTooDeep
 	case c.stats.RootFields > maxQueryComplexity:
@@ -398,6 +425,26 @@ func (c *queryCounter) countValue(value ast.Value, depth int) {
 	}
 }
 
+// typeNestingDepth 计算变量类型里 List / NonNull 的包装层数。
+//
+// 迭代实现，避免对恶意构造的深类型产生递归栈帧。
+func typeNestingDepth(t ast.Type) int {
+	depth := 0
+	for t != nil {
+		switch v := t.(type) {
+		case *ast.List:
+			depth++
+			t = v.Type
+		case *ast.NonNull:
+			depth++
+			t = v.Type
+		default:
+			return depth
+		}
+	}
+	return depth
+}
+
 // countContainer 记录一层容器的嵌套深度。
 func (c *queryCounter) countContainer(depth int) {
 	if depth > c.stats.LiteralDepth {
@@ -532,6 +579,10 @@ func queryErrorMessage(err error) string {
 		return ErrQueryTooDeepLiteral.Error()
 	case errors.Is(err, ErrQueryTooManyLiteralNodes):
 		return ErrQueryTooManyLiteralNodes.Error()
+	case errors.Is(err, ErrQueryUnsupportedDefinition):
+		return ErrQueryUnsupportedDefinition.Error()
+	case errors.Is(err, ErrQueryTooDeepType):
+		return ErrQueryTooDeepType.Error()
 	case errors.Is(err, ErrFragmentCycle):
 		return ErrFragmentCycle.Error()
 	default:
