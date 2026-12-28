@@ -1,6 +1,17 @@
 # 更新日志
 
-## 未发布
+## v3.9.1 `AnQiCMS` `2026-12-28`
+
+### ⚠️ 升级与使用须知
+
+- **版本号与自动迁移**：版本号由 `3.9.0` 升至 `3.9.1`（开发过程中曾短暂推到 `3.10.0` / `3.11.0`，正式发布统一回落到 `3.9.1`）。升级站点启动时 `AutoMigrateDB` 按 `last_run_version != 3.9.1` 自动建表补列，无需手工 DDL；本次新增 `stat_event` / `stat_daily` / `stat_page_daily` / `stat_ref_daily` / `stat_campaign_daily` / `stat_device_daily` / `stat_geo_daily` / `stat_event_daily` / `stat_goal` / `stat_goal_daily` / `stat_identity` 与 `conversion_touch` / `conversion_attribution` / `conversion_postback` / `conversion_consent` 共 15 张表，并幂等放宽 `stat_event` / `guestbooks` / `orders` 的 `click_id` 到 `varchar(1024)`、`statistic_logs.spider_count` 到 `varchar(1000)`。已跑过 dev 构建（库内 `last_run_version` 为 `3.10.0` / `3.11.0`）的站点也会因版本不同再跑一次幂等迁移。
+- **新增菜单与权限 KEY 需重新同步管理员分组**：自建统计 P1–P3（设备与地域 / 事件目标 / 实时 / 内容表现 / 预设细分 / 漏斗 / 跨站汇总 / 隐私自助）、转化归因、定时备份与私有 OSS 备份等页面挂在新权限路径上；未重新同步的站点只有 `id=1` 超管可见，其他分组会 403。到「管理员 → 分组」重勾保存一次即可。
+- **`/statistic/setting` 权限收窄**：SubBackends 收窄为 `/statistic/events/clear` + `/statistic/cdn/import`，访客导出/删除权限移至 `/statistic/privacy` 菜单；依赖旧映射的自定义管理员分组需重新勾选保存。
+- **可信代理网段 `trusted_proxies` 迁移**：配置入口从「插件 → 短信」迁至「安全设置 → 内容安全设置」，启动时 `InitSetting` 会把旧 `sms` 配置里的值一次性迁到 `safe` 并删除旧键，存量站点无需手工搬配置；MCP `channel_sms.setting_save` 不再接受该字段，请改用 `system_config` 的 `setting_safe_form`。未填写 `trusted_proxies` 时保持原有行为，沿用 `iris.WithRemoteAddrHeader` 解析出的转发头取真实客户端 IP（与 IP 封禁同口径），并在确实采信转发头时每小时每站点打一条警告日志提示伪造头风险；填写回源网段后改为严格校验，只采信可信对端的转发头。
+- **GraphQL 不兼容变更**：`createReview` 的 `order_id` 实参类型由 `Int` 改为 `String`（订单号本就是字符串），并新增 `archive_id` / `archive_sku_id` 两个可选实参；该字段此前是死桩，无在用调用方。另 `POST /api/graphql` 新增 `CheckApiOpen` 闸门，站点关闭「API接口」后 GraphQL 与 REST 口径一致。
+- **远端存储凭据改为掩码回显**：`GET /plugin/storage` 与 `/plugin/htmlcache/config` 不再明文下发密钥，保存时识别哨兵 `******` 沿用真值；备份私有桶 `backup_oss` 与公开资源存储共用同一份掩码规则。直接读取明文的自定义脚本需改用后台配置页或 MCP。
+
+### 🔒 安全修复
 
 - **GraphQL `user` 查询的未授权 PII 泄漏**：GraphQL 端点是公开的（`middleware.ParseUserToken` 只解析登录态、不拦截），而 `user(id:N)` 既不校验登录态也不校验归属，直接返回整条 `model.User` —— 邮箱、手机号、余额、积分、邀请码、会员组、到期时间、后台备注级别的 `extra` 自定义字段全部可读。实测在未认证状态下按 id 遍历即可批量读出会员手机号与邀请码；REST 侧的对应接口 `/api/user/detail` 挂 `middleware.UserAuth` 且只返回当前登录用户，两者口径完全不一致。
   修复：新增 `provider.SanitizePublicUser(user, keepPrivate)`（与既有 `SanitizePublicComments` / `SanitizePublicReviews` 同一套就地脱敏约定）：读**自己**保留业务字段但**令牌永不返回**，读**别人**（含未登录读别人）只保留展示类字段（id / 昵称 / 头像 / 简介），其余一律清空；查不到用户时返回 `null` 而不是抛错，避免把「这个 id 存不存在」也泄露出去。
@@ -9,15 +20,6 @@
   修复：① 路由改为 `api.Post("/graphql", controller.CheckApiOpen, GraphQLHandler)`，GraphQL 与其它公开接口同一口径；`CheckApiOpen` 同时补上 `Safe == nil` 的空指针保护（半初始化站点按「未开放」处理，fail closed）。② `createReview` 按 REST 的 `POST /api/review/publish` 语义实现：必须登录、必须商城模式、评价人以登录用户为准（忽略客户端传的 `user_name` / `email`）、订单必须属于自己且未评价过、`score` 缺省按 5 分且限 1~5、必须指明 `archive_id` 或 `order_id`（避免写出 `archive_id=0` 的孤儿评价，也避免更新时把原 `archive_id` 覆盖成 0）；回执统一走 `provider.SanitizePublicReview`，不外吐评价人的邮箱与 IP。
   ⚠️ **不兼容变更**：`createReview` 的 `order_id` 实参类型由 `Int` 改为 `String`（订单号形如 `200601021504050001`，本就是字符串，原来的 `Int` 是错的）；并新增 `archive_id` / `archive_sku_id` 两个可选实参。该字段此前是死桩、没有任何客户端能真正使用，因此不存在需要迁移的在用调用方。
   护栏：`controller/graphql/review_mutation_test.go` 覆盖未登录 / 越权订单 / 已评价订单 / 非商城模式 / 分数越界 五种拒绝路径（断言**一条 INSERT 都没有发生**）、正常发布确实写库且返回带 id 的评价、客户端传入的 `user_name` / `email` 没进 SQL；`TestGraphQLEndpointRequiresApiOpen` 走真实路由断言闸门关闭时响应里**一个数据字段都没有**（反向对照：摘掉 `CheckApiOpen` 即变红）。
-- **GraphQL 的实参静默失效（传了等于没传）**：GraphQL 层有一批实参在 schema 里声明了、resolver 却从不读，或读了但类型断言恒假，**全部表现为「不报错、筛选不生效」**，第三方集成无从察觉：
-  - 列表实参被断言成 `[]int` —— `graphql-go` v0.8.1 无论字面量还是变量路径，列表实参一律物化成 `[]interface{}`（元素为 `int`），`p.Args["category_ids"].([]int)` 恒假 → `archives.category_ids` / `archives.exclude_category_ids` / `tags.category_ids` 三个筛选全部失效（实测传一个不存在的分类，仍原样返回全部结果）。
-  - `archives.tag_ids` / `archives.product_type` 只在 schema 里声明，resolver 从不读取 → 筛选静默为空操作。
-  - `page` 是哑弹：provider 只在 `type == "page"` 时才处理 `Page`（否则会把 `req.Page` 清零），所以 `page:1/2/3` 返回的是同一批数据。
-  - `tags` 查询的实参在 schema 里叫 `type`，resolver 读的是 `list_type` → 永远读不到，`tags` 永远不分页。
-  - `price` / `filter.*` / 模块自定义字段筛选不可达：这些实参根本没在 schema 里声明，GraphQL 校验阶段就以 `Unknown argument "price"` 拒绝请求，resolver 里那段拼 `extraFields` 的代码是**永远走不到的死代码**。
-  修复：新增 `controller/graphql/args.go` 统一解析实参（列表 / 单值 / 字符串列表，兼容字面量与变量两条物化路径）；`tag_ids` / `product_type` 真正写入请求；`page` / `limit` 在客户端未显式指定 `type` 时自动切到分页模式（客户端显式传了 `type` 则尊重它）；`tags` 改读 `type`；动态筛选统一走新增的 `filter: JSON` 实参（key 沿用 REST 的 query 参数命名：`price`、模块字段名、`filter.v.availability`、`filter.option.<选项名>`）。
-  ⚠️ GraphQL 的对象字面量不允许带引号的字段名，因此 `filter.v.availability` 这类带点的 key **只能通过 variables 传入**（`query($f: JSON){ archives(filter:$f) }`），不带点的 key（`price`、模块字段名）可直接写字面量 —— 这一点已写进 schema 的实参描述。
-  护栏：`controller/graphql/archives_filter_test.go` 用「会按 SQL 里的条件真实过滤行、并真的按 LIMIT/OFFSET 截断」的假驱动跑端到端：不存在的分类必须返回空列表、排除分类必须真的排除、`page:2` 的内容必须与 `page:1` 不同、`price` 区间必须真的进到 SQL、`tag_ids` / `product_type` 的值必须出现在 SQL 参数里、带点的筛选键走 variables 必须生效（反向对照：把实参解析改回 `[]int` 断言或删掉分页切换，本组用例立刻变红，报的是「条件没进 SQL / 两页内容相同」）。
 - **站点迁移静态导入的 Zip Slip（任意文件写）**：站点迁移（`plugin/transfer`）会把「来源站点」返回的 zip 条目直接写到 `PublicPath` 下，而**条目名完全由来源站点控制**（老站点被入侵，或来源地址是 `http` 被中间人篡改），含 `../` 时就写到 `public/` 之外 —— 可覆盖 `config.json`、模板、甚至主程序，构成站点接管乃至代码执行。**同一仓库里当时还有两处同样没校验的解压点**：版本升级（`controller/manageController/common.go` `VersionUpgrade`，升级包来自网络下载，越界条目能覆盖主程序本身）与设计包上传（`provider/design.go` `UploadDesignFile`，只比前缀不加分隔符，挡不住「同前缀的兄弟目录」如 `../pkg-evil/`）。
   修复：新增统一判定 `library.SafeArchivePath(root, rel)`——条目名归一化（`\` → `/`）后拼到根目录，**越界条目一律拒绝并跳过**（不做「纠正改名」，否则调用方会误以为文件已按原名导入）；判定用「根目录 + 路径分隔符」做前缀比较，同前缀的兄弟目录（`../public-evil/`）同样被拒，根目录自身（空条目名 / `.`）也被拒。三处解压点全部改走该判定，设计包上传原本的报错语义保持不变。
   护栏：① 行为级用例 `provider/transfer_zipslip_test.go` 走真实链路（假迁移来源站点 → 下载 → 解压），断言正常条目照常导入、5 种越界条目（`../`、`../../`、`uploads/../../`、`../public-evil/`、反斜杠写法）一个都没落到 `public` 之外（反向对照：抽掉校验即变红，且报的是「真的写出了越界文件」而不是编译错误）；② 仓库级静态护栏 `provider/zip_extraction_guard_test.go` 扫描全仓库的解压循环，「条目名落盘却没有越界校验」即报错，并把已知的 5 个解压点登记为必须扫到（防空转）；③ `library/archive_test.go` 锁死判定语义。
@@ -30,14 +32,46 @@
   补充封堵两条能绕开「值节点口径」的形态：① **type-system 定义（SDL）**——`graphql-go` 的 `parser.Parse` 接受 `input` / `type` 等定义，它们不是操作/片段，旧守卫不计其中的默认值字面量（实测 `input X { a: String = {a:…} }` 16 KB / 4000 层校验 0.94 秒、64 KB / 16000 层 **18.6 秒**），现在 `analyzeQuery` 遇到任何非操作/片段定义直接拒绝（`Query contains unsupported definition`）；② **变量类型嵌套**——`[[[…Int…]]]` 这类类型包装不是值节点，但 graphql-go 校验它同样是 O(D²)（实测 14 KB / 7000 层 278 毫秒、60 KB / 30000 层 **6.46 秒**），新增 `maxTypeNesting`（32，`Query type nests too deeply`）。两类请求修复后均在**毫秒级**被拒。
   护栏：`controller/graphql/literal_guard_test.go` 覆盖守卫层（深度闸门、节点总数闸门、指令里的实参、类型不匹配路径、SDL 定义拒绝、变量类型嵌套边界不多不少）、`parseLiteral` 深度闸门、变量深度闸门三道，每道都做了**反向对照**：把对应分支改坏后用例立刻变红 —— 守卫层改坏时，端到端用例从毫秒级变成 **518 秒**才返回，且响应里回显了整棵嵌套子树。
   ⚠️ 此前内部评审对 CVE-2026-80051「类型混淆那一半」的结论是「未找到可利用路径」，该结论**有误**：字面量路径是真实可利用的（上表的 87 秒即由此测得），此处予以更正。
+- **前端依赖安全告警清零**：两轮整改传递依赖 26 条与剩余 12 条告警，`yarn audit` 归零。通过 `resolutions`（含 3 条作用域写法，避免多版本共存时全局钉错）、`npm:` 别名指向补丁 fork、移除无上游修复的直依赖 `quill` 等方式处理；`yarn.lock` 随主仓版本控制并同步更新。
+
+### ✨ 新增功能
+
+- **自建统计 P1/P2（运行时事件统计与转化归因）**：采集侧改用运行时事件统计替代渲染期 `/api/log` 信标，补同源 `Origin` / `Sec-Fetch-Site` 校验、64KB 读体上限、站点+IP 限速、IP 掩码与站点密钥 HMAC 加盐哈希、无 Cookie 会话窗口与同意门控；P1 补设备 / 浏览器 / OS、GeoIP（ip2region xdb / GeoLite2 CSV）、事件明细、`stat_goal` 目标与达成报表、`stat_identity` 身份关联及按访客导出 / 删除；P2 转化归因覆盖触点捕获、同意账本、留言 / 订单确定性 `event_id` 幂等物化、5 个海外 + 3 个国内平台回传适配器、crond 每 30 秒退避重试与死信脱敏，并新增 8 条 `/system/api/conversion/*` 端点与 `/statistic/attribution` 五 tab 页面。
+- **定时备份规则与私有 OSS 备份**：支持按日 / 周 / 月 / Cron 设置执行时刻与自动备份保留策略，执行前预估空间并保留至少 1GB、写盘途中按字节复查；备份状态按站点隔离，自动备份通过 trigger 标识并纳入 `siteops_backup`。新增独立的 `backup_oss` 配置（对齐 9 种后端、`keep_local` 默认保留本地副本），对象 key 按 `<prefix><siteId>/` 隔离、不配置公开访问地址、不生成公开 URL，只经后台鉴权端点访问；支持上传、合并列表、仅远端恢复（按需流式下载）、删除、保留清理与连接测试。
+- **sitemap 增量 / 延时 / 定时三条更新路径**：新增 `provider/sitemapScheduler.go`，刚发布的 URL 立刻增量追加，草稿转发布 / 撤回发布 / 改名 / 删文章走默认 60s 的合并延时重建（连续标脏多次只重建一次），另有每小时 `:07` 的定时兜底重建；按站点 id 加锁、受 `AutoBuild` 门控、cron 并发上限 2，环境变量 `ANQI_SITEMAP_REBUILD_DELAY` / `_MIN_INTERVAL` / `ANQI_SITEMAP_MAX_AGE` 可调。顺带修掉增量路径 4 处丢数据问题（换分片 off-by-one、tag 分片用 0 号等）。
+- **后台建站引导与全局搜索**：新增内容站建站引导与后台全局搜索能力。
+- **ip2region 自动下载并兼容新版 xdb 格式**：GeoIP 库自动下载，兼容新版 xdb 数据格式。
+- **自建统计 P3（Matomo 替代）增强**：预设细分（来源/设备/页面组，**不提供任意 Segment SQL 构建器**）、固定模板漏斗（lead/shop）、事件口径定时邮件报表（复用现有报表邮件调度）、CDN 日志导入（缓存命中页 PV 回填，分钟桶幂等）、跨域名 linker + cookie `Domain` 作用域（tracker `?v=4`）、完整同意横幅管理与自助请求权页面（预览/导出/删除）、跨站汇总看板。**⚠️ 权限变更**：`/statistic/setting` 菜单的 SubBackends 收窄为 `/statistic/events/clear` + `/statistic/cdn/import`，访客导出/删除权限移至 `/statistic/privacy` 菜单；依赖旧映射的自定义管理员分组需到「管理员 → 分组」重新勾选保存。边界与细节见 `doc/自建统计替代Matomo方案.md` §10 P3。
+
+### ⚡ 功能优化
+
+- **可信代理网段（`trusted_proxies`）迁至「内容安全设置」**：原先只在「插件 → 短信」里配置，但访问日志 `/api/log` 的客户端 IP 与短信 IP 限额共用这份网段，未开通短信的 CDN 站点无处配置。现在统一在后台 **「安全设置 → 内容安全设置 → 可信代理网段」**（`POST /system/api/setting/safe` 的 `trusted_proxies`）设置，四语文案与前端校验同步迁移；`/api/log` 的 `LogAccess` 与短信限额均改走 `provider.ClientIP`。**未填写 `trusted_proxies` 时保持原有行为**：沿用 `iris.WithRemoteAddrHeader` 解析出的转发头取真实客户端 IP（与 IP 封禁同口径，避免 CDN 下封禁误伤回源节点），并在确实采信转发头时每小时每站点打一条警告日志提示伪造头风险；填写回源网段后改为严格校验，只采信可信对端的转发头。启动时 `InitSetting` 会把旧 `sms` 配置里的 `trusted_proxies` 一次性迁到 `safe` 并从 `sms` JSON 删除旧键，存量 CDN 站点无需手工搬配置；MCP `channel_sms.setting_save` 不再接受该字段，请改用 `system_config` 的 `setting_safe_form`。
+- **三处 OSS 凭据实现收敛**：`config.PluginStorageCredentials` 抽出 33 个厂商凭据字段，由公开资源存储 / 静态缓存 / 备份私有桶匿名嵌入复用并保持 JSON 扁平；`library.MergeJSONPayload` 与 `provider/api_catalog.go` 支持递归展开匿名嵌入结构体；`AssignTo` 值拷贝替代两段 44 行的逐字段赋值白名单。修复静态缓存页保存的存储凭据被静默丢弃（此前 `err=nil`）、`/plugin/htmlcache/config` 参数表缺 33 项凭据的问题；密钥掩码与哨兵回写统一走 `config.StorageSecretJSONNames` / `MaskStorageSecrets` / `ApplyStorageSecretSentinels`，修复备份 OSS 把 `******` 当真密钥落库的缺陷。
+- **MCP 意图参数覆盖与按 action 收窄透传**：`content_article` 参数由 19 补到 78，对齐 `archive/list` / `detail` / `status` / `delete` 端点字段；新增 `switchComposeScoped` 按 action 白名单收窄 `content_manage` / `structure` 参数，避免跨动作字段被端点静默丢弃；`publish` 状态仅接受 `ok` / `draft`（含 `1` / `0`），`save` 非空 `status` 直接报错并提示改用 `draft`，不再静默下架。
+- **后台统计界面调整**：统计设置移入设置菜单并改用 `/setting/statistic` 路径；实时与明细事件名映射为可读名称；来源分析与设备与地域页导出按钮移至标题栏右侧；统一仪表盘 AI 观测卡与其余三张指标卡的格式；补齐各页 tab 栏与内容的间距。
+
+### 🐛 问题修复
+
+- **GraphQL 的实参静默失效（传了等于没传）**：GraphQL 层有一批实参在 schema 里声明了、resolver 却从不读，或读了但类型断言恒假，**全部表现为「不报错、筛选不生效」**，第三方集成无从察觉：
+  - 列表实参被断言成 `[]int` —— `graphql-go` v0.8.1 无论字面量还是变量路径，列表实参一律物化成 `[]interface{}`（元素为 `int`），`p.Args["category_ids"].([]int)` 恒假 → `archives.category_ids` / `archives.exclude_category_ids` / `tags.category_ids` 三个筛选全部失效（实测传一个不存在的分类，仍原样返回全部结果）。
+  - `archives.tag_ids` / `archives.product_type` 只在 schema 里声明，resolver 从不读取 → 筛选静默为空操作。
+  - `page` 是哑弹：provider 只在 `type == "page"` 时才处理 `Page`（否则会把 `req.Page` 清零），所以 `page:1/2/3` 返回的是同一批数据。
+  - `tags` 查询的实参在 schema 里叫 `type`，resolver 读的是 `list_type` → 永远读不到，`tags` 永远不分页。
+  - `price` / `filter.*` / 模块自定义字段筛选不可达：这些实参根本没在 schema 里声明，GraphQL 校验阶段就以 `Unknown argument "price"` 拒绝请求，resolver 里那段拼 `extraFields` 的代码是**永远走不到的死代码**。
+  修复：新增 `controller/graphql/args.go` 统一解析实参（列表 / 单值 / 字符串列表，兼容字面量与变量两条物化路径）；`tag_ids` / `product_type` 真正写入请求；`page` / `limit` 在客户端未显式指定 `type` 时自动切到分页模式（客户端显式传了 `type` 则尊重它）；`tags` 改读 `type`；动态筛选统一走新增的 `filter: JSON` 实参（key 沿用 REST 的 query 参数命名：`price`、模块字段名、`filter.v.availability`、`filter.option.<选项名>`）。
+  ⚠️ GraphQL 的对象字面量不允许带引号的字段名，因此 `filter.v.availability` 这类带点的 key **只能通过 variables 传入**（`query($f: JSON){ archives(filter:$f) }`），不带点的 key（`price`、模块字段名）可直接写字面量 —— 这一点已写进 schema 的实参描述。
+  护栏：`controller/graphql/archives_filter_test.go` 用「会按 SQL 里的条件真实过滤行、并真的按 LIMIT/OFFSET 截断」的假驱动跑端到端：不存在的分类必须返回空列表、排除分类必须真的排除、`page:2` 的内容必须与 `page:1` 不同、`price` 区间必须真的进到 SQL、`tag_ids` / `product_type` 的值必须出现在 SQL 参数里、带点的筛选键走 variables 必须生效（反向对照：把实参解析改回 `[]int` 断言或删掉分页切换，本组用例立刻变红，报的是「条件没进 SQL / 两页内容相同」）。
 - **GraphQL 列表查询的 `total` 语义不统一、`limit` 缺省与封顶缺失、共享缓存被就地改写**：三件事一起修。
   - **`total` 语义**：客户端**未显式传 `type`**（或传 `type: "page"`）时一律走分页模式（provider 只在 `Type == "page"` 时做真实 COUNT），`total` 为「**匹配该筛选条件的记录总数**」；显式传其它 `type`（如 `"list"` / `"related"`）时保留原不分页语义、不做 COUNT，`total` 为「本次返回的条数」（`ArchiveList.total` / `TagList.total` 的字段描述已按两种模式分别写明）。此前客户端没显式传 `type` 时走的是不分页分支 → `total` 冷缓存时是 0、热缓存时是 `len(items)`（**同一个查询冷热两次返回不同的 total**）；且 `archives` 不带实参时 `limit` 为 0 → SQL 渲染成 `LIMIT 0` → **一条都返回不了**（列表恒为空）。现在未显式传 `type` 时一律走分页模式（显式传了 `type` 则尊重它），provider 侧再把 `total` 归一为「不少于本次返回的条数」，抹平冷热差异。
   - **`limit` 缺省与封顶**：`archives.limit` 缺省取站点的 `Content.MaxLimit`（未配置时兜底 100，与 REST 侧 `controller/apiTag.go` 同一口径），客户端传的值也**封顶**到同一个数 —— 此前 GraphQL 层既不设缺省也不封顶，`limit: 99999` 会原样进 SQL。`tags.limit` 缺省 10、同样封顶到 `Content.MaxLimit`（此前只有缺省、没有封顶）。
   - **共享缓存污染**：`GetCategoriesFromCache` / `GetCategoryFromCache` / `GetArchiveList` 返回的是**共享缓存里的指针**（`library/memoryCache.go` 的 `Get` 只复制切片头，元素指针是共享的），而 `ApiGetCategory` / `ApiGetCategories` / `ApiGetArchives` / `resolvePages` 拿到指针后就地改写 `Content`（渲染成 HTML）、`Thumb`、`Link`、`Password`、`Extra`、`Options`…… **一次查询就把缓存里的对象改成了「已渲染 / 密码标记已清空」的样子**，之后所有别的消费者（REST 接口、模板标签、其它 GraphQL 查询）读到的都是被污染过的对象。现在新增 `provider.CloneCategory`（连 `Images` 切片一起复制）与 `provider.cloneArchives`，**先拷贝再改**。
   - `page` 实参此前永远是 `null`（schema 声明了却没填），现在如实返回请求的页码；`total` / `page` 的字段描述同步补全（`total` 按分页 / 不分页两种模式分别写明，`page` 注明仅分页模式生效）。
   护栏：`controller/graphql/total_semantics_test.go`（默认分页模式 `total` 为匹配总数且冷热一致、两页 `total` 相同、缺省 `limit` 不为 0、封顶生效、显式传非 `page` 的 `type` 时 `total` 为本页条数且冷热一致、显式 `type` 仍被尊重）与 `controller/graphql/cache_pollution_test.go` / `archive_cache_test.go`（栏目 / 单页 / 文章三条路径都不得改写共享缓存里的对象，并带「第二个入口确实命中缓存」的反向对照前提）。
-- **自建统计 P3（Matomo 替代）增强**：预设细分（来源/设备/页面组，**不提供任意 Segment SQL 构建器**）、固定模板漏斗（lead/shop）、事件口径定时邮件报表（复用现有报表邮件调度）、CDN 日志导入（缓存命中页 PV 回填，分钟桶幂等）、跨域名 linker + cookie `Domain` 作用域（tracker `?v=4`）、完整同意横幅管理与自助请求权页面（预览/导出/删除）、跨站汇总看板。**⚠️ 权限变更**：`/statistic/setting` 菜单的 SubBackends 收窄为 `/statistic/events/clear` + `/statistic/cdn/import`，访客导出/删除权限移至 `/statistic/privacy` 菜单；依赖旧映射的自定义管理员分组需到「管理员 → 分组」重新勾选保存。边界与细节见 `doc/自建统计替代Matomo方案.md` §10 P3。
-- **可信代理网段（`trusted_proxies`）迁至「内容安全设置」**：原先只在「插件 → 短信」里配置，但访问日志 `/api/log` 的客户端 IP 与短信 IP 限额共用这份网段，未开通短信的 CDN 站点无处配置。现在统一在后台 **「安全设置 → 内容安全设置 → 可信代理网段」**（`POST /system/api/setting/safe` 的 `trusted_proxies`）设置，四语文案与前端校验同步迁移；`/api/log` 的 `LogAccess` 与短信限额均改走 `provider.ClientIP`。**未填写 `trusted_proxies` 时保持原有行为**：沿用 `iris.WithRemoteAddrHeader` 解析出的转发头取真实客户端 IP（与 IP 封禁同口径，避免 CDN 下封禁误伤回源节点），并在确实采信转发头时每小时每站点打一条警告日志提示伪造头风险；填写回源网段后改为严格校验，只采信可信对端的转发头。启动时 `InitSetting` 会把旧 `sms` 配置里的 `trusted_proxies` 一次性迁到 `safe` 并从 `sms` JSON 删除旧键，存量 CDN 站点无需手工搬配置；MCP `channel_sms.setting_save` 不再接受该字段，请改用 `system_config` 的 `setting_safe_form`。
+- **sitemap 调度器审查收口**：`rebuildSitemapNow` 自行 recover 并复位 `building` / `pending`，避免一次 panic 卡死该站点所有自动重建（cron 的 `force=true` 也绕不过）；自动重建统一受 `AutoBuild` 门控，手动模式下只有管理员点「生成」才写 sitemap；`SitemapCronBuild` 信号量限并发 2、单站点 panic 只记日志不中断其它站点；`ExcludeTag=true` 时 `AddonSitemap("tag")` 直接返回；消除 `pending==0` 时的空转重建与手动生成成功不刷新 `lastBuild` 的问题。
+- **统计边界与漏斗口径**：修正漏斗转化率前后端比例单位不一致；移除统计设置页重复的访客导出 / 删除入口（仅授 `/setting/statistic` 的非超管此前会 403）；修复同意账本失真、转化 `extra` 删除与 linker 域名匹配；修复模板留言表单未透传转化隐藏字段。
+- **定时备份统计与并发竞争**：用 `counter.written` 更新 `LastBackupSize`；进度写入统一走带锁 setter、配置读写用 `RWMutex` 返回副本；拒绝 `@every` 描述符避免配置通过却永不触发；改为先备份成功再清理旧自动备份（仅空间预判不足时预清理）；恢复接口异步 goroutine 不再复用已结束请求的 iris.Context。
+- **GEO 与测试**：审计内容抓取改用放行 UA，爬虫 403 单独探测并记入 `G-02` 证据；修复分站 sitemap 护栏测试在 PostgreSQL 库上的 fixture 与统计 SQL；Zip Slip 护栏路径归一化修复 Windows 误红。
+- **API 目录与 CI**：重新生成 API 目录并同步 `conversion/setting` 的 `require_ad_consent` 参数描述；移除 CI 与示例配置中的硬编码数据库口令。
 
 ## v3.9.0 `AnQiCMS` `2026-12-23`
 
