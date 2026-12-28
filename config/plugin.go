@@ -585,6 +585,18 @@ const (
 	StatisticConsentBannerPositionTop    = "top"
 )
 
+// Clone 返回值副本（切片字段一并复制），供并发读写时对外返回快照。
+func (c *PluginStatisticConfig) Clone() *PluginStatisticConfig {
+	if c == nil {
+		return nil
+	}
+	cp := *c
+	if c.LinkerDomains != nil {
+		cp.LinkerDomains = append([]string(nil), c.LinkerDomains...)
+	}
+	return &cp
+}
+
 // Normalize 归一化统计配置，空值/非法值回落到安全默认值。
 func (c *PluginStatisticConfig) Normalize() {
 	if c == nil {

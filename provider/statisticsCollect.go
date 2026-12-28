@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"log"
 	"net"
 	"net/url"
 	"path"
@@ -624,18 +625,25 @@ func (w *Website) statLocation() *time.Location {
 // CollectStatEvents 接收一批事件：校验、幂等入库、写旧链路兼容日志与内容侧副作用。
 // 返回实际新入库的条数（重复 event_id 不计）。
 func (w *Website) CollectStatEvents(events []request.StatCollectEvent, in StatEventInput) int {
+	inserted, _ := w.CollectStatEventsWithResult(events, in)
+	return inserted
+}
+
+// CollectStatEventsWithResult 与 CollectStatEvents 相同，但额外返回写入失败的条数。
+// 仅重复键（客户端重试/并发重复）静默跳过；其余 DB 错误记日志并计数，
+// 避免故障期间采集数据无声丢失（HTTP 语义由调用方保持 204/GIF）。
+func (w *Website) CollectStatEventsWithResult(events []request.StatCollectEvent, in StatEventInput) (inserted, failed int) {
 	if w == nil || w.DB == nil || len(events) == 0 {
-		return 0
+		return 0, 0
 	}
 	cfg := w.GetStatisticSetting()
 	if cfg == nil || !cfg.Open {
-		return 0
+		return 0, 0
 	}
 	// 老站尚未完成迁移时表可能不存在：按未启用处理，不让采集端点 500。
 	if !w.DB.Migrator().HasTable(&model.StatEvent{}) {
-		return 0
+		return 0, 0
 	}
-	inserted := 0
 	loc := w.statLocation()
 	now := in.Now
 	if now.IsZero() {
@@ -656,6 +664,8 @@ func (w *Website) CollectStatEvents(events []request.StatCollectEvent, in StatEv
 			if dialect.Of(w.DB).IsDuplicateKey(err) {
 				continue
 			}
+			log.Printf("站点 %d 写入统计事件 %s 失败：%v", w.Id, rec.EventId, err)
+			failed++
 			continue
 		}
 		inserted++
@@ -665,7 +675,7 @@ func (w *Website) CollectStatEvents(events []request.StatCollectEvent, in StatEv
 		}
 		w.applyStatEventSideEffects(rec, events[i], in)
 	}
-	return inserted
+	return inserted, failed
 }
 
 // statExplicitConsentForLedger 返回可写入同意记录账本的「显式同意声明」。

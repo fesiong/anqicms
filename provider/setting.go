@@ -1013,36 +1013,130 @@ func (w *Website) LoadCurrencySetting(value string) {
 	}
 }
 
-// LoadStatisticSetting 加载站点访问统计配置。
-//
-// 存量站点没有该设置键时必须保持「启用」：旧 HTML 里不再注入渲染期 /api/log 信标，
-// 若这里默认关闭，升级后所有站点的真人 PV 会静默归零。
-// IP 默认按 mask 口径存储（IPv4 /24、IPv6 /64），敏感度更低。
-func (w *Website) LoadStatisticSetting(value string) {
-	cfg := &config.PluginStatisticConfig{
-		Open:          true,
-		IpMode:        config.StatisticIpModeMask,
-		RetentionDays: 90,
-		BotFilter:     true,
-	}
-	if value != "" {
-		_ = json.Unmarshal([]byte(value), cfg)
-	}
-	cfg.Normalize()
-	w.PluginStatistics = cfg
-}
-
-// GetStatisticSetting 返回当前站点统计配置（nil 时回落到默认值，不返回 nil）。
-func (w *Website) GetStatisticSetting() *config.PluginStatisticConfig {
-	if w != nil && w.PluginStatistics != nil {
-		return w.PluginStatistics
-	}
+// defaultStatisticSettingConfig 返回统计配置默认值。
+func defaultStatisticSettingConfig() *config.PluginStatisticConfig {
 	return &config.PluginStatisticConfig{
 		Open:          true,
 		IpMode:        config.StatisticIpModeMask,
 		RetentionDays: 90,
 		BotFilter:     true,
 	}
+}
+
+// LoadStatisticSetting 加载站点访问统计配置。
+//
+// 存量站点没有该设置键时必须保持「启用」：旧 HTML 里不再注入渲染期 /api/log 信标，
+// 若这里默认关闭，升级后所有站点的真人 PV 会静默归零。
+// IP 默认按 mask 口径存储（IPv4 /24、IPv6 /64），敏感度更低。
+func (w *Website) LoadStatisticSetting(value string) {
+	cfg := defaultStatisticSettingConfig()
+	if value != "" {
+		_ = json.Unmarshal([]byte(value), cfg)
+	}
+	cfg.Normalize()
+	lock := statConfigLockFor(w.Id)
+	lock.Lock()
+	commitStatisticConfigLocked(w, cfg)
+	lock.Unlock()
+}
+
+// statSettingSnapshotLocked 返回站点统计配置的当前值副本。
+// 必须在持有 statConfigLockFor(w.Id) 读锁或写锁时调用。
+// 请求副本可能持有早于注册表的指针：w 自身为空时回落到注册表实例。
+func (w *Website) statSettingSnapshotLocked() *config.PluginStatisticConfig {
+	if w == nil {
+		return nil
+	}
+	cfg := w.PluginStatistics
+	if cfg == nil {
+		if live := GetWebsite(w.Id); live != nil {
+			cfg = live.PluginStatistics
+		}
+	}
+	return cfg.Clone()
+}
+
+// commitStatisticConfigLocked 把 next 写回站点的共享配置指针（原地更新，保持指针身份，
+// 这样在配置加载前创建的请求副本也能看到新值）。必须在站点写锁下调用。
+func commitStatisticConfigLocked(site *Website, next *config.PluginStatisticConfig) {
+	if site == nil || next == nil {
+		return
+	}
+	sites := []*Website{site}
+	if live := GetWebsite(site.Id); live != nil && live != site {
+		sites = append(sites, live)
+	}
+	var canonical *config.PluginStatisticConfig
+	for _, s := range sites {
+		if s.PluginStatistics != nil {
+			canonical = s.PluginStatistics
+			break
+		}
+	}
+	if canonical == nil {
+		// 首次写入：分配一个共享指针，供所有站点副本复用。
+		canonical = next.Clone()
+	}
+	cp := next.Clone()
+	for _, s := range sites {
+		switch {
+		case s.PluginStatistics == nil:
+			s.PluginStatistics = canonical
+		case s.PluginStatistics == canonical:
+			*s.PluginStatistics = *cp
+		default:
+			// 请求副本持有独立指针：同样同步为最新值。
+			*s.PluginStatistics = *next.Clone()
+		}
+	}
+}
+
+// GetStatisticSetting 返回当前站点统计配置的副本（nil 时回落到默认值，不返回 nil）。
+// 返回副本而非内部指针：读写共享结构体必须由站点级锁串行化，调用方不得依赖修改返回值回写。
+func (w *Website) GetStatisticSetting() *config.PluginStatisticConfig {
+	if w == nil {
+		return defaultStatisticSettingConfig()
+	}
+	lock := statConfigLockFor(w.Id)
+	lock.RLock()
+	defer lock.RUnlock()
+	if cfg := w.statSettingSnapshotLocked(); cfg != nil {
+		return cfg
+	}
+	return defaultStatisticSettingConfig()
+}
+
+// UpdateStatisticSetting 在站点级写锁下对统计配置做原子读-改-写并持久化。
+//
+// mutate 拿到的是最新配置的副本；返回错误时不保存也不更新内存。
+// 保存前会归一化，并保证最终配置一定带 site_secret（缺失则在同一临界区内生成），
+// 整次更新只写库一次。mutate 内不得再调用会获取本站点统计配置锁的导出方法。
+func UpdateStatisticSetting(w *Website, mutate func(cfg *config.PluginStatisticConfig) error) (*config.PluginStatisticConfig, error) {
+	if w == nil {
+		return nil, fmt.Errorf("website is nil")
+	}
+	lock := statConfigLockFor(w.Id)
+	lock.Lock()
+	defer lock.Unlock()
+	cur := w.statSettingSnapshotLocked()
+	if cur == nil {
+		cur = defaultStatisticSettingConfig()
+	}
+	next := cur.Clone()
+	if mutate != nil {
+		if err := mutate(next); err != nil {
+			return nil, err
+		}
+	}
+	next.Normalize()
+	if strings.TrimSpace(next.SiteSecret) == "" {
+		next.SiteSecret = statRandomHex(32)
+	}
+	if err := w.SaveSettingValue(StatisticSettingKey, *next); err != nil {
+		return nil, err
+	}
+	commitStatisticConfigLocked(w, next)
+	return next.Clone(), nil
 }
 
 func (w *Website) statsSettingEnabled() bool {

@@ -52,33 +52,26 @@ func SaveStatisticSetting(ctx iris.Context) {
 		})
 		return
 	}
-	base := *currentSite.GetStatisticSetting()
-	req = base
-	if err := library.MergeJSONPayload(payload, &req); err != nil {
+	// 读最新配置 → 合并 → 归一化 → 生成密钥 → 落库 → 更新内存，全部在同一站点级临界区内完成，
+	// 避免与采集侧 EnsureStatisticSecret 并发读写或把管理员改动覆盖回旧值。
+	updated, err := provider.UpdateStatisticSetting(currentSite, func(cfg *config.PluginStatisticConfig) error {
+		// 客户端提交的 site_secret 一律不采信：强制沿用服务端已有密钥
+		// （已有密钥为空时由 UpdateStatisticSetting 在同一临界区内生成并落库）。
+		secret := cfg.SiteSecret
+		if err := library.MergeJSONPayload(payload, cfg); err != nil {
+			return err
+		}
+		cfg.SiteSecret = secret
+		return nil
+	})
+	if err != nil {
 		ctx.JSON(iris.Map{
 			"code": config.StatusFailed,
 			"msg":  err.Error(),
 		})
 		return
 	}
-	req.Normalize()
-	// 客户端提交的 site_secret 一律不采信：强制沿用服务端已有密钥，
-	// 已有密钥为空时生成新密钥（确保最终 settings JSON 里一定带密钥）。
-	req.SiteSecret = base.SiteSecret
-	if w2 := provider.GetWebsite(currentSite.Id); w2 != nil {
-		w2.PluginStatistics = &req
-	}
-	currentSite.PluginStatistics = &req
-	if req.SiteSecret == "" {
-		req.SiteSecret = currentSite.EnsureStatisticSecret()
-	}
-	if err := currentSite.SaveSettingValue(provider.StatisticSettingKey, req); err != nil {
-		ctx.JSON(iris.Map{
-			"code": config.StatusFailed,
-			"msg":  err.Error(),
-		})
-		return
-	}
+	req = *updated
 	if req.GeoIPBackend == config.StatisticGeoIPBackendIp2Region {
 		// 启用 ip2region 后若数据文件缺失，后台异步拉取；不阻塞配置保存。
 		provider.StatGeoIPAutoDownload(req.GeoIPPath)

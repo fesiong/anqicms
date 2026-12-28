@@ -244,8 +244,8 @@ func (s *AwsS3Storage) Get(ctx context.Context, key string) (io.ReadCloser, erro
 		return nil, err
 	}
 	if resp.StatusCode >= 400 {
-		resp.Body.Close()
 		respBody, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
 		return nil, fmt.Errorf("s3 get failed (status=%d): %s", resp.StatusCode, string(respBody))
 	}
 	return resp.Body, nil
@@ -311,17 +311,29 @@ func (s *AwsS3Storage) Move(ctx context.Context, src, dest string) error {
 	if err != nil {
 		return err
 	}
-	resp.Body.Close()
 	if resp.StatusCode >= 400 {
 		respBody, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
 		return fmt.Errorf("s3 copy failed (status=%d): %s", resp.StatusCode, string(respBody))
 	}
+	resp.Body.Close()
 
 	// 删除源文件
 	return s.Delete(ctx, src)
 }
 
+// awsUnsignedPayload 是 SigV4 允许的 body 哈希占位值：S3 在 HTTPS 下不校验
+// 请求体哈希，服务端仍会校验签名（x-amz-content-sha256 参与签名的 header 列表）。
+const awsUnsignedPayload = "UNSIGNED-PAYLOAD"
+
+// useUnsignedPayload 仅在原生 AWS S3 endpoint + HTTPS 时启用 UNSIGNED-PAYLOAD：
+// 自定义 endpoint（R2/MinIO 等 S3 兼容实现）是否接受该值没有保证，保留 bodyHash 路径。
+func (s *AwsS3Storage) useUnsignedPayload() bool {
+	return strings.TrimSpace(s.endpoint) == "" && s.scheme() == "https"
+}
+
 // PutFile 直接从本地文件流式上传，避免大备份全量读入内存。
+// 原生 S3 + HTTPS 下使用 UNSIGNED-PAYLOAD，跳过上传前的整文件 SHA-256 预读。
 func (s *AwsS3Storage) PutFile(ctx context.Context, key, filePath string) error {
 	f, err := os.Open(filePath)
 	if err != nil {
@@ -332,13 +344,16 @@ func (s *AwsS3Storage) PutFile(ctx context.Context, key, filePath string) error 
 	if err != nil {
 		return err
 	}
-	hash := sha256.New()
-	if _, err := io.Copy(hash, f); err != nil {
-		return err
-	}
-	bodyHash := hex.EncodeToString(hash.Sum(nil))
-	if _, err := f.Seek(0, io.SeekStart); err != nil {
-		return err
+	bodyHash := awsUnsignedPayload
+	if !s.useUnsignedPayload() {
+		hash := sha256.New()
+		if _, err := io.Copy(hash, f); err != nil {
+			return err
+		}
+		bodyHash = hex.EncodeToString(hash.Sum(nil))
+		if _, err := f.Seek(0, io.SeekStart); err != nil {
+			return err
+		}
 	}
 
 	req, err := http.NewRequestWithContext(ctx, "PUT", s.objectURL(key), f)

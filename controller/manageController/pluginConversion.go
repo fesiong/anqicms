@@ -121,10 +121,8 @@ func SaveConversionSetting(ctx iris.Context) {
 		ctx.JSON(iris.Map{"code": config.StatusFailed, "msg": err.Error()})
 		return
 	}
-	// 同步注册表站点副本，避免多站点场景下读取到旧配置。
-	if w2 := provider.GetWebsite(currentSite.Id); w2 != nil {
-		_ = w2.SaveConversionSetting(&merged)
-	}
+	// SaveConversionSetting 已同步注册表站点副本（GetWebsite(id)）与当前站点内存配置，
+	// 无需再次整包写库。
 	currentSite.AddAdminLog(ctx, "保存转化归因设置")
 	ctx.JSON(iris.Map{
 		"code": config.StatusOK,

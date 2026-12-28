@@ -706,32 +706,39 @@ func (w *Website) processConversionPostbacks() {
 	}
 	now := time.Now().Unix()
 	// 恢复超过 5 分钟未确认的 sending 行（进程崩溃/重启后的兜底）。
-	_ = w.DB.Model(&model.ConversionPostback{}).
+	if err := w.DB.Model(&model.ConversionPostback{}).
 		Where(dialect.Q(w.DB, "`status` = ? AND `updated_time` < ?"),
 			config.ConversionPostbackSending, now-conversionStaleSendingAge).
 		UpdateColumns(map[string]interface{}{
 			"status":        config.ConversionPostbackPending,
 			"next_retry_at": now,
 			"updated_time":  now,
-		}).Error
+		}).Error; err != nil {
+		log.Printf("站点 %d 复位超时 sending 转化回传失败：%v", w.Id, err)
+	}
 	// hold 等待反垃圾结果的兜底：超过 24 小时仍未放行的按垃圾取消，避免永久挂起，
 	// 也避免超时后 fail-open 把未审核的线索误报到广告平台。
 	var staleHoldEvents []string
-	_ = w.DB.Model(&model.ConversionPostback{}).
+	if err := w.DB.Model(&model.ConversionPostback{}).
 		Where(dialect.Q(w.DB, "`status` = ? AND `updated_time` < ?"),
 			config.ConversionPostbackHold, now-24*3600).
-		Distinct().Pluck("event_id", &staleHoldEvents).Error
-	if len(staleHoldEvents) > 0 {
-		_ = w.DB.Model(&model.ConversionPostback{}).
+		Distinct().Pluck("event_id", &staleHoldEvents).Error; err != nil {
+		log.Printf("站点 %d 查询超时 hold 转化回传失败：%v", w.Id, err)
+		return
+	} else if len(staleHoldEvents) > 0 {
+		if err := w.DB.Model(&model.ConversionPostback{}).
 			Where(dialect.Q(w.DB, "`status` = ? AND `updated_time` < ?"),
 				config.ConversionPostbackHold, now-24*3600).
 			UpdateColumns(map[string]interface{}{
 				"status":       config.ConversionPostbackCancelled,
 				"last_error":   "antispam_timeout",
 				"updated_time": now,
-			}).Error
-		for _, eid := range staleHoldEvents {
-			w.refreshConversionAttributionByEvent(eid, cfg)
+			}).Error; err != nil {
+			log.Printf("站点 %d 取消超时 hold 转化回传失败：%v", w.Id, err)
+		} else {
+			for _, eid := range staleHoldEvents {
+				w.refreshConversionAttributionByEvent(eid, cfg)
+			}
 		}
 	}
 
