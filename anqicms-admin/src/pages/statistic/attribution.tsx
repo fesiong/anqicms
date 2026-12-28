@@ -429,7 +429,11 @@ const StatisticAttribution: React.FC = () => {
           style={{ marginBottom: 16 }}
           message="仅服务端确认的留言/订单计入转化；平台回传默认要求同意授予，表单请求内不直连平台 API。平台 token 仅保存于服务端，回显为掩码。"
         />
-        <Tabs activeKey={activeTab} onChange={onTabChange}>
+        <Tabs
+          activeKey={activeTab}
+          onChange={onTabChange}
+          tabBarStyle={{ marginBottom: 24 }}
+        >
           <Tabs.TabPane tab="设置" key="setting" forceRender>
             <div style={{ display: activeTab === 'setting' ? 'block' : 'none' }}>
               <Form form={form} layout="vertical" initialValues={{ attribution_model: 'last_click', attribution_window_days: 30, require_ad_consent: true, postback_batch_size: 20, postback_max_attempts: 8, currency: 'USD' }}>

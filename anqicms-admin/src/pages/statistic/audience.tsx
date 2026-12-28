@@ -266,6 +266,7 @@ const StatisticAudience: React.FC = () => {
         <Tabs
           activeKey={activeTab}
           onChange={(key) => setActiveTab(key as AudienceTabKey)}
+          tabBarStyle={{ marginBottom: 24 }}
           tabBarExtraContent={
             <Button onClick={exportHandlers[activeTab]}>
               {t('statistic.runtime.export-csv')}

@@ -210,6 +210,7 @@ const StatisticAI: React.FC = () => {
       <Tabs
         activeKey={activeTab}
         onChange={(key) => setActiveTab(key as 'crawl' | 'referrer')}
+        tabBarStyle={{ marginBottom: 8 }}
         items={[
           {
             key: 'crawl',

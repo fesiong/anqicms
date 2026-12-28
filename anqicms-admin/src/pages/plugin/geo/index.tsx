@@ -164,6 +164,7 @@ const GeoPage: React.FC<{ deepLinkTab?: string }> = (props) => {
       <Tabs
         activeKey={activeTab}
         onChange={setActiveTab}
+        tabBarStyle={{ marginBottom: 24 }}
         items={allTabs.map((tab) => ({
           key: tab.key,
           label: tab.label,

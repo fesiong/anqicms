@@ -887,6 +887,7 @@ const BatchPlace: React.FC = () => {
         <Tabs
           activeKey={activeTab}
           onChange={setActiveTab}
+          tabBarStyle={{ marginBottom: 24 }}
           items={[
             {
               key: 'generate',

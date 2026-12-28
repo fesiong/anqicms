@@ -46,6 +46,7 @@ const TemplateModal: React.FC<TemplateModalProps> = ({
       ) : (
         <div className="ai-chat-template-list">
           <Tabs
+            tabBarStyle={{ marginBottom: 12 }}
             items={[
               {
                 key: 'html',

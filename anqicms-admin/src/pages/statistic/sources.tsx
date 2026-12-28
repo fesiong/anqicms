@@ -413,6 +413,7 @@ const StatisticSources: React.FC = () => {
         <Tabs
           activeKey={activeTab}
           onChange={(key) => setActiveTab(key as SourceTabKey)}
+          tabBarStyle={{ marginBottom: 24 }}
           tabBarExtraContent={
             <Button onClick={handleExport}>
               {t('statistic.runtime.export-csv')}
