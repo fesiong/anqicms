@@ -16,6 +16,7 @@ import {
 } from '@/services';
 import { getCategories } from '@/services/category';
 import { supportLanguages } from '@/utils';
+import { buildListQuery, readListQuery } from '@/utils/listQuery';
 import { getStore } from '@/utils/store';
 import { PlusOutlined, StarOutlined } from '@ant-design/icons';
 import {
@@ -57,6 +58,19 @@ let updating = false;
 // （WHERE module_id != 2，见 controller/manageController/archive.go），
 // 所以查询、重置、翻页都必须显式带上这个值，不能依赖表单字段。
 const PRODUCT_MODULE_ID = 2;
+const PRODUCT_LIST_PATH = '/product/index';
+// 与文档列表一致：筛选条件同步进 URL，从编辑页返回后仍停留在草稿/待发布等视图
+const PRODUCT_LIST_QUERY_FIELDS = [
+  { key: 'category_id', numeric: true, defaultValue: 0 },
+  { key: 'product_type', numeric: true, defaultValue: 0 },
+  { key: 'status', defaultValue: 'ok' },
+  { key: 'flag', defaultValue: '' },
+  { key: 'title', defaultValue: '' },
+  { key: 'current', numeric: true, defaultValue: 1 },
+  { key: 'pageSize', numeric: true, defaultValue: 20 },
+  { key: 'sort', defaultValue: '' },
+  { key: 'order', defaultValue: '' },
+];
 
 let lastParams: any = {
   module_id: PRODUCT_MODULE_ID,
@@ -69,6 +83,9 @@ let lastParams: any = {
 const ProductList: React.FC = () => {
   const actionRef = useRef<ActionType>();
   const formRef = useRef<ProFormInstance>();
+  const [initialQuery] = useState<any>(() =>
+    readListQuery(window.location.search, PRODUCT_LIST_QUERY_FIELDS),
+  );
   const [selectedRowKeys, setSelectedRowKeys] = useState<any[]>([]);
   const [replaceVisible, setReplaceVisible] = useState<boolean>(false);
   const [flagVisible, setFlagVisible] = useState<boolean>(false);
@@ -132,20 +149,39 @@ const ProductList: React.FC = () => {
     loadLatestUpdate();
   }, []);
 
+  const syncListUrl = (params: any) => {
+    if (!window.location.pathname.endsWith(PRODUCT_LIST_PATH)) {
+      return;
+    }
+    const query = buildListQuery(params, PRODUCT_LIST_QUERY_FIELDS);
+    if (window.location.search === query) {
+      return;
+    }
+    history.replace(PRODUCT_LIST_PATH + query);
+  };
+
   const beforeSearch = (searchParams: any) => {
     let params = searchParams;
     if (!firstFetch) {
       setFirstFetch(true);
-      const searchParams = new URLSearchParams(window.location.search);
-      lastParams.module_id = PRODUCT_MODULE_ID;
-      lastParams.category_id = Number(searchParams.get('category_id') || 0);
-      lastParams.status = searchParams.get('status') || 'ok';
-      formRef.current?.setFieldsValue(lastParams);
+      lastParams = {
+        ...initialQuery,
+        module_id: PRODUCT_MODULE_ID,
+        exact: false,
+      };
+      formRef.current?.setFieldsValue({
+        category_id: initialQuery.category_id,
+        product_type: initialQuery.product_type,
+        status: initialQuery.status,
+        flag: initialQuery.flag,
+        title: initialQuery.title,
+      });
       params = lastParams;
     } else {
       lastParams = params;
       // 重置会清空表单字段，这里补回产品模型，避免回退成文章列表。
       lastParams.module_id = PRODUCT_MODULE_ID;
+      syncListUrl(lastParams);
     }
 
     return params;
@@ -834,7 +870,7 @@ const ProductList: React.FC = () => {
         }}
         formRef={formRef}
         form={{
-          initialValues: lastParams,
+          initialValues: firstFetch ? lastParams : initialQuery,
         }}
         beforeSearchSubmit={beforeSearch}
         toolBarRender={() => [
@@ -941,6 +977,7 @@ const ProductList: React.FC = () => {
           params.module_id = PRODUCT_MODULE_ID;
           params.exact = lastParams.exact;
           lastParams = params;
+          syncListUrl(params);
           const res = await getArchives(params);
           lastParams.exact = res.exact || false;
           return res;
@@ -959,8 +996,8 @@ const ProductList: React.FC = () => {
         pagination={{
           showQuickJumper: true,
           showSizeChanger: true,
-          defaultCurrent: lastParams.current,
-          defaultPageSize: lastParams.pageSize,
+          defaultCurrent: (firstFetch ? lastParams : initialQuery).current,
+          defaultPageSize: (firstFetch ? lastParams : initialQuery).pageSize,
           showTotal: (total, range) => (
             <div>
               {lastParams.exact === false && (

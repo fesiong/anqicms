@@ -18,8 +18,9 @@ import {
   updateArchivesTime,
 } from '@/services';
 import { getCategories } from '@/services/category';
-import { getRuntimeShopMode } from '@/utils/shopMode';
 import { supportLanguages } from '@/utils';
+import { buildListQuery, readListQuery } from '@/utils/listQuery';
+import { getRuntimeShopMode } from '@/utils/shopMode';
 import { getStore } from '@/utils/store';
 import { PlusOutlined, StarOutlined } from '@ant-design/icons';
 import {
@@ -57,6 +58,21 @@ import QuickEditForm from './quickEdit';
 let toLanguage = '';
 let updating = false;
 
+const ARCHIVE_LIST_PATH = '/archive/list';
+// 列表筛选条件双向映射到 URL：编辑/发布后 history.back() 重新挂载时从 URL 恢复，
+// 避免草稿列表返回后掉回默认的「已发布」列表。
+const ARCHIVE_LIST_QUERY_FIELDS = [
+  { key: 'module_id', numeric: true, defaultValue: 0 },
+  { key: 'category_id', numeric: true, defaultValue: 0 },
+  { key: 'status', defaultValue: 'ok' },
+  { key: 'flag', defaultValue: '' },
+  { key: 'title', defaultValue: '' },
+  { key: 'current', numeric: true, defaultValue: 1 },
+  { key: 'pageSize', numeric: true, defaultValue: 20 },
+  { key: 'sort', defaultValue: '' },
+  { key: 'order', defaultValue: '' },
+];
+
 let lastParams: any = {
   module_id: 0,
   category_id: 0,
@@ -68,6 +84,10 @@ let lastParams: any = {
 const ArchiveList: React.FC = () => {
   const actionRef = useRef<ActionType>();
   const formRef = useRef<ProFormInstance>();
+  // 只在挂载时读一次 URL；返回列表时组件会重新挂载，拿到的是离开前的筛选条件
+  const [initialQuery] = useState<any>(() =>
+    readListQuery(window.location.search, ARCHIVE_LIST_QUERY_FIELDS),
+  );
   const [selectedRowKeys, setSelectedRowKeys] = useState<any[]>([]);
   const [replaceVisible, setReplaceVisible] = useState<boolean>(false);
   const [flagVisible, setFlagVisible] = useState<boolean>(false);
@@ -77,7 +97,7 @@ const ArchiveList: React.FC = () => {
   const [timeVisible, setTimeVisible] = useState<boolean>(false);
   const [releaseVisible, setReleaseVisible] = useState<boolean>(false);
   const [modules, setModules] = useState<any[]>([]);
-  const [moduleId, setModuleId] = useState<number>(0);
+  const [moduleId, setModuleId] = useState<number>(initialQuery.module_id || 0);
   const [contentSetting, setContentSetting] = useState<any>({});
   const [currentArchive, setCurrentArchive] = useState<any>({});
   const [quickVisible, setQuickVisible] = useState<boolean>(false);
@@ -143,8 +163,21 @@ const ArchiveList: React.FC = () => {
     }
   };
 
+  const syncListUrl = (params: any) => {
+    if (!window.location.pathname.endsWith(ARCHIVE_LIST_PATH)) {
+      return;
+    }
+    const query = buildListQuery(params, ARCHIVE_LIST_QUERY_FIELDS);
+    if (window.location.search === query) {
+      return;
+    }
+    history.replace(ARCHIVE_LIST_PATH + query);
+  };
+
   const onTabChange = (key: string, isSubSite: boolean) => {
-    setModuleId(lastParams.module_id);
+    setModuleId(
+      (firstFetch ? lastParams.module_id : initialQuery.module_id) || 0,
+    );
     loadModules();
     loadContentSetting();
     loadLatestUpdate();
@@ -154,20 +187,27 @@ const ArchiveList: React.FC = () => {
   };
 
   useEffect(() => {
-    setModuleId(lastParams.module_id);
+    setModuleId(initialQuery.module_id || 0);
     loadModules();
     loadContentSetting();
     loadLatestUpdate();
   }, []);
 
   const onSelectModule = (id: number) => {
-    lastParams.module_id = id;
+    // 切模型保留当前状态（草稿/待发布）等筛选，只重置分类并回到第一页
+    const nextParams = {
+      ...lastParams,
+      module_id: id,
+      category_id: 0,
+      current: 1,
+    };
+    lastParams = nextParams;
     setModuleId(id);
     formRef.current?.setFieldsValue({
       module_id: id,
       category_id: 0,
     });
-    history.replace('/archive/list?module_id=' + id);
+    syncListUrl(nextParams);
     formRef.current?.submit();
   };
 
@@ -175,14 +215,22 @@ const ArchiveList: React.FC = () => {
     let params = searchParams;
     if (!firstFetch) {
       setFirstFetch(true);
-      const searchParams = new URLSearchParams(window.location.search);
-      lastParams.module_id = Number(searchParams.get('module_id') || 0);
-      lastParams.category_id = Number(searchParams.get('category_id') || 0);
-      lastParams.status = searchParams.get('status') || 'ok';
-      formRef.current?.setFieldsValue(lastParams);
+      lastParams = {
+        ...initialQuery,
+        exact: false,
+      };
+      formRef.current?.setFieldsValue({
+        module_id: initialQuery.module_id,
+        category_id: initialQuery.category_id,
+        status: initialQuery.status,
+        flag: initialQuery.flag,
+        title: initialQuery.title,
+      });
+      setModuleId(initialQuery.module_id || 0);
       params = lastParams;
     } else {
       lastParams = params;
+      syncListUrl(params);
       if (params.module_id !== moduleId) {
         onSelectModule(params.module_id);
       }
@@ -942,7 +990,7 @@ const ArchiveList: React.FC = () => {
         }}
         formRef={formRef}
         form={{
-          initialValues: lastParams,
+          initialValues: firstFetch ? lastParams : initialQuery,
         }}
         beforeSearchSubmit={beforeSearch}
         toolBarRender={() => [
@@ -1083,6 +1131,7 @@ const ArchiveList: React.FC = () => {
           }
           params.exact = lastParams.exact;
           lastParams = params;
+          syncListUrl(params);
           const res = await getArchives(params);
           lastParams.exact = res.exact || false;
           return res;
@@ -1101,8 +1150,8 @@ const ArchiveList: React.FC = () => {
         pagination={{
           showQuickJumper: true,
           showSizeChanger: true,
-          defaultCurrent: lastParams.current,
-          defaultPageSize: lastParams.pageSize,
+          defaultCurrent: (firstFetch ? lastParams : initialQuery).current,
+          defaultPageSize: (firstFetch ? lastParams : initialQuery).pageSize,
           pageSizeOptions: ['10', '20', '50', '100', '200', '500'],
           showTotal: (total, range) => (
             <div>
