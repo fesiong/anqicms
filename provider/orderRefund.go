@@ -714,12 +714,12 @@ func (w *Website) SuccessRefundOrder(refund *model.OrderRefund, order *model.Ord
 // successRefundOrderTx 退款成功的事务结算：
 // 锁订单行 → 退款单条件更新闸门（非 Done→Done）→ 财务流水/库存/佣金回退。
 // 闸门未命中（重复通知）直接返回 settled=false，不重复记账。
+// 注意：本函数不因 refund.Status==Failed 拒绝结算——是否允许由调用方决定：
+// 非权威入口（SuccessRefundOrder、settleScopedRefundDone）在调用前拒绝 Failed；
+// 网关权威成功通知（applyRefundGatewayStateTx 的 Done 路径）先把 Failed 恢复为 Waiting 再进入闸门。
 func (w *Website) successRefundOrderTx(tx *gorm.DB, refund *model.OrderRefund, order *model.Order) (bool, error) {
 	if tx == nil || refund == nil {
 		return false, errors.New("refund is nil")
-	}
-	if refund.Status == config.OrderRefundStatusFailed {
-		return false, fmt.Errorf("refund %s status failed, refuse to mark order refunded", refund.RefundId)
 	}
 	if refund.Id == 0 {
 		return false, errors.New("refund id is empty")

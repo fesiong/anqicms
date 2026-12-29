@@ -160,6 +160,25 @@ func (w *Website) applyRefundGatewayStateTx(tx *gorm.DB, refund *model.OrderRefu
 		updates["remark"] = remark
 	}
 	if state == refundSettleDone {
+		// 网关权威成功通知：此前若因出金结果不确定（超时/网络错误）被本地标成 Failed，
+		// 以网关为准恢复为 Waiting 再进入结算闸门；已 Done 的记录不会被降级（条件 status = Failed）。
+		if refund.Id > 0 && refund.Status == config.OrderRefundStatusFailed {
+			res := tx.Model(&model.OrderRefund{}).
+				Where(dialect.Q(tx, "`id` = ? AND `status` = ?"), refund.Id, config.OrderRefundStatusFailed).
+				UpdateColumn("status", config.OrderRefundStatusWaiting)
+			if res.Error != nil {
+				return false, res.Error
+			}
+			if res.RowsAffected > 0 {
+				refund.Status = config.OrderRefundStatusWaiting
+			} else {
+				var latest model.OrderRefund
+				if err := tx.Model(&model.OrderRefund{}).Where(dialect.Q(tx, "`id` = ?"), refund.Id).Take(&latest).Error; err != nil {
+					return false, err
+				}
+				refund.Status = latest.Status
+			}
+		}
 		if len(updates) > 0 && refund.Id > 0 {
 			if err := tx.Model(&model.OrderRefund{}).Where(dialect.Q(tx, "`id` = ?"), refund.Id).Updates(updates).Error; err != nil {
 				return false, err

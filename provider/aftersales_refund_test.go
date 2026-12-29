@@ -1468,3 +1468,192 @@ func TestS03XunhupayNotifyReplayAfterFailed(t *testing.T) {
 		t.Fatal("multiple failed refunds must fail closed")
 	}
 }
+
+func markTestRefundFailed(t *testing.T, e *refundTestEnv, refund *model.OrderRefund) {
+	t.Helper()
+	alreadyDone, err := e.w.markRefundFailed(refund, errors.New("context deadline exceeded"))
+	if err != nil || alreadyDone {
+		t.Fatalf("markRefundFailed: alreadyDone=%v err=%v", alreadyDone, err)
+	}
+	got, err := e.w.GetOrderRefundByScope(refund.OrderId, refund.DetailId)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != config.OrderRefundStatusFailed {
+		t.Fatalf("precondition: refund should be Failed, got %+v", got)
+	}
+}
+
+// P2#3：出金结果不确定标 Failed 后，网关权威成功通知（微信/支付宝/Waffo）必须恢复并结算；
+// 重复成功通知幂等；失败/关闭通知不结算。
+func TestS03AuthoritativeSuccessNotifyOverridesFailed(t *testing.T) {
+	e := newRefundTestEnv(t)
+
+	// 微信：Failed + SUCCESS
+	order, details, payment := e.seedOrder(t, 500, []int64{500}, config.OrderStatusDelivering)
+	item := e.applyReturn(t, order.OrderId, details[0].Id)
+	e.auditApprove(t, item.Id)
+	e.ship(t, item.Id)
+	refund := &model.OrderRefund{
+		OrderId: order.OrderId, DetailId: details[0].Id, UserId: e.buyer.Id,
+		Amount: 500, Status: config.OrderRefundStatusWaiting,
+	}
+	if err := e.w.DB.Create(refund).Error; err != nil {
+		t.Fatal(err)
+	}
+	markTestRefundFailed(t, e, refund)
+	if err := e.w.HandleWechatRefundNotify(payment.PaymentId, refund.RefundId, "SUCCESS", "wx-ref-1", "2026-01-02 03:04:05"); err != nil {
+		t.Fatalf("wechat success notify must override Failed: %v", err)
+	}
+	gotRefund, err := e.w.GetOrderRefundByScope(order.OrderId, details[0].Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotRefund.Status != config.OrderRefundStatusDone || gotRefund.TerraceId != "wx-ref-1" {
+		t.Fatalf("wechat success notify did not settle: %+v", gotRefund)
+	}
+	gotOrder, _ := e.w.GetOrderInfoByOrderId(order.OrderId)
+	if gotOrder.Status != config.OrderStatusRefunded {
+		t.Fatalf("order should be Refunded after authoritative success, got %d", gotOrder.Status)
+	}
+	if n := financeCount(t, e.w, order.OrderId, config.FinanceActionRefund); n != 1 {
+		t.Fatalf("finance after override=%d want 1", n)
+	}
+	archiveStock := func(goodsId int64) int64 {
+		var arch model.Archive
+		if err := e.w.DB.Where("`id` = ?", goodsId).Take(&arch).Error; err != nil {
+			t.Fatal(err)
+		}
+		return arch.Stock
+	}
+	if stock := archiveStock(details[0].GoodsId); stock != 11 {
+		t.Fatalf("stock restored=%d want 11", stock)
+	}
+	gotItem, _ := e.w.GetAftersalesById(item.Id)
+	if gotItem.Status != config.OrderAftersalesStatusDone {
+		t.Fatalf("shipped return aftersales should advance to Done, got %d", gotItem.Status)
+	}
+	// 重复成功通知幂等：不重复记账/不二次退库存
+	if err := e.w.HandleWechatRefundNotify(payment.PaymentId, refund.RefundId, "SUCCESS", "wx-ref-1", "2026-01-02 03:04:05"); err != nil {
+		t.Fatalf("duplicate wechat success notify: %v", err)
+	}
+	if n := financeCount(t, e.w, order.OrderId, config.FinanceActionRefund); n != 1 {
+		t.Fatalf("duplicate success notify recorded extra finance: %d", n)
+	}
+	if stock := archiveStock(details[0].GoodsId); stock != 11 {
+		t.Fatalf("duplicate success notify restored stock twice: %d", stock)
+	}
+
+	// 微信：Waiting + REFUNDCLOSE → Failed 且不结算
+	orderC, detailsC, paymentC := e.seedOrder(t, 200, []int64{200}, config.OrderStatusDelivering)
+	refundC := &model.OrderRefund{
+		OrderId: orderC.OrderId, DetailId: detailsC[0].Id, UserId: e.buyer.Id,
+		Amount: 200, Status: config.OrderRefundStatusWaiting,
+	}
+	if err := e.w.DB.Create(refundC).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := e.w.HandleWechatRefundNotify(paymentC.PaymentId, refundC.RefundId, "REFUNDCLOSE", "", ""); err != nil {
+		t.Fatalf("REFUNDCLOSE notify: %v", err)
+	}
+	gotC, _ := e.w.GetOrderRefundByScope(orderC.OrderId, detailsC[0].Id)
+	if gotC.Status != config.OrderRefundStatusFailed {
+		t.Fatalf("REFUNDCLOSE should mark Failed: %+v", gotC)
+	}
+	if n := financeCount(t, e.w, orderC.OrderId, config.FinanceActionRefund); n != 0 {
+		t.Fatalf("REFUNDCLOSE must not settle, finance=%d", n)
+	}
+	gotOrderC, _ := e.w.GetOrderInfoByOrderId(orderC.OrderId)
+	if gotOrderC.Status == config.OrderStatusRefunded {
+		t.Fatal("REFUNDCLOSE must not mark order refunded")
+	}
+
+	// 支付宝：Failed + REFUND_SUCCESS → 恢复并结算
+	orderA, detailsA, paymentA := e.seedOrder(t, 300, []int64{300}, config.OrderStatusDelivering)
+	refundA := &model.OrderRefund{
+		OrderId: orderA.OrderId, DetailId: detailsA[0].Id, UserId: e.buyer.Id,
+		Amount: 300, Status: config.OrderRefundStatusWaiting,
+	}
+	if err := e.w.DB.Create(refundA).Error; err != nil {
+		t.Fatal(err)
+	}
+	markTestRefundFailed(t, e, refundA)
+	if err := e.w.HandleAlipayRefundNotify(paymentA.PaymentId, "REFUND_SUCCESS", refundA.RefundId, "2026-01-02 03:04:05"); err != nil {
+		t.Fatalf("alipay success notify must override Failed: %v", err)
+	}
+	gotA, _ := e.w.GetOrderRefundByScope(orderA.OrderId, detailsA[0].Id)
+	if gotA.Status != config.OrderRefundStatusDone {
+		t.Fatalf("alipay success notify did not settle: %+v", gotA)
+	}
+	if n := financeCount(t, e.w, orderA.OrderId, config.FinanceActionRefund); n != 1 {
+		t.Fatalf("alipay finance=%d want 1", n)
+	}
+	gotOrderA, _ := e.w.GetOrderInfoByOrderId(orderA.OrderId)
+	if gotOrderA.Status != config.OrderStatusRefunded {
+		t.Fatalf("alipay order should be Refunded, got %d", gotOrderA.Status)
+	}
+	// 支付宝非成功通知不结算
+	orderA2, detailsA2, paymentA2 := e.seedOrder(t, 300, []int64{300}, config.OrderStatusDelivering)
+	refundA2 := &model.OrderRefund{
+		OrderId: orderA2.OrderId, DetailId: detailsA2[0].Id, UserId: e.buyer.Id,
+		Amount: 300, Status: config.OrderRefundStatusWaiting,
+	}
+	if err := e.w.DB.Create(refundA2).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := e.w.HandleAlipayRefundNotify(paymentA2.PaymentId, "REFUND_CLOSE", refundA2.RefundId, ""); err != nil {
+		t.Fatalf("alipay non-success notify: %v", err)
+	}
+	gotA2, _ := e.w.GetOrderRefundByScope(orderA2.OrderId, detailsA2[0].Id)
+	if gotA2.Status == config.OrderRefundStatusDone {
+		t.Fatalf("alipay non-success notify must not settle: %+v", gotA2)
+	}
+	if n := financeCount(t, e.w, orderA2.OrderId, config.FinanceActionRefund); n != 0 {
+		t.Fatalf("alipay non-success notify settled finance=%d", n)
+	}
+
+	// Waffo：Failed + ORDER_FULLY_REFUNDED → 恢复并结算
+	orderW, detailsW, _ := e.seedOrder(t, 400, []int64{400}, config.OrderStatusDelivering)
+	refundW := &model.OrderRefund{
+		OrderId: orderW.OrderId, DetailId: detailsW[0].Id, UserId: e.buyer.Id,
+		Amount: 400, Status: config.OrderRefundStatusWaiting,
+	}
+	if err := e.w.DB.Create(refundW).Error; err != nil {
+		t.Fatal(err)
+	}
+	markTestRefundFailed(t, e, refundW)
+	if err := e.w.HandleWaffoRefundNotify(refundW.RefundId, WaffoRefundStatusFullyRefunded, "ACQ-1"); err != nil {
+		t.Fatalf("waffo success notify must override Failed: %v", err)
+	}
+	gotW, _ := e.w.GetOrderRefundByScope(orderW.OrderId, detailsW[0].Id)
+	if gotW.Status != config.OrderRefundStatusDone || gotW.TerraceId != "ACQ-1" {
+		t.Fatalf("waffo success notify did not settle: %+v", gotW)
+	}
+	if n := financeCount(t, e.w, orderW.OrderId, config.FinanceActionRefund); n != 1 {
+		t.Fatalf("waffo finance=%d want 1", n)
+	}
+	gotOrderW, _ := e.w.GetOrderInfoByOrderId(orderW.OrderId)
+	if gotOrderW.Status != config.OrderStatusRefunded {
+		t.Fatalf("waffo order should be Refunded, got %d", gotOrderW.Status)
+	}
+
+	// Waffo：Waiting + ORDER_REFUND_FAILED → Failed 且不结算
+	orderW2, detailsW2, _ := e.seedOrder(t, 400, []int64{400}, config.OrderStatusDelivering)
+	refundW2 := &model.OrderRefund{
+		OrderId: orderW2.OrderId, DetailId: detailsW2[0].Id, UserId: e.buyer.Id,
+		Amount: 400, Status: config.OrderRefundStatusWaiting,
+	}
+	if err := e.w.DB.Create(refundW2).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := e.w.HandleWaffoRefundNotify(refundW2.RefundId, WaffoRefundStatusFailed, ""); err != nil {
+		t.Fatalf("waffo failed notify: %v", err)
+	}
+	gotW2, _ := e.w.GetOrderRefundByScope(orderW2.OrderId, detailsW2[0].Id)
+	if gotW2.Status != config.OrderRefundStatusFailed {
+		t.Fatalf("waffo failed notify should keep Failed: %+v", gotW2)
+	}
+	if n := financeCount(t, e.w, orderW2.OrderId, config.FinanceActionRefund); n != 0 {
+		t.Fatalf("waffo failed notify settled finance=%d", n)
+	}
+}
