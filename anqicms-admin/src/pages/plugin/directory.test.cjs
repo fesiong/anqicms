@@ -51,7 +51,6 @@ test('parent permission reveals child cards (permissionCoversPath semantics)', (
   const directory = buildPluginDirectory(routes, {
     superAdmin: false,
     permissions: ['/plugin/seo'],
-    shopMode: false,
   });
   const paths = cardPaths(directory);
   assert.ok(paths.includes('/plugin/seo/rewrite'));
@@ -67,36 +66,55 @@ test('leaf permission only reveals the matching card', () => {
   const directory = buildPluginDirectory(routes, {
     superAdmin: false,
     permissions: ['/plugin/seo/rewrite'],
-    shopMode: false,
   });
   assert.deepEqual(cardPaths(directory), ['/plugin/seo/rewrite']);
 });
 
-test('super admin skips permission but not the content-mode filter', () => {
-  const normal = buildPluginDirectory(routes, {
+test('feature directory does not hide cards by shop mode', () => {
+  const all = buildPluginDirectory(routes, {
     superAdmin: true,
     permissions: [],
-    shopMode: false,
   });
-  const normalPaths = cardPaths(normal);
-  assert.ok(normalPaths.includes('/plugin/seo/rewrite'));
-  assert.ok(normalPaths.includes('/plugin/channel/sendmail'));
-  assert.ok(!normalPaths.includes('/plugin/commerce/order'));
-  assert.ok(!normalPaths.includes('/plugin/commerce/user'));
-  assert.ok(!normalPaths.includes('/plugin/channel/wechat'));
-  assert.ok(!normalPaths.includes('/plugin/channel/weapp'));
-  assert.ok(!normalPaths.includes('/plugin/index'));
+  const paths = cardPaths(all);
+  assert.ok(paths.includes('/plugin/seo/rewrite'));
+  assert.ok(paths.includes('/plugin/channel/sendmail'));
+  assert.ok(paths.includes('/plugin/commerce/user'));
+  assert.ok(paths.includes('/plugin/commerce/group'));
+  assert.ok(paths.includes('/plugin/commerce/order'));
+  assert.ok(paths.includes('/plugin/commerce/pay'));
+  assert.ok(paths.includes('/plugin/commerce/finance'));
+  assert.ok(paths.includes('/plugin/commerce/retailer'));
+  assert.ok(paths.includes('/plugin/channel/wechat'));
+  assert.ok(paths.includes('/plugin/channel/weapp'));
+  // 反向对照：hideInMenu 的入口仍不生成卡片，权限过滤也仍然生效
+  assert.ok(!paths.includes('/plugin/index'));
+  const limited = buildPluginDirectory(routes, {
+    superAdmin: false,
+    permissions: ['/plugin/seo/rewrite'],
+  });
+  assert.deepEqual(cardPaths(limited), ['/plugin/seo/rewrite']);
 
-  const shop = buildPluginDirectory(routes, {
-    superAdmin: true,
-    permissions: [],
-    shopMode: true,
-  });
-  const shopPaths = cardPaths(shop);
-  assert.ok(shopPaths.includes('/plugin/commerce/order'));
-  assert.ok(shopPaths.includes('/plugin/commerce/user'));
-  assert.ok(shopPaths.includes('/plugin/channel/wechat'));
-  assert.ok(shopPaths.includes('/plugin/channel/weapp'));
+  // 即使调用方仍传入旧的 shopMode 参数，目录结果也不随模式变化
+  assert.deepEqual(
+    cardPaths(
+      buildPluginDirectory(routes, {
+        superAdmin: true,
+        permissions: [],
+        shopMode: false,
+      }),
+    ),
+    paths,
+  );
+  assert.deepEqual(
+    cardPaths(
+      buildPluginDirectory(routes, {
+        superAdmin: true,
+        permissions: [],
+        shopMode: true,
+      }),
+    ),
+    paths,
+  );
 });
 
 test('buildPluginDirectory does not mutate imported routes', () => {
@@ -104,12 +122,10 @@ test('buildPluginDirectory does not mutate imported routes', () => {
   buildPluginDirectory(routes, {
     superAdmin: false,
     permissions: ['/plugin/seo'],
-    shopMode: false,
   });
   buildPluginDirectory(routes, {
     superAdmin: true,
     permissions: [],
-    shopMode: false,
   });
   assert.equal(JSON.stringify(routes), snapshot);
   assert.ok(!snapshot.includes('unaccessible'));
@@ -119,7 +135,6 @@ test('no permissions yields empty directory state', () => {
   const empty = buildPluginDirectory(routes, {
     superAdmin: false,
     permissions: [],
-    shopMode: false,
   });
   assert.deepEqual(empty.cards, []);
   assert.deepEqual(empty.categories, []);
@@ -127,14 +142,12 @@ test('no permissions yields empty directory state', () => {
   const missing = buildPluginDirectory(routes, {
     superAdmin: false,
     permissions: null,
-    shopMode: false,
   });
   assert.deepEqual(missing.cards, []);
 
   const noRoot = buildPluginDirectory([], {
     superAdmin: true,
     permissions: [],
-    shopMode: true,
   });
   assert.deepEqual(noRoot.cards, []);
 });

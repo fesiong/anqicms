@@ -1,12 +1,11 @@
 /**
  * 功能总目录（/plugin/index）的展示数据构建（纯函数，可单测）。
  *
- * - 不修改导入的 routes 对象：每次按账号/模式重新计算一份副本，切换账号不残留状态；
+ * - 不修改导入的 routes 对象：每次按账号重新计算一份副本，切换账号不残留状态；
  * - 权限语义与侧栏/搜索一致（permissionCoversPath）：父级授权覆盖其下子卡片；
- * - 超管只跳过权限过滤，不跳过站点模式过滤（普通模式仍隐藏商城卡片）。
+ * - 功能目录按权限展示全部功能，不按站点模式（shop_mode）隐藏用户/交易/微信等卡片。
  */
 import { permissionCoversPath } from '@/utils/menuPermission';
-import { isShopMenuPath } from '@/utils/shopMode';
 
 export type PluginCard = {
   path: string;
@@ -32,7 +31,6 @@ export type PluginDirectoryContext = {
   superAdmin?: boolean;
   /** null/undefined 表示没有权限数据：不展示任何卡片 */
   permissions?: string[] | null;
-  shopMode?: boolean;
 };
 
 export const buildPluginDirectory = (
@@ -41,7 +39,6 @@ export const buildPluginDirectory = (
 ): PluginDirectory => {
   const superAdmin = Boolean(ctx?.superAdmin);
   const permissions = Array.isArray(ctx?.permissions) ? ctx!.permissions! : null;
-  const shopMode = Boolean(ctx?.shopMode);
 
   const categories: PluginCategory[] = [];
   const allCards: PluginCard[] = [];
@@ -57,7 +54,6 @@ export const buildPluginDirectory = (
     const cards: PluginCard[] = [];
     for (const leaf of inner.routes || []) {
       if (!leaf || !leaf.name || leaf.hideInMenu || !leaf.path) continue;
-      if (!shopMode && isShopMenuPath(leaf.path)) continue;
       const allowed =
         superAdmin ||
         Boolean(

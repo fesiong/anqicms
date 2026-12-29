@@ -3,7 +3,6 @@ import { FormattedMessage, history, useIntl, useModel } from '@umijs/max';
 import { Card, Col, Empty, Row } from 'antd';
 import React, { useMemo, useState } from 'react';
 import routes from '../../../config/routes';
-import { isShopMode } from '@/utils/shopMode';
 import { buildPluginDirectory } from './directory';
 import './index.less';
 
@@ -58,7 +57,6 @@ const PluginIndex: React.FC = () => {
   };
 
   const currentUser = initialState?.currentUser;
-  const shopMode = isShopMode(initialState?.system);
 
   const directory = useMemo(
     () =>
@@ -68,9 +66,8 @@ const PluginIndex: React.FC = () => {
         permissions: currentUser
           ? currentUser?.group?.setting?.permissions || []
           : null,
-        shopMode,
       }),
-    [currentUser, shopMode],
+    [currentUser],
   );
 
   const categories = directory.categories;
