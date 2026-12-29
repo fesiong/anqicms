@@ -26,8 +26,9 @@ import (
 //     保留网段（含 IPv4-mapped IPv6、CGNAT 100.64/10、IPv6 ULA 等）；
 //  3. 校验与实际拨号在同一 DialContext 内完成，并直接拨已校验的 IP，
 //     堵住「先解析公网 IP 通过校验、再解析内网 IP 发请求」的 DNS rebinding；
-//  4. 每一跳重定向重新做 URL / DNS / IP 校验，最多 3 跳；
-//  5. 不经过系统代理，限制响应体大小与总超时，避免代理绕过与内存耗尽。
+//  4. 校验通过后保留多地址回退（双栈 / 多 A 记录逐个尝试），不因首个地址不可达而失败；
+//  5. 每一跳重定向重新做 URL / DNS / IP 校验，最多 2 次重定向（共 3 次请求）；
+//  6. 不经过系统代理，限制响应体大小与总超时，避免代理绕过与内存耗尽。
 const (
 	remoteImageTimeout      = 15 * time.Second
 	remoteImageDialTimeout  = 10 * time.Second
@@ -155,8 +156,23 @@ func dialValidatedRemoteImage(cfg remoteImageNet) func(ctx context.Context, netw
 				return nil, errRemoteImageForbidden
 			}
 		}
-		chosen := addrs[0].Unmap()
-		return cfg.dial(ctx, network, net.JoinHostPort(chosen.String(), port))
+		// 全部地址均已校验为公网，逐个尝试，保留旧实现的多地址回退能力
+		// （双栈 AAAA+A 或多 A 记录中首个地址不可达时仍能连到次选地址）。
+		var lastErr error
+		for _, ip := range addrs {
+			conn, err := cfg.dial(ctx, network, net.JoinHostPort(ip.Unmap().String(), port))
+			if err == nil {
+				return conn, nil
+			}
+			lastErr = err
+			if ctx.Err() != nil {
+				break
+			}
+		}
+		if lastErr == nil {
+			lastErr = errRemoteImageForbidden
+		}
+		return nil, lastErr
 	}
 }
 

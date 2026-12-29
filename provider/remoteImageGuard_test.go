@@ -229,6 +229,99 @@ func TestRemoteImageGuardRejectsMixedDNSAnswersAndOversizedBody(t *testing.T) {
 	}
 }
 
+// TestRemoteImageGuardFallsBackAcrossPublicAddresses 验证多地址回退：
+// 校验通过后逐个尝试所有公网地址，首个不可达仍可回退到后续地址；
+// 同时确认反向对照——只要混入私网地址，仍在拨号前整批拒绝且零次拨号。
+func TestRemoteImageGuardFallsBackAcrossPublicAddresses(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write([]byte("fallback-ok"))
+	}))
+	defer srv.Close()
+
+	firstErr := errors.New("first address unreachable")
+	tests := []struct {
+		name         string
+		addrs        []netip.Addr
+		wantErr      error
+		wantBody     string
+		wantDials    []string
+		wantDialCall int
+	}{
+		{
+			name:         "dual stack second address succeeds",
+			addrs:        []netip.Addr{netip.MustParseAddr("2606:2800:220:1:248:1893:25c8:1946"), netip.MustParseAddr(guardTestPublicIP)},
+			wantBody:     "fallback-ok",
+			wantDials:    []string{net.JoinHostPort("2606:2800:220:1:248:1893:25c8:1946", "80"), net.JoinHostPort(guardTestPublicIP, "80")},
+			wantDialCall: 2,
+		},
+		{
+			name:         "multiple public addresses second succeeds",
+			addrs:        []netip.Addr{netip.MustParseAddr(guardTestPublicIP), netip.MustParseAddr("1.1.1.1")},
+			wantBody:     "fallback-ok",
+			wantDials:    []string{net.JoinHostPort(guardTestPublicIP, "80"), net.JoinHostPort("1.1.1.1", "80")},
+			wantDialCall: 2,
+		},
+		{
+			name:         "all public addresses fail returns last error",
+			addrs:        []netip.Addr{netip.MustParseAddr(guardTestPublicIP), netip.MustParseAddr("1.1.1.1")},
+			wantErr:      firstErr,
+			wantDials:    []string{net.JoinHostPort(guardTestPublicIP, "80"), net.JoinHostPort("1.1.1.1", "80")},
+			wantDialCall: 2,
+		},
+		{
+			name:         "negative control mixed private address still rejected before dialing",
+			addrs:        []netip.Addr{netip.MustParseAddr(guardTestPublicIP), netip.MustParseAddr("10.0.0.1")},
+			wantErr:      errRemoteImageForbidden,
+			wantDialCall: 0,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var dials []string
+			cfg := remoteImageNet{
+				lookup: func(context.Context, string) ([]netip.Addr, error) {
+					return tc.addrs, nil
+				},
+				dial: func(ctx context.Context, network, addr string) (net.Conn, error) {
+					dials = append(dials, addr)
+					if len(dials) == 1 && tc.wantBody != "" {
+						return nil, firstErr
+					}
+					if tc.wantBody == "" {
+						return nil, firstErr
+					}
+					return (&net.Dialer{}).DialContext(ctx, network, srv.Listener.Addr().String())
+				},
+			}
+			_, body, err := fetchRemoteImageBytesWith("http://"+guardTestHost+"/a.png", cfg)
+			if len(dials) != tc.wantDialCall {
+				t.Fatalf("dial calls = %d, want %d (sequence %v)", len(dials), tc.wantDialCall, dials)
+			}
+			if tc.wantErr != nil {
+				if !errors.Is(err, tc.wantErr) {
+					t.Fatalf("want error %v, got %v", tc.wantErr, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if string(body) != tc.wantBody {
+				t.Fatalf("body = %q, want %q", body, tc.wantBody)
+			}
+			if len(dials) != len(tc.wantDials) {
+				t.Fatalf("dials = %v, want %v", dials, tc.wantDials)
+			}
+			for i := range tc.wantDials {
+				if dials[i] != tc.wantDials[i] {
+					t.Fatalf("dial[%d] = %q, want %q (sequence %v)", i, dials[i], tc.wantDials[i], dials)
+				}
+			}
+		})
+	}
+}
+
 // TestDownloadRemoteImageUsesGuardedFetcher 是静态护栏：锁住中央 sink 必须走
 // 带 SSRF 校验的 fetchRemoteImageBytes，防止日后被改回裸 gorequest.Get。
 func TestDownloadRemoteImageUsesGuardedFetcher(t *testing.T) {
