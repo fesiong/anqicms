@@ -1,6 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
+const fs = require('node:fs');
 const { buildSync } = require('esbuild');
 
 const bundle = buildSync({
@@ -63,42 +64,50 @@ const find = (nodes, target) => {
   return null;
 };
 
-test('hideShopMenuNodes hides shop routes recursively across three-level menus', () => {
+test('hideShopMenuNodes hides shop routes except the /plugin subtree', () => {
   const menu = buildMenu();
   hideShopMenuNodes(menu);
 
-  for (const p of [
-    '/order',
-    '/setting/pay',
-    '/setting/currency',
-    '/plugin/commerce',
-    '/plugin/channel/wechat',
-    '/plugin/channel/weapp',
-  ]) {
+  for (const p of ['/order', '/setting/pay', '/setting/currency']) {
     assert.equal(find(menu, p).unaccessible, true, `${p} should be hidden`);
   }
-  // 父分组被隐藏后其子卡片随分组隐藏，无需逐个子节点标记
-  assert.equal(
-    find(menu, '/plugin/commerce').unaccessible,
-    true,
-    '/plugin/commerce/order is hidden by its parent',
-  );
   for (const p of [
     '/setting',
     '/setting/system',
     '/plugin',
+    '/plugin/commerce',
+    '/plugin/commerce/order',
     '/plugin/channel',
     '/plugin/channel/sendmail',
+    '/plugin/channel/wechat',
+    '/plugin/channel/weapp',
     '/plugin/seo/rewrite',
   ]) {
     assert.notEqual(find(menu, p).unaccessible, true, `${p} should stay visible`);
   }
+  // 反向对照：这些路径确实属于商城清单，豁免是显式规则而非清单漏判
+  assert.equal(isShopMenuPath('/plugin/commerce/order'), true);
+  assert.equal(isShopMenuPath('/plugin/channel/wechat'), true);
+  assert.equal(isShopMenuPath('/plugin/channel/weapp'), true);
 });
 
-test('hideShopMenuNodes does not mutate isShopMenuPath top-level semantics', () => {
+test('isShopMenuPath keeps top-level and descendant semantics', () => {
   assert.equal(isShopMenuPath('/order', true), true);
   assert.equal(isShopMenuPath('/order/index', true), false);
   assert.equal(isShopMenuPath('/order/index'), true);
   assert.equal(isShopMenuPath('/plugin/channel/wechat'), true);
   assert.equal(isShopMenuPath('/plugin/channel/sendmail'), false);
+});
+
+test('sidebar menuDataRender still applies mode filter outside /plugin', () => {
+  const appSource = fs.readFileSync(
+    path.join(__dirname, '../app.tsx'),
+    'utf8',
+  );
+  // 反向对照：锚点必须真实存在，避免断言空转
+  assert.ok(appSource.includes('menuDataRender:'), 'app.tsx must have menuDataRender');
+  assert.ok(
+    appSource.includes('hideShopMenuNodes(menuData)'),
+    'sidebar must keep mode filtering for non-plugin menus',
+  );
 });

@@ -202,8 +202,8 @@ export const layout: RunTimeLayoutConfig = ({ initialState }) => {
       }
 
       // 站点模式过滤（合并计划阶段 5.2）：
-      // 普通内容模式（shop_mode !== 1）下隐藏商城相关的菜单组与入口。
-      // 商城组隐藏后其子菜单随之隐藏；共享组内的商城子页按路径隐藏。
+      // 普通内容模式（shop_mode !== 1）下隐藏商城相关的菜单组与入口，
+      // 但功能（/plugin）整棵子树例外，与功能目录展示的全部卡片保持一致。
       // 清单在 src/utils/shopMode.ts，顶部导航 headerContent 共用同一份。
       if (!isShopMode(initialState?.system)) {
         hideShopMenuNodes(menuData);

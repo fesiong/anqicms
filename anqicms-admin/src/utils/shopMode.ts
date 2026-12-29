@@ -2,7 +2,9 @@
  * 站点模式（shop_mode）相关的菜单过滤规则。
  *
  * 单一来源：`app.tsx` 的 menuDataRender（侧栏）与 `headerContent` 的顶部导航
- * 都必须走这里，否则会出现「侧栏隐藏了商城菜单、顶部导航还挂着」的不一致。
+ * 共用同一份判定，避免侧栏和顶栏出现模式不一致。
+ * 例外：功能（/plugin）整棵子树不按站点模式隐藏（包含用户/交易、微信等），
+ * 与功能目录（pages/plugin/directory）展示的全部卡片保持一致。
  *
  * 新增商城顶级分组 / 组内商城子页时，只改这两个清单。
  */
@@ -86,6 +88,9 @@ export const isShopMenuPath = (path?: string, isTopLevel = false): boolean => {
   return SHOP_PATHS.some((p) => matchesPathPrefix(normalized, p));
 };
 
+/** 功能菜单（/plugin）整棵子树不按站点模式隐藏 */
+const MODE_AGNOSTIC_MENU_ROOT = '/plugin';
+
 export type ShopMenuNode = {
   path?: string;
   children?: ShopMenuNode[];
@@ -93,7 +98,7 @@ export type ShopMenuNode = {
 };
 
 /**
- * 递归标记普通模式下要隐藏的商城菜单节点。
+ * 递归标记普通模式下要隐藏的商城菜单节点，但功能（/plugin）菜单除外。
  * 菜单可以是多层树（如 /plugin → /plugin/channel → /plugin/channel/wechat），
  * 只检查两层会漏掉共享分组下的三级商城子页。
  * @param isTopLevel 当前层是否顶级分组
@@ -104,6 +109,14 @@ export const hideShopMenuNodes = <T extends ShopMenuNode>(
 ): void => {
   for (const node of nodes || []) {
     if (!node) continue;
+    if (
+      matchesPathPrefix(
+        stripQueryAndHash(node.path || ''),
+        MODE_AGNOSTIC_MENU_ROOT,
+      )
+    ) {
+      continue;
+    }
     if (isShopMenuPath(node.path, isTopLevel)) {
       node.unaccessible = true;
       continue;
