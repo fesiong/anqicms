@@ -32,7 +32,6 @@ import (
 	"gorm.io/gorm/clause"
 
 	"github.com/h2non/filetype"
-	"github.com/parnurzeal/gorequest"
 	"golang.org/x/image/webp"
 	"kandaoni.com/anqicms/config"
 	"kandaoni.com/anqicms/library"
@@ -478,24 +477,22 @@ func (w *Website) AttachmentUpload(file multipart.File, info *multipart.FileHead
 }
 
 func (w *Website) DownloadRemoteImage(src string, fileName string, replaceId uint) (*model.Attachment, error) {
-	resp, body, errs := gorequest.New().Set("referer", src).Timeout(15 * time.Second).Get(src).EndBytes()
-	if errs == nil {
-		//处理
-		contentType := strings.ToLower(resp.Header.Get("content-type"))
-		contentType = strings.Split(contentType, ";")[0]
-		if contentType == "image/jpeg" || contentType == "image/jpg" || contentType == "image/png" || contentType == "image/gif" || contentType == "image/webp" {
-			if fileName == "" {
-				fileName = "image"
-			}
-			fileName = strings.TrimSuffix(fileName, filepath.Ext(fileName)) + "." + strings.Split(contentType, "/")[1]
-			//获取宽高
-			return w.SaveAttachmentFromBytes(body, fileName, replaceId)
-		} else {
-			return nil, errors.New(w.Tr("UnsupportedImageFormat"))
-		}
+	resp, body, err := fetchRemoteImageBytes(src)
+	if err != nil {
+		return nil, err
 	}
-
-	return nil, errs[0]
+	//处理
+	contentType := strings.ToLower(resp.Header.Get("content-type"))
+	contentType = strings.Split(contentType, ";")[0]
+	if contentType == "image/jpeg" || contentType == "image/jpg" || contentType == "image/png" || contentType == "image/gif" || contentType == "image/webp" {
+		if fileName == "" {
+			fileName = "image"
+		}
+		fileName = strings.TrimSuffix(fileName, filepath.Ext(fileName)) + "." + strings.Split(contentType, "/")[1]
+		//获取宽高
+		return w.SaveAttachmentFromBytes(body, fileName, replaceId)
+	}
+	return nil, errors.New(w.Tr("UnsupportedImageFormat"))
 }
 
 func (w *Website) SaveAttachmentFromBytes(body []byte, fileName string, replaceId uint) (*model.Attachment, error) {
