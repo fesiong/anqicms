@@ -81,8 +81,11 @@ func (node *tagCategoryDetailNode) Execute(ctx *pongo2.ExecutionContext, writer 
 	if categoryDetail != nil {
 		// 支持获取整个detail
 		if fieldName == "" && node.name != "" {
-			categoryDetail.Link = currentSite.GetUrl("category", categoryDetail, 0)
-			ctx.Private[node.name] = categoryDetail
+			// categoryDetail 可能来自 GetCacheCategories 的共享缓存，不能就地写 Link：
+			// 并发请求同时渲染会构成数据竞争，也把计算值写回缓存对象。
+			detail := provider.CloneCategory(categoryDetail)
+			detail.Link = currentSite.GetUrl("category", detail, 0)
+			ctx.Private[node.name] = detail
 			return nil
 		}
 

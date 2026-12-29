@@ -88,8 +88,10 @@ func (node *tagPageDetailNode) Execute(ctx *pongo2.ExecutionContext, writer pong
 
 	// 支持获取整个detail
 	if fieldName == "" && node.name != "" {
-		pageDetail.Link = currentSite.GetUrl("page", pageDetail, 0)
-		ctx.Private[node.name] = pageDetail
+		// 同上：页面数据来自 GetCacheCategories 共享缓存，拷贝后再写 Link。
+		detail := provider.CloneCategory(pageDetail)
+		detail.Link = currentSite.GetUrl("page", detail, 0)
+		ctx.Private[node.name] = detail
 		return nil
 	}
 

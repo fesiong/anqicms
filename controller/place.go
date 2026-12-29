@@ -67,6 +67,10 @@ func PlacePage(ctx iris.Context) {
 		return
 	}
 
+	// 缓存里的分站省略了 content/extra（GetCachePlaces 的大字段瘦身），
+	// 但详情页模板要渲染分站正文与自定义字段，必须在渲染前补齐。
+	place = currentSite.HydratePlaceDetail(place)
+
 	ctx.Values().Set("place", place)
 
 	if webInfo, ok := ctx.Value("webInfo").(*response.WebInfo); ok {

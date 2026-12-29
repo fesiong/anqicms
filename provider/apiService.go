@@ -1824,6 +1824,8 @@ func (w *Website) ApiGetPlace(req *request.ApiPlaceRequest) (*model.Place, error
 		return nil, errors.New("no place found")
 	}
 
+	place = w.HydratePlaceDetail(place)
+
 	frontUrl := w.System.BaseUrl
 	if w.System.FrontUrl != "" {
 		frontUrl = w.System.FrontUrl

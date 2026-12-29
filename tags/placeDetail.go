@@ -67,6 +67,9 @@ func (node *tagPlaceDetailNode) Execute(ctx *pongo2.ExecutionContext, writer pon
 	var content interface{}
 
 	if place != nil {
+		// place 可能来自 GetCachePlaces 构建的缓存（省略了 content/extra），
+		// 直接取 Extra/Content 会静默拿到空值，先按 id 补齐再取值。
+		place = currentSite.HydratePlaceDetail(place)
 		place.Link = currentSite.GetUrl("place", place, 0)
 		// 支持获取整个detail
 		if fieldName == "" && node.name != "" {

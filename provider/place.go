@@ -1103,6 +1103,38 @@ func (w *Website) GetPlaceFromCache(placeId uint) *model.Place {
 	return nil
 }
 
+// HydratePlaceDetail 为分站补齐大字段 content / extra，返回补齐后的副本。
+//
+// 背景：GetCachePlaces 为了内存占用，查询时 Omit("content", "extra")
+// （见 TestGetCachePlacesOmitsLargeFields），但分站详情页模板仍要靠这两个字段渲染：
+//   - {% placeDetail with name="Extra" %} / {% placeDetail with name="字段名" %} 取自定义字段；
+//   - {% placeDetail with name="Content" %} 与 {{ place.Content }} 取分站正文。
+//
+// 若调用方直接拿缓存对象去渲染，Extra 恒为 nil、Content 恒为空串，
+// 自定义字段就「调不到模板里」——不报错、只是整块空白。
+//
+// 缓存对象跨请求共享，绝不能就地回写，所以必须返回副本。
+// 已带全量数据（DB 直查得到）时原样返回，不会多查一次库。
+func (w *Website) HydratePlaceDetail(place *model.Place) *model.Place {
+	if place == nil || place.Id == 0 || w == nil || w.DB == nil || place.IsVirtual {
+		return place
+	}
+	if place.Content != "" && place.Extra != nil {
+		return place
+	}
+	var loaded model.Place
+	if err := w.DB.Model(&model.Place{}).
+		Select("content", "extra").
+		Where(dialect.Q(w.DB, "`id` = ?"), place.Id).
+		Take(&loaded).Error; err != nil {
+		return place
+	}
+	cp := *place
+	cp.Content = loaded.Content
+	cp.Extra = loaded.Extra
+	return &cp
+}
+
 func (w *Website) GetPlaceFromCacheByToken(urlToken string, parents ...*model.Place) *model.Place {
 	// 空 token 不能参与匹配：库里只要有一条 url_token 为空的记录，
 	// 任何拿空串来查的调用方都会命中它（子域名解析、路由兜底都走这里）。
