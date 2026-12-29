@@ -1,4 +1,9 @@
-FROM golang:alpine AS builder
+# syntax=docker/dockerfile:1
+
+# builder 固定在宿主平台运行，避免跨平台构建时全套走 QEMU 模拟；
+# 目标架构由 --platform 决定，通过 TARGETARCH 显式交叉编译。
+FROM --platform=$BUILDPLATFORM golang:alpine AS builder
+ARG TARGETARCH
 
 # 使用阿里云 Alpine 镜像源加速
 RUN sed -i 's/dl-cdn.alpinelinux.org/mirrors.aliyun.com/g' /etc/apk/repositories
@@ -12,9 +17,10 @@ RUN go env -w GO111MODULE=on && go env -w GOPROXY=https://goproxy.cn,direct
 RUN go mod tidy
 RUN go mod vendor
 RUN rm -f anqicms.syso
-RUN go build -trimpath -ldflags '-w -s' -o /build/anqicms kandaoni.com/anqicms/main
+RUN GOOS=linux GOARCH=$TARGETARCH CGO_ENABLED=0 go build -trimpath -ldflags '-w -s' -o /build/anqicms kandaoni.com/anqicms/main
 
 FROM alpine:latest
+ARG TARGETARCH
 
 # 使用阿里云 Alpine 镜像源加速
 RUN sed -i 's/dl-cdn.alpinelinux.org/mirrors.aliyun.com/g' /etc/apk/repositories
@@ -29,7 +35,8 @@ COPY --from=builder /build/locales /app/locales
 COPY --from=builder /build/License /app/License
 COPY --from=builder /build/clientFiles /app/clientFiles
 COPY --from=builder /build/dictionary.txt /app/dictionary.txt
-COPY --from=builder /build/source/cwebp_linux_amd64 /app/source/
+# getWebpPath() 按 runtime.GOARCH 查找 cwebp_linux_<arch>，须与目标架构一致
+COPY --from=builder /build/source/cwebp_linux_${TARGETARCH} /app/source/
 VOLUME /app/template
 VOLUME /app/public
 VOLUME /app/data

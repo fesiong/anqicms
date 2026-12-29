@@ -1,6 +1,6 @@
 # 更新日志
 
-## v3.9.1 `AnQiCMS` `2026-12-28`
+## v3.9.1 `AnQiCMS` `2026-12-29`
 
 ### ⚠️ 升级与使用须知
 
@@ -10,6 +10,7 @@
 - **可信代理网段 `trusted_proxies` 迁移**：配置入口从「插件 → 短信」迁至「安全设置 → 内容安全设置」，启动时 `InitSetting` 会把旧 `sms` 配置里的值一次性迁到 `safe` 并删除旧键，存量站点无需手工搬配置；MCP `channel_sms.setting_save` 不再接受该字段，请改用 `system_config` 的 `setting_safe_form`。未填写 `trusted_proxies` 时保持原有行为，沿用 `iris.WithRemoteAddrHeader` 解析出的转发头取真实客户端 IP（与 IP 封禁同口径），并在确实采信转发头时每小时每站点打一条警告日志提示伪造头风险；填写回源网段后改为严格校验，只采信可信对端的转发头。
 - **GraphQL 不兼容变更**：`createReview` 的 `order_id` 实参类型由 `Int` 改为 `String`（订单号本就是字符串），并新增 `archive_id` / `archive_sku_id` 两个可选实参；该字段此前是死桩，无在用调用方。另 `POST /api/graphql` 新增 `CheckApiOpen` 闸门，站点关闭「API接口」后 GraphQL 与 REST 口径一致。
 - **远端存储凭据改为掩码回显**：`GET /plugin/storage` 与 `/plugin/htmlcache/config` 不再明文下发密钥，保存时识别哨兵 `******` 沿用真值；备份私有桶 `backup_oss` 与公开资源存储共用同一份掩码规则。直接读取明文的自定义脚本需改用后台配置页或 MCP。
+- **v3.9.1 尾段新增列需重跑「更新数据库表结构」**：`archives.related_category_id`、`commissions.refunded_amount`、`users.agreed_terms_at` / `agreed_terms_version` 及 `users.email_key` 生成列 + `uk_users_email_key` 唯一索引是在版本号定为 `3.9.1` 之后并入的；`AutoMigrateDB` 仅在 `last_run_version != 3.9.1` 时执行，已跑过 3.9.1 迁移的站点不会自动补这些列。请到「系统功能 → 更新缓存 → 更新数据库表结构」执行一次（存在重复邮箱时需先清理，否则唯一索引会跳过），否则相关分类、佣金按比例回退、注册协议与邮箱唯一性校验会报缺列。新增配置项（注册协议、邮件订阅验证码、可售国家白名单）默认关闭 / 空列表，不影响存量站点。
 
 ### 🔒 安全修复
 
@@ -43,6 +44,11 @@
 - **ip2region 自动下载并兼容新版 xdb 格式**：GeoIP 库自动下载，兼容新版 xdb 数据格式。
 - **自建统计 P3（Matomo 替代）增强**：预设细分（来源/设备/页面组，**不提供任意 Segment SQL 构建器**）、固定模板漏斗（lead/shop）、事件口径定时邮件报表（复用现有报表邮件调度）、CDN 日志导入（缓存命中页 PV 回填，分钟桶幂等）、跨域名 linker + cookie `Domain` 作用域（tracker `?v=4`）、完整同意横幅管理与自助请求权页面（预览/导出/删除）、跨站汇总看板。**⚠️ 权限变更**：`/statistic/setting` 菜单的 SubBackends 收窄为 `/statistic/events/clear` + `/statistic/cdn/import`，访客导出/删除权限移至 `/statistic/privacy` 菜单；依赖旧映射的自定义管理员分组需到「管理员 → 分组」重新勾选保存。边界与细节见 `doc/自建统计替代Matomo方案.md` §10 P3。
 - **站点级 GEO 发布检查开关**：内容设置新增站点级 GEO 发布检查开关（默认关闭），开启后在文章 / 产品发布环节按 GEO 就绪度给出检查提示；不改变既有发布流程。
+- **电商 3.9.0 后端需求（Gleamcolor 退款 / 售后与商品、用户、邮件）**：
+  - 退款 / 售后：按明细作用域退款、每作用域一次成功退款、退款流互斥与撤销（`OrderAftersalesStatusCanceled = -2`）；出金与本地结算解耦（prepare → dispatch → apply → settle），退款单 / `RefundId` 稳定复用；`Done` 状态回写统一带 `status <> Done` 防并发降级；结算事务内推进已寄回退货售后单，历史「退款 Done + 售后单已寄回」可自愈；虎皮椒通知 `Failed` 后重放幂等；佣金按退款比例累计回退（`commissions.refunded_amount`）。
+  - 商品与配送：新增关联产品分类 `related_category_id` 字段与校验；新增可售国家 / 地区白名单 `Shipping.SaleCountries`（空列表 = 不限制，非空仅允许列表内国家保存地址与下单，前台国家列表按白名单过滤、后台运费页仍取全量避免自锁）。
+  - 用户与邮件：注册协议配置（绑定单页 + 版本号 + 提交时必勾，同意时间与版本落库，默认关闭）；已填邮箱仅支持换绑、不可清空并做唯一性校验（`users.email_key` 生成列兜底）；邮件订阅图形验证码开关（默认关闭，兼容旧主题）；修复邮件死循环与旧默认「购物车召回」模板迁移。
+  - 配套管理页、模板、9 语言后端文案与 4 语言前端文案、API 目录及售后 / 退款回归与各模块护栏测试同步更新。
 
 ### ⚡ 功能优化
 
@@ -51,6 +57,7 @@
 - **MCP 意图参数覆盖与按 action 收窄透传**：`content_article` 参数由 19 补到 78，对齐 `archive/list` / `detail` / `status` / `delete` 端点字段；新增 `switchComposeScoped` 按 action 白名单收窄 `content_manage` / `structure` 参数，避免跨动作字段被端点静默丢弃；`publish` 状态仅接受 `ok` / `draft`（含 `1` / `0`），`save` 非空 `status` 直接报错并提示改用 `draft`，不再静默下架。
 - **后台统计界面调整**：统计设置移入设置菜单并改用 `/setting/statistic` 路径；实时与明细事件名映射为可读名称；来源分析与设备与地域页导出按钮移至标题栏右侧；统一仪表盘 AI 观测卡与其余三张指标卡的格式；补齐各页 tab 栏与内容的间距。
 - **统计设置 / GEO 就绪度 / 转化归因改为整页 VIP 门禁**：三个页面由局部按钮拦截改为整页门禁提示，未开通对应 VIP 权限时整页展示解锁说明，避免进入页面后操作到一半才被拒。
+- **功能目录与侧栏不再按站点模式隐藏 `/plugin` 子树**：功能目录（`pages/plugin/directory`）与侧栏 / 顶部导航统一口径，普通内容模式下仍按权限展示「功能」下的用户 / 交易 / 微信等全部卡片，不再因 `shop_mode` 隐藏；侧栏过滤仅对 `/plugin` 整棵子树放行，其余商城入口维持原模式规则。
 
 ### 🐛 问题修复
 
@@ -78,6 +85,8 @@
 - **后台列表筛选同步到 URL**：文章 / 产品列表的筛选、分页与排序写入 URL 查询参数，编辑草稿后返回列表仍保持原筛选状态，不再掉回已发布列表。
 - **用户组到期时间二次换算**：修复后台用户组到期时间被二次换算的问题，以及 Unix 秒 `0` 值被错误显示为 `1970-01-01` 的问题。
 - **3.9.0 代码审查整改**：统计事件入库对非重复键的数据库错误不再静默丢弃，改为记录日志并计入失败计数；站点统计配置改由站点级 `RWMutex` 保护，读取返回副本、读-改-写与站点密钥生成在同一临界区完成并单次落库；转化回传队列恢复 / 超时的数据库错误改为记录日志，查询失败不再继续后续步骤；去除转化配置保存时多余的二次整包写库；原生 S3 + HTTPS 下 `PutFile` 使用 `UNSIGNED-PAYLOAD` 避免整文件预读，并修复 `Get` / `Move` 先关闭响应体再读错误信息导致错误详情为空的问题。
+- **分站自定义字段与正文在模板中取值为空**：`GetCachePlaces` 为降低内存占用省略了 `content` / `extra`，分站详情页、`placeDetail` 标签与 `ApiGetPlace` 直接读取共享缓存对象，导致 `Extra` 恒为 `nil`、`Content` 恒为空串。新增 `Website.HydratePlaceDetail` 按需补查 `content` / `extra` 并返回副本（三处入口接入），同时 `categoryDetail` / `pageDetail` 写 `Link` 前先拷贝，避免并发写共享缓存；补充分站补齐与分类 / 标签字段缓存护栏测试。
+- **网关权威成功通知无法恢复本地 Failed 退款**：出金结果不确定时本地会把退款单标为 `Failed`，随后到达的微信 / 支付宝 / Waffo 权威成功通知被结算闸门拒绝，订单与财务状态停留在失败态。修复：`applyRefundGatewayStateTx` 的 `Done` 路径以条件更新将 `Failed` 恢复为 `Waiting` 后再结算，`successRefundOrderTx` 移除 `Failed` 拒绝、改由非权威调用方在入口拒绝；新增 `TestS03AuthoritativeSuccessNotifyOverridesFailed` 覆盖三网关成功 / 失败通知与幂等。
 
 ## v3.9.0 `AnQiCMS` `2026-12-23`
 
