@@ -764,6 +764,11 @@ func (w *Website) SaveArchive(req *request.Archive) (*model.Archive, error) {
 	// createdTime
 	if req.CreatedTime > 0 {
 		draft.CreatedTime = req.CreatedTime
+	} else if initialDraftExists && !req.Draft && !req.QuickSave {
+		// 草稿发布默认取当前时间：草稿的 created_time 只是存草稿那一刻的时间，
+		// 发布时未显式指定发布时间就不再沿用旧日期，避免「草稿放了几天、发出去
+		// 显示的还是草稿创建时间」。编辑已发布文档或继续存草稿都保持原值。
+		draft.CreatedTime = time.Now().Unix()
 	}
 	if !req.QuickSave {
 		draft.Status = config.ContentStatusOK

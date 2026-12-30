@@ -431,6 +431,14 @@ class ProductForm extends React.Component<intlProps> {
       Number(archive.created_time) > 0
         ? dayjs(Number(archive.created_time) * 1000)
         : null;
+    // 草稿发布时发布时间默认取当前时间（省得忘记改）：草稿的 created_time 只是
+    // 存草稿那一刻；已设置未来时间的草稿（定时发布）保留原值。
+    if (
+      archive.status === 0 &&
+      Number(archive.created_time) <= dayjs().unix()
+    ) {
+      archive.created_moment = dayjs();
+    }
     archive.tags = archive.tags?.map((tag: any) => tag.title);
     this.defaultContent = content;
     const module = await this.getModule(archive.module_id);
