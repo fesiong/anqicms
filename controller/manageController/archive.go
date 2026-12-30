@@ -18,6 +18,22 @@ import (
 	"kandaoni.com/anqicms/request"
 )
 
+// archiveListModuleScope 应用文档列表的模型筛选。
+//
+// 未指定模型时默认排除产品模型（id=2）——产品有独立列表入口，文档列表的「全部」
+// 只展示文章/案例等。但回收站（status=delete）例外：回收站页面只有一个且不传
+// module_id，若继续排除产品模型，删除的产品会留在 archive_drafts(status=99)
+// 却在回收站里永远看不到（也恢复不了）。
+func archiveListModuleScope(tx *gorm.DB, moduleId uint, status string) *gorm.DB {
+	if moduleId > 0 {
+		return tx.Where(dialect.Q(tx, "`module_id` = ?"), moduleId)
+	}
+	if status != "delete" {
+		return tx.Where(dialect.Q(tx, "`module_id` != ?"), 2)
+	}
+	return tx
+}
+
 // ArchiveList 分页查询文档列表，支持按分类、模型、状态、标签等条件筛选。
 //
 // 参数说明：
@@ -115,10 +131,8 @@ func ArchiveList(ctx iris.Context) {
 						tx = tx.Where(dialect.Q(tx, "`category_id` IN(?)"), subIds)
 					}
 				}
-			} else if moduleId > 0 {
-				tx = tx.Where(dialect.Q(tx, "`module_id` = ?"), moduleId)
 			} else {
-				tx = tx.Where(dialect.Q(tx, "`module_id` != ?"), 2)
+				tx = archiveListModuleScope(tx, moduleId, status)
 			}
 			if parentId > 0 {
 				tx = tx.Where(dialect.Q(tx, "`parent_id` = ?"), parentId)
@@ -847,7 +861,8 @@ func ArchiveRelease(ctx iris.Context) {
 	})
 }
 
-// ArchiveDelete 删除文档，从正式表删除（移到回收站），或从草稿箱（回收站）删除（永久删除）
+// ArchiveDelete 删除文档：正式表的移到回收站；草稿/待发布文档也移到回收站；
+// 已经进入回收站（status=99）的再次删除才是永久删除。
 func ArchiveDelete(ctx iris.Context) {
 	currentSite := provider.CurrentSubSite(ctx)
 	var req request.ArchiveRecoverRequest
@@ -889,11 +904,22 @@ func ArchiveDelete(ctx iris.Context) {
 
 		currentSite.AddAdminLog(ctx, ctx.Tr("DeleteDocumentLog", archive.Id, archive.Title))
 	} else {
-		// 从草稿表删除
+		// 草稿表：回收站里的（status=99）再次删除 = 永久删除；
+		// 草稿/待发布（status=0/2）的删除改为移入回收站（status=99），不再物理删除。
 		archiveDraft, err := currentSite.GetArchiveDraftById(req.Id)
 		if err == nil {
 			found = true
-			err = currentSite.DeleteArchiveDraft(archiveDraft)
+			permanent := archiveDraft.Status == config.ContentStatusDelete
+			if permanent {
+				err = currentSite.DeleteArchiveDraft(archiveDraft)
+			} else {
+				var moved bool
+				moved, err = currentSite.TrashArchiveDraft(archiveDraft)
+				if err == nil && !moved {
+					// 草稿已被并发发布/永久删除：不能当删除成功
+					found = false
+				}
+			}
 			if err != nil {
 				ctx.JSON(iris.Map{
 					"code": config.StatusFailed,
@@ -901,22 +927,28 @@ func ArchiveDelete(ctx iris.Context) {
 				})
 				return
 			}
-			// 如果开启了多语言，则自动同步文章,分类
-			if currentSite.MultiLanguage.Open {
-				for _, sub := range currentSite.MultiLanguage.SubSites {
-					if sub.Id == currentSite.Id || sub.Id == 0 {
-						continue
-					}
-					// 同步分类，先同步，再添加翻译计划
-					subSite := provider.GetWebsite(sub.Id)
-					if subSite != nil && subSite.Initialed {
-						// 同步更新
-						_ = subSite.DeleteArchiveDraft(archiveDraft)
+			if found {
+				// 如果开启了多语言，则自动同步文章,分类
+				if currentSite.MultiLanguage.Open {
+					for _, sub := range currentSite.MultiLanguage.SubSites {
+						if sub.Id == currentSite.Id || sub.Id == 0 {
+							continue
+						}
+						// 同步分类，先同步，再添加翻译计划
+						subSite := provider.GetWebsite(sub.Id)
+						if subSite != nil && subSite.Initialed {
+							// 同步更新：与主站保持同一语义（入回收站或彻底删除）
+							if permanent {
+								_ = subSite.DeleteArchiveDraft(archiveDraft)
+							} else if subDraft, subErr := subSite.GetArchiveDraftById(archiveDraft.Id); subErr == nil {
+								_, _ = subSite.TrashArchiveDraft(subDraft)
+							}
+						}
 					}
 				}
-			}
 
-			currentSite.AddAdminLog(ctx, ctx.Tr("DeleteDocumentLog", archiveDraft.Id, archiveDraft.Title))
+				currentSite.AddAdminLog(ctx, ctx.Tr("DeleteDocumentLog", archiveDraft.Id, archiveDraft.Title))
+			}
 		}
 	}
 

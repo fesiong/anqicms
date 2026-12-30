@@ -1713,6 +1713,56 @@ func (w *Website) DeleteArchive(archive *model.Archive) error {
 	return nil
 }
 
+// TrashArchiveDraft 把草稿/待发布文档移入回收站（status=99），不物理删除数据。
+// 草稿列表与待发布列表的「删除」走这里；从回收站彻底删除仍走 DeleteArchiveDraft。
+// 返回是否命中草稿行：行已被并发发布或永久删除时返回 false，调用方不能再记日志/回成功。
+func (w *Website) TrashArchiveDraft(draft *model.ArchiveDraft) (bool, error) {
+	if draft == nil {
+		return false, errors.New("参数为空")
+	}
+	moved := false
+	err := runArchiveRowMoveTx(w.DB, func(tx *gorm.DB) error {
+		moved = false
+		state, err := lockArchiveRowState(tx, draft.Id)
+		if err != nil {
+			return err
+		}
+		if !state.draftExists {
+			// 已被并发发布进正式表或永久删除：不能把它当成删除成功
+			return nil
+		}
+		if state.draftStatus == config.ContentStatusDelete {
+			// 已在回收站：幂等成功，不刷新 updated_time（避免反复点删除延长 30 天保留期）
+			moved = true
+			return nil
+		}
+		res := tx.Model(&model.ArchiveDraft{}).
+			Where(dialect.Q(tx, "`id` = ?"), draft.Id).
+			UpdateColumns(map[string]interface{}{
+				"status":       config.ContentStatusDelete,
+				"updated_time": time.Now().Unix(),
+			})
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			return errArchiveRowStateChanged
+		}
+		moved = true
+		return nil
+	})
+	if err != nil {
+		return false, err
+	}
+	if !moved {
+		return false, nil
+	}
+	draft.Status = config.ContentStatusDelete
+	// 草稿箱/待发布/回收站列表缓存里还挂着这篇，清掉列表缓存
+	w.Cache.CleanAll("archive-list")
+	return true, nil
+}
+
 func (w *Website) DeleteArchiveDraft(draft *model.ArchiveDraft) error {
 	w.DB.Unscoped().Delete(draft)
 	// 删除 文档内容
