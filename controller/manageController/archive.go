@@ -194,6 +194,10 @@ func ArchiveList(ctx iris.Context) {
 		for i := range archives {
 			archives[i].GetThumb(currentSite.PluginStorage.StorageUrl, currentSite.GetDefaultThumb(int(archives[i].Id)))
 			archives[i].Link = currentSite.GetUrl("archive", archives[i], 0)
+			if archives[i].Status != config.ContentStatusOK {
+				// 未发布草稿的预览链接带签名令牌；前台预览页校验通过才允许读取草稿。
+				archives[i].Link = currentSite.BuildArchivePreviewLink(archives[i].Link, archives[i].Id, archives[i].UrlToken)
+			}
 		}
 	}
 
@@ -492,6 +496,9 @@ func ArchiveDetail(ctx iris.Context) {
 			Archive: *archive,
 			Status:  config.ContentStatusOK,
 		}
+	} else if archiveDraft.Status != config.ContentStatusOK {
+		// 草稿详情返回的预览链接必须带签名令牌，否则前台预览页会 404。
+		archiveDraft.Link = currentSite.BuildArchivePreviewLink(archiveDraft.Link, archiveDraft.Id, archiveDraft.UrlToken)
 	}
 	// 读取分类
 	if currentSite.Content.MultiCategory == 1 {

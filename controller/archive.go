@@ -1,32 +1,48 @@
 package controller
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/kataras/iris/v12"
+	"kandaoni.com/anqicms/library"
 	"kandaoni.com/anqicms/model"
 	"kandaoni.com/anqicms/provider"
 	"kandaoni.com/anqicms/response"
 )
 
+// isPreviewBlockedUserAgent 判断访问预览页的 UA 是否应被拒绝。
+// 预览页只面向人类审阅者：爬虫/蜘蛛（含识别不出名字的 bot/spider 兜底与 AI 抓取器）
+// 以及空 UA 一律拒绝。注意这与旧实现相反 —— 旧判断写成
+// `!strings.Contains(ua, "spider") && !strings.Contains(ua, "bot")`，
+// 结果正常浏览器被 403、爬虫反而放行。
+func isPreviewBlockedUserAgent(ua string) bool {
+	if strings.TrimSpace(ua) == "" {
+		return true
+	}
+	return library.GetSpiderKind(ua) != ""
+}
+
 func ArchiveDetail(ctx iris.Context) {
 	currentSite := provider.CurrentSite(ctx)
-	cacheFile, ok := currentSite.LoadCachedHtml(ctx)
-	if ok {
-		writeCachedHTML(ctx, cacheFile)
-		return
-	}
 	preview := ctx.URLParam("preview")
+	if preview == "" {
+		cacheFile, ok := currentSite.LoadCachedHtml(ctx)
+		if ok {
+			writeCachedHTML(ctx, cacheFile)
+			return
+		}
+	}
 	if preview != "" {
 		ctx.Header("X-Robots-Tag", "noindex, nofollow")
 		ctx.Header("Cache-Control", "no-cache, no-store, must-revalidate")
 		ctx.Header("Pragma", "no-cache")
-		// 禁止一切蜘蛛访问，返回 403
-		ua := strings.ToLower(ctx.GetHeader("User-Agent"))
-		if !strings.Contains(ua, "spider") && !strings.Contains(ua, "bot") {
+		ctx.Header("Referrer-Policy", "no-referrer")
+		// 禁止一切蜘蛛访问预览页
+		if isPreviewBlockedUserAgent(ctx.GetHeader("User-Agent")) {
 			ctx.StatusCode(403)
 			ShowMessage(ctx, currentSite.TplTr("YouHaveBeenBanned"), nil)
 			return
@@ -52,7 +68,13 @@ func ArchiveDetail(ctx iris.Context) {
 			archiveDraft, err = currentSite.GetArchiveDraftById(id)
 		}
 		if err == nil {
-			archive = &archiveDraft.Archive
+			// 未发布草稿不是公开资源：只允许携带服务端签发预览令牌的链接访问。
+			// 缺少/伪造/属于其它草稿的令牌一律按不存在处理（不区分 403/404，避免探测草稿）。
+			if currentSite.VerifyArchivePreviewToken(archiveDraft.Id, archiveDraft.UrlToken, ctx.URLParam(provider.ArchivePreviewTokenParam)) {
+				archive = &archiveDraft.Archive
+			} else {
+				err = errors.New("archive preview token invalid")
+			}
 		}
 	}
 	if err != nil {
@@ -260,7 +282,7 @@ func ArchiveDetail(ctx iris.Context) {
 	}
 	tmpTpl := fmt.Sprintf("%s/detail-%d.html", module.TableName, archive.Id)
 
-	tplName, ok = currentSite.TemplateExist(tplName, tmpTpl, module.TableName+"/detail.html", module.TableName+"_detail.html")
+	tplName, ok := currentSite.TemplateExist(tplName, tmpTpl, module.TableName+"/detail.html", module.TableName+"_detail.html")
 	if !ok {
 		NotFound(ctx)
 		return
@@ -271,8 +293,8 @@ func ArchiveDetail(ctx iris.Context) {
 	if err != nil {
 		ctx.Values().Set("message", err.Error())
 	} else {
-		// 带密码的链接不缓存
-		if currentSite.PluginHtmlCache.Open && currentSite.PluginHtmlCache.DetailCache > 0 && archive.Password == "" {
+		// 带密码的链接不缓存；草稿预览页 （?preview=...） 也不写入公开 HTML 缓存
+		if preview == "" && currentSite.PluginHtmlCache.Open && currentSite.PluginHtmlCache.DetailCache > 0 && archive.Password == "" {
 			cacheRenderedHtml(ctx, currentSite, recorder.Body())
 		}
 	}

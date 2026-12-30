@@ -892,6 +892,8 @@ func (w *Website) SaveArchive(req *request.Archive) (*model.Archive, error) {
 			err = w.SuccessReleaseArchive(&draft.Archive, newPost)
 			// R-625 ③：编辑分站下已发布文章后推进该分站内容版本（ETag 不陈旧）。
 			w.bumpArchivePlaceVersion(oldPlaceId, draft.PlaceId)
+		} else {
+			draft.Link = w.BuildArchivePreviewLink(draft.Link, draft.Id, draft.UrlToken)
 		}
 		// 返回结果
 		return &draft.Archive, nil
@@ -1478,7 +1480,8 @@ func (w *Website) SaveArchive(req *request.Archive) (*model.Archive, error) {
 		draft.ArchiveData = &archiveData
 		err = w.SuccessReleaseArchive(&draft.Archive, newPost)
 	} else {
-		draft.Link += "?preview=true"
+		// 未发布草稿的预览链接必须带签名令牌，前台预览页校验通过才允许读取草稿。
+		draft.Link = w.BuildArchivePreviewLink(draft.Link, draft.Id, draft.UrlToken)
 	}
 	// R-625 ③：分站下文章内容变更（发布/改绑/撤回发布）都要推进分站版本。
 	// 仅新建且仍是草稿（从未发布、旧绑定也为空）时不产生可见变化，跳过。

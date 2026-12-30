@@ -662,7 +662,7 @@ const ArchiveList: React.FC = () => {
         return (
           <div style={{ maxWidth: 400 }}>
             <a
-              href={entity.link + (entity.status !== 1 ? '?preview=true' : '')}
+              href={entity.link}
               rel="noopener noreferrer"
               target="_blank"
             >
