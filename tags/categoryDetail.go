@@ -117,13 +117,15 @@ func (node *tagCategoryDetailNode) Execute(ctx *pongo2.ExecutionContext, writer 
 		case "Content":
 			content = parseContent(categoryDetail.Content, render, currentSite, ctx)
 		case "Link":
-			link := currentSite.GetUrl("category", categoryDetail, 0)
+			// 保留 ed79c58b 能力：moduleId 可显式指定链接生成到哪个模块；
+			// 覆盖只发生在局部副本上，不写回共享缓存对象。
+			curCategory := categoryDetail
 			if argModuleId > 0 {
-				curCategory := *categoryDetail
-				curCategory.ModuleId = argModuleId
-				link = currentSite.GetUrl("category", &curCategory, 0)
+				copied := *categoryDetail
+				copied.ModuleId = argModuleId
+				curCategory = &copied
 			}
-			content = link
+			content = currentSite.GetUrl("category", curCategory, 0)
 		case "Thumb":
 			content = categoryDetail.Thumb
 		case "Logo":

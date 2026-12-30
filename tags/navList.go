@@ -41,7 +41,9 @@ func (node *tagNavListNode) Execute(ctx *pongo2.ExecutionContext, writer pongo2.
 		showType = args["showType"].String()
 	}
 
-	navList := currentSite.GetNavsFromCache(typeId, showType)
+	// 导航树来自共享缓存；本标签会按当前请求写 IsCurrent，
+	// 必须先深拷贝，否则并发请求会互相改写同一批节点。
+	navList := cloneNavNodes(currentSite.GetNavsFromCache(typeId, showType))
 
 	webInfo, ok := ctx.Public["webInfo"].(*response.WebInfo)
 	if ok {
@@ -78,6 +80,25 @@ func (node *tagNavListNode) Execute(ctx *pongo2.ExecutionContext, writer pongo2.
 	node.wrapper.Execute(ctx, writer)
 
 	return nil
+}
+
+func cloneNavNodes(nodes []*model.Nav) []*model.Nav {
+	if nodes == nil {
+		return nil
+	}
+	cloned := make([]*model.Nav, len(nodes))
+	for i, node := range nodes {
+		if node == nil {
+			continue
+		}
+		cp := *node
+		if node.Parents != nil {
+			cp.Parents = append([]model.ParentCategory(nil), node.Parents...)
+		}
+		cp.NavList = cloneNavNodes(node.NavList)
+		cloned[i] = &cp
+	}
+	return cloned
 }
 
 func TagNavListParser(doc *pongo2.Parser, start *pongo2.Token, arguments *pongo2.Parser) (pongo2.INodeTag, *pongo2.Error) {

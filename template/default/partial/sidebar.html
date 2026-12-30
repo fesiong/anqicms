@@ -9,7 +9,7 @@
                 <div class="accordion-item-content">
                     <ul class="ind-pro-nav-ul">
                         {% if item.HasChildren %}
-                        {% categoryList subCategories with moduleId="1" parentId=item.Id %}
+                        {% categoryList subCategories with moduleId="2" parentId=item.Id %}
                         {% for inner in subCategories %}
                         <li><a href="{{inner.Link}}" title="">{{inner.Title}}</a></li>
                         {% endfor %}

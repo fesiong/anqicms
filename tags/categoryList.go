@@ -43,7 +43,7 @@ func (node *tagCategoryListNode) Execute(ctx *pongo2.ExecutionContext, writer po
 	limit := 0
 	offset := 0
 	moduleId := uint(0)
-	argModuleId := moduleId
+	argModuleId := uint(0)
 	if args["moduleId"] != nil {
 		moduleId = uint(args["moduleId"].Integer())
 		argModuleId = moduleId
@@ -105,20 +105,23 @@ func (node *tagCategoryListNode) Execute(ctx *pongo2.ExecutionContext, writer po
 		if limit > 0 && i >= (limit+offset) {
 			break
 		}
-		categoryList[i].Link = currentSite.GetUrl("category", categoryList[i], 0)
+		// 值拷贝：缓存里的分类对象被多个请求共享，渲染期字段（Link/Thumb/IsCurrent）
+		// 必须写到副本上，不能写回缓存，否则一次带 moduleId 的渲染会污染后续所有请求。
+		item := provider.CloneCategory(categoryList[i])
 		if argModuleId > 0 {
-			curCategory := *categoryList[i]
-			curCategory.ModuleId = argModuleId
-			categoryList[i].Link = currentSite.GetUrl("category", &curCategory, 0)
+			// 保留 ed79c58b 能力：模板可用 moduleId 显式指定分类链接生成到哪个模块。
+			// item 已是缓存对象的副本，直接改 ModuleId 不会污染共享缓存。
+			item.ModuleId = argModuleId
 		}
-		categoryList[i].Thumb = categoryList[i].GetThumb(currentSite.PluginStorage.StorageUrl, currentSite.GetDefaultThumb(int(categoryList[i].Id)))
-		categoryList[i].IsCurrent = false
+		item.Link = currentSite.GetUrl("category", item, 0)
+		item.Thumb = item.GetThumb(currentSite.PluginStorage.StorageUrl, currentSite.GetDefaultThumb(int(item.Id)))
+		item.IsCurrent = false
 		if webOk {
-			if (webInfo.PageName == "archiveList" || webInfo.PageName == "archiveDetail") && int64(categoryList[i].Id) == webInfo.NavBar {
-				categoryList[i].IsCurrent = true
+			if (webInfo.PageName == "archiveList" || webInfo.PageName == "archiveDetail") && int64(item.Id) == webInfo.NavBar {
+				item.IsCurrent = true
 			}
 		}
-		resultList = append(resultList, categoryList[i])
+		resultList = append(resultList, item)
 	}
 
 	ctx.Private[node.name] = resultList
