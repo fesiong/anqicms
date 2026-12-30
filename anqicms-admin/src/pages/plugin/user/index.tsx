@@ -122,7 +122,6 @@ const PluginUser: React.FC = () => {
     },
     {
       title: intl.formatMessage({ id: 'plugin.user.email' }),
-      hideInSearch: true,
       dataIndex: 'email',
       render: (text, record) => {
         return (

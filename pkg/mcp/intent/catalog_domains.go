@@ -564,7 +564,7 @@ var domainIntentCatalog = append([]*IntentSpec{
 			"id":        {Type: "integer", Desc: "会员/分组/分销商 ID（retailer_apply / retailer_realname 也用会员的 id）"},
 			"user_name": {Type: "string", Desc: "用户名（user_create 必填且全站唯一，重名直接报错）"},
 			"password":  {Type: "string", Desc: "密码（user_create 必填；user_update 只在改密码时传）"},
-			"email":     {Type: "string", Desc: "邮箱"},
+			"email":     {Type: "string", Desc: "邮箱（user_create/user_update 写入；user_list 按邮箱模糊搜索）"},
 			"phone":     {Type: "string", Desc: "手机号"},
 			"status":    {Type: "integer", Desc: "会员状态，**整数不是布尔值**：0=待审核，1=正常，-1=禁用"},
 			"page":      {Type: "integer", Desc: "页码，从 1 开始（*_list / user_orders）", Default: 1},

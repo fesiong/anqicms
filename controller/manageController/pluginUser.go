@@ -176,7 +176,8 @@ func PluginUserFieldsDelete(ctx iris.Context) {
 //   - 查询参数 "user_name": 用户名模糊搜索。
 //   - 查询参数 "real_name": 真实姓名模糊搜索。
 //   - 查询参数 "phone": 手机号精确搜索。
-//   - 查询参数 "q": 对用户名、真实姓名、手机号的综合模糊搜索。
+//   - 查询参数 "email": 邮箱模糊搜索。
+//   - 查询参数 "q": 对用户名、真实姓名、手机号、邮箱的综合模糊搜索。
 //   - 查询参数 "status": 用户状态筛选，可选 normal、blocked、pending。
 //   - 查询参数 "user_type": 用户类型筛选，可选 all、subscribed、ordered、repurchase。
 func PluginUserList(ctx iris.Context) {
@@ -188,6 +189,7 @@ func PluginUserList(ctx iris.Context) {
 	userName := ctx.URLParam("user_name")
 	realName := ctx.URLParam("real_name")
 	phone := ctx.URLParam("phone")
+	email := ctx.URLParam("email")
 	q := ctx.URLParam("q")
 	status := ctx.URLParam("status")
 	userType := ctx.URLParam("user_type") // all, subscribed, ordered,repurchase
@@ -197,13 +199,16 @@ func PluginUserList(ctx iris.Context) {
 			tx = tx.Where(dialect.Q(tx, "`id` = ?"), userId)
 		}
 		if groupId > 0 {
-			tx = tx.Where(dialect.Q(tx, "`group_id` = ?"), userId)
+			tx = tx.Where(dialect.Q(tx, "`group_id` = ?"), groupId)
 		}
 		if q != "" {
-			tx = tx.Where(dialect.Like(tx, "`user_name` like ? or `real_name` like ? or `phone` like ?"), "%"+q+"%", "%"+q+"%", "%"+q+"%")
+			tx = tx.Where(dialect.Like(tx, "`user_name` like ? or `real_name` like ? or `phone` like ? or `email` like ?"), "%"+q+"%", "%"+q+"%", "%"+q+"%", "%"+q+"%")
 		} else {
 			if phone != "" {
 				tx = tx.Where(dialect.Q(tx, "`phone` = ?"), phone)
+			}
+			if email != "" {
+				tx = tx.Where(dialect.Like(tx, "`email` like ?"), "%"+email+"%")
 			}
 			if userName != "" {
 				tx = tx.Where(dialect.Like(tx, "`user_name` like ?"), "%"+userName+"%")

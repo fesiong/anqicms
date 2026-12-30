@@ -86,6 +86,19 @@ test('phone country code is shown in list and editable in form', () => {
   assert.match(formSrc, /name="phone_country"/, '用户编辑表单应包含 phone_country 字段');
 });
 
+// 用户列表支持按邮箱搜索：邮箱列必须参与搜索（不能 hideInSearch），列 dataIndex 保持 email
+// 对应后端 PluginUserList 的 email 参数。
+// 反向对照：把 hideInSearch: true 加回邮箱列会让本用例变红。
+test('email column participates in search', () => {
+  const emailIdx = src.indexOf("dataIndex: 'email'");
+  assert.ok(emailIdx >= 0, '找不到邮箱列（dataIndex: email）');
+  const titleStart = src.lastIndexOf('title:', emailIdx);
+  const nextTitle = src.indexOf('title:', emailIdx + 1);
+  const block = src.slice(titleStart, nextTitle > 0 ? nextTitle : undefined);
+  assert.match(block, /plugin\.user\.email/, '邮箱列应使用多语言标题');
+  assert.doesNotMatch(block, /hideInSearch:\s*true/, '邮箱列必须可搜索');
+});
+
 // 邮箱/手机号验证状态：列表与编辑弹窗都要展示。
 test('email and phone verification status are displayed', () => {
   assert.match(src, /record\.phone_verified/, '用户列表应展示手机号验证状态');
