@@ -198,9 +198,10 @@ func TestCollectUserPublishTargetsCoversEveryPersistedCategory(t *testing.T) {
 	}
 }
 
-// TestPublishArchiveAsUserGuardsSecurityInvariants 钉住入口处的三道防线顺序：
-// 先清洗正文、再汇总全部栏目（含 category_id 与库内原栏目）、目标为空直接拒绝，
-// 最后才做授权校验并 SaveArchive。反向对照：把任一步删掉/挪到 SaveArchive 之后，本测试变红。
+// TestPublishArchiveAsUserGuardsSecurityInvariants 钉住入口处的防线顺序：
+// 先清洗正文、再校验目标文档归属（id 由请求体任意指定）、再汇总全部栏目
+// （含 category_id 与库内原栏目）、目标为空直接拒绝，最后才做授权校验并 SaveArchive。
+// 反向对照：把任一步删掉/挪到 SaveArchive 之后，本测试变红。
 func TestPublishArchiveAsUserGuardsSecurityInvariants(t *testing.T) {
 	raw, err := os.ReadFile("userGroupPublish.go")
 	if err != nil {
@@ -217,6 +218,7 @@ func TestPublishArchiveAsUserGuardsSecurityInvariants(t *testing.T) {
 	}
 
 	sanitize := strings.Index(body, "SanitizeMemberHTML(req.Content)")
+	ownership := strings.Index(body, "checkMemberArchiveOwnership(")
 	collect := strings.Index(body, "CollectUserPublishTargets(")
 	reject := strings.Index(body, `if len(targets) == 0`)
 	check := strings.Index(body, "checkUserPublishCategories(group, targets)")
@@ -226,6 +228,7 @@ func TestPublishArchiveAsUserGuardsSecurityInvariants(t *testing.T) {
 		idx  int
 	}{
 		{"SanitizeMemberHTML(req.Content)", sanitize},
+		{"checkMemberArchiveOwnership", ownership},
 		{"CollectUserPublishTargets(", collect},
 		{"len(targets) == 0 拒绝", reject},
 		{"checkUserPublishCategories", check},
@@ -238,6 +241,9 @@ func TestPublishArchiveAsUserGuardsSecurityInvariants(t *testing.T) {
 	}
 	if sanitize > save {
 		t.Fatal("正文清洗必须在 SaveArchive 之前")
+	}
+	if ownership > collect || ownership > check || ownership > save {
+		t.Fatal("归属校验必须在栏目汇总/授权校验与 SaveArchive 之前（否则会先泄漏/写入他人文档）")
 	}
 	if collect > check || reject > check || check > save {
 		t.Fatal("栏目汇总与空目标拒绝必须在授权校验之前，且授权校验在 SaveArchive 之前")

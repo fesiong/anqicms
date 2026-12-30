@@ -34,6 +34,16 @@ func (e *PublishCategoryForbiddenError) Error() string {
 	return fmt.Sprintf("user group is not allowed to publish in categories %v", e.CategoryIds)
 }
 
+// PublishArchiveOwnershipError 表示会员试图通过 id 更新不属于自己的文档。
+// 「可投稿栏目」只授予在该栏目内新建投稿的能力，不是编辑他人文章的权限。
+type PublishArchiveOwnershipError struct {
+	ArchiveId int64
+}
+
+func (e *PublishArchiveOwnershipError) Error() string {
+	return fmt.Sprintf("archive %d does not belong to the current user", e.ArchiveId)
+}
+
 // ensureUserGroupCategoryTable 幂等建表。
 //
 // 不能只靠 AutoMigrateDB —— 那个只在 last_run_version != Version 时才跑，
@@ -312,13 +322,74 @@ func (w *Website) checkUserPublishCategories(group *model.UserGroup, categoryIds
 	return nil
 }
 
-// PublishArchiveAsUser 前台用户投稿的唯一入口：先做栏目授权校验，再落库。
+// lookupArchiveRowOwner 读取 archives / archive_drafts 指定行的 user_id。
+// 行不存在时返回 found=false；只查 user_id 一列，避免拉起整行与商品侧表。
+func (w *Website) lookupArchiveRowOwner(table string, id int64) (userId uint, found bool, err error) {
+	if id <= 0 || w.DB == nil {
+		return 0, false, nil
+	}
+
+	var row struct {
+		UserId uint `gorm:"column:user_id"`
+	}
+	err = w.DB.Table(table).
+		Select("user_id").
+		Where(dialect.Q(w.DB, "`id` = ?"), id).
+		Take(&row).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return 0, false, nil
+	}
+	if err != nil {
+		return 0, false, err
+	}
+
+	return row.UserId, true, nil
+}
+
+// checkMemberArchiveOwnership 会员更新已有文档前校验归属：只能更新自己的文档。
+//
+// 两张表都要查：SaveArchive 优先读草稿，但发布分支会覆盖 archives 行；
+// 任一存在的行归属他人即拒绝。文档根本不存在也拒绝 —— 否则 SaveArchive 会把
+// req.Id 当成新主键直接建行（可抢占任意 ID）。
+func (w *Website) checkMemberArchiveOwnership(archiveId int64, userId uint) error {
+	if archiveId <= 0 {
+		return nil
+	}
+	if userId == 0 {
+		return &PublishArchiveOwnershipError{ArchiveId: archiveId}
+	}
+
+	found := false
+	for _, table := range []string{"archive_drafts", "archives"} {
+		owner, ok, err := w.lookupArchiveRowOwner(table, archiveId)
+		if err != nil {
+			// 查询失败按拒绝处理（fail closed），不能退回「放行」。
+			return &PublishArchiveOwnershipError{ArchiveId: archiveId}
+		}
+		if !ok {
+			continue
+		}
+		found = true
+		if owner != userId {
+			return &PublishArchiveOwnershipError{ArchiveId: archiveId}
+		}
+	}
+	if !found {
+		return &PublishArchiveOwnershipError{ArchiveId: archiveId}
+	}
+
+	return nil
+}
+
+// PublishArchiveAsUser 前台用户投稿的唯一入口：先做归属与栏目授权校验，再落库。
 //
 // 所有「以普通用户身份投稿」的路径都必须走这里，不要直接调 SaveArchive ——
 // 后台 / MCP / 采集器走 SaveArchive（它们本来就该能写任意栏目）。
 //
 // 更新已有文档时，请求声明的栏目与库里原有栏目都纳入校验：否则「先投到授权栏目、
 // 再原地改内容」或「把已有文档改挂到别的栏目」都能绕开后来被撤销的授权。
+// id 由请求体任意指定，因此还必须校验目标文档属于当前用户：栏目授权只允许
+// 在该栏目内投稿，不代表可以编辑他人文章或草稿。
 func (w *Website) PublishArchiveAsUser(req *request.Archive, group *model.UserGroup) (*model.Archive, error) {
 	if req == nil {
 		return nil, errors.New("no archive")
@@ -332,6 +403,14 @@ func (w *Website) PublishArchiveAsUser(req *request.Archive, group *model.UserGr
 
 	var existingCategoryIds []uint
 	if req.Id > 0 {
+		// 先判归属：不是自己的文档直接拒绝，连栏目信息都不必查。
+		callerId := uint(0)
+		if req.UserId != nil {
+			callerId = *req.UserId
+		}
+		if err := w.checkMemberArchiveOwnership(req.Id, callerId); err != nil {
+			return nil, err
+		}
 		existingCategoryIds = w.GetArchiveCategoryIds(req.Id)
 	}
 	targets := CollectUserPublishTargets(req, existingCategoryIds)

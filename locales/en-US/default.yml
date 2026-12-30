@@ -398,6 +398,7 @@
 "InvalidPublishCategory": "The category does not exist or cannot be posted to"
 "%sCannotBePostedTo": "Your user group is not allowed to post to the \"%s\" category"
 "NoPermissionToPublishInThisCategory": "Your user group is not allowed to post to this category"
+"NoPermissionToUpdateThisArticle": "You are not allowed to modify this article"
 "UndefinedModel": "Undefined model"
 "PleaseFillInTheArticleTitle": "Please fill in the article title"
 "PleaseFillInTheArticleContent": "Please fill in the article content"

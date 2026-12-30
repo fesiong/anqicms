@@ -398,6 +398,7 @@
 "InvalidPublishCategory": "Категория для публикации не найдена или недоступна для публикации"
 "%sCannotBePostedTo": "Ваша группа пользователей не имеет права публиковать материалы в категории «%s»"
 "NoPermissionToPublishInThisCategory": "Ваша группа пользователей не имеет права публиковать материалы в этой категории"
+"NoPermissionToUpdateThisArticle": "Вы не можете редактировать эту статью"
 "UndefinedModel": "Неопределённая модель"
 "PleaseFillInTheArticleTitle": "Укажите заголовок статьи"
 "PleaseFillInTheArticleContent": "Укажите содержимое статьи"

@@ -1521,6 +1521,14 @@ func ApiArchivePublish(ctx iris.Context) {
 			})
 			return
 		}
+		var ownership *provider.PublishArchiveOwnershipError
+		if errors.As(err, &ownership) {
+			ctx.JSON(iris.Map{
+				"code": config.StatusNoAccess,
+				"msg":  currentSite.TplTr("NoPermissionToUpdateThisArticle"),
+			})
+			return
+		}
 		ctx.JSON(iris.Map{
 			"code": config.StatusFailed,
 			"msg":  err.Error(),

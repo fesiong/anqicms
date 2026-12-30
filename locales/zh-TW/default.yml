@@ -398,6 +398,7 @@
 "InvalidPublishCategory": "投稿欄目不存在或不可用於投稿"
 "%sCannotBePostedTo": "您所在的用戶組無權在「%s」欄目投稿"
 "NoPermissionToPublishInThisCategory": "您所在的用戶組無權在該欄目投稿"
+"NoPermissionToUpdateThisArticle": "您無權修改該文檔"
 "UndefinedModel": "未定義模型"
 "PleaseFillInTheArticleTitle": "請填寫文章標題"
 "PleaseFillInTheArticleContent": "請填寫文章內容"

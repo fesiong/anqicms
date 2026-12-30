@@ -398,6 +398,7 @@
 "InvalidPublishCategory": "投稿栏目不存在或不可用于投稿"
 "%sCannotBePostedTo": "您所在的用户组无权在「%s」栏目投稿"
 "NoPermissionToPublishInThisCategory": "您所在的用户组无权在该栏目投稿"
+"NoPermissionToUpdateThisArticle": "您无权修改该文档"
 "UndefinedModel": "未定义模型"
 "PleaseFillInTheArticleTitle": "请填写文章标题"
 "PleaseFillInTheArticleContent": "请填写文章内容"
