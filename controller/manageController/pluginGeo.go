@@ -99,6 +99,14 @@ func PluginSaveGeoSetting(ctx iris.Context) {
 func PluginGeoSeedCandidates(ctx iris.Context) {
 	currentSite := provider.CurrentSubSite(ctx)
 	setting := currentSite.GetGeoSetting()
+	choices := setting.SeedChoices
+	if choices == nil {
+		choices = map[string]string{}
+	}
+	skipped := setting.SeedSkipped
+	if skipped == nil {
+		skipped = []string{}
+	}
 
 	ctx.JSON(iris.Map{
 		"code": config.StatusOK,
@@ -107,6 +115,8 @@ func PluginGeoSeedCandidates(ctx iris.Context) {
 			"resolved":    setting.SeedsResolved,
 			"resolved_at": setting.SeedsResolvedAt,
 			"seed_source": setting.SeedSource,
+			"choices":     choices,
+			"skipped":     skipped,
 			"fields":      currentSite.GeoSeedCandidates(),
 		},
 	})

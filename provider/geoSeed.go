@@ -83,10 +83,13 @@ func (w *Website) ApplyGeoSeed(choices map[string]string, now int64) ([]string, 
 	base := w.GetGeoSetting()
 	skipped := make([]string, 0)
 	applied := 0
+	// 记录逐字段选择：确认后旧配置不再参与输出，事后核对「这个值取自哪份」只能靠这张表。
+	recorded := make(map[string]string, len(choices))
 	for field, src := range choices {
 		if _, ok := geoSeedRecommendOrder[field]; !ok {
 			return nil, fmt.Errorf("未知字段 %q", field)
 		}
+		recorded[field] = src
 		value := strings.TrimSpace(w.geoSeedSources(field)[src])
 		if value == "" {
 			skipped = append(skipped, field)
@@ -98,13 +101,15 @@ func (w *Website) ApplyGeoSeed(choices map[string]string, now int64) ([]string, 
 	if applied == 0 {
 		return skipped, fmt.Errorf("所选来源在这些字段上都是空的，没有写入任何值")
 	}
+	sort.Strings(skipped)
 	base.SeedsResolved = true
 	base.SeedsResolvedAt = now
 	base.SeedSource = "mixed"
+	base.SeedChoices = recorded
+	base.SeedSkipped = skipped
 	// 写回站点内存态：调用方（端点）接着用它落库。不写回的话，
 	// 「迁移成功」的响应后面保存的仍是旧配置 —— 静默丢数据。
 	w.PluginGeo = base
-	sort.Strings(skipped)
 	return skipped, nil
 }
 

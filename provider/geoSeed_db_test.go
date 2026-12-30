@@ -70,6 +70,10 @@ func TestApplyGeoSeedPersistsThroughSettingTable(t *testing.T) {
 	if !reloaded.SeedsResolved {
 		t.Fatal("seeds_resolved 没落库，下次打开页面还会当成未迁移")
 	}
+	// 逐字段选择也要落库：确认页刷新后靠它回答「我当时选的是哪份」。
+	if reloaded.SeedChoices["legal_name"] != "json_ld" || reloaded.SeedChoices["street_address"] != "json_ld" {
+		t.Fatalf("seed_choices 没落库：%#v", reloaded.SeedChoices)
+	}
 }
 
 // readGeoSettingRaw 读原始 JSON 串：恢复时要逐字节还原，不能靠结构体往返。

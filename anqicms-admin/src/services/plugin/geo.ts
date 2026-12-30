@@ -813,6 +813,8 @@ export interface GeoSeedData {
   resolved: boolean;
   resolved_at: number;
   seed_source: string;
+  choices?: Record<string, string>;
+  skipped?: string[];
   fields: GeoSeedCandidate[];
 }
 

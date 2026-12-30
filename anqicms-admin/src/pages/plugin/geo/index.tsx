@@ -356,13 +356,67 @@ const GeoSeedTab: React.FC = () => {
       <Card size="small" loading={loading} title={t('plugin.geo.seed.intro')}>
         <p style={{ color: '#888', marginBottom: 12 }}>{t('plugin.geo.seed.hint')}</p>
         {data.resolved ? (
-          <Result
-            status="success"
-            title={intl.formatMessage(
-              { id: 'plugin.geo.seed.resolved' },
-              { time: formatGeoTimestamp(data.resolved_at) },
+          <>
+            <Result
+              status="success"
+              title={intl.formatMessage(
+                { id: 'plugin.geo.seed.resolved' },
+                { time: formatGeoTimestamp(data.resolved_at) },
+              )}
+            />
+            {Object.keys(data.choices || {}).length > 0 ? (
+              <p style={{ color: '#888', marginBottom: 12 }}>
+                {t('plugin.geo.seed.resolved.hint')}
+              </p>
+            ) : (
+              <Alert
+                type="info"
+                showIcon
+                style={{ marginBottom: 12 }}
+                message={t('plugin.geo.seed.resolved.legacy')}
+              />
             )}
-          />
+            <Table
+              rowKey="field"
+              size="small"
+              pagination={false}
+              dataSource={data.fields || []}
+              columns={[
+                {
+                  title: t('plugin.geo.seed.col.field'),
+                  dataIndex: 'field',
+                  width: 140,
+                  render: (v: string) => fieldLabels[v] || v,
+                },
+                {
+                  title: t('plugin.geo.seed.col.choose'),
+                  key: 'chosen',
+                  render: (_: any, row: GeoSeedCandidate) => {
+                    const chosen = data.choices?.[row.field] || '';
+                    if (!chosen) return '-';
+                    const skipped = (data.skipped || []).includes(row.field);
+                    return (
+                      <Space size={4} wrap>
+                        <Tag color={skipped ? 'orange' : 'blue'}>
+                          {sourceLabel(chosen)}
+                        </Tag>
+                        {skipped ? (
+                          <span style={{ color: '#888' }}>
+                            {t('plugin.geo.seed.resolved.skippedTag')}
+                          </span>
+                        ) : null}
+                      </Space>
+                    );
+                  },
+                },
+                {
+                  title: t('plugin.geo.seed.col.current'),
+                  dataIndex: 'current',
+                  render: (v: string) => v || '-',
+                },
+              ]}
+            />
+          </>
         ) : (
           <>
             <Table

@@ -93,6 +93,12 @@ type PluginGeoConfig struct {
 	SeedsResolved   bool   `json:"seeds_resolved"`    // 是否已完成「逐字段选以哪份为准」
 	SeedsResolvedAt int64  `json:"seeds_resolved_at"` // 完成时间
 	SeedSource      string `json:"seed_source"`       // 备份用：迁移时的整体推荐来源 json_ld|contact|system
+	// SeedChoices 记录首次迁移时每个字段选了哪份旧配置（field → system|contact|json_ld）。
+	// 迁移后旧配置不再参与输出，这张表是管理员事后核对「某个值当初取自哪里」的唯一凭据；
+	// 不落库的话确认页只能显示一句「已确认」，用户无从知道逐字段选了什么。
+	SeedChoices map[string]string `json:"seed_choices"`
+	// SeedSkipped 记录首次迁移时选了但来源为空的字段（未写入，实体保留原值）。
+	SeedSkipped []string `json:"seed_skipped"`
 	// Manual 是人工判读结论表，key = 检查项 id（如 G-12）。
 	Manual map[string]GeoManualReview `json:"manual"`
 }
