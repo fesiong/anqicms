@@ -145,6 +145,97 @@ func TestSanitizeMemberHTMLRemovesActiveContent(t *testing.T) {
 	}
 }
 
+// TestSanitizeMemberHTMLForeignContentRawtext 覆盖 SVG/MathML 外来内容里
+// rawtext/RCDATA 误判：tokenizer 按标签名把 <style>/<title> 内容当纯文本复制，
+// 浏览器在 SVG 里却会把 <img>/<script>/<svg onload> 解析成真实元素并执行。
+// 反向对照：回退到只按 token 过滤的实现，下面这些用例会原样输出、测试变红。
+func TestSanitizeMemberHTMLForeignContentRawtext(t *testing.T) {
+	cases := []struct {
+		name  string
+		in    string
+		exact string
+	}{
+		{
+			name:  "svg style 内嵌 img onerror 整段丢弃",
+			in:    `<svg><style><img src=x onerror="document.body.setAttribute('data-pwn','1')"></style></svg>`,
+			exact: ``,
+		},
+		{
+			name:  "svg title 内嵌 img onerror 整段丢弃",
+			in:    `<svg><title><img src=x onerror="alert(1)"></title></svg>`,
+			exact: ``,
+		},
+		{
+			name:  "svg style 内嵌 script 整段丢弃",
+			in:    `<svg><style><script>alert(1)</script></style></svg>`,
+			exact: ``,
+		},
+		{
+			name:  "svg style 内嵌 svg onload 整段丢弃",
+			in:    `<svg><style><svg onload="alert(1)"></style></svg>`,
+			exact: ``,
+		},
+		{
+			name:  "svg style 内嵌 javascript 链接 整段丢弃",
+			in:    `<svg><style><a href="javascript:alert(1)">x</a></style></svg>`,
+			exact: ``,
+		},
+		{
+			name:  "大写 SVG STYLE 同样丢弃",
+			in:    `<SVG><STYLE><IMG SRC=x ONERROR="alert(1)"></STYLE></SVG>`,
+			exact: ``,
+		},
+		{
+			name:  "svg 与前后正文互不影响",
+			in:    `<p>before</p><svg><style><img src=x onerror=alert(1)></style></svg><p>after</p>`,
+			exact: `<p>before</p><p>after</p>`,
+		},
+		{
+			name:  "自闭合 svg 只删标签，后续 img 照常清洗",
+			in:    `<p>a</p><svg/><img src=x onerror=alert(1)><p>b</p>`,
+			exact: `<p>a</p><img src="x"><p>b</p>`,
+		},
+		{
+			name:  "math 内嵌 style rawtext 整段丢弃",
+			in:    `<math><mtext><style><img src=x onerror=alert(1)></style></mtext></math>`,
+			exact: ``,
+		},
+		{
+			name:  "普通 style 元素保持原样（HTML 命名空间内浏览器同样按 rawtext 解析）",
+			in:    `<p>ok</p><style>p{color:red}</style>`,
+			exact: `<p>ok</p><style>p{color:red}</style>`,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := SanitizeMemberHTML(tc.in)
+			if got != tc.exact {
+				t.Fatalf("SanitizeMemberHTML(%q) = %q, want %q", tc.in, got, tc.exact)
+			}
+			for _, bad := range []string{"onerror", "onload", "javascript:", "<svg", "<SVG", "<math", "<script"} {
+				if strings.Contains(got, bad) {
+					t.Fatalf("输出仍包含危险片段 %q：%q", bad, got)
+				}
+			}
+		})
+	}
+}
+
+// TestSanitizeMemberHTMLTokenConcatenationFallback 覆盖 token 删除后拼接出
+// 新标签的情况：token 路径会产出未清洗的 <img onerror>，DOM 复核必须拦住并
+// 退回转义输出。
+func TestSanitizeMemberHTMLTokenConcatenationFallback(t *testing.T) {
+	in := `<<script></script>img src=x onerror=alert(1)>`
+	got := SanitizeMemberHTML(in)
+	if strings.Contains(got, "<img") || strings.Contains(got, "onerror=\"") || strings.Contains(got, "<script") {
+		t.Fatalf("拼接出的标签未被兜底拦住：%q", got)
+	}
+	if !strings.Contains(got, "&lt;img") {
+		t.Fatalf("期望按文本转义输出，得到：%q", got)
+	}
+}
+
 func TestCollectUserPublishTargetsCoversEveryPersistedCategory(t *testing.T) {
 	empty := []uint{}
 	multi := []uint{2, 4}

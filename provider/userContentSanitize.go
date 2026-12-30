@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"golang.org/x/net/html"
+	"golang.org/x/net/html/atom"
 )
 
 // 会员投稿正文清洗。
@@ -16,6 +17,11 @@ import (
 // 避免重排合法 HTML / Markdown。
 
 // memberDroppedTags 是会员正文里会被整段丢弃的元素。
+//
+// svg / math 也会把解析器切入外来内容：其中的 <style> 在浏览器里不是 HTML
+// rawtext 元素，而 tokenizer 只按标签名就进入 rawtext，会把 <img onerror>
+// 之类的标记当文本原样放行；SVG <title> 还是 HTML 集成点。会员正文不需要
+// 内联 SVG/MathML，直接整段丢弃。
 var memberDroppedTags = map[string]bool{
 	"script": true,
 	"object": true,
@@ -24,6 +30,8 @@ var memberDroppedTags = map[string]bool{
 	"base":   true,
 	"meta":   true,
 	"link":   true,
+	"svg":    true,
+	"math":   true,
 }
 
 // memberURLAttrs 是可能触发导航或资源加载的属性，需要做协议检查。
@@ -43,11 +51,24 @@ var memberURLAttrs = map[string]bool{
 }
 
 // SanitizeMemberHTML 清洗普通会员提交的正文 HTML。
+//
+// 先走逐 token 过滤以保持正常内容的原始字节（Markdown 与手写 HTML 不被重排），
+// 再用完整 HTML5 解析器复核结果：tokenizer 不跟踪树构建状态（外来内容的
+// 命名空间与 HTML 集成点等）会与浏览器产生分歧，复核不通过时退回 DOM 清洗
+// 并重新序列化，宁可失去原格式也不放行主动内容。
 func SanitizeMemberHTML(input string) string {
 	if input == "" {
 		return input
 	}
 
+	out := sanitizeMemberHTMLTokens(input)
+	if isSafeMemberHTMLFragment(out) {
+		return out
+	}
+	return sanitizeMemberHTMLByDOM(input)
+}
+
+func sanitizeMemberHTMLTokens(input string) string {
 	z := html.NewTokenizer(strings.NewReader(input))
 	var b strings.Builder
 	b.Grow(len(input))
@@ -91,6 +112,15 @@ func SanitizeMemberHTML(input string) string {
 			tok := z.Token()
 			tag := tok.Data
 			if memberDroppedTags[tag] {
+				if tag == "svg" || tag == "math" {
+					// 自闭合的 <svg/> / <math/> 在浏览器里不会真正打开外来内容，
+					// 只删除标签本身；成对写法才需要连同内部内容一起丢弃。
+					if tt == html.StartTagToken {
+						dropTag = tag
+						dropDepth = 1
+					}
+					continue
+				}
 				// void 元素没有结束标签（embed/meta/link/base），只删除标签本身；
 				// 进入丢弃等待状态会一直等到 EOF，把后面的正常正文全部吞掉。
 				if !isVoidHTMLElement(tag) {
@@ -130,6 +160,126 @@ func isVoidHTMLElement(tag string) bool {
 		return true
 	}
 	return false
+}
+
+// memberFragmentContext 是正文 HTML 的解析上下文。
+// 前台模板、后台预览都把正文插进普通块级容器，用 div 上下文与浏览器一致。
+func memberFragmentContext() *html.Node {
+	return &html.Node{Type: html.ElementNode, Data: "div", DataAtom: atom.Div}
+}
+
+// isSafeMemberHTMLFragment 用真正的 HTML5 解析器复核 token 清洗结果。
+//
+// tokenizer 只按标签名切 rawtext，不跟踪树构建状态；浏览器则按命名空间与
+// 插入模式解析（SVG/MathML 外来内容里 <style>/<title> 不按 HTML rawtext 处理）。
+// 这里按浏览器的方式解析清洗结果，只要 DOM 里出现非 HTML 命名空间、被禁元素、
+// 危险属性或不安全 iframe，就判定 token 结果不可信。
+func isSafeMemberHTMLFragment(fragment string) bool {
+	nodes, err := html.ParseFragment(strings.NewReader(fragment), memberFragmentContext())
+	if err != nil {
+		return false
+	}
+	for _, n := range nodes {
+		if !isSafeMemberNode(n) {
+			return false
+		}
+	}
+	return true
+}
+
+func isSafeMemberNode(n *html.Node) bool {
+	if n.Type == html.ElementNode {
+		if n.Namespace != "" {
+			return false
+		}
+		tag := strings.ToLower(n.Data)
+		if memberDroppedTags[tag] {
+			return false
+		}
+		if tag == "iframe" && !isSafeMemberIframeSrc(attrValueOfNode(n, "src")) {
+			return false
+		}
+		for _, a := range n.Attr {
+			if a.Namespace != "" {
+				return false
+			}
+			key := strings.ToLower(a.Key)
+			if (len(key) > 2 && strings.HasPrefix(key, "on")) || key == "srcdoc" {
+				return false
+			}
+			if memberURLAttrs[key] && isDangerousMemberURL(tag, key, a.Val) {
+				return false
+			}
+		}
+	}
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		if !isSafeMemberNode(c) {
+			return false
+		}
+	}
+	return true
+}
+
+func attrValueOfNode(n *html.Node, key string) string {
+	for _, a := range n.Attr {
+		if strings.EqualFold(a.Key, key) {
+			return a.Val
+		}
+	}
+	return ""
+}
+
+// sanitizeMemberHTMLByDOM 是 token 复核失败时的兜底路径：
+// 按浏览器解析结果删掉不安全节点/属性，再重新序列化。只有出现解析分歧时才会
+// 走到这里，正常内容仍由 token 路径保持原始字节。
+func sanitizeMemberHTMLByDOM(fragment string) string {
+	nodes, err := html.ParseFragment(strings.NewReader(fragment), memberFragmentContext())
+	if err != nil {
+		return ""
+	}
+	var b strings.Builder
+	b.Grow(len(fragment))
+	for _, n := range nodes {
+		if !sanitizeMemberNode(n) {
+			continue
+		}
+		if err := html.Render(&b, n); err != nil {
+			return ""
+		}
+	}
+	return b.String()
+}
+
+// sanitizeMemberNode 就地清理节点树，返回 false 表示整个节点应被移除。
+func sanitizeMemberNode(n *html.Node) bool {
+	if n.Type == html.ElementNode {
+		if n.Namespace != "" {
+			return false
+		}
+		tag := strings.ToLower(n.Data)
+		if memberDroppedTags[tag] {
+			return false
+		}
+		if tag == "iframe" && !isSafeMemberIframeSrc(attrValueOfNode(n, "src")) {
+			return false
+		}
+		attrs, _ := sanitizeMemberAttrs(tag, n.Attr)
+		kept := attrs[:0]
+		for _, a := range attrs {
+			if a.Namespace == "" {
+				kept = append(kept, a)
+			}
+		}
+		n.Attr = kept
+	}
+	for c := n.FirstChild; c != nil; {
+		next := c.NextSibling
+		if !sanitizeMemberNode(c) {
+			n.RemoveChild(c)
+		}
+		c = next
+	}
+	return true
 }
 
 func attrValueOf(tok html.Token, key string) string {
