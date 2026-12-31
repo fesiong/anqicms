@@ -265,6 +265,7 @@ sitemap 有 **三条更新路径**，分工别搞混：
 
 ## 12. Git 与发布
 
+- **commit message 必须使用英文**：subject 与 body 都用英文（Conventional Commits），不写中文；历史提交不追溯修改。
 - 提交按**功能分批**，每批要能独立编译 + 测试通过。前端与后端同一仓，配套改动可与后端同批提交。
 - ⚠️ 跨批次文件必须手工拆：先 `cp` 备份到 /tmp → `git checkout HEAD --` 还原 → 只改本批部分提交 → 从 /tmp 拷回完整版。**备份在批次之间必须一直留着**。配套测试文件也要跟着拆。
 - 修订已提交内容用 `GIT_EDITOR=true git commit --fixup=amend:<sha>` + `git rebase --autosquash`（未推送时安全）。注意该 git 版本**不支持 `-m` 与 `--fixup` 同用**。
