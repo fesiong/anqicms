@@ -148,6 +148,8 @@ AnQiCMS originated from the GoBlog project in 2019. After multiple refactoring a
 
 - **Latest**
   > Continuous iteration and optimization, with AI deeply integrated into content creation and site management, supporting AI Agent, MCP protocol, and multilingual global operations
+- **December 31, 2026, v3.9.2 Released**
+  > Security hardening: fixed inverted draft-preview UA gate now backed by signed tokens, member post ownership bypass via id, SVG/MathML rawtext XSS in member HTML sanitizing, empty email verification code bypass, retailer info and sub-site login privilege escalation, and template package name path traversal; mapped remaining admin APIs to menu permissions with a minimal login-only whitelist; added GEO per-field seed source records, user email search, and current-time default for draft publishing; fixed recycle bin for product models and draft deletion, shared cache mutation in tag rendering, and user group filter bound to userId
 - **December 28, 2026, v3.9.1 Released**
   > Security hardening: fixed unauthorized PII leakage, API-switch bypass, unauthenticated DoS and silently ignored arguments on the public GraphQL endpoint, fixed Zip Slip in site migration static import, and cleared all frontend dependency audit findings; added self-hosted statistics P1–P3, conversion attribution, scheduled backups with private OSS storage, and incremental/delayed/scheduled sitemap rebuilds; moved trusted proxy CIDRs to Content Security Settings
 - **December 22, 2026, v3.9.0 Released**
