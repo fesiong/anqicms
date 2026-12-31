@@ -76,17 +76,17 @@ func manageRoute(app *iris.Application, systemFiles embed.FS) {
 			anqi.Post("/restart", manageController.RestartAnqicms)
 		}
 
-		// 多站点管理整组仅限站点超管：/website/login 会为目标站点的第一个管理员
-		// （默认站点即超管）签发一次性登录票据，任何非超管拿到它都能提权为超管。
-		// 这里不能只挂 AdminPermission：/website/* 多数 URI 不在菜单清单里，
-		// AdminPermission 对未映射路径默认放行，且多站点权限本身也不应下放给普通管理员。
-		website := manage.Party("/website", middleware.ParseAdminToken, middleware.AdminSuperRequired)
+		// list/info 是页面公共读取接口（多站点页、留言设置等），普通管理员登录后也要能访问。
+		// 会改变站点配置/删除站点/签发登录票据的写操作仅限站点超管：
+		// /website/login 会为目标站点第一个管理员（默认站点即超管）签发一次性登录票据，
+		// 任何非超管拿到它都能提权为超管；这些 URI 多数不在菜单清单里，不能依赖 AdminPermission。
+		website := manage.Party("/website", middleware.ParseAdminToken)
 		{
 			website.Get("/list", manageController.GetWebsiteList)
 			website.Get("/info", manageController.GetWebsiteInfo)
-			website.Post("/save", manageController.SaveWebsiteInfo)
-			website.Post("/delete", manageController.DeleteWebsite)
-			website.Post("/login", manageController.LoginSubWebsite)
+			website.Post("/save", middleware.AdminSuperRequired, manageController.SaveWebsiteInfo)
+			website.Post("/delete", middleware.AdminSuperRequired, manageController.DeleteWebsite)
+			website.Post("/login", middleware.AdminSuperRequired, manageController.LoginSubWebsite)
 		}
 
 		admin := manage.Party("/admin", middleware.ParseAdminToken, middleware.AdminPermission)

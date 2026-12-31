@@ -145,6 +145,14 @@ func SaveWebsiteInfo(ctx iris.Context) {
 		return
 	}
 	currentSite := provider.CurrentSite(ctx)
+	// 只有站点超管才可以创建/修改多站点配置（路由层已挂 AdminSuperRequired，这里兜底）。
+	if ctx.Values().GetUintDefault("adminId", 0) != 1 {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  ctx.Tr("InsufficientPermissions"),
+		})
+		return
+	}
 	// 只有默认站点才可以进行站点的创建
 	if currentSite.Id != 1 {
 		ctx.JSON(iris.Map{
@@ -462,6 +470,14 @@ func DeleteWebsite(ctx iris.Context) {
 		return
 	}
 	currentSite := provider.CurrentSite(ctx)
+	// 只有站点超管才可以删除站点配置（路由层已挂 AdminSuperRequired，这里兜底）。
+	if ctx.Values().GetUintDefault("adminId", 0) != 1 {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  ctx.Tr("InsufficientPermissions"),
+		})
+		return
+	}
 	// 只有默认站点才可以进行站点的创建
 	if currentSite.Id != 1 {
 		ctx.JSON(iris.Map{

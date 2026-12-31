@@ -15,42 +15,55 @@ import (
 	"kandaoni.com/anqicms/config"
 )
 
-// 本文件锁住多站点管理接口的权限边界（GHSA / CWE-862、CWE-269）：
+// 本文件锁住多站点管理接口的权限边界（CWE-862、CWE-269）：
 //
-//  1. /website party 必须挂 AdminSuperRequired。只挂 AdminPermission 不够：
-//     /website/* 多数 URI 不在菜单清单里，AdminPermission 对未映射路径默认放行，
-//     且 /website/login 会为目标站点第一个管理员（默认站点即超管）签发登录票据。
-//  2. 反向对照：解析器必须真的从 route/manage.go 拿到中间件列表；把列表改空时断言会失败。
-//  3. 行为级：非超管（adminId=2）请求全部 5 条 /website/* 路由都必须 403 且返回权限不足，
+//  1. 会改变站点配置/删除站点/签发登录票据的写操作（save/delete/login）必须挂
+//     AdminSuperRequired：/website/login 会为目标站点第一个管理员（默认站点即超管）
+//     签发票据，任何非超管拿到它都能提权为超管。
+//  2. list/info 是页面公共读取接口（多站点页等会调用），普通管理员登录后必须仍可访问——
+//     整组挂 AdminSuperRequired 会导致 anqicms-admin 普通管理员拿不到站点信息。
+//  3. 行为级：非超管（adminId=0/2）请求 save/delete/login 必须 403 且返回权限不足，
 //     handler 不得执行；超管（adminId=1）请求可以通过。
-func TestWebsiteRoutesRequireSuperAdmin(t *testing.T) {
-	middlewares := websitePartyMiddlewares(t)
-	if len(middlewares) == 0 {
+func TestWebsiteRoutePermissions(t *testing.T) {
+	party := websitePartyMiddlewares(t)
+	if len(party) == 0 {
 		t.Fatal("route/manage.go 里没有 website party 的中间件列表，断言已空转")
 	}
-	hasSuper := false
-	for _, mw := range middlewares {
+	hasToken := false
+	for _, mw := range party {
+		if mw == "middleware.ParseAdminToken" {
+			hasToken = true
+		}
 		if mw == "middleware.AdminSuperRequired" {
-			hasSuper = true
+			t.Fatalf("/website party 不能整组挂 AdminSuperRequired：list/info 需要普通管理员也能访问（实得 %v）", party)
 		}
 	}
-	if !hasSuper {
-		t.Fatalf("/website party 未挂 middleware.AdminSuperRequired（实得 %v）", middlewares)
+	if !hasToken {
+		t.Fatalf("/website party 缺少 ParseAdminToken（实得 %v）", party)
 	}
 
-	// 5 条路由必须全部注册在同一个受保护的 website party 下，
-	// 防止新路由被挪到别的 party 或另起只挂 ParseAdminToken 的组。
 	got := websitePartyRoutes(t)
-	want := map[string]bool{
-		"Get /list":    true,
-		"Get /info":    true,
-		"Post /save":   true,
-		"Post /delete": true,
-		"Post /login":  true,
+	want := map[string][]string{
+		"Get /list":    {},
+		"Get /info":    {},
+		"Post /save":   {"middleware.AdminSuperRequired"},
+		"Post /delete": {"middleware.AdminSuperRequired"},
+		"Post /login":  {"middleware.AdminSuperRequired"},
 	}
-	for route := range want {
-		if !got[route] {
+	for route, wantMW := range want {
+		gotMW, ok := got[route]
+		if !ok {
 			t.Errorf("website party 下缺少路由 %s（实得 %v）", route, got)
+			continue
+		}
+		if len(gotMW) != len(wantMW) {
+			t.Errorf("%s 的路由中间件=%v，期望 %v", route, gotMW, wantMW)
+			continue
+		}
+		for i := range wantMW {
+			if gotMW[i] != wantMW[i] {
+				t.Errorf("%s 的路由中间件=%v，期望 %v", route, gotMW, wantMW)
+			}
 		}
 	}
 	if len(got) != len(want) {
@@ -58,13 +71,11 @@ func TestWebsiteRoutesRequireSuperAdmin(t *testing.T) {
 	}
 }
 
-func TestWebsiteRoutesRejectNonSuperAdmin(t *testing.T) {
+func TestWebsiteWriteRoutesRejectNonSuperAdmin(t *testing.T) {
 	routes := []struct {
 		method string
 		path   string
 	}{
-		{http.MethodGet, "/website/list"},
-		{http.MethodGet, "/website/info"},
 		{http.MethodPost, "/website/save"},
 		{http.MethodPost, "/website/delete"},
 		{http.MethodPost, "/website/login"},
@@ -78,15 +89,10 @@ func TestWebsiteRoutesRejectNonSuperAdmin(t *testing.T) {
 					ctx.Values().Set("adminId", adminID)
 					ctx.Next()
 				})
-				handler := func(ctx iris.Context) {
+				app.Post(tt.path, AdminSuperRequired, func(ctx iris.Context) {
 					ran = true
 					_, _ = ctx.WriteString("ok")
-				}
-				if tt.method == http.MethodGet {
-					app.Get(tt.path, AdminSuperRequired, handler)
-				} else {
-					app.Post(tt.path, AdminSuperRequired, handler)
-				}
+				})
 				if err := app.Build(); err != nil {
 					t.Fatal(err)
 				}
@@ -170,15 +176,15 @@ func websitePartyMiddlewares(t *testing.T) []string {
 	return middlewares
 }
 
-// websitePartyRoutes 收集所有 `website.Get/Post(...)` 调用（方法 + 路径）。
-func websitePartyRoutes(t *testing.T) map[string]bool {
+// websitePartyRoutes 收集 `website.Get/Post(...)` 调用及其路由级中间件（handler 之前的所有实参）。
+func websitePartyRoutes(t *testing.T) map[string][]string {
 	t.Helper()
 	fset := token.NewFileSet()
 	file, err := parser.ParseFile(fset, "../route/manage.go", nil, parser.ParseComments)
 	if err != nil {
 		t.Fatalf("解析 ../route/manage.go 失败：%v", err)
 	}
-	routes := map[string]bool{}
+	routes := map[string][]string{}
 	ast.Inspect(file, func(n ast.Node) bool {
 		call, ok := n.(*ast.CallExpr)
 		if !ok || len(call.Args) < 2 {
@@ -199,7 +205,15 @@ func websitePartyRoutes(t *testing.T) map[string]bool {
 		if !ok {
 			return true
 		}
-		routes[selector.Sel.Name+" "+strings.Trim(lit.Value, `"`)] = true
+		key := selector.Sel.Name + " " + strings.Trim(lit.Value, `"`)
+		var mw []string
+		for _, arg := range call.Args[1 : len(call.Args)-1] {
+			var sb strings.Builder
+			if err := printer.Fprint(&sb, fset, arg); err == nil {
+				mw = append(mw, sb.String())
+			}
+		}
+		routes[key] = mw
 		return true
 	})
 	return routes
