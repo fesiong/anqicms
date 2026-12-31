@@ -21,8 +21,8 @@ func TestResetPasswordRejectsUnverifiableToken(t *testing.T) {
 		"重置凭据不得再由 handler 自行拼算（密码哈希参与拼算 = 空密码时等于 Md5(email)）")
 	mustContain(t, src, `ResetPasswordToken\(\s*currentSite\.TokenSecret`,
 		"校验凭据必须调用 provider.ResetPasswordToken 并混入站点 TokenSecret")
-	mustContain(t, src, `CodeCache\.Verify\(\s*req\.Email\s*,\s*req\.Code`,
-		"必须真正校验邮件验证码，且缓存 key 用 req.Email（CodeCache 以 email 为 key，不是 token）")
+	mustContain(t, src, `CodeCache\.Verify\(\s*emailKey\s*,\s*req\.Code\s*,\s*false\s*\)`,
+		"必须真正校验邮件验证码，且缓存 key 用归一化后的 email（CodeCache 以 email 为 key，不是 token）")
 }
 
 // 发信端与校验端必须是同一个算法，否则正常用户点邮件链接后永远重置失败。
@@ -40,18 +40,20 @@ func TestSendVerifyEmailUsesSameTokenFunc(t *testing.T) {
 func TestVerifyEmailKeepsResetCodeForSubmit(t *testing.T) {
 	src := readFuncSource(t, "apiUser.go", "ApiVerifyEmail")
 
-	mustNotContain(t, src, `CodeCache\.Get\(\s*email\s*,\s*true\s*\)`,
-		"Get(email, true) 会在跳转前消费掉验证码，导致重置提交永远校验失败；应按 state 决定是否 clear")
-	mustContain(t, src, `CodeCache\.Get\(\s*email\s*,\s*state\s*!=\s*"reset"\s*\)`,
-		"state=reset 必须保留验证码（其余 state 仍保持一次性消费）")
+	mustNotContain(t, src, `CodeCache\.Get\(\s*\w+\s*,\s*true\s*\)`,
+		"非 reset 的提前 clear 要由 Verify 的成功分支处理；reset 时不得消费验证码")
+	mustNotContain(t, src, `CodeCache\.Get\(`,
+		"不得绕过 CodeCache.Verify 手工 Get 比较：空码==空串会直接放行（空码登录漏洞）")
+	mustContain(t, src, `CodeCache\.Verify\(\s*codeKey\s*,\s*code\s*,\s*state\s*!=\s*"reset"\s*\)`,
+		"state=reset 必须保留验证码（其余 state 在 Verify 校验通过后才一次性消费）")
 }
 
 // 凭据与验证码都是一次性的：改密成功必须消费，否则同一封邮件可以重复改密。
 func TestResetPasswordConsumesCodeAfterSuccess(t *testing.T) {
 	src := readFuncSource(t, "apiUser.go", "ApiResetUserPassword")
 
-	mustContain(t, src, `CodeCache\.Delete\(\s*req\.Email\s*\)`,
-		"改密成功后必须消费验证码（key 是 email）")
+	mustContain(t, src, `CodeCache\.Delete\(\s*emailKey\s*\)`,
+		"改密成功后必须消费验证码（key 是归一化后的 email）")
 }
 
 func readFuncSource(t *testing.T, file, funcName string) string {

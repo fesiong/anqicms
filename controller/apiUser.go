@@ -494,8 +494,13 @@ func ApiVerifyEmail(ctx iris.Context) {
 	// 验证Token
 	// state=reset 只是把它带到重置页，验证码要留给随后的 POST /api/password/reset 消费；
 	// 这里提前 clear 会让用户提交时永远校验失败。
-	verifyCode := library.CodeCache.Get(email, state != "reset")
-	if verifyCode != code {
+	// 缓存键与发信端一致用归一化邮箱（provider.SendVerifyEmail 同样用归一化邮箱作 key），
+	// 校验统一走 CodeCache.Verify：空码一律拒绝，且错码不消费有效验证码。
+	codeKey := provider.NormalizeEmail(email)
+	if user != nil {
+		codeKey = provider.NormalizeEmail(user.Email)
+	}
+	if !library.CodeCache.Verify(codeKey, code, state != "reset") {
 		if returnType == "json" {
 			ctx.JSON(iris.Map{
 				"code": config.StatusFailed,
@@ -518,9 +523,11 @@ func ApiVerifyEmail(ctx iris.Context) {
 	}
 	if state == "login" && user == nil {
 		// 快速登录, 用户尚未注册的，先完成注册
+		// 邮箱按统一口径归一化后再落库，否则后续按归一化邮箱查不到这个账号。
+		normalizedEmail := provider.NormalizeEmail(email)
 		user = &model.User{
-			UserName:      strings.Split(email, "@")[0],
-			Email:         email,
+			UserName:      strings.Split(normalizedEmail, "@")[0],
+			Email:         normalizedEmail,
 			GroupId:       currentSite.PluginUser.DefaultGroupId,
 			Status:        currentSite.PluginUser.GetDefaultStatus(),
 			ResetPassword: true,
@@ -920,9 +927,11 @@ func ApiResetUserPassword(ctx iris.Context) {
 		})
 		return
 	}
-	// 验证邮件验证码：CodeCache 以 email 为 key（历史实现错写成 req.Token，永远取不到值，
-	// 于是留了个空分支，等于完全不校验）。这里不清除，输错可以重试；成功后统一消费。
-	if !library.CodeCache.Verify(req.Email, req.Code, false) {
+	// 验证邮件验证码：CodeCache 以归一化 email 为 key（与发信端一致；
+	// 历史实现错写成 req.Token，永远取不到值，于是留了个空分支，等于完全不校验）。
+	// 这里不清除，输错可以重试；成功后统一消费。空码由 Verify 直接拒绝。
+	emailKey := provider.NormalizeEmail(req.Email)
+	if !library.CodeCache.Verify(emailKey, req.Code, false) {
 		ctx.JSON(iris.Map{
 			"code": config.StatusFailed,
 			"msg":  currentSite.TplTr("VerificationCodeIsIncorrect"),
@@ -940,7 +949,7 @@ func ApiResetUserPassword(ctx iris.Context) {
 	}
 	provider.SaveUserWithoutIntegral(currentSite.DB, user)
 	// 凭据与验证码都是一次性的，改密成功后立即失效
-	library.CodeCache.Delete(req.Email)
+	library.CodeCache.Delete(emailKey)
 	// 不直接登录
 
 	ctx.JSON(iris.Map{

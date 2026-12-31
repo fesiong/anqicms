@@ -93,6 +93,12 @@ func normalizeEmail(email string) string {
 	return strings.ToLower(strings.TrimSpace(email))
 }
 
+// NormalizeEmail 导出给其它包复用同一邮箱归一化口径（如 controller 里
+// 以邮箱为 key 的验证码缓存）。发码端与校验端必须用同一个归一化结果作 key。
+func NormalizeEmail(email string) string {
+	return normalizeEmail(email)
+}
+
 func (w *Website) GetUserInfoByEmail(email string) (*model.User, error) {
 	return w.GetUserByFunc(func(tx *gorm.DB) *gorm.DB {
 		return tx.Where(dialect.Q(tx, "`email` = ?"), normalizeEmail(email))

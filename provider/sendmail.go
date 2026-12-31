@@ -964,7 +964,9 @@ func (w *Website) SendVerifyEmail(user *model.User, state string) error {
 	}
 
 	token := ResetPasswordToken(w.TokenSecret, user.Email, user.Password)
-	verifyCode := library.CodeCache.Generate(user.Email)
+	// 验证码缓存键必须用归一化邮箱：校验端按用户输入的邮箱取 key，
+	// 大小写/首尾空格变体若与发码端不一致，会「真码查不到、空码反而放行」。
+	verifyCode := library.CodeCache.Generate(normalizeEmail(user.Email))
 	verifyUrl := w.System.BaseUrl + "/api/verify/email?token=" + token + "&code=" + verifyCode + "&state=" + state + "&email=" + user.Email
 	data := map[string]interface{}{
 		"website": w,

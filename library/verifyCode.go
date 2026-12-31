@@ -1,6 +1,7 @@
 package library
 
 import (
+	"crypto/subtle"
 	"log"
 	"math/rand"
 	"sync"
@@ -143,10 +144,33 @@ func (v *verifyCodeCache) GetByCode(code string, clear bool) (key string) {
 	return
 }
 
+// Verify 校验 key 对应的验证码。
+//
+// ⚠️ 空码一律拒绝：缓存里不存在 key（未发码 / 已过期 / 已消费）时 Get 返回空串，
+// 若请求也没带 code，`"" == ""` 会让校验直接通过（v3.9.1 的
+// GET /api/verify/email 未授权登录漏洞正是这个形态）。空 key / 空码 /
+// 缓存内空码都视为校验失败，且失败时不消费原来的有效码（避免一次错码请求把
+// 受害者待用的验证码打掉）；仅 clear=true 且校验通过时原子消费。
 func (v *verifyCodeCache) Verify(key, code string, clear bool) bool {
-	value := v.Get(key, clear)
+	if key == "" || code == "" {
+		return false
+	}
 
-	return value == code
+	v.mu.Lock()
+	defer v.mu.Unlock()
+
+	item, ok := v.list[key]
+	if !ok || item.code == "" || subtle.ConstantTimeCompare([]byte(item.code), []byte(code)) != 1 {
+		return false
+	}
+	if clear {
+		delete(v.list, key)
+		if v.size > 0 {
+			v.size--
+		}
+	}
+
+	return true
 }
 
 func (v *verifyCodeCache) Delete(code string) {
