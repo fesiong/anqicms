@@ -191,6 +191,36 @@ func AdminMenuPathForURI(uri string, groups []*config.MenuGroup) (front string, 
 	return "", false
 }
 
+// adminLoginOnlyBackends 是「登录即可」的后台接口前缀清单：不绑定任何菜单权限，
+// 只要持有有效管理员 token 即可访问。
+//
+// 这些接口是后台外壳本身（侧边栏、退出登录、个人资料）和登录后默认首页（仪表盘）
+// 运行所必需的，分组权限为空的管理员也必须能调用。清单刻意保持最小：只收确实
+// 没有对应菜单权限项、且所有管理员都需要的接口；能归口到菜单权限的接口一律走
+// config/menu.go 的 Backend/SubBackends，不要往这里加。
+//
+// 匹配按路径段边界（等于前缀，或以 前缀+"/" 开头），避免 /admin/detail 误放行
+// /admin/detailed 这类同前缀兄弟路径。
+var adminLoginOnlyBackends = []string{
+	"/admin/menus",          // 后台侧边栏菜单
+	"/admin/logout",         // 退出登录
+	"/admin/detail",         // 查看/修改本人资料（handler 内已做本人/他人分流）
+	"/statistic/onboarding", // 首页建站引导状态与关闭
+	"/statistic/dashboard",  // 首页仪表盘信息
+	"/statistic/summary",    // 首页仪表盘统计摘要
+}
+
+// IsAdminLoginOnlyURI 判断后台 URI 是否属于「登录即可」白名单。
+func IsAdminLoginOnlyURI(uri string) bool {
+	uri = strings.TrimSpace(uri)
+	for _, prefix := range adminLoginOnlyBackends {
+		if uri == prefix || strings.HasPrefix(uri, prefix+"/") {
+			return true
+		}
+	}
+	return false
+}
+
 // adminPermissionDenied 是后台权限不足的统一回执。
 func adminPermissionDenied(ctx iris.Context) {
 	ctx.JSON(iris.Map{
@@ -249,6 +279,12 @@ func AdminPermission(ctx iris.Context) {
 	}
 	uri := strings.TrimPrefix(ctx.RequestPath(false), "/system/api")
 
+	// 「登录即可」接口（菜单/退出/个人资料/首页仪表盘）不绑定菜单权限。
+	if IsAdminLoginOnlyURI(uri) {
+		ctx.Next()
+		return
+	}
+
 	// 检查后台对应的前端
 	front, mapped := AdminMenuPathForURI(uri, config.MenuGroups())
 
@@ -280,6 +316,12 @@ func AdminPermissionRequired(ctx iris.Context) {
 		return
 	}
 	uri := strings.TrimPrefix(ctx.RequestPath(false), "/system/api")
+
+	// 「登录即可」接口（菜单/退出/个人资料/首页仪表盘）不绑定菜单权限。
+	if IsAdminLoginOnlyURI(uri) {
+		ctx.Next()
+		return
+	}
 
 	front, mapped := AdminMenuPathForURI(uri, config.MenuGroups())
 	if !mapped {

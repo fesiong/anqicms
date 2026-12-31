@@ -29,12 +29,24 @@ var DefaultMenuGroups = []*MenuGroup{
 				GroupKey: "setting",
 				Name:     "全局设置",
 				Backend:  "/setting/system",
+				SubBackends: []string{
+					// 网站图标上传/删除在全局设置页内。
+					"/setting/favicon",
+					// 币种设置页（/setting/currency）是商城专属页面，尚未在菜单清单里
+					// 单独建权限项；先归口全局设置权限，步骤 3 补齐页面权限项后再迁出。
+					"/setting/currency",
+				},
 			},
 			{
 				Path:     "/setting/content",
 				GroupKey: "setting",
 				Name:     "内容设置",
 				Backend:  "/setting/content",
+				SubBackends: []string{
+					// 内容设置页的缩略图重建与 WebP 转换按钮。
+					"/setting/thumb/rebuild",
+					"/setting/convert/webp",
+				},
 			},
 			{
 				Path:     "/setting/safe",
@@ -102,6 +114,23 @@ var DefaultMenuGroups = []*MenuGroup{
 				GroupKey: "archive",
 				Name:     "文档列表",
 				Backend:  "/archive/list",
+				SubBackends: []string{
+					// 文档列表页的批量操作与导入接口（删除/恢复/发布/推荐/状态/
+					// 时间/排序/父级/发布计划/改分类/导入/改标签/补图片alt）。
+					"/archive/delete",
+					"/archive/recover",
+					"/archive/release",
+					"/archive/recommend",
+					"/archive/status",
+					"/archive/time",
+					"/archive/sort",
+					"/archive/parent",
+					"/archive/plan",
+					"/archive/category",
+					"/archive/import",
+					"/archive/tags",
+					"/archive/fill-img-alt",
+				},
 			},
 			{
 				Path:     "/archive/recycle",
@@ -120,6 +149,11 @@ var DefaultMenuGroups = []*MenuGroup{
 				GroupKey: "archive",
 				Name:     "文档分类",
 				Backend:  "/category/list",
+				SubBackends: []string{
+					// 分类删除与文档数统计刷新。
+					"/category/delete",
+					"/category/count",
+				},
 			},
 			{
 				Path:     "/archive/category/detail",
@@ -150,6 +184,12 @@ var DefaultMenuGroups = []*MenuGroup{
 				GroupKey: "archive",
 				Name:     "内容模型",
 				Backend:  "/module/detail",
+				SubBackends: []string{
+					"/module/list",
+					"/module/delete",
+					"/module/field/delete",
+					"/module/geo-fields/ensure",
+				},
 			},
 			{
 				Path:     "/archive/attachment",
@@ -252,10 +292,11 @@ var DefaultMenuGroups = []*MenuGroup{
 				Backend:  "/plugin/sitemap",
 			},
 			{
-				Path:     "/plugin/seo/robots",
-				GroupKey: "plugin",
-				Name:     "Robots管理",
-				Backend:  "/plugin/robots",
+				Path:        "/plugin/seo/robots",
+				GroupKey:    "plugin",
+				Name:        "Robots管理",
+				Backend:     "/plugin/robots",
+				SubBackends: []string{"/setting/robots-preset"},
 			},
 			{
 				Path:     "/plugin/system/friendlink",
@@ -332,6 +373,7 @@ var DefaultMenuGroups = []*MenuGroup{
 				Path:     "/plugin/contentops/collector",
 				GroupKey: "plugin",
 				Name:     "内容采集管理",
+				Backend:  "/collector",
 			},
 			{
 				Path:     "/plugin/contentops/importapi",
@@ -370,6 +412,10 @@ var DefaultMenuGroups = []*MenuGroup{
 				GroupKey: "plugin",
 				Name:     "用户管理",
 				Backend:  "/plugin/user",
+				SubBackends: []string{
+					// 客户收藏夹查看页同属客户数据，归口用户管理权限。
+					"/plugin/wishlist",
+				},
 			},
 			{
 				Path:     "/plugin/channel/wechat",
@@ -388,6 +434,14 @@ var DefaultMenuGroups = []*MenuGroup{
 				GroupKey: "plugin",
 				Name:     "订单管理",
 				Backend:  "/plugin/order",
+				SubBackends: []string{
+					// 订单沟通、运费设置、优惠券与活动管理暂未在前端菜单清单中单独建
+					// 权限项，先归口到订单管理权限，避免零权限管理员仍可调用。
+					"/plugin/communication",
+					"/plugin/shipping",
+					"/plugin/coupon",
+					"/plugin/activity",
+				},
 			},
 			{
 				Path:     "/plugin/commerce/pay",
@@ -441,10 +495,11 @@ var DefaultMenuGroups = []*MenuGroup{
 				Backend:  "/plugin/htmlcache",
 			},
 			{
-				Path:     "/plugin/contentops/aigenerate",
-				GroupKey: "plugin",
-				Name:     "AI自动写作",
-				Backend:  "/plugin/aigenerate",
+				Path:        "/plugin/contentops/aigenerate",
+				GroupKey:    "plugin",
+				Name:        "AI自动写作",
+				Backend:     "/plugin/aigenerate",
+				SubBackends: []string{"/aigenerate"},
 			},
 			{
 				Path:     "/plugin/contentops/timefactor",
@@ -563,35 +618,55 @@ var DefaultMenuGroups = []*MenuGroup{
 				Path:     "/statistic/archive",
 				GroupKey: "statistic",
 				Name:     "数据统计",
+				Backend:  "/statistic/archive",
+				SubBackends: []string{
+					// 旧版商城统计页（实时/转化/优惠券/客户/商品/搜索/订单）在前端
+					// 菜单清单里没有独立权限项，先归口到「数据统计」权限。
+					"/statistic/live",
+					"/statistic/conversion",
+					"/statistic/coupon",
+					"/statistic/customer",
+					"/statistic/product",
+					"/statistic/search",
+					"/statistic/order",
+				},
 			},
 			{
 				Path:     "/statistic/spider",
 				GroupKey: "statistic",
 				Name:     "蜘蛛统计",
+				Backend:  "/statistic/spider",
 			},
 			{
 				Path:     "/statistic/traffic",
 				GroupKey: "statistic",
 				Name:     "流量统计",
+				Backend:  "/statistic/traffic",
 			},
 			{
 				Path:     "/statistic/detail",
 				GroupKey: "statistic",
 				Name:     "访问详细记录",
+				Backend:  "/statistic/detail",
+				SubBackends: []string{
+					// 访问详细记录页的日期范围选项。
+					"/statistic/dates",
+				},
 			},
 			{
 				Path:     "/statistic/includes",
 				GroupKey: "statistic",
 				Name:     "收录统计",
+				Backend:  "/statistic/include",
 			},
 			{
 				Path:     "/statistic/include/detail",
 				GroupKey: "statistic",
 				Name:     "收录详细记录",
 			},
-			// 运行时事件统计页面。旧统计接口未登记 Backend（历史行为：未映射的
-			// 后端 URI 不拦截）；新页面显式登记 Backend，让非超管必须勾选对应
-			// 页面权限才能访问 /system/api/statistic/{overview,realtime,page,source,campaign,setting}。
+			// 运行时事件统计页面。旧统计接口已在上方登记 Backend/SubBackends；
+			// 新页面显式登记 Backend，让非超管必须勾选对应页面权限才能访问
+			// /system/api/statistic/{overview,realtime,page,source,campaign,setting}。
 			// Backend 相对 /system/api（与 /setting/system 等既有样例一致）。
 			{
 				Path:     "/statistic/overview",
@@ -746,10 +821,11 @@ var DefaultMenuGroups = []*MenuGroup{
 				Backend:  "/version/upgrade",
 			},
 			{
-				Path:     "/tool/cache",
-				GroupKey: "tool",
-				Name:     "更新缓存",
-				Backend:  "/setting/cache",
+				Path:        "/tool/cache",
+				GroupKey:    "tool",
+				Name:        "更新缓存",
+				Backend:     "/setting/cache",
+				SubBackends: []string{"/setting/migratedb"},
 			},
 		},
 	},
