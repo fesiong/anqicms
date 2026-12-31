@@ -518,6 +518,20 @@ func GetCurrentSiteInfo(ctx iris.Context) {
 	})
 }
 
+// canIssueSubSiteLogin 判断当前调用者能否为目标站点签发一次性登录票据。
+// 票据会直接登录目标站点的第一个管理员（默认站点即超管），因此必须同时满足：
+// 调用者是当前站点的超管（adminId == 1），且目标站点不是当前站点（否则等于给自己提权）。
+// 路由层已经挂了 AdminSuperRequired，这里是业务层的兜底校验。
+func canIssueSubSiteLogin(adminId, currentSiteId, targetSiteId uint) bool {
+	if adminId != 1 {
+		return false
+	}
+	if targetSiteId == 0 || targetSiteId == currentSiteId {
+		return false
+	}
+	return true
+}
+
 // LoginSubWebsite 以子站点身份登录后台，用于从默认站点或多语言主站点切换到指定子站点进行管理。
 func LoginSubWebsite(ctx iris.Context) {
 	var req request.WebsiteLoginRequest
@@ -535,8 +549,18 @@ func LoginSubWebsite(ctx iris.Context) {
 		})
 		return
 	}
-	// 只有默认站点才可以进行站点的创建
 	currentSite := provider.CurrentSite(ctx)
+	// 先校验调用者身份与目标站点：非超管、或请求自己所在的站点一律拒绝。
+	// 之前这里只判断 currentSite.Id != 1 的站点关系，默认站点分支与所有
+	// 非超管调用都会直接放行，从而可以为站点 1 的 admin 签发登录票据。
+	if !canIssueSubSiteLogin(ctx.Values().GetUintDefault("adminId", 0), currentSite.Id, req.SiteId) {
+		ctx.JSON(iris.Map{
+			"code": config.StatusFailed,
+			"msg":  ctx.Tr("InsufficientPermissions"),
+		})
+		return
+	}
+	// 只有默认站点才可以进行站点的创建
 	// 只有默认站点和多语言站点的主站点才可以进行站点的创建
 	if currentSite.Id != 1 {
 		isSub := false

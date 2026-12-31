@@ -76,7 +76,11 @@ func manageRoute(app *iris.Application, systemFiles embed.FS) {
 			anqi.Post("/restart", manageController.RestartAnqicms)
 		}
 
-		website := manage.Party("/website", middleware.ParseAdminToken)
+		// 多站点管理整组仅限站点超管：/website/login 会为目标站点的第一个管理员
+		// （默认站点即超管）签发一次性登录票据，任何非超管拿到它都能提权为超管。
+		// 这里不能只挂 AdminPermission：/website/* 多数 URI 不在菜单清单里，
+		// AdminPermission 对未映射路径默认放行，且多站点权限本身也不应下放给普通管理员。
+		website := manage.Party("/website", middleware.ParseAdminToken, middleware.AdminSuperRequired)
 		{
 			website.Get("/list", manageController.GetWebsiteList)
 			website.Get("/info", manageController.GetWebsiteInfo)
