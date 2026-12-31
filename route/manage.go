@@ -303,7 +303,7 @@ func manageRoute(app *iris.Application, systemFiles embed.FS) {
 			conversion.Get("/consent", manageController.GetConversionConsentList)
 		}
 
-		design := manage.Party("/design", middleware.ParseAdminToken, middleware.AdminPermission)
+		design := manage.Party("/design", middleware.ParseAdminToken, middleware.AdminPermissionRequired)
 		{
 			design.Get("/list", manageController.GetDesignList)
 			design.Get("/info", manageController.GetDesignInfo)

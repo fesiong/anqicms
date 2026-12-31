@@ -283,20 +283,32 @@ func (w *Website) UploadDesignZip(file io.ReaderAt, info *multipart.FileHeader, 
 	}
 
 	packageName := strings.TrimSuffix(info.Filename, path.Ext(info.Filename))
+	if !IsValidDesignPackageName(packageName) {
+		return errors.New(w.Tr("InvalidPackageName"))
+	}
 	// 先尝试读取config.json
 	tmpFile, err := zipReader.Open("template/config.json")
 	var designInfo response.DesignPackage
 	if err == nil {
 		data, err := io.ReadAll(tmpFile)
+		_ = tmpFile.Close()
 		if err == nil {
 			err = json.Unmarshal(data, &designInfo)
-			if err == nil {
+			if err == nil && designInfo.Package != "" {
+				if !IsValidDesignPackageName(designInfo.Package) {
+					return errors.New(w.Tr("InvalidPackageName"))
+				}
 				packageName = designInfo.Package
 			}
 		}
 	}
+	templateBase := filepath.Clean(w.RootPath + "template")
+	staticBase := filepath.Clean(w.PublicPath + "static")
+	packagePath, ok := resolveDesignPackageDir(templateBase, packageName)
+	if !ok {
+		return errors.New(w.Tr("InvalidPackageName"))
+	}
 	// 检查是否已经存在
-	packagePath := w.RootPath + "template/" + packageName
 	_, err = os.Stat(packagePath)
 	if err == nil {
 		// 已存在
@@ -306,14 +318,26 @@ func (w *Website) UploadDesignZip(file io.ReaderAt, info *multipart.FileHeader, 
 			// 新名称
 			i := 1
 			for {
-				packagePath = w.RootPath + "template/" + packageName + strconv.Itoa(i)
-				_, err = os.Stat(packagePath)
-				if err != nil {
-					packageName = packageName + strconv.Itoa(i)
+				candidate := packageName + strconv.Itoa(i)
+				candidatePath, candidateOK := resolveDesignPackageDir(templateBase, candidate)
+				if candidateOK {
+					if _, statErr := os.Stat(candidatePath); statErr != nil {
+						packageName = candidate
+						packagePath = candidatePath
+						break
+					}
 				}
 				i++
 			}
 		}
+	}
+	templateRoot, ok := resolveDesignPackageDir(templateBase, packageName)
+	if !ok {
+		return errors.New(w.Tr("InvalidPackageName"))
+	}
+	staticRoot, ok := resolveDesignPackageDir(staticBase, packageName)
+	if !ok {
+		return errors.New(w.Tr("InvalidPackageName"))
 	}
 
 	for _, f := range zipReader.File {
@@ -330,7 +354,7 @@ func (w *Website) UploadDesignZip(file io.ReaderAt, info *multipart.FileHeader, 
 				continue
 			}
 			// 条目名由上传者控制，必须做越界校验（Zip Slip）
-			joined, ok := joinArchivePath(w.RootPath+"template/"+packageName, strings.TrimPrefix(f.Name, "template/"))
+			joined, ok := joinArchivePath(templateRoot, strings.TrimPrefix(f.Name, "template/"))
 			if !ok {
 				continue
 			}
@@ -340,7 +364,7 @@ func (w *Website) UploadDesignZip(file io.ReaderAt, info *multipart.FileHeader, 
 			if !isAllowedDesignStaticExt(fileExt) {
 				continue
 			}
-			joined, ok := joinArchivePath(w.PublicPath+"static/"+packageName, strings.TrimPrefix(f.Name, "static/"))
+			joined, ok := joinArchivePath(staticRoot, strings.TrimPrefix(f.Name, "static/"))
 			if !ok {
 				continue
 			}
@@ -374,7 +398,7 @@ func (w *Website) UploadDesignZip(file io.ReaderAt, info *multipart.FileHeader, 
 	_ = w.writeDesignInfo(&designInfo)
 	// 仅需上传static部分
 	// 上传到静态服务器
-	_ = w.ReadAndSendLocalFiles(w.PublicPath + "static/" + packageName)
+	_ = w.ReadAndSendLocalFiles(staticRoot)
 
 	return nil
 }
@@ -492,6 +516,35 @@ func isAllowedDesignStaticExt(fileExt string) bool {
 		return false
 	}
 	return allowedDesignStaticExt[ext]
+}
+
+// IsValidDesignPackageName 校验模板包名只包含安全字符。
+// 包名会直接参与模板/静态目录拼接，不能包含路径分隔符、点号等字符。
+func IsValidDesignPackageName(name string) bool {
+	if name == "" {
+		return false
+	}
+	for _, c := range name {
+		if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_') {
+			return false
+		}
+	}
+	return true
+}
+
+// resolveDesignPackageDir 解析 <base>/<packageName>，并保证结果是 base 的直接子目录。
+// 包名来自上传者或配置文件时，.. 或带分隔符的包名会逃出 base。
+func resolveDesignPackageDir(base, packageName string) (string, bool) {
+	if packageName == "" || packageName == "." || packageName == ".." ||
+		strings.ContainsAny(packageName, `/\\`) || filepath.IsAbs(packageName) {
+		return "", false
+	}
+	base = filepath.Clean(base)
+	dir := filepath.Join(base, packageName)
+	if filepath.Dir(dir) != base {
+		return "", false
+	}
+	return dir, true
 }
 
 // joinArchivePath 把 zip 条目名拼到目标目录下，并保证结果不越出该目录。
@@ -1121,14 +1174,26 @@ func (w *Website) CopyDesignFile(req request.CopyDesignFileRequest) error {
 }
 
 func (w *Website) writeDesignInfo(designInfo *response.DesignPackage) error {
+	if designInfo == nil {
+		return errors.New(w.Tr("InvalidPackageName"))
+	}
 	// 更新文件
-	basePath := w.RootPath + "template/" + designInfo.Package + "/"
-	configFile := basePath + "config.json"
+	basePath, ok := resolveDesignPackageDir(filepath.Clean(w.RootPath+"template"), designInfo.Package)
+	if !ok {
+		return errors.New(w.Tr("InvalidPackageName"))
+	}
+	baseStaticPath, ok := resolveDesignPackageDir(filepath.Clean(w.PublicPath+"static"), designInfo.Package)
+	if !ok {
+		return errors.New(w.Tr("InvalidPackageName"))
+	}
+	configFile := filepath.Join(basePath, "config.json")
+	tplPrefix := basePath + string(filepath.Separator)
+	staticPrefix := baseStaticPath + string(filepath.Separator)
 	// 保存之前，清理只记录有remark的文件到列表
 	var newFiles []response.DesignFile
 	for i := range designInfo.TplFiles {
 		if designInfo.TplFiles[i].Remark != "" {
-			_, err := os.Stat(basePath + designInfo.TplFiles[i].Path)
+			_, err := os.Stat(tplPrefix + designInfo.TplFiles[i].Path)
 			if err != nil || !os.IsNotExist(err) {
 				newFiles = append(newFiles, designInfo.TplFiles[i])
 			}
@@ -1137,10 +1202,9 @@ func (w *Website) writeDesignInfo(designInfo *response.DesignPackage) error {
 	designInfo.TplFiles = newFiles
 
 	var newStaticFiles []response.DesignFile
-	baseStaticPath := w.PublicPath + "static/" + designInfo.Package + "/"
 	for i := range designInfo.StaticFiles {
 		if designInfo.StaticFiles[i].Remark != "" {
-			_, err := os.Stat(baseStaticPath + designInfo.StaticFiles[i].Path)
+			_, err := os.Stat(staticPrefix + designInfo.StaticFiles[i].Path)
 			if err != nil || !os.IsNotExist(err) {
 				newStaticFiles = append(newStaticFiles, designInfo.StaticFiles[i])
 			}

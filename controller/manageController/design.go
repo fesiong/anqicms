@@ -13,17 +13,10 @@ import (
 	"kandaoni.com/anqicms/request"
 )
 
-// sanitizePackageName 验证包名只包含安全字符
+// sanitizePackageName 验证包名只包含安全字符。
+// 统一复用 provider 的校验，避免上传链路与后台接口两处规则漂移。
 func sanitizePackageName(name string) bool {
-	if name == "" {
-		return false
-	}
-	for _, c := range name {
-		if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_') {
-			return false
-		}
-	}
-	return true
+	return provider.IsValidDesignPackageName(name)
 }
 
 // sanitizeDesignFilePath 清理设计器文件路径，防止路径穿越
