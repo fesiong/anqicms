@@ -104,7 +104,7 @@ tags: [anqicms, api, rest, frontend]
 ### 分销（零售商）
 | 端点 | 说明 |
 |---|---|
-| `GET /api/retailer/info` | 分销信息（公开） |
+| `GET /api/retailer/info` | 分销信息（需登录；本人返回完整资料，查询他人仅限分销员且只返回公开资料） |
 | `GET /api/retailer/statistics` | 分销统计（需登录） |
 | `POST /api/retailer/update` | 更新分销资料（需登录） |
 | `GET /api/retailer/orders` | 分销订单（需登录） |

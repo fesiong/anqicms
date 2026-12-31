@@ -142,7 +142,8 @@ func Register(app *iris.Application, systemFiles embed.FS) {
 		api.Get("/archive/order/check", controller.ApiArchiveOrderCheck)
 		api.Get("/payment/check", controller.ApiPaymentCheck)
 		api.Post("/archive/password/check", controller.ApiCheckArchivePassword)
-		api.Get("/retailer/info", controller.ApiGetRetailerInfo)
+		// retailer/info 会返回完整会员记录，必须登录；handler 内部还限制只能读自己或公开资料。
+		api.Get("/retailer/info", middleware.UserAuth, controller.ApiGetRetailerInfo)
 		api.Get("/retailer/statistics", middleware.UserAuth, controller.ApiGetRetailerStatistics)
 		api.Post("/retailer/update", middleware.UserAuth, controller.ApiUpdateRetailerInfo)
 		api.Get("/retailer/orders", middleware.UserAuth, controller.ApiGetRetailerOrders)

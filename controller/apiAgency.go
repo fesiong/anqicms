@@ -10,10 +10,28 @@ import (
 	"kandaoni.com/anqicms/response"
 )
 
+// ApiGetRetailerInfo 获取分销员信息。
+//
+// 该接口会返回会员记录（邮箱、手机号、余额、邀请码等），路由必须挂
+// middleware.UserAuth：未登录不能读取任何会员资料。handler 内再做两层收敛，
+// 即使路由漏挂中间件也不能把完整记录交出去：
+//   - 未识别到登录用户（userId==0）直接按未登录拒绝（fail closed）；
+//   - 读自己（未传 retailer_id 或等于登录用户）：返回完整记录，前台「我是分销员」
+//     页面依赖自己的推广链接与会员组配置，令牌永远不返回；
+//   - 读他人：只允许查询正常状态的分销员（非分销员/已回收/已禁用与不存在同一口径
+//     报查询失败，避免按 id 探测普通用户），且只返回 SanitizePublicUser 保留的
+//     公开资料字段。
 func ApiGetRetailerInfo(ctx iris.Context) {
 	currentSite := provider.CurrentSite(ctx)
-	retailerId := uint(ctx.URLParamIntDefault("retailer_id", 0))
 	userId := ctx.Values().GetUintDefault("userId", 0)
+	if userId == 0 {
+		ctx.JSON(iris.Map{
+			"code": config.StatusNoLogin,
+			"msg":  currentSite.TplTr("ThisOperationRequiresLogin"),
+		})
+		return
+	}
+	retailerId := uint(ctx.URLParamIntDefault("retailer_id", 0))
 	if retailerId == 0 {
 		retailerId = userId
 	}
@@ -25,12 +43,27 @@ func ApiGetRetailerInfo(ctx iris.Context) {
 		})
 		return
 	}
+	if retailerId != userId {
+		if user.IsRetailer != 1 || user.Status != config.UserStatusActive || user.RecycledAt > 0 {
+			ctx.JSON(iris.Map{
+				"code": config.StatusFailed,
+				"msg":  currentSite.TplTr("QueryFailed"),
+			})
+			return
+		}
+		ctx.JSON(iris.Map{
+			"code": config.StatusOK,
+			"msg":  "",
+			"data": provider.SanitizePublicUser(user, false),
+		})
+		return
+	}
 	user.Group, _ = currentSite.GetUserGroupInfo(user.GroupId)
 
 	ctx.JSON(iris.Map{
 		"code": config.StatusOK,
 		"msg":  "",
-		"data": user,
+		"data": provider.SanitizePublicUser(user, true),
 	})
 }
 
