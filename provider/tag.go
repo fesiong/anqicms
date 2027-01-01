@@ -180,6 +180,7 @@ func (w *Website) DeleteTag(id uint) error {
 
 func (w *Website) SaveTag(req *request.PluginTag) (tag *model.Tag, err error) {
 	newPost := false
+	explicitID := false
 	req.Title = strings.TrimSpace(req.Title)
 	if req.Id > 0 {
 		// 有 id 就按 id 定位：更新时不传标题 = 不改标题。
@@ -191,6 +192,7 @@ func (w *Website) SaveTag(req *request.PluginTag) (tag *model.Tag, err error) {
 			}
 			tag.Id = req.Id
 			newPost = true
+			explicitID = true
 		}
 	} else {
 		// 没给 id：按标题查重（同名视为同一个标签），空标题没法查。
@@ -259,6 +261,10 @@ func (w *Website) SaveTag(req *request.PluginTag) (tag *model.Tag, err error) {
 
 	if err != nil {
 		return
+	}
+	if explicitID {
+		// 按传入 ID 新建后序列会滞后，不补同步下一次自增插入会撞主键。
+		SyncSequenceAfterExplicitID(w.DB, "tags")
 	}
 	w.CleanCachedTags()
 	// 保存 content：nil = 不改内容表，非 nil（含空串）= 覆盖。

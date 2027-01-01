@@ -140,11 +140,13 @@ func (w *Website) SaveNav(req *request.NavConfig) (*model.Nav, error) {
 	var nav *model.Nav
 	var err error
 	isNew := false
+	explicitID := false
 	if req.Id > 0 {
 		nav, err = w.GetNavById(req.Id)
 		if err != nil {
 			// 表示不存在，则新建一个
 			isNew = true
+			explicitID = true
 			nav = &model.Nav{
 				Status: 1,
 			}
@@ -223,6 +225,10 @@ func (w *Website) SaveNav(req *request.NavConfig) (*model.Nav, error) {
 	if err != nil {
 		return nil, err
 	}
+	if explicitID {
+		// 按传入 ID 新建后序列会滞后，不补同步下一次自增插入会撞主键。
+		SyncSequenceAfterExplicitID(w.DB, "navs")
+	}
 
 	return nav, nil
 }
@@ -230,12 +236,14 @@ func (w *Website) SaveNav(req *request.NavConfig) (*model.Nav, error) {
 func (w *Website) SaveNavType(req *request.NavTypeRequest) (*model.NavType, error) {
 	var navType *model.NavType
 	var err error
+	explicitID := false
 	if req.Id > 0 {
 		navType, err = w.GetNavTypeById(req.Id)
 		if err != nil {
 			// 表示不存在，则新建一个
 			navType = &model.NavType{}
 			navType.Id = req.Id
+			explicitID = true
 		}
 	} else {
 		// 检查重复标题
@@ -250,6 +258,9 @@ func (w *Website) SaveNavType(req *request.NavTypeRequest) (*model.NavType, erro
 	err = w.DB.Save(navType).Error
 	if err != nil {
 		return nil, err
+	}
+	if explicitID {
+		SyncSequenceAfterExplicitID(w.DB, "nav_types")
 	}
 
 	return navType, nil

@@ -320,7 +320,17 @@ func SaveSubscriberCategory(ctx iris.Context) {
 	category.Id = req.Id
 	category.Title = req.Title
 
-	currentSite.DB.Save(&category)
+	// req.Id > 0 但库里没有这一行时，Save 会按传入的主键新建；PostgreSQL 的
+	// serial 序列不会随显式 ID 前移，需要补同步，否则下一次自增新增分类会撞主键。
+	explicitID := false
+	if req.Id > 0 {
+		if _, err := currentSite.GetSubscriberCategory(req.Id); err != nil {
+			explicitID = true
+		}
+	}
+	if err := currentSite.DB.Save(&category).Error; err == nil && explicitID {
+		provider.SyncSequenceAfterExplicitID(currentSite.DB, "subscriber_categories")
+	}
 
 	currentSite.AddAdminLog(ctx, ctx.Tr("UpdateSubscriberCategory%d:%s", category.Id, category.Title))
 

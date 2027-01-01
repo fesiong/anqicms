@@ -5,8 +5,11 @@ import (
 	"strings"
 	"testing"
 
+	"kandaoni.com/anqicms/config"
+	"kandaoni.com/anqicms/library"
 	"kandaoni.com/anqicms/library/dialect"
 	"kandaoni.com/anqicms/model"
+	"kandaoni.com/anqicms/request"
 )
 
 // TestInitModelDataSyncsPostgresSeedSequences 锁定 InitModelData 末尾的序列同步调用。
@@ -240,4 +243,125 @@ func bulkCopySyncProblem(src, call, before string) string {
 		}
 	}
 	return ""
+}
+
+// TestExplicitIDCreatesSyncPostgresSequences 锁定 SaveNav / SaveNavType /
+// SaveTag / SavePlace 的「传了不存在的 id 就按该 id 新建」分支：按传入主键
+// 新建的行不会让 PostgreSQL 的 serial 序列前移，不补同步的话下一次自增插入
+// 会拿到被占用的 ID 报 duplicate key 23505。删掉同步调用或撤掉 explicitID
+// 标记都必须变红。
+func TestExplicitIDCreatesSyncPostgresSequences(t *testing.T) {
+	cases := []struct {
+		file string
+		fn   string
+		call string
+	}{
+		{"nav.go", "SaveNav", `SyncSequenceAfterExplicitID(w.DB, "navs")`},
+		{"nav.go", "SaveNavType", `SyncSequenceAfterExplicitID(w.DB, "nav_types")`},
+		{"tag.go", "SaveTag", `SyncSequenceAfterExplicitID(w.DB, "tags")`},
+		{"place.go", "SavePlace", `SyncSequenceAfterExplicitID(w.DB, "places")`},
+	}
+	for _, tc := range cases {
+		src := readFuncSourceByName(t, tc.file, tc.fn)
+		if problem := explicitIDSequenceSyncProblem(src, tc.call); problem != "" {
+			t.Errorf("%s: %s", tc.fn, problem)
+			continue
+		}
+		// 反向对照：删掉同步调用后，同一个校验器必须判红。
+		if explicitIDSequenceSyncProblem(strings.Replace(src, tc.call, "noop", 1), tc.call) == "" {
+			t.Errorf("%s 反向对照失败：删掉同步调用后护栏仍然通过", tc.fn)
+		}
+		// 反向对照：去掉显式 ID 标记后必须判红。
+		if explicitIDSequenceSyncProblem(strings.ReplaceAll(src, "explicitID = true", "explicitID = false"), tc.call) == "" {
+			t.Errorf("%s 反向对照失败：去掉 explicitID 标记后护栏仍然通过", tc.fn)
+		}
+	}
+}
+
+func explicitIDSequenceSyncProblem(src, call string) string {
+	if !strings.Contains(src, "explicitID = true") {
+		return "未标记显式 ID 新建分支（explicitID = true）"
+	}
+	if !strings.Contains(src, call) {
+		return "缺少显式 ID 新建后的序列同步调用：" + call
+	}
+	return ""
+}
+
+// TestPGExplicitIDCreatesLeaveSequencesUsable 在真实 PostgreSQL 上走 SaveNav /
+// SaveNavType / SaveTag 的「按传入 ID 新建」分支，验证新建后下一次自增插入
+// 能拿到不冲突的新 ID（同步前会撞 23505，是修复的反向对照）。
+func TestPGExplicitIDCreatesLeaveSequencesUsable(t *testing.T) {
+	cfg := pgSmokeConfigFromEnv(t)
+	db, err := InitDB(cfg)
+	if err != nil {
+		t.Fatalf("InitDB(PG): %v", err)
+	}
+	if err := db.Exec("DROP SCHEMA IF EXISTS public CASCADE").Error; err != nil {
+		t.Fatalf("drop schema: %v", err)
+	}
+	if err := db.Exec("CREATE SCHEMA public").Error; err != nil {
+		t.Fatalf("create schema: %v", err)
+	}
+	if err := AutoMigrateDB(db, true); err != nil {
+		t.Fatalf("AutoMigrateDB(PG): %v", err)
+	}
+	w := &Website{
+		DB:             db,
+		Cache:          library.InitMemoryCache(),
+		System:         &config.SystemConfig{BaseUrl: "https://example.com"},
+		Content:        &config.ContentConfig{},
+		PluginFulltext: &config.PluginFulltextConfig{},
+		PluginPlace:    &config.PluginPlaceConfig{},
+		PluginStorage:  &config.PluginStorageConfig{},
+		PluginSitemap:  &config.PluginSitemapConfig{},
+	}
+
+	// 先证明该分支确实按传入 ID 落库（否则后面的序列断言会空转）。
+	nav, err := w.SaveNav(&request.NavConfig{Id: 1, Title: "explicit nav"})
+	if err != nil || nav.Id != 1 {
+		t.Fatalf("SaveNav explicit id: err=%v id=%d want 1", err, nav.Id)
+	}
+	nextNav := &model.Nav{Title: "auto nav", Status: 1}
+	if err := db.Create(nextNav).Error; err != nil || nextNav.Id <= 1 {
+		t.Fatalf("自增新建导航失败（序列未前移会报 23505）: err=%v id=%d want >1", err, nextNav.Id)
+	}
+
+	navType, err := w.SaveNavType(&request.NavTypeRequest{Id: 1, Title: "explicit type"})
+	if err != nil || navType.Id != 1 {
+		t.Fatalf("SaveNavType explicit id: err=%v id=%d want 1", err, navType.Id)
+	}
+	nextNavType := &model.NavType{Title: "auto type"}
+	if err := db.Create(nextNavType).Error; err != nil || nextNavType.Id <= 1 {
+		t.Fatalf("自增新建导航分组失败（序列未前移会报 23505）: err=%v id=%d want >1", err, nextNavType.Id)
+	}
+
+	// 隐藏状态（status=0）只跳过保存后的推送/GetUrl（该分支依赖站点注册表），
+	// 不影响「按传入 ID 新建 + 补同步序列」这条被测路径。
+	hidden := uint(0)
+	tag, err := w.SaveTag(&request.PluginTag{Id: 1, Title: "explicit tag", Status: &hidden})
+	if err != nil || tag.Id != 1 {
+		t.Fatalf("SaveTag explicit id: err=%v id=%d want 1", err, tag.Id)
+	}
+	nextTag := &model.Tag{Title: "auto tag", Status: 1}
+	if err := db.Create(nextTag).Error; err != nil || nextTag.Id <= 1 {
+		t.Fatalf("自增新建标签失败（序列未前移会报 23505）: err=%v id=%d want >1", err, nextTag.Id)
+	}
+
+	placeTitle := "explicit place"
+	placeToken := "explicit-place"
+	hiddenPlace := uint(0)
+	// 隐藏状态 + Suppress* 跳过保存后的推送与 sitemap/互链重算（依赖站点注册表与异步任务），
+	// 不影响「按传入 ID 新建 + 补同步序列」这条被测路径。
+	place, err := w.SavePlace(&request.PlaceRequest{
+		Id: 1, Title: &placeTitle, UrlToken: &placeToken, Status: &hiddenPlace,
+		SuppressPush: true, SuppressSitemap: true, SuppressSiblings: true,
+	})
+	if err != nil || place.Id != 1 {
+		t.Fatalf("SavePlace explicit id: err=%v id=%d want 1", err, place.Id)
+	}
+	nextPlace := &model.Place{Title: "auto place", Status: 1}
+	if err := db.Create(nextPlace).Error; err != nil || nextPlace.Id <= 1 {
+		t.Fatalf("自增新建分站失败（序列未前移会报 23505）: err=%v id=%d want >1", err, nextPlace.Id)
+	}
 }

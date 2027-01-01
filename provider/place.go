@@ -391,6 +391,7 @@ func (w *Website) GetPlaceByFunc(ops func(tx *gorm.DB) *gorm.DB) (*model.Place, 
 
 func (w *Website) SavePlace(req *request.PlaceRequest) (place *model.Place, err error) {
 	newPost := false
+	explicitID := false
 	if req.Id > 0 {
 		place, err = w.GetPlaceById(req.Id)
 		if err != nil {
@@ -400,6 +401,7 @@ func (w *Website) SavePlace(req *request.PlaceRequest) (place *model.Place, err 
 			}
 			place.Id = req.Id
 			newPost = true
+			explicitID = true
 		}
 	} else {
 		place = &model.Place{
@@ -649,6 +651,10 @@ func (w *Website) SavePlace(req *request.PlaceRequest) (place *model.Place, err 
 	err = w.DB.Save(place).Error
 	if err != nil {
 		return
+	}
+	if explicitID {
+		// 按传入 ID 新建后序列会滞后，不补同步下一次自增插入会撞主键。
+		SyncSequenceAfterExplicitID(w.DB, "places")
 	}
 	// R-625 ①：TDK/正文实际变更时推进内容版本（ETag 不陈旧）。
 	// 仅编辑状态/排序等非内容字段不推进，避免无意义的缓存失效。
