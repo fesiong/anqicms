@@ -189,7 +189,25 @@ func SyncSerialSequences(db *gorm.DB) error {
 	if Of(db).Kind() != Postgres {
 		return nil
 	}
-	return postgresSyncSerialSequences(db)
+	return postgresSyncSerialSequences(db, nil)
+}
+
+// SyncSerialSequencesForTables is SyncSerialSequences restricted to the given
+// tables. It exists for seed code paths that write explicit IDs into a few
+// tables on every normal startup (websites/modules/nav_types/...): syncing all
+// 130+ sequences each time is unnecessary when only those tables can lag.
+// Unknown tables are ignored; tables without an owned sequence are skipped.
+func SyncSerialSequencesForTables(db *gorm.DB, tables ...string) error {
+	if db == nil {
+		return nil
+	}
+	if Of(db).Kind() != Postgres {
+		return nil
+	}
+	if len(tables) == 0 {
+		return postgresSyncSerialSequences(db, nil)
+	}
+	return postgresSyncSerialSequences(db, tables)
 }
 
 // UpsertAll performs an INSERT ... ON CONFLICT DO UPDATE SET all columns.

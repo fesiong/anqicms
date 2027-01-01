@@ -333,14 +333,16 @@ func (d postgresDialect) DropDatabase(db *gorm.DB, name string) error {
 // table in the current schema so the next generated ID is greater than any
 // explicitly restored ID. Explicit-ID tables (e.g. archives.id is a plain
 // bigint) have no owned sequence and are deliberately skipped.
-func postgresSyncSerialSequences(db *gorm.DB) error {
+//
+// tables restricts the scan to the named tables; empty means every table.
+func postgresSyncSerialSequences(db *gorm.DB, tables []string) error {
 	var rows []struct {
 		Schema string
 		Table  string
 		Column string
 		Seq    string
 	}
-	err := db.Raw(`SELECT n.nspname AS schema, c.relname AS "table", a.attname AS column,
+	query := `SELECT n.nspname AS schema, c.relname AS "table", a.attname AS column,
        pg_catalog.pg_get_serial_sequence(pg_catalog.format('%I.%I', n.nspname, c.relname), a.attname) AS seq
 FROM pg_catalog.pg_class c
 JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
@@ -349,8 +351,14 @@ WHERE n.nspname = current_schema()
   AND c.relkind IN ('r', 'p')
   AND a.attnum > 0
   AND NOT a.attisdropped
-  AND pg_catalog.pg_get_serial_sequence(pg_catalog.format('%I.%I', n.nspname, c.relname), a.attname) IS NOT NULL
-ORDER BY n.nspname, c.relname, a.attnum`).Scan(&rows).Error
+  AND pg_catalog.pg_get_serial_sequence(pg_catalog.format('%I.%I', n.nspname, c.relname), a.attname) IS NOT NULL`
+	args := []interface{}{}
+	if len(tables) > 0 {
+		query += "\n  AND c.relname IN ?"
+		args = append(args, tables)
+	}
+	query += "\nORDER BY n.nspname, c.relname, a.attnum"
+	err := db.Raw(query, args...).Scan(&rows).Error
 	if err != nil {
 		return err
 	}

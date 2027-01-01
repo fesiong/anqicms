@@ -640,6 +640,16 @@ func (w *Website) InitModelData() {
 			w.UpgradeMultiCategory()
 		}()
 	}
+	// PostgreSQL：上面的种子数据带显式 ID（站点 1、模块 1/2、导航分类 1、管理员分组 1、
+	// 用户分组 2/3），而 serial 序列不会因显式 ID 自动前移。不同步的话安装/建站完成后
+	// 第一次自增插入就会撞主键（实测第二个站点报 websites_pkey 23505）。
+	// 只同步这几张种子表，避免每次启动对全部序列逐个 setval。
+	if w.DB != nil && dialect.Of(w.DB).Kind() == dialect.Postgres {
+		if err := dialect.SyncSerialSequencesForTables(w.DB,
+			"websites", "modules", "nav_types", "admin_groups", "user_groups"); err != nil {
+			log.Printf("同步 PostgreSQL 自增序列失败：%v", err)
+		}
+	}
 }
 
 // ensureSmsSchema 幂等补齐短信相关的表与列，不依赖 config.Version。

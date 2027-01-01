@@ -24,4 +24,10 @@ func TestSyncSerialSequencesMySQLIsNoop(t *testing.T) {
 	if err := SyncSerialSequences(db); err != nil {
 		t.Fatalf("SyncSerialSequences(mysql) = %v, want nil", err)
 	}
+	if err := SyncSerialSequencesForTables(db, "websites", "modules"); err != nil {
+		t.Fatalf("SyncSerialSequencesForTables(mysql) = %v, want nil", err)
+	}
+	if err := SyncSerialSequencesForTables(nil, "websites"); err != nil {
+		t.Fatalf("SyncSerialSequencesForTables(nil) = %v, want nil", err)
+	}
 }
