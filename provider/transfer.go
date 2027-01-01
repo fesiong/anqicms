@@ -200,6 +200,16 @@ func (w *Website) DeleteTransferTask() {
 // -. 同步静态资源 static
 func (t *TransferWebsite) TransferWebData(req *request.TransferTypes) {
 	t.Status = 1
+	// PostgreSQL：导入按远端原 ID 写入模块/分类/标签/锚文本等（Save 对不存在的行
+	// 会显式带 ID INSERT），serial 序列不会自动前移，不补的话导入完新建内容会撞
+	// 主键。用 defer 保证中途失败提前 return 时也能补上；MySQL 为 no-op。
+	defer func() {
+		if t.w != nil && t.w.DB != nil {
+			if err := dialect.SyncSerialSequences(t.w.DB); err != nil {
+				log.Printf("同步 PostgreSQL 自增序列失败：%v", err)
+			}
+		}
+	}()
 	var typeMap = map[string]bool{}
 	for _, v := range req.Types {
 		typeMap[v] = true

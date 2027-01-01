@@ -11,9 +11,10 @@ import (
 
 // TestInitModelDataSyncsPostgresSeedSequences 锁定 InitModelData 末尾的序列同步调用。
 // MySQL 的 AUTO_INCREMENT 会随显式 ID 插入自动前移，但 PostgreSQL 的 serial 不会：
-// 安装/初始化写入的种子数据（站点 1、模块 1/2、导航分类 1、管理员分组 1、
-// 用户分组 2/3）之后，第一次自增插入会撞主键（2027-01-01 实测第二个站点报
-// websites_pkey 23505）。任何删掉调用、去掉 PG 判断或漏掉某张种子表的改动都必须变红。
+// 安装/初始化写入的种子数据（站点 1、管理员 1、模块 1/2、导航分类 1、
+// 管理员分组 1、用户分组 2/3）之后，第一次自增插入会撞主键（2027-01-01 实测
+// 第二个站点报 websites_pkey 23505、新增管理员报 admins_pkey 23505）。
+// 任何删掉调用、去掉 PG 判断或漏掉某张种子表的改动都必须变红。
 func TestInitModelDataSyncsPostgresSeedSequences(t *testing.T) {
 	src := readFuncSourceByName(t, "dao.go", "InitModelData")
 	if problem := seedSequenceSyncProblem(src); problem != "" {
@@ -28,6 +29,9 @@ func TestInitModelDataSyncsPostgresSeedSequences(t *testing.T) {
 	if seedSequenceSyncProblem(strings.Replace(src, `"user_groups"`, `"other"`, 1)) == "" {
 		t.Fatal("反向对照失败：缺少 user_groups 后护栏仍然通过")
 	}
+	if seedSequenceSyncProblem(strings.Replace(src, `"admins"`, `"other"`, 1)) == "" {
+		t.Fatal("反向对照失败：缺少 admins 后护栏仍然通过")
+	}
 }
 
 func seedSequenceSyncProblem(src string) string {
@@ -37,7 +41,7 @@ func seedSequenceSyncProblem(src string) string {
 	if !strings.Contains(src, "dialect.SyncSerialSequencesForTables(") {
 		return "InitModelData 缺少 dialect.SyncSerialSequencesForTables 调用"
 	}
-	for _, table := range []string{"websites", "modules", "nav_types", "admin_groups", "user_groups"} {
+	for _, table := range []string{"websites", "admins", "modules", "nav_types", "admin_groups", "user_groups"} {
 		if !strings.Contains(src, fmt.Sprintf(`"%s"`, table)) {
 			return fmt.Sprintf("InitModelData 的序列同步缺少种子表 %s", table)
 		}
@@ -188,4 +192,52 @@ func TestPGInitModelDataLeavesSequencesUsable(t *testing.T) {
 	if err := db.Create(newUserGroup).Error; err != nil || newUserGroup.Id <= 3 {
 		t.Fatalf("create user group after InitModelData: err=%v id=%d want >3", err, newUserGroup.Id)
 	}
+	// InitAdmin 写入第一个管理员时也显式设了 Id=1，admins 序列同样需要前移，
+	// 否则后台新增管理员会撞 admins_pkey。
+	var adminCount int64
+	db.Model(&model.Admin{}).Where("id = 1").Count(&adminCount)
+	if adminCount != 1 {
+		t.Fatalf("InitModelData 未写入显式 ID=1 的管理员，count=%d", adminCount)
+	}
+	secondAdmin := &model.Admin{UserName: "second", Password: "x", Status: 1}
+	if err := db.Create(secondAdmin).Error; err != nil || secondAdmin.Id <= 1 {
+		t.Fatalf("create admin after InitModelData: err=%v id=%d want >1", err, secondAdmin.Id)
+	}
+}
+
+// TestBulkCopyPathsSyncPostgresSequences 锁定两条会按原 ID 批量写入目标库的路径：
+// 多语言子站内容同步（SyncMultiLangSiteContent）与外部站点数据迁移
+// （TransferWebData）都用 Save 把带 Id 的行写入目标库；PostgreSQL 的 serial
+// 序列不会因显式 ID 前移，结束时不同步的话目标站之后新建内容会撞主键。
+func TestBulkCopyPathsSyncPostgresSequences(t *testing.T) {
+	multi := readFuncSourceByName(t, "multiLang.go", "SyncMultiLangSiteContent")
+	multiCall := "dialect.SyncSerialSequences(targetSite.DB)"
+	if problem := bulkCopySyncProblem(multi, multiCall, "targetSite.DeleteCache()"); problem != "" {
+		t.Fatal(problem)
+	}
+	if problem := bulkCopySyncProblem(strings.Replace(multi, multiCall, "noop", 1), multiCall, "targetSite.DeleteCache()"); problem == "" {
+		t.Fatal("反向对照失败：删掉多语言同步的 SyncSerialSequences 后护栏仍然通过")
+	}
+
+	transfer := readFuncSourceByName(t, "transfer.go", "TransferWebData")
+	transferCall := "dialect.SyncSerialSequences(t.w.DB)"
+	if problem := bulkCopySyncProblem(transfer, transferCall, ""); problem != "" {
+		t.Fatal(problem)
+	}
+	if problem := bulkCopySyncProblem(strings.Replace(transfer, transferCall, "noop", 1), transferCall, ""); problem == "" {
+		t.Fatal("反向对照失败：删掉迁移导入的 SyncSerialSequences 后护栏仍然通过")
+	}
+}
+
+func bulkCopySyncProblem(src, call, before string) string {
+	idx := strings.Index(src, call)
+	if idx < 0 {
+		return "缺少序列同步调用：" + call
+	}
+	if before != "" {
+		if beforeIdx := strings.Index(src, before); beforeIdx >= 0 && idx > beforeIdx {
+			return call + " 必须在 " + before + " 之前调用"
+		}
+	}
+	return ""
 }

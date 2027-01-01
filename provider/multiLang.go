@@ -18,6 +18,7 @@ import (
 
 	"kandaoni.com/anqicms/config"
 	"kandaoni.com/anqicms/library"
+	"kandaoni.com/anqicms/library/dialect"
 	"kandaoni.com/anqicms/model"
 	"kandaoni.com/anqicms/request"
 )
@@ -998,6 +999,14 @@ func (ms *MultiLangSyncStatus) SyncMultiLangSiteContent(req *request.PluginMulti
 		}
 	}
 
+	// PostgreSQL：上面按原 ID 写入目标站（模块/导航/附件/分类/标签/文档关系等，
+	// Save 对目标站不存在的行会显式带 ID INSERT），serial 序列不会自动前移。
+	// 不补的话子站之后第一次新建分类/标签等就会撞主键。MySQL 为 no-op。
+	if targetSite.DB != nil {
+		if err := dialect.SyncSerialSequences(targetSite.DB); err != nil {
+			log.Printf("同步 PostgreSQL 自增序列失败：%v", err)
+		}
+	}
 	// 记录同步时间
 	GetDefaultDB().Model(targetDbSite).Update("sync_time", time.Now().Unix())
 	// 同步完成后，还需要进行缓存更新
