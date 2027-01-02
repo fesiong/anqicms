@@ -19,38 +19,37 @@ import "kandaoni.com/anqicms/config"
 // 保持值类型的字段及理由：Title/Content（空值非法）、UrlToken（空=按标题生成）、
 // ModuleId（0=由分类推导）、CategoryId（必填）、CreatedTime（0=当前时间）。
 type Archive struct {
-	Id                int64                  `json:"id"`                  // 文档 ID
-	ParentId          *int64                 `json:"parent_id"`           // 父级文档 ID；显式传 0 表示移到根级
-	PlaceId           *uint                  `json:"place_id"`            // 城市站 ID；显式传 0 表示解除绑定
-	Title             string                 `json:"title"`               // 文档标题（必填，空值非法）
-	SeoTitle          *string                `json:"seo_title"`           // 文档的 SEO 标题；传空串表示清空（回落到标题）
-	ModuleId          uint                   `json:"module_id"`           // 模型 ID（0 表示由分类推导）
-	CategoryId        uint                   `json:"category_id"`         // 文档分类 ID
-	CategoryIds       *[]uint                `json:"category_ids"`        // 文档多分类 ID；传空数组表示只保留 category_id
-	RelatedCategoryId *uint                  `json:"related_category_id"` // 关联的产品分类 ID；nil=不改，0=清空，>0=设置（必须为已启用的产品分类）
-	Keywords          *string                `json:"keywords"`            // 文档关键词；传空串表示清空
-	Description       *string                `json:"description"`         // 文档描述；传空串表示清空（不再自动截取正文）
-	Content           string                 `json:"content"`             // 文档内容（空值非法，不会清空已有正文）
-	Template          *string                `json:"template"`            // 指定文档使用的模板；传空串表示用默认模板
-	Images            *[]string              `json:"images"`              // 文档图片集；**传空数组才清空**，不传则保持原图
-	Extra             map[string]interface{} `json:"extra"`               // 文档扩展字段（模型配置的字段），按 key 存在性生效
-	CreatedTime       int64                  `json:"created_time"`        // 文档创建时间（0 表示使用当前时间）
-	UrlToken          string                 `json:"url_token"`           // 文档 URL 别名（空表示按标题自动生成）
-	Tags              *[]string              `json:"tags"`                // 文档标签；传空数组表示清空标签
-	CanonicalUrl      *string                `json:"canonical_url"`       // 文档规范的链接；传空串表示清空
-	JsonLd            *string                `json:"json_ld"`             // 自定义 JSON-LD；有值时整页不再自动生成，传空串恢复自动生成
-	FixedLink         *string                `json:"fixed_link"`          // 文档固定链接；传空串表示清空
-	Flag              string                 `json:"flag"`                // 文档标记（逗号分隔，兼容旧调用）；与 flags 二选一
-	Flags             *[]string              `json:"flags"`               // 文档标记数组；传空数组表示清空标记
-	UserId            *uint                  `json:"user_id"`             // 文档作者 ID；传 0 表示匿名
-	Price             *int64                 `json:"price"`               // 价格（单位：分）；商品售价与付费阅读单价共用此列，传 0 = 免费
-	Stock             *int64                 `json:"stock"`               // 库存量；传 0 = 售罄
-	ReadLevel         *int                   `json:"read_level"`          // 阅读关联用户组 level；传 0 表示取消限制
-	Password          *string                `json:"password"`            // 文档密码；传空串表示取消密码访问
-	Sort              *uint                  `json:"sort"`                // 排序，数值越大越靠前；传 0 表示复位
-	Draft             bool                   `json:"draft"`               // 是否是草稿
-	RelationIds       *[]int64               `json:"relation_ids"`        // 相关文档的ID；传空数组表示清空关联
-	Views             *uint                  `json:"views"`               // 浏览量；传 0 表示清零（导入/修数据用）
+	Id           int64                  `json:"id"`            // 文档 ID
+	ParentId     *int64                 `json:"parent_id"`     // 父级文档 ID；显式传 0 表示移到根级
+	PlaceId      *uint                  `json:"place_id"`      // 城市站 ID；显式传 0 表示解除绑定
+	Title        string                 `json:"title"`         // 文档标题（必填，空值非法）
+	SeoTitle     *string                `json:"seo_title"`     // 文档的 SEO 标题；传空串表示清空（回落到标题）
+	ModuleId     uint                   `json:"module_id"`     // 模型 ID（0 表示由分类推导）
+	CategoryId   uint                   `json:"category_id"`   // 文档分类 ID
+	CategoryIds  *[]uint                `json:"category_ids"`  // 文档多分类 ID；传空数组表示只保留 category_id
+	Keywords     *string                `json:"keywords"`      // 文档关键词；传空串表示清空
+	Description  *string                `json:"description"`   // 文档描述；传空串表示清空（不再自动截取正文）
+	Content      string                 `json:"content"`       // 文档内容（空值非法，不会清空已有正文）
+	Template     *string                `json:"template"`      // 指定文档使用的模板；传空串表示用默认模板
+	Images       *[]string              `json:"images"`        // 文档图片集；**传空数组才清空**，不传则保持原图
+	Extra        map[string]interface{} `json:"extra"`         // 文档扩展字段（模型配置的字段），按 key 存在性生效
+	CreatedTime  int64                  `json:"created_time"`  // 文档创建时间（0 表示使用当前时间）
+	UrlToken     string                 `json:"url_token"`     // 文档 URL 别名（空表示按标题自动生成）
+	Tags         *[]string              `json:"tags"`          // 文档标签；传空数组表示清空标签
+	CanonicalUrl *string                `json:"canonical_url"` // 文档规范的链接；传空串表示清空
+	JsonLd       *string                `json:"json_ld"`       // 自定义 JSON-LD；有值时整页不再自动生成，传空串恢复自动生成
+	FixedLink    *string                `json:"fixed_link"`    // 文档固定链接；传空串表示清空
+	Flag         string                 `json:"flag"`          // 文档标记（逗号分隔，兼容旧调用）；与 flags 二选一
+	Flags        *[]string              `json:"flags"`         // 文档标记数组；传空数组表示清空标记
+	UserId       *uint                  `json:"user_id"`       // 文档作者 ID；传 0 表示匿名
+	Price        *int64                 `json:"price"`         // 价格（单位：分）；商品售价与付费阅读单价共用此列，传 0 = 免费
+	Stock        *int64                 `json:"stock"`         // 库存量；传 0 = 售罄
+	ReadLevel    *int                   `json:"read_level"`    // 阅读关联用户组 level；传 0 表示取消限制
+	Password     *string                `json:"password"`      // 文档密码；传空串表示取消密码访问
+	Sort         *uint                  `json:"sort"`          // 排序，数值越大越靠前；传 0 表示复位
+	Draft        bool                   `json:"draft"`         // 是否是草稿
+	RelationIds  *[]int64               `json:"relation_ids"`  // 相关文档的ID；传空数组表示清空关联
+	Views        *uint                  `json:"views"`         // 浏览量；传 0 表示清零（导入/修数据用）
 	// 产品的字段
 	OriginPrice    *int64                `json:"origin_price"`           // 产品原价（划线价），单位：分
 	CostPrice      *int64                `json:"cost_price"`             // 成本价，单位：分

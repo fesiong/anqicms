@@ -518,8 +518,6 @@ export default {
   'content.place.timezone': 'Timezone',
   'content.archive.related-category': 'Related Categories',
   'content.archive.related-category.description': 'Related categories (optional).',
-  'content.archive.related-product-category': 'Related Product Category',
-  'content.archive.related-product-category.description': 'Single choice, clearable; only enabled product categories are selectable. Templates can read archive.RelatedCategoryId or {% archiveDetail with name="RelatedCategoryId" %}.',
   'content.place.vip.city': 'City management is a VIP-only feature.',
   'content.place.setting.enable': 'Enable City Feature',
   'content.place.setting.disable': 'Disable',

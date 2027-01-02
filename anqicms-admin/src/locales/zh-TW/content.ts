@@ -550,8 +550,6 @@ export default {
   'content.place.timezone': '時區',
   'content.archive.related-category': '關聯分類',
   'content.archive.related-category.description': '關聯分類，可選',
-  'content.archive.related-product-category': '關聯產品分類',
-  'content.archive.related-product-category.description': '單選，可清空；僅可選擇已啟用的產品分類。模板可用 archive.RelatedCategoryId 或 {% archiveDetail with name="RelatedCategoryId" %} 讀取。',
   'content.place.vip.city': '城市管理功能需要 VIP 會員。',
   'content.place.setting.enable': '啟用城市功能',
   'content.place.setting.disable': '停用',

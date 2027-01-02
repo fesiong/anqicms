@@ -894,8 +894,6 @@ class ArchiveForm extends React.Component<intlProps> {
     }
     postData.category_id = categoryId;
     postData.category_ids = categoryIds;
-    // 关联产品分类：nil=不改，0=清空；必须是数值，空串/undefined 统一归 0
-    postData.related_category_id = Number(values.related_category_id || 0);
     const hide = message.loading(
       this.props.intl.formatMessage({ id: 'setting.system.submitting' }),
       0,
@@ -3395,39 +3393,6 @@ class ArchiveForm extends React.Component<intlProps> {
                         <div>
                           <FormattedMessage id="content.module.name" />:{' '}
                           {module.name}
-                        </div>
-                      }
-                    />
-                    <ProFormSelect
-                      name="related_category_id"
-                      width="lg"
-                      label={this.props.intl.formatMessage({
-                        id: 'content.archive.related-product-category',
-                      })}
-                      request={async () => {
-                        const res = await getCategories({
-                          type: 1,
-                          module_id: 2,
-                        });
-                        return (res.data || []).map((cat: any) => ({
-                          label:
-                            cat.parents?.length > 0
-                              ? `${cat.parents
-                                  .map((parent: any) => parent.title)
-                                  .join(' > ')} > ${cat.title}`
-                              : cat.title,
-                          value: cat.id,
-                          disabled: cat.status !== 1,
-                        }));
-                      }}
-                      fieldProps={{
-                        allowClear: true,
-                        showSearch: true,
-                        optionFilterProp: 'label',
-                      }}
-                      extra={
-                        <div>
-                          <FormattedMessage id="content.archive.related-product-category.description" />
                         </div>
                       }
                     />

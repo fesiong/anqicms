@@ -532,8 +532,6 @@ export default {
   'content.place.timezone': 'Часовой пояс',
   'content.archive.related-category': 'Связанная категория',
   'content.archive.related-category.description': 'Связанная категория, необязательно',
-  'content.archive.related-product-category': 'Связанная категория товаров',
-  'content.archive.related-product-category.description': 'Один выбор, можно очистить; доступны только включённые категории товаров. Шаблоны могут читать archive.RelatedCategoryId или {% archiveDetail with name="RelatedCategoryId" %}.',
   'content.place.vip.city': 'Для управления городами нужен VIP-статус.',
   'content.place.setting.enable': 'Включить функцию городов',
   'content.place.setting.disable': 'Отключить',

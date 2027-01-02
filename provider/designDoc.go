@@ -1003,10 +1003,6 @@ func (w *Website) GetDesignTplHelpers() []response.DesignDocGroup {
 							Code:  `{% archiveDetail with name="Title" %}`,
 						},
 						{
-							Title: w.Tr("RelatedCategoryId"),
-							Code:  `{% archiveDetail with name="RelatedCategoryId" %}`,
-						},
-						{
 							Title: w.Tr("DocumentKeywords"),
 							Code:  `{% archiveDetail with name="Keywords" %}`,
 						},
