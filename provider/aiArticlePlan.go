@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"strings"
+	"time"
 
 	"gorm.io/gorm"
 	"kandaoni.com/anqicms/config"
@@ -17,7 +18,44 @@ const (
 	aiArticlePlanUniqueIndex = "uk_ai_plan_type_keyword_place"
 	aiArticlePlanHashColumn  = "keyword_hash"
 	aiArticlePlanHashBatch   = 500
+	// aiArticlePlanSyncBatch 是单站点每轮 cron 最多轮询的 doing 计划数。
+	// 历史上这里无 LIMIT 全量捞取并逐条请求外网同步接口，积压几千条时
+	// 每分钟就是几千次外网请求，直接打满带宽；按退避节奏分批消化积压。
+	aiArticlePlanSyncBatch = 100
+	// aiArticlePlanMaxSyncCount 是单个 doing 计划的最大轮询次数，超过即放弃。
+	aiArticlePlanMaxSyncCount = 10
+	// aiArticlePlanGiveUpSeconds 是 doing 计划的最长轮询周期（2 天），
+	// 超过后无论次数多少都标记 error，不再永久轮询。
+	aiArticlePlanGiveUpSeconds = int64(2 * 24 * 60 * 60)
 )
+
+// aiArticlePlanSyncBackoff[i] 是已完成 i 次轮询后，下一次轮询前至少要等待的秒数。
+// 档位：首次立即轮询，之后 30s → 120s → 600s → 3600s → 86400s → 86400s（此后每日一次）。
+var aiArticlePlanSyncBackoff = []int64{0, 30, 120, 600, 3600, 86400, 86400}
+
+// aiArticlePlanSyncDue 判断一个 doing 计划本轮是否应该轮询：
+// 从未轮询过（last_sync_time 为 0）的立即轮询；否则按已完成轮询次数
+// 对应的退避档位判断距上次轮询是否已够久。
+func aiArticlePlanSyncDue(syncCount int, lastSyncTime, now int64) bool {
+	if lastSyncTime == 0 {
+		return true
+	}
+	idx := syncCount
+	if idx >= len(aiArticlePlanSyncBackoff) {
+		idx = len(aiArticlePlanSyncBackoff) - 1
+	}
+	if idx < 0 {
+		idx = 0
+	}
+	return now-lastSyncTime >= aiArticlePlanSyncBackoff[idx]
+}
+
+// aiArticlePlanShouldGiveUp 判断是否应放弃轮询：次数达到上限，或计划挂起
+// 超过 2 天仍未完成（服务端任务丢失、reqId 失效等），标记 error 终结。
+func aiArticlePlanShouldGiveUp(plan *model.AiArticlePlan, now int64) bool {
+	return plan.SyncCount >= aiArticlePlanMaxSyncCount ||
+		now-plan.CreatedTime > aiArticlePlanGiveUpSeconds
+}
 
 func (w *Website) GetAiArticlePlanByReqId(reqId int64) (*model.AiArticlePlan, error) {
 	var plan model.AiArticlePlan
@@ -143,6 +181,22 @@ func ensureAiArticlePlanSchema(db *gorm.DB) error {
 			return err
 		}
 		log.Println("ai_article_plans.keyword_hash 列已补齐")
+	}
+	// 轮询记账列：sync_count（已轮询次数）与 last_sync_time（最近轮询时间），
+	// 老库从 AutoMigrateDB 升级过来时可能没有这两列，缺哪列补哪列。
+	if !db.Migrator().HasColumn(&model.AiArticlePlan{}, "sync_count") {
+		if err := addAiArticlePlanColumn(db, "sync_count", "int(10) NOT NULL DEFAULT 0"); err != nil {
+			log.Printf("添加 ai_article_plans.sync_count 列失败：%v", err)
+			return err
+		}
+		log.Println("ai_article_plans.sync_count 列已补齐")
+	}
+	if !db.Migrator().HasColumn(&model.AiArticlePlan{}, "last_sync_time") {
+		if err := addAiArticlePlanColumn(db, "last_sync_time", "bigint(20) NOT NULL DEFAULT 0"); err != nil {
+			log.Printf("添加 ai_article_plans.last_sync_time 列失败：%v", err)
+			return err
+		}
+		log.Println("ai_article_plans.last_sync_time 列已补齐")
 	}
 	if err := backfillAiArticlePlanKeywordHash(db); err != nil {
 		log.Printf("回填 ai_article_plans.keyword_hash 失败：%v", err)
@@ -380,22 +434,59 @@ func addAiArticlePlanUniqueIndex(db *gorm.DB) error {
 }
 
 // SyncAiArticlePlan 从服务器中拉取进行中的任务
+//
+// 历史缺陷（2026-12 线上流量事故）：这里无 LIMIT 全量捞取所有 doing 计划并
+// 逐条请求外网同步接口，且对 doing/waiting 结果不记时间、不退避、无上限——
+// 客户端库里积累几千条长期 doing 的计划时，每分钟一轮的 cron 就把它们全部
+// 重新轮询一遍（实测 ~57 req/s），叠加 cron 重叠轮次与「每请求新建 TCP+TLS
+// 连接」，直接打满外网带宽。现在按 last_sync_time 升序分批捞取（从未轮询的
+// 优先），对仍 doing / 网络失败的计划按 aiArticlePlanSyncBackoff 退避，
+// 超过次数（10 次）或时间（2 天）上限直接标记 error 放弃，不再永久轮询。
 func (w *Website) SyncAiArticlePlan() {
-	//if !w.AiGenerateConfig.Open {
-	//	return
-	//}
 	var plans []*model.AiArticlePlan
 	q := dialect.Of(w.DB).QuoteIdent
-	w.DB.Model(&model.AiArticlePlan{}).Where(q("status")+" = ? and "+q("use_self")+" = ?", config.AiArticleStatusDoing, false).Find(&plans)
+	now := time.Now().Unix()
+	if err := w.DB.Model(&model.AiArticlePlan{}).
+		Where(q("status")+" = ? and "+q("use_self")+" = ?", config.AiArticleStatusDoing, false).
+		Order(q("last_sync_time") + " asc").
+		Limit(aiArticlePlanSyncBatch).
+		Find(&plans).Error; err != nil {
+		// 查询失败必须暴露出来：静默返回会让计划停止轮询且无人察觉
+		//（例如老库未迁移出 last_sync_time 列时）。
+		log.Println("SyncAiArticlePlan 查询 doing 计划失败", err)
+		return
+	}
 
 	if len(plans) == 0 {
 		return
 	}
 
 	for _, plan := range plans {
+		if aiArticlePlanShouldGiveUp(plan, now) {
+			w.DB.Model(plan).UpdateColumn("status", config.AiArticleStatusError)
+			log.Printf("ai_article_plans %d 长期 doing（已轮询 %d 次），标记为 error，停止轮询", plan.Id, plan.SyncCount)
+			continue
+		}
+		if !aiArticlePlanSyncDue(plan.SyncCount, plan.LastSyncTime, now) {
+			// 还没到退避时间，本轮跳过（不发外网请求）
+			continue
+		}
 		err := w.AnqiSyncAiPlanResult(plan)
+		// 无论是仍在 doing、网络失败还是已完成，都记录本次尝试：
+		// 网络错误同样计入退避与放弃次数，避免外网故障期间被无上限重试。
+		w.recordAiArticlePlanSyncAttempt(plan.Id)
 		if err != nil {
 			log.Println("plan text", plan.Id, err)
 		}
 	}
+}
+
+// recordAiArticlePlanSyncAttempt 记录一次轮询尝试：次数 +1、刷新 last_sync_time。
+// 不用 Save 整条回写，避免覆盖轮询期间其它路径对计划状态的并发更新。
+func (w *Website) recordAiArticlePlanSyncAttempt(planId uint) {
+	q := dialect.Of(w.DB).QuoteIdent
+	w.DB.Model(&model.AiArticlePlan{}).Where(q("id")+" = ?", planId).UpdateColumns(map[string]interface{}{
+		"sync_count":     gorm.Expr("sync_count + 1"),
+		"last_sync_time": time.Now().Unix(),
+	})
 }

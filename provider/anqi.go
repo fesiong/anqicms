@@ -1644,6 +1644,34 @@ func (w *Website) AnqiGetAiGenerateImageHistories(page int, pageSize int) ([]Anq
 	return result.Data, result.Total
 }
 
+// anqiAuthTransport 是所有认证请求（NewAuthReq）共享的包级 Transport。
+//
+// gorequest.New() 默认给每个请求新建一个 Transport 且 DisableKeepAlives=true，
+// 导致每个请求都要完整走一次 TCP 建连 + TLS 握手、连接永不复用；AI 计划批量
+// 轮询场景下每秒数十次握手（叠加握手帧与重传）直接打满外网带宽。
+// 认证请求统一挂到这份开启 keep-alive 的共享 Transport 上，由 net/http
+// 连接池按 host 复用长连接，从根上砍掉握手开销。
+// http.Transport 并发安全，共享使用正是 net/http 的设计用法。
+var (
+	anqiAuthTransportOnce sync.Once
+	anqiAuthTransport     *http.Transport
+)
+
+func anqiSharedAuthTransport() *http.Transport {
+	anqiAuthTransportOnce.Do(func() {
+		anqiAuthTransport = &http.Transport{
+			Proxy:               http.ProxyFromEnvironment,
+			MaxIdleConns:        100,
+			MaxIdleConnsPerHost: 32,
+			IdleConnTimeout:     90 * time.Second,
+			TLSHandshakeTimeout: 10 * time.Second,
+			ForceAttemptHTTP2:   true,
+			// DisableKeepAlives 保持默认 false：认证请求必须复用长连接。
+		}
+	})
+	return anqiAuthTransport
+}
+
 func (w *Website) NewAuthReq(contentType string) *gorequest.SuperAgent {
 	req := gorequest.New().
 		SetDoNotClearSuperAgent(true).
@@ -1655,6 +1683,11 @@ func (w *Website) NewAuthReq(contentType string) *gorequest.SuperAgent {
 		//set oem header
 		Set("oem", oemHeader()).
 		Set("User-Agent", userAgent())
+	// 覆盖 gorequest 默认的「每请求新建 + 禁用 keep-alive」Transport：
+	// gorequest 在 makeRequest 发请求前会把 s.Transport 挂到 s.Client 上，
+	// 因此在链式调用之后替换 s.Transport 即可让本次请求复用共享连接池。
+	// 每个 SuperAgent 仍持有独立的 Cookie Jar 与 300s 超时，行为不变。
+	req.Transport = anqiSharedAuthTransport()
 
 	return req
 }

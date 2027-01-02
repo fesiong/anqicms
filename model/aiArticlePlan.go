@@ -47,6 +47,12 @@ type AiArticlePlan struct {
 	// PlaceId 是写作计划归属的分站（R-801）：最小写作单元 = 分站 × 关键词。
 	// 唯一键 (type, keyword_hash, place_id) 防止同一分站重复规划同一关键词。
 	PlaceId uint `json:"place_id" gorm:"column:place_id;type:int(10) unsigned;not null;default:0"`
+	// SyncCount 是 doing 状态下已被 cron 轮询的次数，LastSyncTime 是最近一次
+	// 轮询的时间戳（秒）。二者用于轮询退避（30s→120s→600s→3600s→86400s）
+	// 与放弃判定（10 次 / 2 天仍 doing 则标记 error），避免长期 doing 的计划
+	// 被每分钟全量重复轮询。老库由 provider 的 ensureAiArticlePlanSchema 幂等补列。
+	SyncCount    int   `json:"sync_count" gorm:"column:sync_count;type:int(10) not null;default:0"`
+	LastSyncTime int64 `json:"last_sync_time" gorm:"column:last_sync_time;type:bigint(20) not null;default:0"`
 
 	Title string `json:"title" gorm:"-"`
 }

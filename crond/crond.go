@@ -4,6 +4,7 @@ import (
 	"log"
 	"math/rand"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/robfig/cron/v3"
@@ -15,6 +16,20 @@ var (
 	crontab      *cron.Cron
 	cronLocation *time.Location
 )
+
+// aiArticlePlanRunning 防止 AiArticlePlan 重入：上一分钟的轮次还没跑完
+// （几千条 doing 计划、每条一次外网请求，可能远超 60 秒），下一分钟又叠加
+// 一轮，同一批 doing 计划被多轮并行重复扫描，外网流量成倍放大。
+var aiArticlePlanRunning atomic.Bool
+
+// tryEnterAiArticlePlan 返回非 nil 表示本次获得执行权，返回的 release 必须
+// 在任务结束后调用；返回 nil 表示上一轮仍在执行，本次应直接跳过。
+func tryEnterAiArticlePlan() func() {
+	if !aiArticlePlanRunning.CompareAndSwap(false, true) {
+		return nil
+	}
+	return func() { aiArticlePlanRunning.Store(false) }
+}
 
 func Crond() {
 	// cron 在创建时捕获时区（默认 time.Local），系统设置修改时区后需要重建调度器，
@@ -376,6 +391,14 @@ func UpdateTimeFactor() {
 }
 
 func AiArticlePlan() {
+	// 调度器只挂了 cron.Recover、没有 SkipIfStillRunning：上一轮没跑完时
+	// 下一轮会照常并发启动，因此这里自己防重入。
+	release := tryEnterAiArticlePlan()
+	if release == nil {
+		log.Println("AiArticlePlan 上一轮仍在执行，跳过本轮")
+		return
+	}
+	defer release()
 	websites := provider.GetWebsites()
 	var ch = make(chan bool, 5)
 	for _, w := range websites {
