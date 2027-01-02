@@ -1328,7 +1328,7 @@ func ApiGuestbookForm(ctx iris.Context) {
 					Header:   nil,
 					Size:     int64(len(tmpVal)),
 				}
-				attach, err := currentSite.AttachmentUpload(tmpfile, fileHeader, 0, 0, userId)
+				attach, err := currentSite.AttachmentUpload(tmpfile, fileHeader, 0, 0, userId, "")
 				if err == nil {
 					val = attach.Logo
 					if attach.Logo == "" {

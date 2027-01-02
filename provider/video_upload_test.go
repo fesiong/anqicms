@@ -335,7 +335,7 @@ func TestAttachmentUploadReplacesProcessedHLSUsingUploadedVideoExtension(t *test
 	got, err := w.AttachmentUpload(file, &multipart.FileHeader{
 		Filename: "replacement.mp4",
 		Size:     int64(len("new source")),
-	}, 0, 7, 1)
+	}, 0, 7, 1, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -366,7 +366,7 @@ func TestAttachmentUploadKeepsProcessedPlaybackWhenContentUnchanged(t *testing.T
 	got, err := w.AttachmentUpload(file, &multipart.FileHeader{
 		Filename: "replacement.mp4",
 		Size:     int64(len("new source")),
-	}, 0, 7, 1)
+	}, 0, 7, 1, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -401,7 +401,7 @@ func TestAttachmentUploadDuplicateDoesNotOverwriteProcessedPlayback(t *testing.T
 			got, err := w.AttachmentUpload(file, &multipart.FileHeader{
 				Filename: "duplicate.mp4",
 				Size:     int64(len("new source")),
-			}, 0, 0, 1)
+			}, 0, 0, 1, "")
 			if err != nil {
 				t.Fatal(err)
 			}

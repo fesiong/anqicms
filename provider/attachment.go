@@ -26,6 +26,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"golang.org/x/image/tiff"
 	"gorm.io/gorm"
@@ -96,8 +97,32 @@ func IsAllowedAttachmentExt(fileExt string) bool {
 	return allowedAttachmentExt[ext]
 }
 
-func (w *Website) AttachmentUpload(file multipart.File, info *multipart.FileHeader, categoryId uint, attachId, userId uint) (*model.Attachment, error) {
+// normalizeAttachmentAlt 规范化显式指定的附件 ALT（即 attachments.file_name）。
+//   - 合并连续空白（换行/制表符会破坏 img alt 属性）；
+//   - 与 Attachment.BeforeSave 一致按 250 个 rune 截断：去重/替换分支可能走
+//     UpdateColumn 绕过钩子，这里先收口，避免写出超长值。
+func normalizeAttachmentAlt(alt string) string {
+	alt = strings.Join(strings.Fields(alt), " ")
+	if utf8.RuneCountInString(alt) > 250 {
+		alt = string([]rune(alt)[:250])
+	}
+	return alt
+}
+
+// resolveAttachmentDisplayName 计算最终写入 attachments.file_name 的 ALT：
+// 显式传入的 alt 优先；未传时沿用原逻辑（上传文件名或已有附件的名称）。
+func resolveAttachmentDisplayName(fileName, explicitAlt string) string {
+	if explicitAlt != "" {
+		return explicitAlt
+	}
+	return fileName
+}
+
+// AttachmentUpload 上传附件。alt 为显式指定的 ALT（写入 file_name，系统 ALT 与 file_name 同义），
+// 为空时沿用从文件名推导的名称；落盘文件名不受 alt 影响。
+func (w *Website) AttachmentUpload(file multipart.File, info *multipart.FileHeader, categoryId uint, attachId, userId uint, alt string) (*model.Attachment, error) {
 	db := w.DB
+	alt = normalizeAttachmentAlt(alt)
 
 	file.Seek(0, 0)
 	kind, err := filetype.MatchReader(file)
@@ -161,6 +186,14 @@ func (w *Website) AttachmentUpload(file multipart.File, info *multipart.FileHead
 		}
 		if attachment.IsImage == 2 && attachment.VideoTask != nil &&
 			attachment.VideoTask.Status == model.VideoTaskStatusSuccess && attachment.PlayURL != "" {
+			// 已转码视频走早返回：显式 alt 仍需落库，否则去重上传会静默丢掉调用方指定的 ALT。
+			if alt != "" && attachment.FileName != alt {
+				if err := db.Model(attachment).UpdateColumn("file_name", alt).Error; err != nil {
+					return nil, err
+				}
+				attachment.FileName = alt
+				attachment.Alt = alt
+			}
 			return attachment, nil
 		}
 		fileName = attachment.FileName
@@ -187,6 +220,9 @@ func (w *Website) AttachmentUpload(file multipart.File, info *multipart.FileHead
 		tmpName = filepath.Base(attachment.FileLocation)
 	}
 	filePath = strings.ReplaceAll(filePath, "\\", "/")
+	// 显式 alt 只影响写入 attachments.file_name 的 ALT，不参与上面 tmpName/filePath 的计算，
+	// 从而与「改名不改文件位置」的既有语义保持一致。
+	fileName = resolveAttachmentDisplayName(fileName, alt)
 
 	// 不是图片的时候的处理方法
 	// avif 暂时不支持处理，因此直接保存
@@ -225,6 +261,13 @@ func (w *Website) AttachmentUpload(file multipart.File, info *multipart.FileHead
 				}
 			} else {
 				attachment = existingAttachment
+				if alt != "" && attachment.FileName != alt {
+					if err := db.Model(attachment).UpdateColumn("file_name", alt).Error; err != nil {
+						return nil, err
+					}
+					attachment.FileName = alt
+					attachment.Alt = alt
+				}
 			}
 			replacementHandled = true
 		} else {
@@ -476,7 +519,7 @@ func (w *Website) AttachmentUpload(file multipart.File, info *multipart.FileHead
 	return attachment, nil
 }
 
-func (w *Website) DownloadRemoteImage(src string, fileName string, replaceId uint) (*model.Attachment, error) {
+func (w *Website) DownloadRemoteImage(src string, fileName string, replaceId uint, alt string) (*model.Attachment, error) {
 	resp, body, err := fetchRemoteImageBytes(src)
 	if err != nil {
 		return nil, err
@@ -490,12 +533,12 @@ func (w *Website) DownloadRemoteImage(src string, fileName string, replaceId uin
 		}
 		fileName = strings.TrimSuffix(fileName, filepath.Ext(fileName)) + "." + strings.Split(contentType, "/")[1]
 		//获取宽高
-		return w.SaveAttachmentFromBytes(body, fileName, replaceId)
+		return w.SaveAttachmentFromBytes(body, fileName, replaceId, alt)
 	}
 	return nil, errors.New(w.Tr("UnsupportedImageFormat"))
 }
 
-func (w *Website) SaveAttachmentFromBytes(body []byte, fileName string, replaceId uint) (*model.Attachment, error) {
+func (w *Website) SaveAttachmentFromBytes(body []byte, fileName string, replaceId uint, alt string) (*model.Attachment, error) {
 	tmpfile, err := os.CreateTemp("", "download")
 	if err != nil {
 		return nil, err
@@ -512,7 +555,7 @@ func (w *Website) SaveAttachmentFromBytes(body []byte, fileName string, replaceI
 		Size:     int64(len(body)),
 	}
 
-	return w.AttachmentUpload(tmpfile, fileHeader, 0, replaceId, 0)
+	return w.AttachmentUpload(tmpfile, fileHeader, 0, replaceId, 0, alt)
 }
 
 func (w *Website) AddRemoteUrls(urls []string, categoryId uint, folderId uint) error {

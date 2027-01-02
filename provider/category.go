@@ -348,7 +348,7 @@ func (w *Website) SaveCategory(req *request.Category) (category *model.Category,
 			if err2 == nil {
 				if imgUrl.Host != "" && imgUrl.Host != baseHost && !strings.HasPrefix(match[1], w.PluginStorage.StorageUrl) {
 					//外链
-					attachment, err2 := w.DownloadRemoteImage(match[1], "", 0)
+					attachment, err2 := w.DownloadRemoteImage(match[1], "", 0, "")
 					if err2 == nil {
 						// 下载完成
 						hasChangeImg = true
@@ -369,7 +369,7 @@ func (w *Website) SaveCategory(req *request.Category) (category *model.Category,
 			if err2 == nil {
 				if imgUrl.Host != "" && imgUrl.Host != baseHost && !strings.HasPrefix(match[2], w.PluginStorage.StorageUrl) {
 					//外链
-					attachment, err2 := w.DownloadRemoteImage(match[2], "", 0)
+					attachment, err2 := w.DownloadRemoteImage(match[2], "", 0, "")
 					if err2 == nil {
 						// 下载完成
 						hasChangeImg = true

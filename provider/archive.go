@@ -1360,7 +1360,7 @@ func (w *Website) SaveArchive(req *request.Archive) (*model.Archive, error) {
 				imgUrl, err2 := url.Parse(v)
 				if err2 == nil && imgUrl.Host != "" && imgUrl.Host != baseHost {
 					// 自动下载
-					attachment, err2 := w.DownloadRemoteImage(v, draft.Title, 0)
+					attachment, err2 := w.DownloadRemoteImage(v, draft.Title, 0, "")
 					if err2 == nil {
 						// 下载完成
 						draft.Images[i] = strings.TrimPrefix(attachment.Logo, w.PluginStorage.StorageUrl)
@@ -1388,7 +1388,7 @@ func (w *Website) SaveArchive(req *request.Archive) (*model.Archive, error) {
 				if err2 == nil {
 					if imgUrl.Host != "" && imgUrl.Host != baseHost && !strings.HasPrefix(match[1], w.PluginStorage.StorageUrl) {
 						//外链
-						attachment, err2 := w.DownloadRemoteImage(match[1], draft.Title, 0)
+						attachment, err2 := w.DownloadRemoteImage(match[1], draft.Title, 0, "")
 						if err2 == nil {
 							// 下载完成
 							hasChangeImg = true
@@ -1409,7 +1409,7 @@ func (w *Website) SaveArchive(req *request.Archive) (*model.Archive, error) {
 				if err2 == nil {
 					if imgUrl.Host != "" && imgUrl.Host != baseHost && !strings.HasPrefix(match[2], w.PluginStorage.StorageUrl) {
 						//外链
-						attachment, err2 := w.DownloadRemoteImage(match[2], draft.Title, 0)
+						attachment, err2 := w.DownloadRemoteImage(match[2], draft.Title, 0, "")
 						if err2 == nil {
 							// 下载完成
 							hasChangeImg = true
@@ -2858,7 +2858,7 @@ func (qia *QuickImportArchive) startZip(file multipart.File) error {
 			qia.Message = "Collecting image: " + fname
 			content, err := io.ReadAll(reader)
 			_ = reader.Close()
-			attachment, err := qia.w.SaveAttachmentFromBytes(content, fname, 0)
+			attachment, err := qia.w.SaveAttachmentFromBytes(content, fname, 0, "")
 			if err != nil {
 				slog.Warn("Save attachment error: " + err.Error() + " file: " + f.Name)
 				qia.Message = f.Name + " -> error:" + err.Error()
@@ -3549,7 +3549,7 @@ func (qia *QuickImportArchive) startExcel(file io.Reader) error {
 					imgUrl, err2 := url.Parse(v)
 					if err2 == nil && imgUrl.Host != "" && imgUrl.Host != baseHost {
 						// 自动下载
-						attachment, err2 := qia.w.DownloadRemoteImage(v, archive.Title, 0)
+						attachment, err2 := qia.w.DownloadRemoteImage(v, archive.Title, 0, "")
 						if err2 == nil {
 							// 下载完成
 							archive.Images[ii] = strings.TrimPrefix(attachment.Logo, qia.w.PluginStorage.StorageUrl)

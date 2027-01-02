@@ -57,13 +57,15 @@ func (svc *AiChatService) getEinoTools() ([]*schema.ToolInfo, map[string]toolHan
 		ParamsOneOf: schema.NewParamsOneOfByParams(map[string]*schema.ParameterInfo{
 			"base64":    {Type: schema.String, Desc: "图片的base64编码内容，支持裸base64字符串或data URI格式（data:image/png;base64,xxx），与url二选一"},
 			"url":       {Type: schema.String, Desc: "图片的远程URL地址，或本地文件路径（绝对路径或基于站点项目目录的相对路径），与base64二选一"},
-			"file_name": {Type: schema.String, Desc: "保存的文件名（不含扩展名），可选"},
+			"file_name": {Type: schema.String, Desc: "保存的文件名（不含扩展名），可选；未显式传 alt 时同时作为附件 ALT"},
+			"alt":       {Type: schema.String, Desc: "图片 Alt 文本（附件 ALT，写入附件名称字段，用于正文插图 alt），可选；不传则沿用文件名"},
 		}),
 	}, func(ctx context.Context, argsJSON string) (string, error) {
 		var args struct {
 			Base64   string `json:"base64"`
 			URL      string `json:"url"`
 			FileName string `json:"file_name"`
+			Alt      string `json:"alt"`
 		}
 		if err := json.Unmarshal([]byte(argsJSON), &args); err != nil {
 			return "", fmt.Errorf("无法解析参数: %w", err)
@@ -77,7 +79,7 @@ func (svc *AiChatService) getEinoTools() ([]*schema.ToolInfo, map[string]toolHan
 		}
 		// base64 内容优先
 		if args.Base64 != "" {
-			attachment, err := svc.uploadAttachmentFromBase64(args.Base64, args.FileName)
+			attachment, err := svc.uploadAttachmentFromBase64(args.Base64, args.FileName, args.Alt)
 			if err != nil {
 				return "", fmt.Errorf("上传附件失败: %w", err)
 			}
@@ -85,6 +87,7 @@ func (svc *AiChatService) getEinoTools() ([]*schema.ToolInfo, map[string]toolHan
 			data := map[string]any{
 				"id":        attachment.Id,
 				"file_name": attachment.FileName,
+				"alt":       attachment.Alt,
 				"url":       attachment.Logo,
 			}
 			return makeJSONEnvelope(0, data, "附件上传成功", true, 200)
@@ -94,7 +97,7 @@ func (svc *AiChatService) getEinoTools() ([]*schema.ToolInfo, map[string]toolHan
 		if strings.HasPrefix(args.URL, "http://") || strings.HasPrefix(args.URL, "https://") {
 			// 远程URL下载
 			var err error
-			attachment, err = w.DownloadRemoteImage(args.URL, args.FileName, 0)
+			attachment, err = w.DownloadRemoteImage(args.URL, args.FileName, 0, args.Alt)
 			if err != nil {
 				return "", fmt.Errorf("上传附件失败: %w", err)
 			}
@@ -124,13 +127,15 @@ func (svc *AiChatService) getEinoTools() ([]*schema.ToolInfo, map[string]toolHan
 			}
 			fileName := args.FileName
 			if fileName == "" {
-				fileName = strings.TrimSuffix(stat.Name(), filepath.Ext(stat.Name()))
+				fileName = stat.Name()
+			} else if filepath.Ext(fileName) == "" {
+				fileName += filepath.Ext(stat.Name())
 			}
 			fileHeader := &multipart.FileHeader{
-				Filename: stat.Name(),
+				Filename: fileName,
 				Size:     stat.Size(),
 			}
-			attachment, err = w.AttachmentUpload(file, fileHeader, 0, 0, 0)
+			attachment, err = w.AttachmentUpload(file, fileHeader, 0, 0, 0, args.Alt)
 			if err != nil {
 				return "", fmt.Errorf("上传附件失败: %w", err)
 			}
@@ -139,6 +144,7 @@ func (svc *AiChatService) getEinoTools() ([]*schema.ToolInfo, map[string]toolHan
 		data := map[string]any{
 			"id":        attachment.Id,
 			"file_name": attachment.FileName,
+			"alt":       attachment.Alt,
 			"url":       attachment.Logo,
 		}
 		return makeJSONEnvelope(0, data, "附件上传成功", true, 200)
@@ -708,7 +714,7 @@ func makeJSONEnvelope(code int, data any, msg string, ok bool, status int) (stri
 
 // uploadAttachmentFromBase64 将 base64 编码的图片内容（裸 base64 或 data URI）保存为站点附件。
 // 写入临时文件后复用 AttachmentUpload，从而继承水印、压缩、缩略图、md5 去重等处理逻辑。
-func (svc *AiChatService) uploadAttachmentFromBase64(base64Str string, fileName string) (*model.Attachment, error) {
+func (svc *AiChatService) uploadAttachmentFromBase64(base64Str string, fileName string, alt string) (*model.Attachment, error) {
 	w := svc.site
 	if w == nil || w.DB == nil {
 		return nil, fmt.Errorf("站点未初始化")
@@ -782,5 +788,5 @@ func (svc *AiChatService) uploadAttachmentFromBase64(base64Str string, fileName 
 		Filename: fileName + ext,
 		Size:     int64(len(data)),
 	}
-	return w.AttachmentUpload(f, fileHeader, 0, 0, 0)
+	return w.AttachmentUpload(f, fileHeader, 0, 0, 0, alt)
 }

@@ -21,6 +21,8 @@ func AttachmentUpload(ctx iris.Context) {
 	folderId := uint(ctx.PostValueIntDefault("folder_id", 0))
 	// 附件的 ID，用于替换附件
 	attachId := uint(ctx.PostValueIntDefault("id", 0))
+	// 附件 ALT 文本（写入 file_name；不传则沿用文件名推导的名称）
+	alt := ctx.PostValueTrim("alt")
 	// Receive attachment, image/video/file
 	file, info, err := ctx.FormFile("file")
 	if err != nil {
@@ -99,7 +101,7 @@ func AttachmentUpload(ctx iris.Context) {
 		info.Size = stat.Size()
 		tmpFile.Seek(0, 0)
 
-		attachment, err = currentSite.AttachmentUpload(tmpFile, info, categoryId, attachId, 0)
+		attachment, err = currentSite.AttachmentUpload(tmpFile, info, categoryId, attachId, 0, alt)
 		if err != nil {
 			ctx.JSON(iris.Map{
 				"code": config.StatusFailed,
@@ -109,7 +111,7 @@ func AttachmentUpload(ctx iris.Context) {
 		}
 	} else {
 		// 普通上传
-		attachment, err = currentSite.AttachmentUpload(file, info, categoryId, attachId, 0)
+		attachment, err = currentSite.AttachmentUpload(file, info, categoryId, attachId, 0, alt)
 		if err != nil {
 			ctx.JSON(iris.Map{
 				"code": config.StatusFailed,
@@ -258,6 +260,9 @@ func AttachmentEdit(ctx iris.Context) {
 		return
 	}
 
+	if req.FileName == "" && strings.TrimSpace(req.Alt) != "" {
+		req.FileName = strings.TrimSpace(req.Alt)
+	}
 	if req.FileName != "" {
 		attach.FileName = req.FileName
 		err = currentSite.DB.Save(attach).Error

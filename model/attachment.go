@@ -8,6 +8,8 @@ import (
 	"gorm.io/gorm"
 )
 
+// Attachment 的 Alt 是附件 ALT 的显式别名：本系统 ALT 直接复用 file_name 存储，
+// 不单独落库；GetThumb 会同步 Alt = FileName，仅用于接口/模板输出。
 type Attachment struct {
 	Id           uint       `json:"id" gorm:"column:id;type:int(10) unsigned not null AUTO_INCREMENT;primaryKey"`
 	CreatedTime  int64      `json:"created_time" gorm:"column:created_time;type:bigint(20);autoCreateTime;index:idx_created_time"`
@@ -26,6 +28,7 @@ type Attachment struct {
 	Watermark    uint       `json:"watermark" gorm:"column:watermark;type:tinyint(1) not null;default:0"`
 	IsRemote     int        `json:"is_remote" gorm:"column:is_remote;type:tinyint(1) not null;default:0"`
 	Logo         string     `json:"logo" gorm:"column:logo;type:varchar(250) not null;default:''"`
+	Alt          string     `json:"alt" gorm:"-"`
 	Thumb        string     `json:"thumb" gorm:"-"`
 	FilePath     string     `json:"file_path" gorm:"-"`
 	PlayURL      string     `json:"play_url" gorm:"-"`
@@ -49,6 +52,8 @@ func (attachment *Attachment) AfterFind(tx *gorm.DB) error {
 }
 
 func (attachment *Attachment) GetThumb(storageUrl string) {
+	// ALT 与 file_name 同值（系统没有独立的 alt 列）
+	attachment.Alt = attachment.FileName
 	if !strings.HasPrefix(attachment.FileLocation, "http") && !strings.HasPrefix(attachment.FileLocation, "//") {
 		attachment.FilePath = storageUrl + "/" + attachment.FileLocation
 	} else {

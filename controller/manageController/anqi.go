@@ -676,7 +676,7 @@ func AuthAiGenerateImageConfirm(ctx iris.Context) {
 			req.Title = filepath.Base(req.Url)
 		}
 
-		_, err := currentSite.DownloadRemoteImage(req.Url, req.Title, uint(req.ReplaceId))
+		_, err := currentSite.DownloadRemoteImage(req.Url, req.Title, uint(req.ReplaceId), "")
 		if err != nil {
 			ctx.JSON(iris.Map{
 				"code": config.StatusFailed,

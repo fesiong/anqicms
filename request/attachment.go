@@ -2,7 +2,8 @@ package request
 
 type Attachment struct {
 	Id           uint   `json:"id"`            // 附件 ID
-	FileName     string `json:"file_name"`     // 附件名称
+	FileName     string `json:"file_name"`     // 附件名称（即附件 ALT）
+	Alt          string `json:"alt"`           // 附件 ALT 文本（与 file_name 同义，file_name 为空时生效）
 	FileLocation string `json:"file_location"` // 附件存储位置
 }
 

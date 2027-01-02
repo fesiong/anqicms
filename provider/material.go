@@ -135,7 +135,7 @@ func (w *Website) SaveMaterial(req *request.PluginMaterial) (material *model.Mat
 				if err2 == nil {
 					if imgUrl.Host != "" && imgUrl.Host != baseHost && !strings.HasPrefix(match[1], w.PluginStorage.StorageUrl) {
 						//外链
-						attachment, err2 := w.DownloadRemoteImage(match[1], "", 0)
+						attachment, err2 := w.DownloadRemoteImage(match[1], "", 0, "")
 						if err2 == nil {
 							// 下载完成
 							s = strings.Replace(s, match[1], attachment.Logo, 1)

@@ -100,7 +100,7 @@ func TestRemoteImageGuardBlocksReportedSSRFPath(t *testing.T) {
 		"file:///etc/passwd",
 	}
 	for _, target := range targets {
-		if _, err := w.DownloadRemoteImage(target, "x.png", 0); !errors.Is(err, errRemoteImageForbidden) {
+		if _, err := w.DownloadRemoteImage(target, "x.png", 0, ""); !errors.Is(err, errRemoteImageForbidden) {
 			t.Errorf("target %q: want errRemoteImageForbidden, got %v", target, err)
 		}
 	}
