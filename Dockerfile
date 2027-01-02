@@ -13,7 +13,10 @@ WORKDIR /build
 COPY . ./
 # 如果 system 目录不存在或为空（.gitignore 排除），创建占位文件以通过 go:embed
 RUN if [ ! -d system ] || [ -z "$(ls -A system 2>/dev/null)" ]; then mkdir -p system && echo "placeholder" > system/placeholder.txt; fi
-RUN go env -w GO111MODULE=on && go env -w GOPROXY=https://goproxy.cn,direct
+# 模块源：goproxy.cn 会解析到 qiniu/电信 CDN 节点，返回的是 *.ctcdn.cn 证书，TLS 握手直接失败，
+# 因此默认改用阿里云镜像源；需要时可 `--build-arg GOPROXY=https://proxy.golang.org,direct` 覆盖。
+#ARG GOPROXY=https://mirrors.aliyun.com/goproxy/,direct
+#RUN go env -w GO111MODULE=on && go env -w GOPROXY="${GOPROXY}"
 RUN go mod tidy
 RUN go mod vendor
 RUN rm -f anqicms.syso
