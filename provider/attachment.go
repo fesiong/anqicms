@@ -97,11 +97,14 @@ func IsAllowedAttachmentExt(fileExt string) bool {
 	return allowedAttachmentExt[ext]
 }
 
-// normalizeAttachmentAlt 规范化显式指定的附件 ALT（即 attachments.file_name）。
+// NormalizeAttachmentAlt 规范化显式指定的附件 ALT（即 attachments.file_name）。
 //   - 合并连续空白（换行/制表符会破坏 img alt 属性）；
 //   - 与 Attachment.BeforeSave 一致按 250 个 rune 截断：去重/替换分支可能走
 //     UpdateColumn 绕过钩子，这里先收口，避免写出超长值。
-func normalizeAttachmentAlt(alt string) string {
+//
+// 上传路径与编辑端点（POST /system/api/attachment/edit）共用同一规则，
+// 避免同一个 ALT 字段两条写入路径结果不一致。
+func NormalizeAttachmentAlt(alt string) string {
 	alt = strings.Join(strings.Fields(alt), " ")
 	if utf8.RuneCountInString(alt) > 250 {
 		alt = string([]rune(alt)[:250])
@@ -122,7 +125,7 @@ func resolveAttachmentDisplayName(fileName, explicitAlt string) string {
 // 为空时沿用从文件名推导的名称；落盘文件名不受 alt 影响。
 func (w *Website) AttachmentUpload(file multipart.File, info *multipart.FileHeader, categoryId uint, attachId, userId uint, alt string) (*model.Attachment, error) {
 	db := w.DB
-	alt = normalizeAttachmentAlt(alt)
+	alt = NormalizeAttachmentAlt(alt)
 
 	file.Seek(0, 0)
 	kind, err := filetype.MatchReader(file)

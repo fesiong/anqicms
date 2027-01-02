@@ -24,14 +24,14 @@ func TestResolveAttachmentDisplayNamePrefersExplicitAlt(t *testing.T) {
 // 显式 alt 需要清理空白并按 file_name 列宽（250 rune）截断，
 // 确保去重/替换分支的 UpdateColumn 路径也不会写出超长或带换行的值。
 func TestNormalizeAttachmentAlt(t *testing.T) {
-	if got := normalizeAttachmentAlt("  产品\n主图\t 示例  "); got != "产品 主图 示例" {
+	if got := NormalizeAttachmentAlt("  产品\n主图\t 示例  "); got != "产品 主图 示例" {
 		t.Fatalf("空白未归一化，得到 %q", got)
 	}
-	if got := normalizeAttachmentAlt("   \n\t "); got != "" {
+	if got := NormalizeAttachmentAlt("   \n\t "); got != "" {
 		t.Fatalf("纯空白应归一为空串，得到 %q", got)
 	}
 	long := strings.Repeat("图", 300)
-	got := normalizeAttachmentAlt(long)
+	got := NormalizeAttachmentAlt(long)
 	if n := len([]rune(got)); n != 250 {
 		t.Fatalf("超长 alt 应截断到 250 rune，得到 %d", n)
 	}

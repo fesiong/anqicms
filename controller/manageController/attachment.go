@@ -261,7 +261,8 @@ func AttachmentEdit(ctx iris.Context) {
 	}
 
 	if req.FileName == "" && strings.TrimSpace(req.Alt) != "" {
-		req.FileName = strings.TrimSpace(req.Alt)
+		// 与上传路径共用同一套 ALT 归一化规则（合并连续空白 + 250 rune 截断）
+		req.FileName = provider.NormalizeAttachmentAlt(req.Alt)
 	}
 	if req.FileName != "" {
 		attach.FileName = req.FileName
@@ -273,6 +274,9 @@ func AttachmentEdit(ctx iris.Context) {
 			})
 			return
 		}
+		// GetAttachmentById 里的 GetThumb 已把 Alt 置为旧 file_name，
+		// 改名后必须同步，否则响应 data.alt 仍是过期值。
+		attach.Alt = attach.FileName
 	}
 	// 支持更改路径
 	if req.FileLocation != "" && req.FileLocation != attach.FileLocation {
