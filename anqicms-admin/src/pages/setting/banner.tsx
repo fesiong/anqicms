@@ -14,6 +14,7 @@ import {
   ProColumns,
   ProFormSelect,
   ProFormText,
+  ProFormTextArea,
   ProTable,
 } from '@ant-design/pro-components';
 import { FormattedMessage, useIntl } from '@umijs/max';
@@ -383,7 +384,7 @@ const SettingBannerFrom: React.FC<any> = () => {
               name="alt"
               label={intl.formatMessage({ id: 'setting.banner.alt-name' })}
             />
-            <ProFormText
+            <ProFormTextArea
               name="description"
               label={intl.formatMessage({
                 id: 'setting.banner.description-name',
