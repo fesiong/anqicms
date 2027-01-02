@@ -433,7 +433,12 @@ func addAiArticlePlanUniqueIndex(db *gorm.DB) error {
 	return db.Exec(dialect.Q(db, "ALTER TABLE `ai_article_plans` ADD UNIQUE INDEX `"+aiArticlePlanUniqueIndex+"` (`type`, `keyword_hash`, `place_id`)")).Error
 }
 
-// SyncAiArticlePlan 从服务器中拉取进行中的任务
+// SyncAiArticlePlan 从服务器中拉取进行中的任务（crond 每分钟调用）。
+func (w *Website) SyncAiArticlePlan() {
+	w.syncAiArticlePlans("")
+}
+
+// syncAiArticlePlans 是 AI 计划轮询的实现。
 //
 // 历史缺陷（2026-12 线上流量事故）：这里无 LIMIT 全量捞取所有 doing 计划并
 // 逐条请求外网同步接口，且对 doing/waiting 结果不记时间、不退避、无上限——
@@ -442,12 +447,22 @@ func addAiArticlePlanUniqueIndex(db *gorm.DB) error {
 // 连接」，直接打满外网带宽。现在按 last_sync_time 升序分批捞取（从未轮询的
 // 优先），对仍 doing / 网络失败的计划按 aiArticlePlanSyncBackoff 退避，
 // 超过次数（10 次）或时间（2 天）上限直接标记 error 放弃，不再永久轮询。
-func (w *Website) SyncAiArticlePlan() {
+//
+// scope/scopeArgs 是额外的查询过滤条件（用方言引号包裹列名），为空时轮询该
+// 站点全部 doing 计划（生产语义）；测试用它把范围限定在自己创建的计划上，
+// 避免读写站点库中真实的 doing 计划。
+func (w *Website) syncAiArticlePlans(scope string, scopeArgs ...interface{}) {
 	var plans []*model.AiArticlePlan
 	q := dialect.Of(w.DB).QuoteIdent
+	where := q("status") + " = ? and " + q("use_self") + " = ?"
+	args := []interface{}{config.AiArticleStatusDoing, false}
+	if scope != "" {
+		where += " and " + scope
+		args = append(args, scopeArgs...)
+	}
 	now := time.Now().Unix()
 	if err := w.DB.Model(&model.AiArticlePlan{}).
-		Where(q("status")+" = ? and "+q("use_self")+" = ?", config.AiArticleStatusDoing, false).
+		Where(where, args...).
 		Order(q("last_sync_time") + " asc").
 		Limit(aiArticlePlanSyncBatch).
 		Find(&plans).Error; err != nil {

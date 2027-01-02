@@ -391,26 +391,56 @@ func UpdateTimeFactor() {
 }
 
 func AiArticlePlan() {
-	// 调度器只挂了 cron.Recover、没有 SkipIfStillRunning：上一轮没跑完时
-	// 下一轮会照常并发启动，因此这里自己防重入。
-	release := tryEnterAiArticlePlan()
-	if release == nil {
-		log.Println("AiArticlePlan 上一轮仍在执行，跳过本轮")
-		return
-	}
-	defer release()
 	websites := provider.GetWebsites()
-	var ch = make(chan bool, 5)
+	var runners []func()
 	for _, w := range websites {
 		if !w.Initialed {
 			continue
 		}
-		ch <- true
-		go func(w2 *provider.Website) {
-			defer func() { <-ch }()
-			w2.SyncAiArticlePlan()
-		}(w)
+		runner := w.SyncAiArticlePlan
+		runners = append(runners, runner)
 	}
+	// 调度器只挂了 cron.Recover、没有 SkipIfStillRunning：上一轮没跑完时
+	// 下一轮会照常并发启动，因此这里自己防重入。
+	if !runAiArticlePlanOnce(runners) {
+		log.Println("AiArticlePlan 上一轮仍在执行，跳过本轮")
+	}
+}
+
+// runAiArticlePlanOnce 拿防重入闸门 → 派发全部站点任务并等待跑完 → 放闸门。
+// 返回 false 表示上一轮仍在执行，本次被跳过。
+func runAiArticlePlanOnce(runners []func()) bool {
+	release := tryEnterAiArticlePlan()
+	if release == nil {
+		return false
+	}
+	defer release()
+	runAiArticlePlanWorkers(runners)
+	return true
+}
+
+// runAiArticlePlanWorkers 派发站点级同步任务（并发上限 5）并**等待全部跑完**。
+//
+// 不能只在派发循环里用带缓冲 channel 就返回：ch <- true 派发完最后一个站点
+// 后函数立即返回，此时最多还有 5 个 SyncAiArticlePlan goroutine 在运行
+// （单站点部署下循环只派发 1 个就返回）。防重入闸门由调用方在等待结束后才
+// 释放，因此这里必须用 WaitGroup 汇聚——否则锁形同虚设，重叠轮次照常并发
+// 轮询同一批 doing 计划。
+func runAiArticlePlanWorkers(runners []func()) {
+	var ch = make(chan bool, 5)
+	var wg sync.WaitGroup
+	for _, runner := range runners {
+		ch <- true
+		wg.Add(1)
+		go func(run func()) {
+			defer func() {
+				<-ch
+				wg.Done()
+			}()
+			run()
+		}(runner)
+	}
+	wg.Wait()
 }
 
 func SendStatisticsMail() {

@@ -11,6 +11,7 @@ import (
 
 	"github.com/parnurzeal/gorequest"
 	"kandaoni.com/anqicms/config"
+	"kandaoni.com/anqicms/library/dialect"
 	"kandaoni.com/anqicms/model"
 )
 
@@ -131,10 +132,17 @@ func TestSyncAiArticlePlanBackoffAndGiveUp(t *testing.T) {
 		}
 		return &got
 	}
+	// 只轮询本测试创建的计划：SyncAiArticlePlan 的范围是站点库中全部
+	// doing 计划，直接调用会改写真实计划的 sync_count/last_sync_time，
+	// 甚至把挂起超 2 天的真实计划标记成 error。
+	qi := dialect.Of(w.DB).QuoteIdent
+	syncScoped := func() {
+		w.syncAiArticlePlans(qi("keyword")+" like ?", prefix+"%")
+	}
 
 	// ① 首轮：立即轮询并记账（sync_count=1、last_sync_time>0）
 	p1 := mkPlan(prefix + "-backoff")
-	w.SyncAiArticlePlan()
+	syncScoped()
 	after := reload(p1.Id)
 	if after.SyncCount != 1 || after.LastSyncTime == 0 {
 		t.Fatalf("首轮应轮询一次并记账，实际 sync_count=%d last_sync_time=%d", after.SyncCount, after.LastSyncTime)
@@ -142,7 +150,7 @@ func TestSyncAiArticlePlanBackoffAndGiveUp(t *testing.T) {
 
 	// ② 退避期内（sync_count=1 → 档位 30s）：第二轮不再发请求。
 	// 反向对照：去掉退避判定，这里 sync_count 就会变成 2。
-	w.SyncAiArticlePlan()
+	syncScoped()
 	after = reload(p1.Id)
 	if after.SyncCount != 1 {
 		t.Fatalf("退避期内第二轮不应轮询，实际 sync_count=%d", after.SyncCount)
@@ -151,7 +159,7 @@ func TestSyncAiArticlePlanBackoffAndGiveUp(t *testing.T) {
 	// ③ 退避期满：恢复轮询
 	w.DB.Model(&model.AiArticlePlan{}).Where("`id` = ?", p1.Id).
 		UpdateColumn("last_sync_time", time.Now().Unix()-31)
-	w.SyncAiArticlePlan()
+	syncScoped()
 	after = reload(p1.Id)
 	if after.SyncCount != 2 {
 		t.Fatalf("退避期满后应恢复轮询，实际 sync_count=%d", after.SyncCount)
@@ -163,7 +171,7 @@ func TestSyncAiArticlePlanBackoffAndGiveUp(t *testing.T) {
 		"last_sync_time": 0,
 		"status":         config.AiArticleStatusDoing,
 	})
-	w.SyncAiArticlePlan()
+	syncScoped()
 	if after = reload(p1.Id); after.Status != config.AiArticleStatusError {
 		t.Fatalf("轮询次数达到上限应标记 error，实际 status=%d", after.Status)
 	}
@@ -172,7 +180,7 @@ func TestSyncAiArticlePlanBackoffAndGiveUp(t *testing.T) {
 	p2 := mkPlan(prefix + "-stale")
 	w.DB.Model(&model.AiArticlePlan{}).Where("`id` = ?", p2.Id).
 		UpdateColumn("created_time", time.Now().Unix()-3*86400)
-	w.SyncAiArticlePlan()
+	syncScoped()
 	if after = reload(p2.Id); after.Status != config.AiArticleStatusError {
 		t.Fatalf("挂起超过 2 天应标记 error，实际 status=%d", after.Status)
 	}
@@ -182,9 +190,9 @@ func TestSyncAiArticlePlanBackoffAndGiveUp(t *testing.T) {
 // 防止有人把 LIMIT / Order / 退避判定顺手删掉而行为用例恰好没覆盖到。
 func TestSyncAiArticlePlanWiring(t *testing.T) {
 	src := readTestSource(t, "aiArticlePlan.go")
-	start := strings.Index(src, "func (w *Website) SyncAiArticlePlan(")
+	start := strings.Index(src, "func (w *Website) syncAiArticlePlans(")
 	if start < 0 {
-		t.Fatal("未找到 SyncAiArticlePlan")
+		t.Fatal("未找到 syncAiArticlePlans")
 	}
 	body := src[start:]
 	if end := strings.Index(body, "\nfunc "); end >= 0 {
@@ -199,12 +207,32 @@ func TestSyncAiArticlePlanWiring(t *testing.T) {
 		"config.AiArticleStatusError",     // 放弃时标记 error
 	} {
 		if !strings.Contains(body, needle) {
-			t.Fatalf("SyncAiArticlePlan 缺少关键语句 %q", needle)
+			t.Fatalf("syncAiArticlePlans 缺少关键语句 %q", needle)
 		}
 	}
 	// 反向对照：删掉退避判定后检测必须不通过。
 	broken := strings.ReplaceAll(body, "aiArticlePlanSyncDue(", "removedDue(")
 	if strings.Contains(broken, "aiArticlePlanSyncDue(") {
+		t.Fatal("反向对照失效")
+	}
+
+	// 生产入口必须走同一实现：防止有人绕过 syncAiArticlePlans 另写一条
+	// 无退避/无上限的查询路径。
+	entrySrc := readTestSource(t, "aiArticlePlan.go")
+	entryStart := strings.Index(entrySrc, "func (w *Website) SyncAiArticlePlan(")
+	if entryStart < 0 {
+		t.Fatal("未找到 SyncAiArticlePlan")
+	}
+	entryBody := entrySrc[entryStart:]
+	if end := strings.Index(entryBody, "\nfunc "); end >= 0 {
+		entryBody = entryBody[:end]
+	}
+	if !strings.Contains(entryBody, "w.syncAiArticlePlans(\"\")") {
+		t.Fatal("SyncAiArticlePlan 必须委托 syncAiArticlePlans（生产语义 = 站点全部 doing 计划）")
+	}
+	// 反向对照：删掉委托后检测必须不通过。
+	brokenEntry := strings.ReplaceAll(entryBody, "w.syncAiArticlePlans(\"\")", "removedDelegate()")
+	if strings.Contains(brokenEntry, "w.syncAiArticlePlans(\"\")") {
 		t.Fatal("反向对照失效")
 	}
 }
